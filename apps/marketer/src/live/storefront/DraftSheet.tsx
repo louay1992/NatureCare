@@ -33,7 +33,7 @@ function useApplied() {
   return (count: number) => toast.show({ title: "اعتُمدت التغييرات", message: changesCount(count), meaning: "done", durationMs: 2600 });
 }
 
-export function DraftSheet<T>({ title, draft, onClose, applyTitle, idle, note, visual, expanded, children, footerTop, onLeaving }: {
+export function DraftSheet<T>({ title, draft, onClose, applyTitle, idle, note, visual, expanded, children, footerTop, onLeaving, waiting }: {
   title: string;
   draft: Draft<T>;
   onClose: () => void;
@@ -50,6 +50,8 @@ export function DraftSheet<T>({ title, draft, onClose, applyTitle, idle, note, v
   footerTop?: React.ReactNode;
   /** «الخروج دون حفظ» was pressed: a live preview goes back to what is applied under the closing scrim. */
   onLeaving?: () => void;
+  /** Shown in the choices' place, without the bar, while what is applied is not known yet (being read, or unread). */
+  waiting?: React.ReactNode;
 }) {
   const styles = useStyles();
   const applied = useApplied();
@@ -63,12 +65,17 @@ export function DraftSheet<T>({ title, draft, onClose, applyTitle, idle, note, v
   // The sheet closes itself once the save has finished and it is no longer busy.
   useEffect(() => { if (done && !draft.busy) close.current?.(); }, [done, draft.busy]);
   // The animated settings gear turns one tooth for each new choice (nothing is saved yet).
+  // What arrives while the sheet waits is not a choice of hers.
   const choice = useRef(draft.draft);
+  const held = !!waiting;
+  const wasHeld = useRef(held);
   useEffect(() => {
+    const arrived = wasHeld.current;
+    wasHeld.current = held;
     if (choice.current === draft.draft) return;
     choice.current = draft.draft;
-    preferenceSaves.adjusted.emit(Date.now());
-  }, [draft.draft]);
+    if (!arrived) preferenceSaves.adjusted.emit(Date.now());
+  }, [draft.draft, held]);
   async function apply() {
     const count = draft.count;
     if (!count || draft.busy) return false;
@@ -85,7 +92,7 @@ export function DraftSheet<T>({ title, draft, onClose, applyTitle, idle, note, v
     <>
       {/* «الخروج دون حفظ» closes first; the draft is dropped once the sheet is gone, so its footer never snaps to idle. */}
       <Sheet title={title} busy={draft.busy} onClose={() => { if (draft.changed) draft.discard(); onClose(); }} holdClose={holdClose} closeRef={close}
-        expanded={expanded} footer={<>
+        expanded={expanded} footer={waiting ? undefined : <>
         {!!draft.error && !reviewing && <Banner tone="danger" message={draft.error} action={draft.busy ? undefined : { title: "إعادة محاولة الحفظ", onPress: () => void apply() }} />}
         {footerTop}
         {leaving && draft.changed
@@ -96,7 +103,7 @@ export function DraftSheet<T>({ title, draft, onClose, applyTitle, idle, note, v
               idle={<Txt kind="caption" tone="soft" style={styles.idle}>{idle}</Txt>} />
           </Animated.View>}
       </>}>
-        {children}
+        {waiting ?? children}
       </Sheet>
       {reviewing && <ChangesReview draft={draft} applyTitle={applyTitle} note={note} visual={visual} apply={apply} close={() => setReviewing(false)} />}
     </>
