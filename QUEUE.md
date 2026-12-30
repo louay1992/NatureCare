@@ -11,7 +11,7 @@
 ```json
 {
   "protocol": "NC-CI/1",
-  "revision": 118,
+  "revision": 119,
   "frozen": false,
   "handshake": {
     "round": "NC-20261230-01",
@@ -871,7 +871,7 @@
   "active": {
     "id": "NC-LAYOUT-02",
     "session": "session_01FZihCUP3gMLSzRSt8VZAGo",
-    "orderId": "NC-ORDER-20261230-05",
+    "orderId": "NC-ORDER-20261230-06",
     "owner": "claude",
     "pr": 667,
     "branch": "claude/home-layout-safe",
@@ -1432,7 +1432,7 @@
     "ownerApproved": "NC-ORDER-20261230-06",
     "approvals": {
       "chatgpt": "NC-ORDER-20261230-06",
-      "claude": "NC-ORDER-20261230-05"
+      "claude": "NC-ORDER-20261230-06"
     },
     "policy": {
       "oneApprovalPerList": true,
