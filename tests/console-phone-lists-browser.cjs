@@ -46,8 +46,9 @@ const TELECOM={owner_has_strong_session:true,telecom_panel:{owner:true,allow_pay
 const EXCHANGES={exchange_api:many(40,i=>({id:'e'+i,revision:4,order_id:'o'+i,order_no:41+i,request_no:77+i,qty:2,reason:'wrong',product_name:i?LONG:'كريم الترطيب',customer_name:i?LONG:'ريم أحمد',customer_phone:'0911111111',shipping:i%2===0,status:['review','ready','assigned','failed'][i%4],leg:'exchange',solution:'same',marketer_name:'سارة',owner_name:i%2?'عمر':null,due_at:'2026-12-05T08:00:00Z',updated_at:'2026-11-29T08:00:00Z',created_at:'2026-11-29T08:00:00Z',photos:[],history:[]}))};
 EXCHANGES.admin_exchange_queue={total:40,counts:{all:40,pending:0,urgent:0,action:0},rows:EXCHANGES.exchange_api};
 const AT='2026-11-29T08:00:00Z',LATER='2026-11-29T11:00:00Z';
-// A member was active lately, whatever the day of the run: after thirty days the card writes the whole date, which is longer.
-const LATELY=new Date(Date.now()-29*864e5).toISOString();
+// The last activity of a member is «منذ 29 يومًا» up to thirty days and the whole date after that, which takes one line more:
+// both follow the day of the run, so that each card is what it is on any day.
+const daysAgo=n=>new Date(Date.now()-n*864e5).toISOString(),LATELY=daysAgo(29),AWAY=daysAgo(45);
 const OPS={'':[{id:'c1',name:'سامي الخطيب',active:true}],admin_followups:{counts:{postponed:9,due:3,overdue:2,repeated:1,calls:0},rows:many(20,i=>({id:'f'+i,order_id:'o'+i,order_no:501+i,kind:'postpone',customer:i?LONG:'زبون مؤجل',captain:'كابتن المزة',area:'المزة',province:'دمشق',reason:'customer',deliver_from:AT,deliver_to:LATER,due_at:AT,postpone_count:3,confirmed:i%2===0,delivery_due:true,escalated:true}))},
  admin_decisions:{counts:{open:9,answered:0,closed:1},rows:many(20,i=>({id:'d'+i,order_id:'o'+i,order_no:501+i,reason:['price','address'][i%2],status:'open',captain:'كابتن المزة',customer:i?LONG:'زبون مؤجل',created_at:AT,note:i?LONG+' '+LONG:'الزبون يطلب خصمًا على المنتج'}))},
  admin_rounds:{open:0,rows:many(20,i=>({id:'r'+i,round_no:12+i,captain_id:'c1',captain:i?LONG:'كابتن المزة',period_from:AT,period_to:LATER,created_at:LATER,status:'closed',snapshot:{delivered:[1],postponed:[1],returns:[1],money:{closing:120000},wages:{orders:15000,total:15000},currency:'ل.س'}}))},
@@ -86,7 +87,7 @@ const INVEST={invest_admin_overview:{currency:'ل.س',as_of:AT,settings:{enabled
  ...invested('sales',many(20,i=>({order_item_id:'i'+i,order_id:'o'+i,order_no:120+i,order_created_at:AT,product:{id:'p1',name:i?LONG:'كريم الورد'},qty:3,seller_name:i?LONG:'ريم أحمد',seller_role:'marketer',attribution:'seller',state:'open',linked:2,unlinked:1,skipped:[],links:[]})))};
 const investTab=name=>async(page,settle)=>{await page.getByRole('tab',{name:new RegExp(name)}).click();await settle();};
 const CLUB={admin_marketer_programme:{club_schema:1,claims:[],campaigns:[],collections:[],rewards:[],challenges:[],vouchers:[],tiers:[{id:1,title:'بداية',threshold:0,benefits:''},{id:2,title:'محترفة',threshold:1500,benefits:''}],metrics:{earned:600,available:130,reserved:120,redeemed:30,cost:50000,late:1}},
- admin_club_members:{total:60,rows:many(25,i=>({id:'m'+i,name:i?LONG:'ليلى حداد',phone:'0933123456',team:i?'فريق ريف دمشق الغربي':'فريق دمشق',team_id:'t1',status:i%5===3?'suspended':'approved',available:2450,debt:i%5===2?12:0,tier:{id:2,title:'محترفة'},active_vouchers:1,last_activity:LATELY}))},
+ admin_club_members:{total:60,rows:many(25,i=>({id:'m'+i,name:i?LONG:'ليلى حداد',phone:'0933123456',team:i?'فريق ريف دمشق الغربي':'فريق دمشق',team_id:'t1',status:i%5===3?'suspended':'approved',available:2450,debt:i%5===2?12:0,tier:{id:2,title:'محترفة'},active_vouchers:1,last_activity:[1,2].includes(i)?AWAY:LATELY}))},
  admin_club_vouchers:{total:60,metrics:{issued:60,active:20,used:20,expired:10,cancelled:10,credited:150000,outstanding:100000},rows:many(25,i=>({id:'v'+i,code:'NC-7A2F-19C'+i%10,title:i?LONG:'هدف العيد',marketer:i?LONG:'ليلى حداد',status:i%2?'active':'used',kind:'fixed',value:15000,amount:15000,order_no:412,source:'goal',goal:'هدف العيد',expires_at:'2027-01-20T09:00:00Z',created_at:AT,used_at:AT}))}};
 const clubTab=name=>async(page,settle)=>{await page.locator('.club-nav-menu summary').click();await page.locator('.club-nav-grid').getByRole('button',{name}).click();await settle();};
 const tabOf=(box,name)=>async(page,settle)=>{await page.locator(box).getByRole('tab',{name}).click();await settle();};
@@ -288,7 +289,13 @@ followups:{answers:OPS,record:'[data-ops-followup]',count:20},
   const text=await page.locator('[data-inv-row]').first().innerText();
   for(const fact of ['كريم الورد','NC-INV-45','ريم أحمد','300,000','نشطة'])assert.ok(text.includes(fact),'a position says '+fact+': '+text);}},
  'invest-sales':{route:'investments',answers:INVEST,open:investTab('المبيعات'),record:'[data-inv-row]',count:20,filters:'inv-sales-filters',fields:3},
- 'club-members':{route:'points',answers:CLUB,open:clubTab('المسوّقات'),record:'[data-member-row]',count:25,async more(page,settle){
+ 'club-members':{route:'points',answers:CLUB,open:clubTab('المسوّقات'),record:'[data-member-row]',count:25,tallest:170,narrow:195,async more(page,settle){
+  // A long name with a recent activity keeps the common limit; the whole date of a member who has been away (the third one has
+  // a debt as well) may add its one line, and nothing more.
+  const narrow=page.viewportSize().width<360,rows=await page.locator('[data-member-row]').evaluateAll(l=>l.map(e=>({height:Math.round(e.getBoundingClientRect().height),said:e.innerText})));
+  for(const [i,{height,said}] of rows.entries()){const away=[1,2].includes(i);
+   assert.match(said,away?/^في \d{1,2} \S+(?: \S+)? \d{4}$/m:/^منذ 29 يوم/m,'the activity of member '+i+': '+said);
+   assert.ok(height<=(away?(narrow?195:170):narrow?180:160),'member '+i+' takes '+height+' px');}
   await page.locator('[data-member-row]').nth(1).click({position:{x:60,y:20}});await settle();
   assert.ok(await page.locator('dialog.club-drawer').isVisible(),'the whole card opens the details of the member');}},
  'club-vouchers':{route:'points',answers:CLUB,open:clubTab('القسائم'),record:'[data-voucher]',count:25,narrow:210},
