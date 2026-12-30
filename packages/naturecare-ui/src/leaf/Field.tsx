@@ -88,7 +88,7 @@ export function CodeField({ label, value, onChange, length, error, help, onFull,
 }
 
 /** How many: from the right, fewer, the number, more. */
-export function Quantity({ value, onChange, min = 0, max, label, busy, testID }: { value: number; onChange: (value: number) => void; min?: number; max?: number; label: string; busy?: boolean; testID?: string }) {
+export function Quantity({ value, shown = value.toLocaleString("en-US"), onChange, min = 0, max, label, busy, testID }: { value: number; /** As it is written: «05» of the minutes. */ shown?: string; onChange: (value: number) => void; min?: number; max?: number; label: string; busy?: boolean; testID?: string }) {
   const c = useLeaf();
   const side = (icon: string, name: string, next: number, locked: boolean) => (
     <Pressable accessibilityRole="button" accessibilityLabel={`${name} ${label}`} accessibilityState={{ disabled: locked }} disabled={locked} onPress={() => onChange(next)} testID={testID && `${testID}-${icon}`} hitSlop={{ top: 4, bottom: 4 }}
@@ -97,7 +97,7 @@ export function Quantity({ value, onChange, min = 0, max, label, busy, testID }:
   return (
     <View accessibilityLabel={label} style={[rtlRow, { height: 50, backgroundColor: c.tint, alignSelf: "flex-start" }, leaf("key")]}>
       {side("minus", "إنقاص", value - 1, !!busy || value <= min)}
-      <View testID={testID} accessible accessibilityLabel={`${label}: ${value}`} style={{ minWidth: 44, height: 42, paddingHorizontal: 6, borderRadius: 14, backgroundColor: c.paper, alignItems: "center", justifyContent: "center" }}><L weight={700} size={17} maxFontSizeMultiplier={1.2} style={{ lineHeight: undefined, fontVariant: ["tabular-nums"] }}>{value.toLocaleString("en-US")}</L></View>
+      <View testID={testID} accessible accessibilityLabel={`${label}: ${shown}`} style={{ minWidth: 44, height: 42, paddingHorizontal: 6, borderRadius: 14, backgroundColor: c.paper, alignItems: "center", justifyContent: "center" }}><L weight={700} size={17} maxFontSizeMultiplier={1.2} style={{ lineHeight: undefined, fontVariant: ["tabular-nums"] }}>{shown}</L></View>
       {side("plus", "زيادة", value + 1, !!busy || (max !== undefined && value >= max))}
     </View>
   );

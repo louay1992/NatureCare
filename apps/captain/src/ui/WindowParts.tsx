@@ -125,7 +125,7 @@ export function TimePicker({ value, onChange, days = 1, far, label, testID }: { 
       <View style={{ flexDirection: "row-reverse", flexWrap: "wrap", alignItems: "center", gap: 10 }}>
         <L style={{ flexGrow: 1 }}>الساعة</L>
         <Quantity label="الساعة" value={hour} min={-1} onChange={(n) => set(turnHour(pick, n > hour ? 1 : -1))} />
-        <Quantity label="الدقائق" value={pick.minute} min={-1} onChange={(n) => set(turnMinute(pick, n > pick.minute ? 1 : -1))} />
+        <Quantity label="الدقائق" value={pick.minute} shown={String(pick.minute).padStart(2, "0")} min={-1} onChange={(n) => set(turnMinute(pick, n > pick.minute ? 1 : -1))} />
         <Chip label={half} name={`${half}، غيّره`} onPress={() => set(otherHalf(pick))} />
       </View>
     </View>

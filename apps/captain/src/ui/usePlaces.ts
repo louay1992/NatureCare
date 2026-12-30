@@ -2,11 +2,12 @@
 // when it is opened or driven to, and kept while the app is open.
 import { useEffect, useRef, useState } from "react";
 import type { FastJob } from "../domain/fast";
+import { titled } from "../domain/where";
 import { api } from "../services/api";
 
 export type Place = NonNullable<FastJob["destination"]>;
 /** «قرب الصيدلية، بناء 14، الطابق 3». */
-export const placeWords = (p: Place) => [p.landmark?.trim(), p.building?.trim() && `بناء ${p.building.trim()}`, p.floor?.trim() && `الطابق ${p.floor.trim()}`].filter(Boolean).join("، ");
+export const placeWords = (p: Place) => [p.landmark?.trim(), titled("بناء", p.building?.trim() ?? ""), titled("الطابق", p.floor?.trim() ?? "")].filter(Boolean).join("، ");
 export const placeLink = (p: Place) => `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(`${p.lat},${p.lng}`)}`;
 
 export function usePlaces({ open, offline }: { /** The order whose page is open, when its customer sent a place. */ open?: string; offline: boolean }) {

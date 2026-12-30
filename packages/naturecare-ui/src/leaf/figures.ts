@@ -24,6 +24,12 @@ export function sizeWithin(wide: number, room: number, most: number, letters = 1
   return Math.max(11, Math.min(most, Math.floor(room / (wide * letters))));
 }
 
+/** The letter size at which words stand in so many lines of `room`: `most` at best, never under `least`. A line of words is seldom filled to its end. */
+export const sizeInLines = (text: string, room: number, lines: number, most: number, least: number, letters = 1) => Math.max(Math.min(least, most), Math.min(most, Math.floor((room * lines) / (widthOf(text) * 1.25 * letters))));
+
+/** Whether an amount of this letter size would leave a name beside it hardly more than a word a line: it then stands under the name. */
+export const crowds = (amount: string, size: number, room: number) => widthOf(amount) * size > room * 0.45;
+
 /** The currency after a figure (or after the dots that hide one), and nothing else: «ل.س» in a sentence about the currency stays as it is. */
 const AFTER = /[\d•][\u00a0 ]ل\.س/;
 /** A text cut where the currency of an amount begins and ends: [words, currency, words, currency, …]. One piece when it holds no amount. */
