@@ -12,7 +12,9 @@ import { alikeOf, cashAnswer, confirmWords, gateOf, type Bagged } from "../domai
 import { take } from "../domain/stand";
 import { destination as savedDestination, fullAddress } from "../domain/location";
 import type { Preferences } from "../domain/preferences";
+import { shortOf } from "../domain/stock";
 import type { StockHold } from "../domain/supply";
+import type { TransferRow } from "../domain/transfers";
 import { needsOf, type Need } from "../domain/needs";
 import { cashDue, mapLink, money as amountWords, openStatuses, orderShareText } from "../domain/model";
 import { damascusDay, isDue, isPostponedAway, unseen, type Decision, type Followup, type RevisionAlert } from "../domain/operations34";
@@ -57,13 +59,13 @@ export type DayWindow =
 export type Stand = { order: Order; face: Face; listed: boolean };
 type Outside = {
   data?: Snapshot; work: Order[]; prefs: Preferences; now: number; readonly: boolean; busy: boolean; /** The order that is being saved. */ changing: string; currency: string; showShip: boolean; closedAt?: string | null; live: boolean;
-  replies?: Record<string, OrderReply>; followups: Map<string, { call?: Followup; postpone?: Followup }>; revisions: Map<string, RevisionAlert>; holds: Map<string, StockHold>; waits: Map<string, OrderWaitLine[]>; decisions: Map<string, Decision>; ready: ReadonlySet<string>; products: number; deposits: number; shipping: number;
+  replies?: Record<string, OrderReply>; followups: Map<string, { call?: Followup; postpone?: Followup }>; revisions: Map<string, RevisionAlert>; holds: Map<string, StockHold>; waits: Map<string, OrderWaitLine[]>; decisions: Map<string, Decision>; ready: ReadonlySet<string>; products: number; deposits: number; shipping: number; /** On their way from the company, not counted whole. */ transfers?: readonly TransferRow[];
   areas: Map<string, { name: string; province?: string | null }>; packing: { prepared: Prepared; save: (update: (saved: Prepared) => Prepared) => Promise<void>; draft: PackingDraft; setDraft: (draft: PackingDraft) => void; draftError: boolean; apply: (draft: PackingDraft) => Promise<void> };
   open: (window: DayWindow | null) => void; mutate: Parameters<typeof useDelivery>[0]["mutate"]; reread: () => Promise<unknown>; /** A delivery is recorded. */ delivered: (o: Order) => void; sun: boolean; onSun: () => void; savedAt?: string | number; /** A window stands over the page of the order. */ covered: boolean; stop: Stand | null; onStop: (stop: Stand | null) => void; savePrefs: (patch: Partial<Preferences>) => Promise<unknown>; refresh?: PageRefresh; say: (text: string, bad?: boolean, more?: { icon?: string; action?: { label: string; onPress: () => void }; high?: boolean }) => void;
   go: {
     details: (o: Order) => void; customer: (o: Order) => void; status: (o: Order) => void; plan: (o: Order) => void; give: (o: Order) => void; edit: (o: Order) => void; receipt: (o: Order) => void; ops: (kind: "call" | "postpone" | "decision" | "whatsapp" | "revision", o: Order) => void;
     payment: (o: Order, kind: "confirm" | "method") => void; hold: (o: Order) => void; wait: (o: Order) => void; dial: (o: Order) => void; whatsapp: (o: Order) => void; resume: (o: Order) => void; start: (o: Order) => void; restore: (o: Order) => void;
-    decide: (h: IncomingHandoff, accept: boolean) => Promise<unknown>; orders: (filter: string) => void; page: (page: "home" | "round" | "ring" | "exchanges" | "withdrawals" | "invest-deposits" | "supply") => void; peers: () => void; count: () => void; past: () => void; pickup: () => void; returns: () => void; shipping: () => void;
+    decide: (h: IncomingHandoff, accept: boolean) => Promise<unknown>; orders: (filter: string) => void; page: (page: "home" | "round" | "ring" | "exchanges" | "withdrawals" | "invest-deposits" | "supply") => void; peers: () => void; count: () => void; past: () => void; pickup: () => void; returns: () => void; shipping: () => void; /** One transfer, or their list. */ transfer: (id?: string) => void; /** His stock, on what ran out or what is about to. */ stock: (part: "out" | "low") => void;
     /** Read it again: something about it was saved outside. */ again: () => void;
     price: (o: Order, mode: "request" | "direct") => void; publicNote: (o: Order) => void; reply: (o: Order, start?: "settle") => void; ack: (o: Order, revision: number) => Promise<unknown>; withdrawGive: (id: string) => void; withdrawEdit: (id: string) => void;
   };
@@ -130,7 +132,7 @@ export function useDay(it: Outside) {
   const needs: Need[] = data ? needsOf({ memos,
     postponedDue: mine.filter((o) => openNow(o) && !!due(o)?.postpone && isDue(due(o)?.postpone, now)).map((order) => ({ order, postpone: due(order)!.postpone! })), incoming, calls: mine.filter((o) => openNow(o) && !!due(o)?.call && isDue(due(o)?.call, now)).map((order) => ({ order, call: due(order)!.call! })),
     ready: mine.filter((o) => it.ready.has(o.id)), replies: asked.map(({ order }) => ({ order, words: askWords(replies![order.id], now) })), waiting: mine.filter((o) => openNow(o) && !!it.waits.get(o.id)?.length).length, products: it.products, held: mine.filter((o) => openNow(o) && it.holds.has(o.id) && !it.waits.get(o.id)?.length).length,
-    exchanges: data.exchangeAttention || undefined, peers: data.peerAttention || undefined, withdrawals: data.withdrawals?.open.length || undefined, deposits: it.deposits || undefined, shipping: it.shipping || undefined,
+    exchanges: data.exchangeAttention || undefined, peers: data.peerAttention || undefined, withdrawals: data.withdrawals?.open.length || undefined, deposits: it.deposits || undefined, shipping: it.shipping || undefined, transfers: it.transfers, stock: data.captain.warehouse_id ? shortOf(data.stock, Number(data.settings.low_stock || 3)) : undefined,
     later: { today: later.filter((o) => dayOf(o) === today).length, tomorrow: later.filter((o) => dayOf(o) === tomorrow).length }, now,
   }) : [];
   const need = (n: Need) => {
@@ -146,6 +148,8 @@ export function useDay(it: Outside) {
     else if (n.key === "deposits") go.page("invest-deposits");
     else if (n.key === "shipping") go.shipping();
     else if (n.key === "peers") go.peers();
+    else if (n.key === "transfers") go.transfer(n.transfer);
+    else if (n.key === "stock") go.stock(n.part ?? "out");
   };
   const photo = (item: Item) => { const found = orderPhoto(item, data?.stock.find((row) => row.product_id === item.product_id)); return found && !found.mismatch ? { uri: found.uri } : null; };
   const round: HomeRound = {

@@ -1161,11 +1161,11 @@ async function unfoldQuick(page, id) {
     await page.waitForTimeout(300);
     await page.screenshot({ path: path.join(out, "today-360.png") });
     await page.setViewportSize({ width: 390, height: 844 });
-    // 3.3.0: the stock alert tells out of stock from low, shows what is free, and opens the stock tab on it.
-    const alert=home.getByTestId("today-stock-alert");
-    await alert.getByText("منتجات نفدت من مستودعك",{exact:true}).waitFor();
-    await alert.getByText("نفد · منتج واحد",{exact:true}).waitFor();
-    await alert.getByText("منتج نفد",{exact:true}).waitFor();
+    // «ينتظرك» names what he cannot give any more, and opens his stock on it.
+    await page.getByTestId("phase-round").click();
+    const alert=home.getByTestId("need-stock");
+    await alert.getByText("منتج نفد: لا متاح منه",{exact:true}).waitFor();
+    await alert.getByText("وصنف واحد قارب على النفاد",{exact:true}).waitFor();
     assert.equal(await home.getByText("شغلك مرتب",{exact:true}).count(),0,"the calm card must not sit above what needs action");
     // The private-sale label is whole, never «بيع خا…».
     const saleLabel=await page.getByTestId("tab-sale").evaluate((el)=>{const t=[...el.querySelectorAll("div,span")].find((n)=>n.textContent==="بيع خاص"&&!n.children.length);return t?{w:t.scrollWidth,c:t.clientWidth}:null;});

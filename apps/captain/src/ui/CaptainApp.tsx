@@ -1674,9 +1674,9 @@ function AppContent() {
   const quiet = (work: () => Promise<unknown>, message: string) => run(work, message, false).catch(() => {});
   const cartSum = cartTotals(cart, prefs.privateProfit), cartGift = saleGift ? saleBasket(cart, saleTiers)?.gifts.find((g) => g.product_id === saleGift)?.tier_id ?? null : null;
   const saleTotal = cartSum.total - (saleOrderOffer(cart, saleOrderTiers, cartGift)?.discount ?? 0);
-  const sentToHim = useIncoming(data?.owner, !!data?.captain.warehouse_id && !model.readonly && ["stock", "stock-invoices", "stock-transfers", "peer-transfers"].includes(screen));
+  const sentToHim = useIncoming(data?.owner, !!data?.captain.warehouse_id && !model.readonly && ["home", "stock", "stock-invoices", "stock-transfers", "peer-transfers"].includes(screen), data?.savedAt);
   // The three parts of «المخزون» are pages of one place: this strip stands on the leaf of each.
-  const incoming = sentToHim === undefined ? undefined : sentToHim + (data?.peerAttention ?? 0);
+  const incoming = sentToHim && sentToHim.length + (data?.peerAttention ?? 0);
   const stockTab = (key: StockTab) => { if (key === screen) return; setTransferTarget(undefined); navigate(key, "fade"); };
   const stockStrip = <StockStrip value={screen === "stock-transfers" || screen === "stock-invoices" ? screen : "stock"} incoming={incoming} onChange={stockTab} />;
   const asksCompany = data?.holds !== undefined && !model.readonly, withPeers = !!data?.peerAvailable && !model.readonly;
@@ -1700,7 +1700,7 @@ function AppContent() {
   const toOrders = (to: OrderFilter) => { setOverlay(null); setQuery(null); setFilter(to); navigate("orders"); };
   const day = useDay({
     data: data ?? undefined, work, prefs, now, readonly: model.readonly, busy: model.busy, changing: changingOrder ?? "", currency, showShip, closedAt: roundClosed.at, live: screen === "home" || overlay?.kind === "day" || deliveryVisible || !!stop,
-    replies: customerReplies || undefined, followups: byOrder, revisions: revByOrder, holds: holdByOrder, waits: waitOrders, decisions: decByOrder, ready: readyOrders, products: pickupCount(pickup), deposits: invest.open, shipping: showShip ? shippingNeedsYou : 0, areas: areaById,
+    replies: customerReplies || undefined, followups: byOrder, revisions: revByOrder, holds: holdByOrder, waits: waitOrders, decisions: decByOrder, ready: readyOrders, products: pickupCount(pickup), deposits: invest.open, shipping: showShip ? shippingNeedsYou : 0, transfers: sentToHim, areas: areaById,
     packing: { prepared: model.prepared, save: model.savePrepared, draft: model.packingDraft, setDraft: model.setPackingDraft, draftError: model.draftError, apply: model.applyPackingDraft },
     open: openDay, savePrefs: (patch) => model.savePreferences(patch).catch((e) => { show((e as Error).message, true); throw e; }), refresh: refreshControl, say: show, mutate: model.mutate, reread: model.refresh, delivered: (o) => leaves(o, "delivered"), savedAt, sun: sunny, onSun: () => setSunFor(sunny ? "" : stop?.order.id ?? ""), covered: !!top, stop, onStop: setStop,
     go: {
@@ -1711,7 +1711,7 @@ function AppContent() {
       resume: (o) => void resume(o), start: (o) => changeStatus(o, "in_delivery"), restore: (o) => changeStatus(o, "assigned"),
       decide: (h, accept) => quiet(() => api.decideHandoff(h.id, accept), accept ? `الطلب ${h.order_no} صار في طلباتك` : `أعدت الطلب ${h.order_no} إلى ${h.from}`), orders: (to) => toOrders(to as OrderFilter),
       page: (to) => (to === "supply" ? openSupply("home") : navigate(to)), peers: () => openPeer(), count: () => navigate("round"), past: () => navigate("round"), pickup: () => setOverlay({ kind: "pickup" }), returns: () => toOrders("returned"),
-      shipping: () => { chooseMode("shipping"); navigate("orders"); }, again: () => { void refreshControl.onRefresh?.(); },
+      shipping: () => { chooseMode("shipping"); navigate("orders"); }, transfer: openTransfer, stock: (part) => { navigate("stock"); setStockFilter(part); }, again: () => { void refreshControl.onRefresh?.(); },
       price: (order, mode) => setOverlay({ kind: "price", order, priceMode: mode }), publicNote: (order) => setOverlay({ kind: "public-note", order }), reply: (order, start) => setOverlay({ kind: "reply", order, start }),
       ack: async (order, revision) => {
         try { await api.ackRevision(order.id, revision); } catch (e) { show((e as Error).message, true); throw e; }
@@ -2089,7 +2089,7 @@ function AppContent() {
     else if (screen === "peer-transfers")
       page = <PeerTransfers key={data.owner + ":" + data.captain.id} captainId={data.captain.id}
         ownerId={data.owner} readonly={model.readonly} hidden={prefs.hideBalance} initialKind={peerKind} initialId={peerId}
-        initialRequestId={peerRequestId} start={peerStart} company={sentToHim} onHand={onHand} onCompany={data.captain.warehouse_id ? () => openTransfer() : undefined}
+        initialRequestId={peerRequestId} start={peerStart} company={sentToHim?.length} onHand={onHand} onCompany={data.captain.warehouse_id ? () => openTransfer() : undefined}
         onBack={() => navigateBack(peerBack)} onChanged={() => { void model.refresh(); }} />;
     else if (screen === "supply")
       page = <SupplyScreen key={data.owner} warehouse={data.captain.warehouse_id!} captain={data.captain.id} readonly={model.readonly} product={supplyProduct} onBack={() => navigateBack(supplyBack)}

@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  localStockPage, looksLikeBarcode, productRow, narrowRows, movementReference, movementTitle, normalizeBarcode, signedQty, validBarcode, validStockPage,
+  localStockPage, looksLikeBarcode, productRow, narrowRows, movementReference, movementTitle, normalizeBarcode, shortOf, signedQty, validBarcode, validStockPage,
 } from "../src/domain/stock.ts";
 import type { Stock } from "../src/domain/types.ts";
 
@@ -89,4 +89,10 @@ test("rows already shown are narrowed to a new filter at once", () => {
   assert.deepEqual(narrowRows(rows, { state: "low" }).map((r) => r.name), ["زيت الأرغان"]);
   assert.deepEqual(narrowRows(rows, { category: "الزيوت", search: "اللوز" }).map((r) => r.name), ["زيت اللوز"]);
   assert.deepEqual(narrowRows(rows, { grouped: true }).map((r) => r.category), ["الزيوت", "الزيوت", "العناية", null]);
+});
+
+test("what he ran out of and what is about to end are named in the order of his stock", () => {
+  assert.deepEqual(shortOf(stock, 3), { out: ["صابون الزيتون"], low: ["زيت الأرغان"] });
+  assert.deepEqual(shortOf([item("ب", 1), item("أ", 4, { reserved: 4 }), item("ج", 0)], 3), { out: ["أ", "ج"], low: ["ب"] }, "what is all promised cannot be given either");
+  assert.deepEqual(shortOf([], 3), { out: [], low: [] });
 });

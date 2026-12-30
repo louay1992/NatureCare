@@ -148,6 +148,11 @@ export function localStockPage(stock: Stock[], low: number, f: StockFilters = {}
     rows: shown.slice(offset, offset + size),
   };
 }
+/** What he cannot give any more and what is about to end, by name, as his stock lists them: the day's page says it in one line. */
+export function shortOf(stock: Stock[], low: number) {
+  const { rows } = localStockPage(stock, low, {}, 0, stock.length), of = (state: StockState) => rows.filter((r) => r.state === state).map((r) => r.name);
+  return { out: of("out"), low: of("low") };
+}
 /**
  * While the server answers a new filter, the rows already shown are narrowed to it at once, so the list never shows
  * what the captain just filtered out; the server's page then replaces them (with the rows of later pages too).
