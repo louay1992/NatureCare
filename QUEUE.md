@@ -11,7 +11,7 @@
 ```json
 {
   "protocol": "NC-CI/1",
-  "revision": 9,
+  "revision": 10,
   "frozen": true,
   "handshake": {
     "round": "NC-20261230-01",
@@ -21,7 +21,7 @@
   },
   "transport": {
     "chatgptTest": "NC-20261230-01",
-    "confirmed": null
+    "confirmed": "NC-20261230-01"
   },
   "coordination": [
     {
