@@ -2186,7 +2186,7 @@ async function unfoldQuick(page, id) {
     );
     await page.getByTestId("delivery-receipt").waitFor();
     await page.screenshot({ path: path.join(out, "delivery-receipt.png") });
-    await page.getByRole("button", { name: "إغلاق", exact: true }).click();
+    await page.getByTestId("receipt-close").click();
     await page.getByTestId("delivery-receipt").waitFor({ state: "detached" });
     await page.getByTestId("tab-account").click();
     await page

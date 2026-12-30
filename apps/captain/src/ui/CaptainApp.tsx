@@ -68,7 +68,9 @@ import {
 } from "./primitives";
 import { Login } from "./Login";
 import { activeTab, backLabel as backLabelTo, backTarget, hiddenDestinations, isPlace, openedFrom, pageNames, parseTabs, placeOf, placeOrder, tabCatalog } from "../domain/navigation";
-import { dayCount } from "../domain/day";
+import { dayCount, deliveredThisRound } from "../domain/day";
+import { nameParts, placeOf as customerPlace } from "../domain/pocket";
+import { amountOf, rowTone, sameBuilding, type Known } from "../domain/stand";
 import { Pocket } from "./Pocket";
 import { HouseToolsProvider, NEWS_OVER_BAR, NEWS_OVER_EDGE, OldPage, Shell } from "./Shell";
 import { drawsItself } from "./ownPages";
@@ -248,7 +250,7 @@ type Overlay =
   | { kind: "wait"; order: Order; priceMode?: undefined }
   | { kind: "pickup" }
   | { kind: "cart" }
-  | { kind: "receipt"; order: Order; priceMode?: undefined }
+  | { kind: "receipt"; order: Order; /** He has just delivered it, and what he owed before it. */ fresh?: { owed?: number }; priceMode?: undefined }
   // `hold` is the one the sheet opened with: a background refresh that clears it mid-check does not swap the sheet away.
   | { kind: "hold"; order: Order; priceMode?: undefined; hold?: StockHold }
   | { kind: "call" | "postpone" | "outcome" | "decision" | "whatsapp" | "revision"; order: Order; priceMode?: undefined; conflict?: boolean }
@@ -1239,6 +1241,7 @@ function AppContent() {
     }
     const doIt = async () => {
       let deliveredAt: string | undefined;
+      const owedBefore = data?.balance ? Number(data.balance.balance) : undefined;
       let scheduled: Followup | undefined;
       let missedReminder = false;
       let missedNote = false;
@@ -1305,7 +1308,7 @@ function AppContent() {
           { kind: "order", id: o.id },
         );
         if (status === "delivered")
-          setOverlay({ kind: "receipt", order: { ...o, status: "delivered", delivered_at: deliveredAt ?? new Date().toISOString() } });
+          setOverlay({ kind: "receipt", fresh: { owed: owedBefore }, order: { ...o, status: "delivered", delivered_at: deliveredAt ?? new Date().toISOString() } });
         // A closed address has no WhatsApp text of its own: the note she reads on her order says it.
         else if (attempt?.result === "address_closed") {
           if (missedNote) show("حُفظ أن العنوان مغلق. تعذّر حفظ ملاحظة الزبون، أعد كتابتها من تفاصيل الطلب.", true);
@@ -2910,6 +2913,16 @@ function AppContent() {
       signals={(o) => ({ stopped: pausedOrder(customerReplies?.[o.id]), held: holdByOrder.has(o.id) || !!waitOrders.get(o.id)?.length, changed: unseen(revByOrder.get(o.id)) })}
       onCustomer={(o) => setOverlay({ kind: "door", order: o })} onOrder={(o) => setOverlay({ kind: "details", order: o })} onReceipt={(o) => setOverlay({ kind: "receipt", order: o })}
       onSale={() => { setOverlay(null); navigate("sale"); }} onSections={() => { setOverlay(null); navigate("hub"); }} onClose={() => setOverlay(null)} />;
+    if (overlay.kind === "receipt") {
+      const done = overlay.order, n = nextAfter(done), all = work.map((o) => (o.id === done.id ? done : o)), day = { closedAt: roundClosed.at, postponed: (o: Order) => isPostponedAway(byOrder.get(o.id), now), now };
+      const known: Known | undefined = n && { reply: customerReplies?.[n.id], hold: holdByOrder.has(n.id), wait: waitOrders.get(n.id), hidden: prefs.hideBalance };
+      return <DeliveryReceipt key={done.id} order={done} currency={currency} captain={data.captain.name} fresh={!!overlay.fresh} hidden={prefs.hideBalance} closeRef={overlayClose}
+        custody={overlay.fresh?.owed != null && data.balance ? { before: overlay.fresh.owed, now: Number(data.balance.balance) } : undefined}
+        round={deliveredThisRound(all, day.closedAt, day.now).some((o) => o.id === done.id) ? dayCount(all, day) : undefined}
+        next={n && known ? { order: n, name: nameParts(n.customer_name, all.map((o) => o.customer_name)), place: customerPlace(n, n.area_id ? areaById.get(n.area_id)?.name : null), near: sameBuilding(done, [n]).length > 0,
+          amount: amountOf(n, known, (v) => money(v, "").trim()).text, tone: rowTone(n, known) } : undefined}
+        onNext={() => setOverlay(n ? { kind: "details", order: n } : null)} onOrder={() => setOverlay({ kind: "details", order: done })} onClose={() => setOverlay(null)} />;
+    }
     if (overlay.kind === "my-sales" || overlay.kind === "sale") {
       const sale = overlay.kind === "sale" ? overlay : null, list = !sale || sale.mine;
       return (
@@ -3183,8 +3196,6 @@ function AppContent() {
               ? "سلة المنتجات"
                 : overlay.kind === "handoff"
                   ? "إسناد الطلب لكابتن آخر"
-                  : overlay.kind === "receipt"
-                    ? "إيصال التسليم"
                     : overlay.priceMode === "direct"
                       ? "تعديل أسعار المنتجات"
                       : "طلب تعديل الإجمالي"
@@ -3243,18 +3254,6 @@ function AppContent() {
             }}
           />
 
-        ) : overlay.kind === "receipt" ? (
-          <DeliveryReceipt
-            order={overlay.order}
-            currency={currency}
-            captain={data.captain.name}
-            hasNext={Boolean(nextAfter(overlay.order))}
-            onNext={() => {
-              const n = nextAfter(overlay.order);
-              setOverlay(n ? { kind: "details", order: n } : null);
-            }}
-            onClose={() => setOverlay(null)}
-          />
         ) : (
           <PriceForm
             key={overlay.order.id + overlay.priceMode}
