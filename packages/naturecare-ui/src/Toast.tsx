@@ -12,7 +12,8 @@
 // live in the provider, so a toast shown inside a sheet outlives the sheet, and a card that changes host keeps its
 // clock (toast.ts): no second drop-in, no fresh timer.
 import React, { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { Animated, Platform, Pressable, Text, View } from "react-native";
+import { Animated, Platform, Pressable, View } from "react-native";
+import { Text } from "./internal";
 import { landRun } from "./readableFade";
 import { StateGlyph } from "./StateGlyph";
 import { duration, ease, native } from "./motion";

@@ -22,6 +22,7 @@ import Reanimated, { FadeOut, LinearTransition, ReduceMotion } from "react-nativ
 import * as Haptics from "expo-haptics";
 import { Landing, duration, ease, landRun } from "@naturecare/ui";
 import { Button, Empty, Icon, RollingNumber, SegmentTabs, Sheet, StatusBadge, Text, toneColors, UiContext, useMotion, useTheme, type Tone } from "./primitives";
+import { lineOf } from "./face";
 import { HoldToConfirm } from "./DeliveryConfirm";
 import { PullRefresh, Stagger } from "./motion";
 import { ListLoading } from "./Loading";
@@ -606,7 +607,7 @@ function Summary({ counts, status, refreshing, disabled, failure, onRefresh }: {
   const { prefs } = useContext(UiContext);
   const { fontScale } = useWindowDimensions();
   // The status line is two lines tall whatever it says (and at least the 48-point button), so a failure never moves the list.
-  const statusHeight = Math.max(48, Math.ceil(2 * 13 * 1.7 * (prefs.font === "large" ? 1.15 : 1) * fontScale) + 2);
+  const statusHeight = Math.max(48, Math.ceil(2 * lineOf(13) * (prefs.font === "large" ? 1.15 : 1) * fontScale) + 2);
   return (
     <View testID="invest-summary" style={{ backgroundColor: colors.navy, borderRadius: 24, paddingHorizontal: 20, paddingVertical: 18, gap: 14,
       borderWidth: colors.dark ? 1 : 0, borderColor: colors.border }}>
@@ -914,7 +915,7 @@ function DepositSheet({
   // Large text on a small phone: the footer keeps only what acts (the header's «إغلاق» goes back).
   const largeText = fontScale * (prefs.font === "large" ? 1.15 : 1) >= 1.15;
   // The hint keeps two lines whatever it says, so the confirm under it never moves while he types.
-  const hintHeight = Math.ceil(2 * 13 * 1.7 * (prefs.font === "large" ? 1.15 : 1) * fontScale) + 2;
+  const hintHeight = Math.ceil(2 * lineOf(13) * (prefs.font === "large" ? 1.15 : 1) * fontScale) + 2;
   // Android Back goes one step back: from the decline step to the request, otherwise it closes the sheet (the way it
   // opened), never the screen behind it; it waits while an answer is on its way.
   useEffect(() => {

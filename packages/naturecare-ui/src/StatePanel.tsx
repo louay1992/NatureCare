@@ -2,7 +2,8 @@
 // Problem panels are announced politely; empty panels are not. The panel rises in once when it appears (it replaces a
 // skeleton or a list), and reduced motion shows it in place. The app passes its own icon (lucide) and its own button.
 import React, { useEffect, useRef, type ReactNode } from "react";
-import { Animated, Text, View } from "react-native";
+import { Animated, View } from "react-native";
+import { Text } from "./internal";
 import { landRun } from "./readableFade";
 import { duration, ease, native } from "./motion";
 import { useReduceMotion, useUITheme } from "./theme";

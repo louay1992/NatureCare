@@ -8,6 +8,7 @@ import * as SplashScreen from "expo-splash-screen";
 import { SafeAreaProvider, useSafeAreaInsets } from "react-native-safe-area-context";
 import { defaults, themeIds, type Preferences } from "../domain/preferences";
 import { Card, Icon, Text, UiContext, useSystemReducedMotion, useTheme } from "../ui/primitives";
+import { fontFiles } from "../ui/fonts";
 import { peerReviewBlock } from "./review-guard";
 
 type Side = "sender" | "receiver";
@@ -21,10 +22,7 @@ const densities = ["comfortable", "compact", "dense"] as const;
 
 export default function PeerReview() {
   const block = peerReviewBlock(Constants.expoConfig?.extra?.delivery);
-  const [ready, fontError] = useFonts({
-    Arabic: require("../../assets/fonts/Arabic-Regular.ttf"),
-    ArabicBold: require("../../assets/fonts/Arabic-Bold.ttf"),
-  });
+  const [ready, fontError] = useFonts(fontFiles);
   useEffect(() => {
     if (ready || fontError) void SplashScreen.hideAsync().catch(() => {});
   }, [ready, fontError]);

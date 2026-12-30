@@ -19,6 +19,7 @@ import {
   KeyboardAvoidingView,
   Keyboard,
   ScrollView,
+  PixelRatio,
   useWindowDimensions,
   AccessibilityInfo,
   type TextProps,
@@ -36,6 +37,9 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { landRun, duration as motionDuration, ease } from "@naturecare/ui";
 import { defaults, type Preferences } from "../domain/preferences";
 import { palettes, type Palette } from "./palettes";
+import { family } from "./fonts";
+import { REACH, faceOf, lineOf } from "./face";
+import { roomStyle } from "@naturecare/ui/src/textRoom";
 import paths from "./icon-paths.json";
 /** Horizontal strip for RTL: starts at the right edge, and fades its edges where more chips hide (Dqnamo Scroll Fade List, roadmap ع4). */
 export function RtlStrip({ fade, ...props }: ScrollViewProps & { fade?: string }) {
@@ -133,11 +137,9 @@ export function useSystemReducedMotion() {
 // smaller size up front. adjustsFontSizeToFit stays as a second guard where the platform supports it (not on the web).
 export function fitFont(text: string, base: number) {
   const n = text.length;
-  return Math.round(base * (n <= 13 ? 1 : n <= 17 ? 0.85 : n <= 21 ? 0.72 : 0.6));
+  return Math.round(base * (n <= 13 ? 1 : n <= 17 ? 0.76 : n <= 21 ? 0.64 : 0.54));
 }
 
-// The Arabic face has no Latin letters. Android falls back to Roboto by itself; the web needs the stack spelled out (roadmap ع8).
-const family = (name: string) => (Platform.OS === "web" ? `${name}, Roboto, "Segoe UI", "Noto Sans", Arial, sans-serif` : name);
 /**
  * A bottom-bar label. It stays on one line and shrinks to fit its slot rather than wrap or cut off ("بيع خا…" on a
  * narrow phone with large system text); the system text size is capped so five slots still fit at 360dp.
@@ -160,10 +162,11 @@ export function Text({ style, ...props }: TextProps) {
   const { s } = useTheme();
   const flat = StyleSheet.flatten(style),
     scale = prefs.font === "large" ? 1.15 : 1;
-  const fontSize = (flat?.fontSize || 16) * scale;
-  // NatureCare Arabic (Noto Sans Arabic): the bold face is its own family, so no synthetic weight is added on top.
-  const weight = String(flat?.fontWeight ?? (StyleSheet.flatten(s.text) as { fontWeight?: string }).fontWeight ?? "400");
-  const bold = ["600", "700", "800", "900", "bold"].includes(weight);
+  const size = flat?.fontSize || 16, fontSize = size * scale;
+  // A line of its own is kept unless the letters would run into each other.
+  const lineHeight = (flat?.lineHeight ? Math.max(flat.lineHeight, size * 1.2) : lineOf(size)) * scale;
+  // The phone's own letter size comes on top of both.
+  const system = props.allowFontScaling === false ? 1 : Math.min(PixelRatio.getFontScale(), props.maxFontSizeMultiplier || Infinity);
   return (
     <NativeText
       // Android's high-quality line breaking measures joined Arabic runs narrower than they draw, so the last word of a
@@ -174,14 +177,8 @@ export function Text({ style, ...props }: TextProps) {
       style={[
         s.text,
         style,
-        {
-          fontSize,
-          fontFamily: flat?.fontFamily || family(bold ? "ArabicBold" : "Arabic"),
-          fontWeight: "normal",
-          // Noto Sans Arabic glyphs are about 1.67em tall: a shorter line clips them on Android and spills
-          // outside their box. Every line is at least 1.7 times the font size.
-          lineHeight: Math.max(flat?.lineHeight || 0, (flat?.fontSize || 16) * 1.7) * scale,
-        },
+        { fontSize, lineHeight, fontFamily: flat?.fontFamily || family(faceOf(flat?.fontWeight)), fontWeight: "normal" },
+        roomStyle(flat, fontSize * system, lineHeight * system, REACH),
       ]}
     />
   );

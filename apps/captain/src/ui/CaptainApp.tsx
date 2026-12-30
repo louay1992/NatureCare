@@ -74,6 +74,7 @@ import { RoundCloseScreen, roundLeft, useRoundClosed } from "./RoundClose";
 import { FollowupPreferences } from "./FollowupPrefs";
 import { AnimatedLogo, CaptainBoot } from "./AnimatedLogo";
 import { KitBridge } from "./KitBridge";
+import { fontFiles } from "./fonts";
 import { BiometricGate } from "./BiometricGate";
 import { CaptainTelecom } from "./CaptainTelecom";
 import { biometric } from "../services/biometric";
@@ -3898,11 +3899,7 @@ export default function CaptainApp({
 }: {
   children?: React.ReactNode;
 }) {
-  // The NatureCare Arabic face (Noto Sans Arabic, OFL) is ready before the first frame; the splash covers the wait.
-  const [fontsReady, fontError] = useFonts({
-    Arabic: require("../../assets/fonts/Arabic-Regular.ttf"),
-    ArabicBold: require("../../assets/fonts/Arabic-Bold.ttf"),
-  });
+  const [fontsReady, fontError] = useFonts(fontFiles);
   useEffect(() => {
     if (fontsReady || fontError) void SplashScreen.hideAsync().catch(() => {});
   }, [fontsReady, fontError]);

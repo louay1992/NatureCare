@@ -2,10 +2,9 @@
 // the shared toasts once for the whole app.
 import React, { useMemo, type ReactNode } from "react";
 import { NatureCareUIProvider, ToastProvider, type UITheme } from "@naturecare/ui";
-import { Platform } from "react-native";
 import { useMotion, useTheme, UiContext } from "./primitives";
-
-const family = (name: string) => (Platform.OS === "web" ? `${name}, Roboto, "Segoe UI", "Noto Sans", Arial, sans-serif` : name);
+import { family } from "./fonts";
+import { REACH } from "./face";
 
 export function KitBridge({ children, topInset = 0 }: { children: ReactNode; topInset?: number }) {
   const { colors } = useTheme();
@@ -16,7 +15,7 @@ export function KitBridge({ children, topInset = 0 }: { children: ReactNode; top
     brand: colors.primary, brandSoft: colors.soft, onBrand: "#FFFFFF", gold: colors.accent, goldSoft: colors.soft, goldInk: colors.text,
     success: colors.green, successSoft: colors.successFill, warning: colors.warning, warningSoft: colors.warningFill,
     danger: colors.red, dangerSoft: colors.dangerFill, info: colors.info, infoSoft: colors.infoFill,
-    scrim: "rgba(8,30,18,0.70)", font: { regular: family("Arabic"), bold: family("ArabicBold") },
+    scrim: "rgba(8,30,18,0.70)", font: { regular: family("Arabic"), bold: family("ArabicBold"), reach: REACH },
     density: prefs.cardDensity === "comfortable" ? "comfortable" : "compact",
     textScale: prefs.font === "large" ? 1.15 : 1,
     // «ليل عميق» keeps a light green for text and its deeper action green for filled surfaces under white text.

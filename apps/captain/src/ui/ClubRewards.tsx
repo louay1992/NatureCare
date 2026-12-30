@@ -12,6 +12,7 @@ import React, { useCallback, useContext, useEffect, useMemo, useRef, useState } 
 import { AccessibilityInfo, Animated, BackHandler, Easing, Image, Linking, Platform, Pressable, ScrollView, Text as NativeText, View, useWindowDimensions } from "react-native";
 import * as Haptics from "expo-haptics";
 import { Accordion, Button, CopyButton, Empty, Icon, RollingNumber, SegmentTabs, Sheet, StatusBadge, Text, toneColors, UiContext, useMotion, useTheme } from "./primitives";
+import { lineOf } from "./face";
 import { HoldToConfirm } from "./DeliveryConfirm";
 import { PullRefresh, Stagger } from "./motion";
 import { ListLoading } from "./Loading";
@@ -245,7 +246,7 @@ function Summary({ counts, refreshing, disabled, failure, onRefresh }: {
   const { prefs } = useContext(UiContext);
   const { fontScale } = useWindowDimensions();
   // The status line is two lines tall whatever it says (and at least the 48-point button), so a failure never moves the list.
-  const statusHeight = Math.max(48, Math.ceil(2 * 13 * 1.7 * (prefs.font === "large" ? 1.15 : 1) * fontScale) + 2);
+  const statusHeight = Math.max(48, Math.ceil(2 * lineOf(13) * (prefs.font === "large" ? 1.15 : 1) * fontScale) + 2);
   return (
     <View testID="club-summary" style={{ backgroundColor: colors.navy, borderRadius: 24, paddingHorizontal: 20, paddingVertical: 18, gap: 14,
       borderWidth: colors.dark ? 1 : 0, borderColor: colors.border }}>

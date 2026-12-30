@@ -3,6 +3,7 @@
 // shared component reads from here. Layout is right-to-left by hand (row-reverse, right-aligned text), as in both apps.
 import React, { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { AccessibilityInfo, type ImageSourcePropType } from "react-native";
+import type { Reach } from "./textRoom";
 
 /** An app's own artwork of the flower (the customer app, owner, 25 December 2026): one picture for the mark, the same
  *  picture in three rings that lie over each other exactly (heart, inner leaves, outer leaves), and one leaf alone. */
@@ -21,7 +22,8 @@ export type UITheme = {
   scrim: string;
   /** xl: sheets (the app's own sheet corners); falls back to lg. */
   radius: { sm: number; md: number; lg: number; xl?: number };
-  font: { regular?: string; bold?: string; /** Asked of a bold line beside its own face, for letters that face lacks. */ boldWeight?: "700" };
+  font: { regular?: string; bold?: string; /** Asked of a bold line beside its own face, for letters that face lacks. */ boldWeight?: "700";
+    /** A face whose letters go past their line says how far, and every text of the kit gets that room (textRoom.ts). */ reach?: Reach };
   /** Card density chosen by the user in the app (compact cards use tighter padding). */
   density: "comfortable" | "compact";
   /** The app's own text size (the captain's «كبير» is 1.15); shared text is sized by it. Defaults to 1. */

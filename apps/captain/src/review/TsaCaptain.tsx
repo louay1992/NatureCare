@@ -13,6 +13,7 @@ import type { Order } from "../domain/types";
 import { defaults } from "../domain/preferences";
 import { Button, Card, Icon, Sheet, Text, UiContext, useSystemReducedMotion, useTheme } from "../ui/primitives";
 import { KitBridge } from "../ui/KitBridge";
+import { fontFiles } from "../ui/fonts";
 import { PaymentRequestsScreen, type RequestService } from "../ui/PaymentRequests";
 import { ManagedPaymentSheet, type PaymentSimulation } from "../ui/ManagedPaymentSheet";
 import { AtDoor } from "../ui/FieldStop";
@@ -177,7 +178,7 @@ function Review({ toggle }: { toggle: () => void }) {
 export default function TsaCaptain() {
   const [dark, setDark] = useState(false);
   const reduced = useSystemReducedMotion();
-  const [fonts, failed] = useFonts({ Arabic: require("../../assets/fonts/Arabic-Regular.ttf"), ArabicBold: require("../../assets/fonts/Arabic-Bold.ttf") });
+  const [fonts, failed] = useFonts(fontFiles);
   if (Platform.OS !== "web" || process.env.EXPO_PUBLIC_TSA_REVIEW !== "1" || (!fonts && !failed)) return null;
   return <GestureHandlerRootView style={{ flex: 1 }}><SafeAreaProvider>
     <UiContext.Provider value={{ prefs: { ...defaults, theme: dark ? "night" : "cedar" }, motion: !reduced, blurTarget: null }}>

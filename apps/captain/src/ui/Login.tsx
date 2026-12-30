@@ -16,6 +16,7 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { LinearGradient } from "expo-linear-gradient";
 import { Text, Icon, Button, useTheme, useMotion } from "./primitives";
+import { family } from "./fonts";
 import { AnimatedLogo } from "./AnimatedLogo";
 import { FocusGlow } from "@naturecare/ui";
 export function Login({
@@ -234,7 +235,7 @@ export function Login({
                     onBlur={() => setFocused(null)}
                     returnKeyType="go"
                     onSubmitEditing={submit}
-                    style={{ flex: 1, minHeight: 52, fontSize: 16, fontFamily: "Arabic", color: colors.text, textAlign: "left" }}
+                    style={{ flex: 1, minHeight: 52, fontSize: 16, fontFamily: family("Arabic"), color: colors.text, textAlign: "left" }}
                   />
                 </View>
                 </FocusGlow>

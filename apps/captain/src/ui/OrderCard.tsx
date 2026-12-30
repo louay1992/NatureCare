@@ -22,6 +22,7 @@ import {
 import * as Clipboard from "expo-clipboard";
 import * as Haptics from "expo-haptics";
 import { Text, Icon, useTheme, useMotion, UiContext, Motion, toneColors, fitFont } from "./primitives";
+import { lineOf } from "./face";
 import { useAnimatedValue } from "./animation";
 import { SwipeActions } from "@naturecare/ui/src/SwipeActions";
 import { CustomerChannelMark, DuplicateMark, duplicateNumbers, ease, isCustomerChannel, isTrustedCustomer, TrustedMark } from "@naturecare/ui";
@@ -516,7 +517,7 @@ export function OrderCard({
               {orderNumber}
               <Text testID={"card-name-"+o.id} style={{fontWeight:"700",fontSize:dense?15:17,flexShrink:1}}>{o.customer_name}</Text>
               {expressLabel}
-              {statusShown&&<Text style={{fontSize:12,color:t.ink,backgroundColor:t.fill,fontWeight:"700",paddingHorizontal:6,borderRadius:7}}>{k.label}</Text>}
+              {statusShown&&<Text style={{fontSize:12,color:t.ink,backgroundColor:t.fill,fontWeight:"700",paddingHorizontal:7,paddingVertical:3,borderRadius:8}}>{k.label}</Text>}
               <TrustedMark variant="icon" trusted={isTrustedCustomer(o)} play={shippingVisible} testID={"trusted-"+o.id}/>
               <CustomerChannelMark variant="icon" customer={isCustomerChannel(o)} play={shippingVisible} testID={"channel-"+o.id}/>
             </Pressable>
@@ -558,7 +559,7 @@ export function OrderCard({
         <Pressable accessibilityRole="button" accessibilityLabel={"تفاصيل الطلب " + o.order_no} onLongPress={()=>holdUntilRelease(openMenu)} delayLongPress={400} onPress={e=>{if(isTap(e))onDetail(o)}} style={{ flex: stackedAmount ? undefined : 1, minWidth: 0, minHeight: 44, paddingVertical: dense ? 2 : 6, paddingHorizontal: 6, justifyContent: "center" }}>
           {/* Never cut: the name is how the captain tells orders apart. */}
           <View style={[s.row, { gap: 4 }]}>
-            <Text testID={"card-name-" + o.id} style={[styles.name, { fontSize: nameSize, lineHeight: Math.round(nameSize * 1.7), flexShrink: 1 }]}>
+            <Text testID={"card-name-" + o.id} style={[styles.name, { fontSize: nameSize, lineHeight: lineOf(nameSize), flexShrink: 1 }]}>
               {o.customer_name}
             </Text>
             {/* Compact and dense cards keep «زبون دائم وموثوق» as the check beside the name, not a row of its own. */}
@@ -577,7 +578,7 @@ export function OrderCard({
         </Pressable>
         <Pressable {...amountActions} style={[{ alignItems: "flex-start", flexShrink: 0, maxWidth: "46%", minHeight:44 },
           stackedAmount && {...s.row, maxWidth:"100%", flexWrap:"wrap", justifyContent:"space-between", paddingHorizontal:6}]}>
-          <Text testID={"card-total-"+o.id} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7} style={[styles.amount, { color: colors.text, fontSize: fitFont(amountWithCurrency, amountSize), lineHeight: Math.round(amountSize * 1.7) }]}>
+          <Text testID={"card-total-"+o.id} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7} style={[styles.amount, { color: colors.text, fontSize: fitFont(amountWithCurrency, amountSize), lineHeight: lineOf(amountSize) }]}>
             {amountWithCurrency}
           </Text>
           <Text numberOfLines={1} style={[styles.caption, { color: colors.muted }, !comfy && { fontSize: 11, lineHeight: 18 }]}>
@@ -928,8 +929,7 @@ const styles = StyleSheet.create({
   name: { fontSize: 20, lineHeight: 32, fontWeight: "700", paddingVertical: 2 },
   caption: { fontSize: 12, lineHeight: 20 },
   contact: { width: 48, height: 48, borderRadius: 14, justifyContent: "center", alignItems: "center" },
-  // Noto Sans Arabic declares 2.11em of ascent+descent against 1.7em lines, so its text box overhangs each line by ~0.2em:
-  // the padding keeps that overhang inside the touch target (owner fix 6b37617, kept through the redesign).
+  // The letters reach past their line: the padding keeps that inside the touch target (owner fix 6b37617).
   location: { gap: 6, paddingHorizontal: 3, paddingVertical: 6 },
   largeTextLocation: { paddingHorizontal: 6, paddingVertical: 8 },
   line: { gap: 6 },

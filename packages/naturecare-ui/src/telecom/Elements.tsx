@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, type ReactNode } from "react";
-import { Animated, Image, Pressable, Text, View, type ViewStyle } from "react-native";
+import { Animated, Image, Pressable, View, type ViewStyle } from "react-native";
+import { Text } from "../internal";
 import Svg, { Path } from "react-native-svg";
 import { useUITheme, useReduceMotion } from "../theme";
 import { duration, ease, native } from "../motion";

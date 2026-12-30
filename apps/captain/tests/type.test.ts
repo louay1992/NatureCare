@@ -1,0 +1,94 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import { REACH, WEIGHTS, faceOf, lineOf } from "../src/ui/face.ts";
+import { roomStyle, textRoom } from "../../../packages/naturecare-ui/src/textRoom.ts";
+
+/** What a font file says of itself: its line, and the box and the width of single letters. */
+function read(path: string) {
+  const file = fs.readFileSync(path);
+  const at: Record<string, number> = {};
+  for (let i = 0; i < file.readUInt16BE(4); i++) at[file.toString("latin1", 12 + i * 16, 16 + i * 16)] = file.readUInt32BE(20 + i * 16);
+  const em = file.readUInt16BE(at.head + 18), long = file.readInt16BE(at.head + 50), metrics = file.readUInt16BE(at.hhea + 34);
+  const table = Array.from({ length: file.readUInt16BE(at.cmap + 2) }, (_, i) => at.cmap + file.readUInt32BE(at.cmap + 8 + i * 8)).find((t) => file.readUInt16BE(t) === 4)!;
+  const segments = file.readUInt16BE(table + 6) / 2;
+  const glyph = (code: number) => {
+    for (let s = 0; s < segments; s++) {
+      const end = file.readUInt16BE(table + 14 + s * 2), start = file.readUInt16BE(table + 16 + (segments + s) * 2);
+      if (code > end || code < start) continue;
+      const delta = file.readInt16BE(table + 16 + (2 * segments + s) * 2), place = table + 16 + (3 * segments + s) * 2, range = file.readUInt16BE(place);
+      return range ? file.readUInt16BE(place + range + (code - start) * 2) : (code + delta) & 0xffff;
+    }
+    return 0;
+  };
+  const box = (code: number) => {
+    const g = glyph(code), offset = long ? file.readUInt32BE(at.loca + g * 4) : file.readUInt16BE(at.loca + g * 2) * 2;
+    return { bottom: file.readInt16BE(at.glyf + offset + 4) / em, top: file.readInt16BE(at.glyf + offset + 8) / em };
+  };
+  const width = (code: number) => file.readUInt16BE(at.hmtx + Math.min(glyph(code), metrics - 1) * 4) / em;
+  return { ascent: file.readInt16BE(at.hhea + 4) / em, descent: -file.readInt16BE(at.hhea + 6) / em, glyph, box, width };
+}
+const fonts = Object.fromEntries(Object.entries(WEIGHTS).map(([face, name]) => [face, read(new URL(`../assets/fonts/Alexandria-${name}.ttf`, import.meta.url).pathname)]));
+
+test("a figure keeps its width while it changes, in every weight", () => {
+  for (const [face, font] of Object.entries(fonts)) assert.equal(new Set([..."0123456789"].map((d) => font.width(d.charCodeAt(0)))).size, 1, face);
+});
+
+test("the app knows how far the letters reach out of their line", () => {
+  for (const [face, font] of Object.entries(fonts)) {
+    assert.deepEqual([font.ascent, font.descent], [REACH.ascent, REACH.descent], face);
+    // ي at the end of a word, as it is drawn joined and alone; and the letters with something above them.
+    for (const letter of [0xfef1, 0xfef2, 0xfb7b, 0xfe9d, 0xfeca]) assert.ok(-font.box(letter).bottom <= REACH.down, `${face} ${letter.toString(16)} ${font.box(letter).bottom}`);
+    for (const letter of [0xfe83, 0xfe81, 0xfb8e, 0xfedf]) assert.ok(font.box(letter).top <= REACH.up, `${face} ${letter.toString(16)} ${font.box(letter).top}`);
+  }
+});
+
+test("a text gets the room its letters need, whatever its line", () => {
+  for (const size of [11, 12.5, 14, 15, 17, 22, 42]) for (const ratio of [1, 1.2, 1.4, 1.65, 2]) {
+    const line = size * ratio, room = textRoom(size, line, REACH);
+    const lead = (line - size * (REACH.ascent + REACH.descent)) / 2;
+    assert.ok(size * REACH.descent + lead + room.down >= size * REACH.down - 0.001, `${size}/${ratio} below`);
+    assert.ok(size * REACH.ascent + lead + room.up >= size * REACH.up - 0.001, `${size}/${ratio} above`);
+    assert.ok(room.up >= 0 && room.down >= 0 && Number.isInteger(room.up) && Number.isInteger(room.down));
+  }
+  assert.deepEqual(textRoom(15, 60, REACH), { up: 0, down: 0 });
+});
+
+test("a weight is drawn by its own face, and a line grows less than its letters", () => {
+  assert.deepEqual(["400", "500", "600", "700", "bold", "800", "900", undefined].map(faceOf), ["Arabic", "Arabic", "ArabicSemi", "ArabicBold", "ArabicBold", "ArabicHeavy", "ArabicHeavy", "Arabic"]);
+  assert.ok(lineOf(12) / 12 >= 1.5 && lineOf(15) / 15 >= 1.5);
+  for (const [small, large] of [[12, 15], [15, 20], [20, 26], [26, 42]]) assert.ok(lineOf(large) / large <= lineOf(small) / small + 0.03 && lineOf(large) >= lineOf(small));
+  assert.ok(lineOf(42) / 42 < 1.35);
+});
+
+test("the room moves nothing around the text", () => {
+  const room = textRoom(15, 24, REACH);
+  assert.ok(room.up && room.down);
+  const outer = (own: Record<string, number> | undefined, given: ReturnType<typeof roomStyle>) => {
+    const box = { paddingTop: 0, paddingBottom: 0, marginTop: 0, marginBottom: 0, ...own, ...given };
+    return { height: box.paddingTop + box.paddingBottom + box.marginTop + box.marginBottom, words: box.marginTop + box.paddingTop };
+  };
+  assert.deepEqual(outer(undefined, roomStyle(undefined, 15, 24, REACH)), { height: 0, words: 0 });
+  const own = { marginTop: 4, marginBottom: 6, paddingTop: 1, paddingBottom: 2 };
+  assert.deepEqual(outer(own, roomStyle(own, 15, 24, REACH)), outer(own, undefined));
+  // The shorthands of the same box, and a least height that counts the padding in.
+  assert.deepEqual(roomStyle({ marginVertical: 5 }, 15, 24, REACH), { paddingTop: room.up, paddingBottom: room.down, marginTop: 5 - room.up, marginBottom: 5 - room.down });
+  assert.equal(roomStyle({ minHeight: 40 }, 15, 24, REACH)!.minHeight, 40 + room.up + room.down);
+  // What a text already keeps free around itself is part of the room.
+  assert.equal(roomStyle({ paddingVertical: 20 }, 15, 24, REACH), undefined);
+  // A box that is seen, or that has a height of its own, stays as it is.
+  for (const seen of [{ backgroundColor: "#fff" }, { borderWidth: 1 }, { height: 20 }, { maxHeight: 40 }, { overflow: "hidden" }]) assert.equal(roomStyle(seen, 15, 24, REACH), undefined);
+  // A margin that is no number (a share of the width) is not reckoned with.
+  assert.equal(roomStyle({ margin: "4%" }, 15, 24, REACH), undefined);
+});
+
+test("no text of the shared kit is drawn past the one that knows the room", () => {
+  const kit = new URL("../../../packages/naturecare-ui/src/", import.meta.url);
+  // Figures alone, words without a line of their own, the web page that installs the marketer's app, and the shared text itself.
+  const own = ["InstallGuide.tsx", "PumpCounter.tsx", "PriceEquation.tsx", "OtpField.tsx", "PlacePicker.tsx", "internal.tsx"];
+  for (const file of fs.readdirSync(kit, { recursive: true }) as string[]) {
+    if (!file.endsWith(".tsx") || own.includes(file)) continue;
+    const taken = /import \{([^}]*)\} from "react-native";/.exec(fs.readFileSync(new URL(file, kit), "utf8"))?.[1] ?? "";
+    assert.ok(!/(^|[\s,])Text([\s,]|$)/.test(taken), file);
+  }
+});
