@@ -7,6 +7,7 @@ import { Banner, Button, Card, Txt } from "../../design/kit";
 import { formatMoney } from "../../design/format";
 import { space } from "../../design/tokens";
 import { rpc } from "../api";
+import { SteadyWhilePressed, usePressHeld } from "../SteadyWhilePressed";
 import { programmeDate } from "../storefront/pointsHistory";
 import { SUPERVISOR_VOUCHER } from "./rewardVoucherModel";
 
@@ -25,6 +26,8 @@ export function SupervisorVouchers({ channel, selected, onSelect, disabled = fal
   const [rows, setRows] = useState<SupervisorVoucher[]>();
   const [error, setError] = useState("");
   const [attempt, setAttempt] = useState(0);
+  // It reads its own list, so it holds its own answer: nothing under it moves while she presses.
+  const pressHeld = usePressHeld();
   const money = (n: number) => (hidden ? "••••" : formatMoney(n));
   useEffect(() => {
     let live = true;
@@ -33,8 +36,7 @@ export function SupervisorVouchers({ channel, selected, onSelect, disabled = fal
     return () => { live = false; };
   }, [attempt]);
   const shown = rows?.filter((v) => !channel || usableSupervisorVoucher(v, now));
-  if (!error && (!shown || shown.length === 0)) return null;
-  return (
+  return <SteadyWhilePressed held={pressHeld}>{!error && (!shown || shown.length === 0) ? null : (
     <View style={{ gap: space.sm }} testID="supervisor-vouchers">
       <Txt kind="small" tone="brand">من مشرفتكِ</Txt>
       {!!error && <Banner tone="warning" message={error} action={{ title: "إعادة المحاولة", onPress: () => setAttempt((n) => n + 1) }} />}
@@ -57,5 +59,5 @@ export function SupervisorVouchers({ channel, selected, onSelect, disabled = fal
         );
       })}
     </View>
-  );
+  )}</SteadyWhilePressed>;
 }
