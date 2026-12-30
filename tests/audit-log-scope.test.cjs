@@ -15,4 +15,7 @@ test('an account that is no full administrator reads the kinds of its own sectio
  const kinds=async who=>(await call(who,'admin_audit')).rows.map(r=>r.kind).sort();
  assert.equal((await kinds('full')).length,3);
  assert.deepEqual(await kinds('log'),['products']);
+ // The owner of the subscription is a full administrator, whatever sections their own row names.
+ await db.query('insert into subscription_owners(user_id) values($1)',[uid('log')]);
+ assert.equal((await kinds('log')).length,3);
 });
