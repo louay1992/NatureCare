@@ -169,6 +169,12 @@ jobs:
         run: |
           ROLE=marketer node tests/e2e/order-reconfirm.cjs ../../dist/marketer out/shots/order-reconfirm ../../netlify.toml
           ROLE=supervisor node tests/e2e/order-reconfirm.cjs ../../dist/marketer out/shots/order-reconfirm ../../netlify.toml
+      - name: The Jasmine look for a supervisor and her team (${{ matrix.device }})
+        working-directory: apps/marketer
+        env:
+          DEVICE: ${{ matrix.device }}
+          JASMINE_TEAM: '1'
+        run: node tests/e2e/web-journeys.cjs ../../dist/marketer out/shots/order-reconfirm/jasmine-team ../../netlify.toml
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: always()
         with:

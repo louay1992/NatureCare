@@ -14,7 +14,9 @@ import { font } from "../../design/tokens";
 import { columnWidth } from "../../design/webColumn";
 import { Button, Txt } from "../../design/kit";
 import { useReducedMotionSetting } from "../../design/motion";
+import { SteadyWhilePressed, usePressHeld } from "../SteadyWhilePressed";
 import { rtlRow, Sheet } from "../storefront/controls";
+import { readHomeMotion, type HomeMotion } from "../storefront/preferences";
 import { homeCardTitles, type PersonalCard } from "../storefront/personalHome";
 import type { BuiltPanel, StageActions, StageData } from "../storefront/StagePanels";
 import { HomeLine } from "./Shortcuts";
@@ -88,6 +90,7 @@ function Options<T extends string>({ choices, current, select }: { choices: [T, 
     </Pressable>)}</View>;
 }
 
+const defaultMotion = readHomeMotion();
 type Props = Omit<HeroStageProps, "panels" | "footer" | "transition"> & {
   panels: BuiltPanel[]; data: StageData; actions: StageActions;
 };
@@ -96,11 +99,11 @@ export function JasmineStage({ panels, data, actions, index, autoplay, onStep, .
   const { width: viewportWidth, fontScale } = useWindowDimensions();
   const width = columnWidth(viewportWidth, Platform.OS) - 32;
   const [sheet, setSheet] = useState<DaySheet | "index" | "motion">();
-  const [transition, setTransition] = useState<StageTransition>("leaf");
-  const [roll, setRoll] = useState<Roll>("polished");
-  const [drum, setDrum] = useState(true);
+  const { transition, roll, drum } = actions.motion?.value ?? defaultMotion;
+  const setMotion = (change: Partial<HomeMotion>) => actions.motion?.save({ transition, roll, drum, ...change });
   const [turned, turn] = useState(false);
   const reduced = useReducedMotionSetting();
+  const pressHeld = usePressHeld();
   const welcome = panels[index]?.id === "welcome";
   if (!welcome && turned) turn(false);
   const goal = data.layout.cards.includes("goal") ? data.layout.goal : null;
@@ -134,18 +137,22 @@ export function JasmineStage({ panels, data, actions, index, autoplay, onStep, .
       footer={controls => <ControlStrip controls={controls} panel={panels[index]} open={setSheet} canPlay={autoplay && !projecting} />} />
     {sheet === "index" ? <Sheet title="فهرس البطاقات" onClose={close}>
       {customize && <Button title="تخصيص بطاقات الرئيسية" variant="secondary" onPress={customize} />}
-      {panels.map((panel, i) => {
-        const { title, icon } = info(panel);
-        return <HomeLine key={panel.id} name={icon} selected={index === i} title={title}
-          onPress={() => { close(); if (index !== i) onStep(i - index, "button"); }} />;
-      })}
+      {/* A late answer adds or drops cards: while she is pressing, the rows wait, so the one under her finger stays and
+          opens its own card. A held row still turns by the list it was drawn from, so the card is the one she pressed. */}
+      <SteadyWhilePressed held={pressHeld}>
+        {panels.map((panel, i) => {
+          const { title, icon } = info(panel);
+          return <HomeLine key={panel.id} name={icon} selected={index === i} title={title}
+            onPress={() => { close(); if (index !== i) onStep(i - index, "button"); }} />;
+        })}
+      </SteadyWhilePressed>
     </Sheet> : sheet === "motion" ? <Sheet title="حركة البطاقات والعدّاد" onClose={close}>
       {reduced && <Txt kind="small" tone="soft">تقليل الحركة مفعّل على جهازك.</Txt>}
       <Txt style={s.strong}>انتقال البطاقات</Txt>
-      <Options choices={transitions} current={transition} select={setTransition} />
+      <Options choices={transitions} current={transition} select={(transition) => setMotion({ transition })} />
       <Txt style={s.strong}>حركة العدّاد</Txt>
-      <Options choices={rolls} current={roll} select={setRoll} />
-      <Pressable accessibilityRole="switch" accessibilityState={{ checked: drum }} aria-checked={drum} onPress={() => setDrum(!drum)}
+      <Options choices={rolls} current={roll} select={(roll) => setMotion({ roll })} />
+      <Pressable accessibilityRole="switch" accessibilityState={{ checked: drum }} aria-checked={drum} onPress={() => setMotion({ drum: !drum })}
         style={({ pressed }) => [s.sample, { backgroundColor: color.heroFrom }, pressed && s.down]}>
         <Txt tone="onHero" kind="small">البكرات {drum ? "مفعّلة" : "متوقّفة"}</Txt>
         <PumpCounter hidden={data.hidden} value={Math.max(0, day.recorded ?? 0)} color={color.onHero} size={16} drum={drum}
@@ -158,7 +165,7 @@ export function JasmineStage({ panels, data, actions, index, autoplay, onStep, .
 
 const s = StyleSheet.create({
   footer: { ...rtlRow, height: STAGE_FOOTER },
-  tap: { width: 42, height: STAGE_FOOTER, justifyContent: "center", alignItems: "center", borderRadius: 22 },
+  tap: { width: 44, height: STAGE_FOOTER, justifyContent: "center", alignItems: "center", borderRadius: 22 },
   index: { ...rtlRow, flex: 1, minWidth: 0, justifyContent: "center", gap: 5, height: STAGE_FOOTER },
   timeline: { position: "absolute", bottom: 4, right: "20%", width: "60%", height: 2, alignItems: "flex-end" },
   strong: { fontFamily: font.bold }, shrink: { minWidth: 0, flexShrink: 1 }, down: { opacity: .74, transform: [{ scale: .95 }] },

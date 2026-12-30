@@ -596,6 +596,9 @@ async function runGoalsReview({ page, shot, fixture }) {
   // From the home portal (the way the owner came): the card, the section tabs and the section enter one after another,
   // and once their entrances end they stay in the flow at every width.
   await tab("الرئيسية").click();
+  // On a short screen larger text puts the flower's row under the bottom bar, and the flower stays with its row: scroll to it.
+  await page.getByText("بلاس", { exact: true }).filter({ visible: true }).first().evaluate((node) => node.scrollIntoView({ block: "center", behavior: "instant" }));
+  await page.waitForTimeout(400);
   await button("NatureCare Plus — المكافآت والنمو").click();
   await id("plus-mark").waitFor();
   await plusInFlow();
