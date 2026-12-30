@@ -1,6 +1,6 @@
 import React, { useLayoutEffect, useState } from "react";
 import { View } from "react-native";
-import type { JasmineDock } from "./jasmineDock";
+import { homeSeat, type JasmineDock } from "./jasmineDock";
 
 type Node = React.ComponentRef<typeof View>;
 /** Read the actual centres, including safe-area, catalogue gutter and desktop
@@ -14,7 +14,7 @@ export function useJasmineAnchors(page?: JasmineDock["page"]) {
     const listeners=new Set<()=>void>();
     function emit(next?:JasmineDock){
       if(snapshot?.page===next?.page && snapshot?.plus.x===next?.plus.x && snapshot?.plus.y===next?.plus.y &&
-        snapshot?.team.x===next?.team.x && snapshot?.team.y===next?.team.y) return;
+        snapshot?.team.x===next?.team.x && snapshot?.team.y===next?.team.y && snapshot?.away===next?.away) return;
       snapshot=next;
       listeners.forEach(fn=>fn());
     }
@@ -29,14 +29,16 @@ export function useJasmineAnchors(page?: JasmineDock["page"]) {
           if(!w||!h) return;
           const centre=(x:number,y:number,width:number,height:number,flower:boolean)=>({
             x:Math.round(x-left+width/2),
-            y:Math.max(page==="home"?98:flower?39:28,Math.min(h-34,Math.round(y-top+height/2)+(flower?6:0))),
+            y:page==="home" ? homeSeat(Math.round(y-top+height/2)+(flower?6:0),h).y
+              : Math.max(flower?39:28,Math.min(h-34,Math.round(y-top+height/2)+(flower?6:0))),
           });
+          const away=(y:number,height:number)=>page==="home" && homeSeat(Math.round(y-top+height/2)+6,h).away;
           plus?.measureInWindow((x,y,width,height)=>{
             if(!width||rev!==version||page!==active) return;
             const flower=centre(x,y,width,height,true);
-            if(!team){emit({page,plus:flower,team:{x:w-40,y:32}});return;}
+            if(!team){emit({page,plus:flower,team:{x:w-40,y:32},away:away(y,height)});return;}
             team.measureInWindow((a,b,c,d)=>{
-              if(c && rev===version && page===active) emit({page,plus:flower,team:centre(a,b,c,d,false)});
+              if(c && rev===version && page===active) emit({page,plus:flower,team:centre(a,b,c,d,false),away:away(y,height)});
             });
           });
         });

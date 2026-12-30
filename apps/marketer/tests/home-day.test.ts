@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { daySummary, goalPlan, projected } from "../src/live/home/day.ts";
+import { daySummary, goalPlan, paceLine, projected } from "../src/live/home/day.ts";
 import type { Order } from "../src/live/model.ts";
 import type { WalletStatement } from "../src/live/storefront/walletRecords.ts";
 
@@ -57,4 +57,19 @@ test("a supervisor's team commissions are not her own sales and a truncated stat
   const partial = daySummary([], { ...statement, entries: Array.from({ length: 300 }, (_, id) => ({ ...fee, id })) }, null, now);
   assert.equal(partial.partial, true);
   assert.equal(partial.recorded, null);
+});
+test("a supervisor's own sale counts in her day, a return takes its profit back and an exchange adds its difference", () => {
+  const line = (id: number, kind: string, amount: number, role: string | null, order_no: number) => ({ id, kind, amount, role, order_no, at: after });
+  const read = (...entries: ReturnType<typeof line>[]) => daySummary([], { ...statement, entries }, null, now);
+  assert.equal(read(line(1, "order_profit", 5000, "supervisor_sale", 9)).recorded, 5000);
+  assert.equal(read(line(1, "order_profit", 5000, "marketer", 9), line(2, "order_return", -5000, "marketer", 9)).recorded, 0);
+  const day = read(line(1, "order_profit", 5000, "supervisor_sale", 9), line(2, "exchange_profit", 750, "supervisor_sale", 9), line(3, "exchange_fee", -200, "supervisor_sale", 9), line(4, "order_return", -300, "supervisor", 9));
+  assert.equal(day.recorded, 5750);
+  assert.equal(day.credits.length, 2);
+});
+
+test("the goal's sentence is sound Arabic before the first delivery, on the way and once reached", () => {
+  assert.equal(paceLine({ delivered: 0, forecast: 0, reached: false }), "لم يُسجّل لكِ تسليم هذا الشهر بعد.");
+  assert.equal(paceLine({ delivered: 2, forecast: 3, reached: false }), "على وتيرتكِ الحالية، نحو 3 تسليمات بنهاية الشهر.");
+  assert.equal(paceLine({ delivered: 9, forecast: 9, reached: true }), "حقّقتِ هدفك لهذا الشهر.");
 });
