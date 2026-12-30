@@ -311,10 +311,13 @@ export const PlusPortal = React.forwardRef<PortalHandle, PlusPortalProps>(functi
   /** It is on its way to its place on another screen, by itself: it flies over that screen's rows, and a press there is
    * theirs, never the flower's. */
   const seatedOn = props.seated ? props.dock?.page : undefined;
-  const [arrived, setArrived] = React.useState(seatedOn);
-  const travelling = !reduced && !!seatedOn && seatedOn !== "home" && seatedOn !== arrived;
+  const [seenOn, setSeenOn] = React.useState(seatedOn);
+  const [flying, setFlying] = React.useState(false);
+  // Every move starts a new flight, a quick return to the screen it has just left too.
+  if (seenOn !== seatedOn) { setSeenOn(seatedOn); setFlying(true); }
+  const travelling = flying && !reduced && !!seatedOn && seatedOn !== "home";
   useEffect(() => {
-    const timer = setTimeout(() => setArrived(seatedOn), 280);
+    const timer = setTimeout(() => setFlying(false), 280);
     return () => clearTimeout(timer);
   }, [seatedOn]);
   const onMoving = props.onMoving;
