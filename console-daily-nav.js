@@ -9,7 +9,7 @@ const profiles = new Map([
   ['orders', ['الطلبات', ['orders', 'followups', 'shipping', 'coverage']]],
   ['stock', ['المستودع', ['stock', 'invoices', 'transfers', 'wait-supply', 'catalogue']]],
   ['teams', ['إدارة الفرق', ['teams', 'leadership', 'staff']]],
-  ['delivery', ['التوصيل', ['followups', 'rounds', 'decisions', 'coverage', 'incentives']]],
+  ['delivery', ['التوصيل', ['followups', 'decisions', 'rounds', 'coverage', 'incentives']]],
 ])
 const shortLabels = new Map(Object.entries({
   home: 'الرئيسية', orders: 'الطلبات', finance: 'التحصيل', followups: 'المؤجلة',

@@ -765,7 +765,10 @@ export const PlusPortal = React.forwardRef<PortalHandle, PlusPortalProps>(functi
       return;
     }
     if (phase.current === "scene") { restScene(false); schedule(false); }
-    goHome(reduced || (props.seated && props.dock?.page === "home") ? 0 : 260);
+    // On home it moves with the page under it: the word is placed with it, or the flower passes the word in one frame and
+    // holds it below, over «بلاس».
+    if (props.seated && props.dock?.page === "home") { placeNow(); return; }
+    goHome(reduced ? 0 : 260);
   }, [props.dock, props.seated, spot.fx, spot.fy, bounds?.minX, bounds?.maxX, bounds?.minY, bounds?.maxY, props.reserved]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // A layout effect: the mask set for a flight (and cleared at its landing) reaches the mark before the frame that shows
@@ -1142,7 +1145,10 @@ export const PlusPortal = React.forwardRef<PortalHandle, PlusPortalProps>(functi
   const onLeft = at.x < area.width / 2;
   const hidden = visibility === "hidden" || masked || !!props.blocked;
   const farEdge = Math.max(space.sm, props.besideInset ?? 0);
-  const besideBox = props.dock && at.y<78 ? {top:67,left:10,right:Math.max(10,Math.min(151,area.width-162)),height:48} : onLeft ? { left: at.x + LOGO / 2 + space.sm, right: farEdge } : { right: area.width - at.x + LOGO / 2 + space.sm, left: farEdge };
+  // On the Jasmine home the flower stands in the row of shortcuts: a message beside it would cover them, so it goes under
+  // the row while there is room.
+  const under = props.dock?.page === "home" && props.seated && at.y + LOGO / 2 + 78 < area.height;
+  const besideBox = under ? {top:at.y+LOGO/2+26,left:10,right:10,height:48} : props.dock && at.y<78 ? {top:67,left:10,right:Math.max(10,Math.min(151,area.width-162)),height:48} : onLeft ? { left: at.x + LOGO / 2 + space.sm, right: farEdge } : { right: area.width - at.x + LOGO / 2 + space.sm, left: farEdge };
 
   return (
     // Layout-only on purpose: React Native flattens it, so no screen-sized native view ever sits over the content and takes

@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { ActivityIndicator, Modal, StyleSheet, View } from "react-native";
+import { ToastLayer } from "@naturecare/ui";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Button, Txt } from "../../../design/kit";
 import { useAppearance } from "../../../design/Theme";
@@ -58,6 +59,7 @@ export default function TicketRoom({ ticket, hideAmounts, haptics, close }: Prop
           <Button title="لاحقاً" onPress={dismiss} />
         </View>}
       </TicketBoundary>}
+      <ToastLayer />
     </SafeAreaView>
   </Modal>;
 }

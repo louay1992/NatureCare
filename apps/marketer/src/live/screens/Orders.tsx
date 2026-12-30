@@ -5,6 +5,7 @@ import { useSound } from "../../sound/SoundProvider";
 import { usePortalInset } from "../plus/portal/PortalHost";
 import { Keyboard, Platform, Pressable, ScrollView, StyleSheet, TextInput, useWindowDimensions, View } from "react-native";
 import { FlashList, type FlashListRef } from "@shopify/flash-list";
+import { listCell } from "../web/ListCell";
 import { createPaneOffset } from "../web/paneOffset";
 import { ArrowDownUp, ArrowLeft, CalendarDays, CheckCircle2, Clock3, Hourglass, RotateCcw, Truck, XCircle } from "lucide-react-native";
 import Animated, { useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
@@ -41,7 +42,7 @@ import { totalLabel } from "../storefront/checkoutOptions";
 import { OrderReturnTag, OrderReturnsCard, ReturnedProfit, minus, pointWord, returnTagLabel } from "../storefront/OrderReturns";
 import { FocusSection, OrdersSummary, OrdersToolbar, RailFilters, RecentSearches, RefreshNote, ResultsAnnouncer, ScrollEdge, StatusPill } from "../storefront/OrdersToolbar";
 import { showsWebRefresh, WebRefreshButton } from "../storefront/WebRefresh";
-import { activeOrderFilters, applyButton, cardMoment, clearOrderFilter, frequentCustomers, orderPresets, dateRangeProblem, rememberSearch, sortLabel, toolbarFlags, toolbarScroll, topArea, type OrderPreset, type ToolbarFlags, type ToolbarScroll } from "../storefront/orderToolbar";
+import { activeOrderFilters, applyButton, cardMoment, clearOrderFilter, frequentCustomers, orderPresets, dateRangeProblem, ordersCount, rememberSearch, sortLabel, toolbarFlags, toolbarScroll, topArea, type OrderPreset, type ToolbarFlags, type ToolbarScroll } from "../storefront/orderToolbar";
 import { vault } from "../vault";
 import { Landing, DealLineTag, DuplicateMark, FreeLineTag, dealLineRegular, dealLineTag, OfferLineTag, OfferPrice, RefreshControl, SkeletonBlock, duplicateNumbers, duplicateSpoken, freeLineNote, isTrustedCustomer, readFreeLineOffer, readLineOffer,
   TRUSTED_CUSTOMER, TrustedMark } from "@naturecare/ui";
@@ -98,7 +99,7 @@ export function OrderCard({ order, customerReply, hideAmounts, open, more, pinne
   const label = `طلب ${order.order_no}، ${order.customer_name}، ${shipping ? `شحن، ${shippingStageLabel(shipping)}` : orderStatusLabel(order.status, order.attempt_result)}${returnTagLabel(order) ? "، " + returnTagLabel(order) : ""}${hold ? "، " + waitingTag : ""}${duplicateNumbers(order).length ? "، " + duplicateSpoken(duplicateNumbers(order)) : ""}${isTrustedCustomer(order) ? "، " + TRUSTED_CUSTOMER : ""}${followupLabel}${replyText ? "، " + replyText : ""}`;
   if (jasmine) return (
     <HistoryCard order={order} shipping={shipping} products={products} open={open} more={more} pinned={pinned}
-      label={label} hidden={hideAmounts} density={density} waiting={hold ? waitingTag : undefined}>
+      label={label} hidden={hideAmounts} density={density} waiting={!!hold}>
       {!!reminder && <Txt kind="small" tone="warning">{reminder}</Txt>}
       {!!replyText && <Txt kind="small" tone={customerReply?.approval==="confirmed"?"success":customerReply?.approval==="pending"?"soft":"danger"}>{replyText}</Txt>}
       {shipping && <ShippingLine shipping={shipping} />}
@@ -166,23 +167,6 @@ export function OrderCard({ order, customerReply, hideAmounts, open, more, pinne
 // Where every orders screen starts: the toolbar in place and no hairline. One object for the state and the ref beside it,
 // so the first scroll event that changes nothing is recognised as nothing.
 const initialFlags: ToolbarFlags = { view: 0, tucked: false, raised: false };
-
-// On web a measurement can finish after a search has moved a recycled cell
-// to another index. Forward only measurements for the committed FlashList
-// callback. Keep the list mounted and preserve normal measurements and refs.
-const WebOrderCell = React.forwardRef<React.ComponentRef<typeof View>, React.ComponentPropsWithoutRef<typeof View>>(function WebOrderCell(
-  { onLayout, ...props }, ref,
-) {
-  const committed = useRef(onLayout);
-  React.useLayoutEffect(() => {
-    committed.current = onLayout;
-    return () => { committed.current = undefined; };
-  }, [onLayout]);
-  const measure = useCallback<NonNullable<typeof onLayout>>((event) => {
-    if (committed.current === onLayout) onLayout?.(event);
-  }, [onLayout]);
-  return <View {...props} ref={ref} onLayout={measure} />;
-});
 
 export function OrdersScreen({ orders, exchanges, open, refreshing, onRefresh, updatedAt, error, loading = false, problem, retryLoad, hideAmounts, openCustomers, openWalletOrders, density: selectedDensity, catalog, active = true, setDensity, setHideAmounts, repeatOrder, outbox, offline = false, syncedAt, shipping, owner }: {
   orders: Order[];
@@ -552,7 +536,7 @@ export function OrdersScreen({ orders, exchanges, open, refreshing, onRefresh, u
                   card landed (a reversed sort put it at the end): new results start from the top instead. */}
               <FlashList ref={listRef} data={displayed} extraData={holds}
                 onEndReached={jasmine ? nextPage : undefined} onEndReachedThreshold={0.8} maintainVisibleContentPosition={{ disabled: true }}
-                CellRendererComponent={Platform.OS === "web" ? WebOrderCell : undefined}
+                CellRendererComponent={listCell}
                 // The offset inside the content: iOS bounces past either end, and a bounce back from the bottom is not
                 // a scroll up that should bring the toolbar back.
                 onScroll={({ nativeEvent: { contentOffset, contentSize, layoutMeasurement } }) => {
@@ -569,7 +553,7 @@ export function OrdersScreen({ orders, exchanges, open, refreshing, onRefresh, u
                 ListHeaderComponent={listHeader}
                 ListFooterComponent={jasmine && list.length ? <Label size={12} tone="soft" style={{textAlign:"center",paddingVertical:8}}>
                   {displayed.length < rows.length ? (list.length - rows.length + displayed.length) + " / " + list.length :
-                    list.length + " طلب" + (updatedText ? " · آخر تحديث " + updatedText : "")}
+                    ordersCount(list.length) + (updatedText ? " · آخر تحديث " + updatedText : "")}
                 </Label> : null}
                 ListEmptyComponent={list.length ? null : loading ? <OrdersTemplate density={density} />
                   : problem && !orders.length && retryLoad ? <RegionProblem title="تعذّر تحميل الطلبات" message={problem} retry={retryLoad} testID="orders-problem" />

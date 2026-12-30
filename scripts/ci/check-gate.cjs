@@ -163,6 +163,16 @@ function command(name, args) {
   return result.stdout;
 }
 
+/** The commit a run tested, from the note on its gate job in one list of its jobs. GitHub copies a job that passed into the
+ * next attempt of a run without its note, so a run with failed jobs run again keeps it on an earlier attempt; every attempt
+ * of a run tests the same commit. */
+function noteOf(run, list) {
+  const jobs = JSON.parse(command('gh', ['api', `repos/${process.env.GITHUB_REPOSITORY}/actions/runs/${run}/${list}`])).jobs || [];
+  const gateJob = jobs.find((job) => job.name === 'changes');
+  if (!gateJob || !gateJob.check_run_url) throw new Error(`no gate job in run ${run}`);
+  return testedCommit(JSON.parse(command('gh', ['api', `${new URL(gateJob.check_run_url).pathname.slice(1)}/annotations?per_page=100`])));
+}
+
 function main() {
   const workflow = process.argv[2];
   const event = process.env.GITHUB_EVENT_NAME || '';
@@ -182,11 +192,10 @@ function main() {
       const runs = JSON.parse(command('gh', ['api', `repos/${process.env.GITHUB_REPOSITORY}/actions/workflows/${file}/runs?${query}`])).workflow_runs || [];
       const earlier = previousRun(runs, pull.head.sha, pull.number);
       if (earlier) {
-        const jobs = JSON.parse(command('gh', ['api', `repos/${process.env.GITHUB_REPOSITORY}/actions/runs/${earlier.id}/jobs?per_page=100&filter=latest`])).jobs || [];
-        const gateJob = jobs.find((job) => job.name === 'changes');
-        if (!gateJob || !gateJob.check_run_url) throw new Error(`no gate job in run ${earlier.id}`);
-        const notes = JSON.parse(command('gh', ['api', `${new URL(gateJob.check_run_url).pathname.slice(1)}/annotations?per_page=100`]));
-        previous = testedCommit(notes);
+        previous = noteOf(earlier.id, 'jobs?per_page=100&filter=latest');
+        for (let past = (Number(earlier.run_attempt) || 1) - 1; !previous && past > 0; past -= 1) {
+          previous = noteOf(earlier.id, `attempts/${past}/jobs?per_page=100`);
+        }
         if (!previous) throw new Error(`run ${earlier.id} (head ${String(earlier.head_sha).slice(0, 7)}) left no note of the commit it tested`);
         // HEAD is the commit under test (for a pull request, its merge with the base). --no-renames lists a moved file
         // under its old name as well, and -z keeps names unquoted (git quotes Arabic names otherwise).

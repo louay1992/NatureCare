@@ -201,7 +201,7 @@ test('captain 3.4 operations',async t=>{
    assert.equal(Number(p.money.closing),await ledger(cap1));
    assert.ok(p.delivered.length>=1);
    await as('cap1');
-   await assert.rejects(one('select captain_close_round($1,$2)',[id(9030),Number(p.last_seq)-1]),/تغيّرت الحركات/);
+   await assert.rejects(one('select captain_close_round($1,$2)',[id(9030),Number(p.last_seq)-1]),/تغيّرت حركات الجولة/);
    const r=await one('select captain_close_round($1,$2)',[id(9031),p.last_seq]);
    assert.equal((await one('select captain_close_round($1,$2)',[id(9031),p.last_seq])).id,r.id,'a double tap is the same round');
    await assert.rejects(one('select captain_close_round($1,$2)',[id(9031),Number(p.last_seq)+1]),/محاولة/);
@@ -213,8 +213,8 @@ test('captain 3.4 operations',async t=>{
    const next=await one('select captain_round_preview()');
    assert.equal(next.from,r.period_to,'the next round starts where the last ended');
    await as('admin');
-   const ack=await one('select admin_ack_round($1,$2)',[r.id,'وصل']);assert.equal(ack.status,'acknowledged');
-   assert.equal(await ledger(cap1),before,'acknowledging records a review only');
+   await assert.rejects(one('select admin_ack_round($1,$2)',[r.id,'وصل']),/إجراء يخص الكابتن/,'the captain closes it himself: nothing to review');
+   assert.equal(await ledger(cap1),before);
   });
 
   await t.test('settings per account and pickup states',async()=>{

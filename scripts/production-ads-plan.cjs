@@ -327,7 +327,7 @@ laterConsoleFiles.push('20261226235742_tsa_received_amount.sql');
 laterConsoleFiles.push('20261227000000_published_price_follow.sql', '20261227001000_seller_plan_library.sql',
   '20261227002000_team_pricing_library.sql', '20261227003000_seller_auto_pricing.sql', '20261227004000_showcase_collection_cover.sql');
 // The Plus draw builds on supervisor notifications, personal checkout and vouchers.
-laterConsoleFiles.push('20261230070000_plus_sales_draw.sql', '20261231094000_plus_ticket_tear.sql');
+laterConsoleFiles.push('20261230070000_plus_sales_draw.sql');
 // The customer store's second version: the conversation, its lighter reads and the notification centre.
 laterConsoleFiles.push('20261227100000_customer_chat.sql', '20261227101000_customer_guest_places.sql',
   '20261227102000_customer_store_light.sql', '20261227103000_customer_chat_notify.sql', '20261227104000_customer_cart_revision.sql',
@@ -377,6 +377,12 @@ laterConsoleFiles.push('20261231090500_rounds_oldest_first.sql');
 // The console's phone notices patch the withdrawal request and the browser registration of the chain above, and take the map
 // from a notice to its section from the notification centre.
 laterConsoleFiles.push('20261231091000_console_push.sql');
+// A captain closes his own round: it writes the captains' statement again and patches the notices of the two files above.
+laterConsoleFiles.push('20261231105000_captain_closes_his_round.sql');
+// Whose lines of the activity log an account reads (29 December 2026).
+laterConsoleFiles.push('20261231105500_audit_log_scope.sql');
+// Present a sales draw ticket once and keep the same ticket for deferred deposit.
+laterConsoleFiles.push('20261231105700_plus_ticket_tear.sql');
 
 function productionMigrationPlan(files) {
   assert.equal(new Set(files.map(file => file.slice(0, 14))).size, files.length, 'Duplicate source migration version');

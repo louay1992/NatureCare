@@ -808,6 +808,7 @@ export function Sheet({
   steady = false,
   edge = false,
   outlineClose = false,
+  closeLabel = "إغلاق",
   headerTools,
   scrollRef,
 }: {
@@ -815,6 +816,8 @@ export function Sheet({
   children: React.ReactNode;
   onClose: () => void;
   closeDisabled?: boolean;
+  /** What the close button is called where «إغلاق» would mean something else. */
+  closeLabel?: string;
   anchor?: Anchor;
   /** Receives the sheet's animated close (skipping `holdClose`), for a parent that closes it after a save. */
   closeRef?: React.MutableRefObject<(() => void) | null>;
@@ -971,7 +974,7 @@ export function Sheet({
               {edge!=="details"&&<Text style={{ fontWeight: "700", fontSize: 18, flex: 1 }}>{title}</Text>}
               <Pressable
                 accessibilityRole="button"
-                accessibilityLabel="إغلاق"
+                accessibilityLabel={closeLabel}
                 accessibilityState={{ disabled: closeDisabled }}
                 disabled={closeDisabled}
                 onPress={close}
