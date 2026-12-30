@@ -22,7 +22,7 @@ export function OrderMenu({ order: o, known, facts, on, readonly, phone, onClose
   const c = useLeaf(), open = openStatuses.includes(o.status) && !isShipping(o), can = open && !readonly && !known.saving, ship = isShipping(o), said = take(o, known.reply), act = actOf(o, known), missed = o.status === "no_answer" || o.status === "closed";
   // Each of them takes the window away first: what it opens comes up alone.
   const go = (work?: () => void) => () => { onClose(); if (work) setTimeout(work, 0); };
-  const main = act && act.key !== "stopped" && !(facts.inside && act.key === "customer") ? act : undefined, unread = known.reply && !known.reply.approval && can;
+  const main = act && act.key !== "stopped" && !(facts.inside && act.key === "customer") ? act : undefined;
   return (
     <Sheet testID="order-menu" title={`الطلب ${o.order_no}`} detail={[o.customer_name, phone].filter(Boolean).join("، ")} onClose={onClose}
       footer={main && !facts.inside ? <LeafButton icon={main.icon} label={main.label} disabled={!!known.saving || (readonly && main.key !== "receipt")} onPress={go(() => on.act(o, main))} testID="menu-act" /> : undefined}>
@@ -30,7 +30,6 @@ export function OrderMenu({ order: o, known, facts, on, readonly, phone, onClose
         {readonly && <Note icon="unavailable" tone="warn">بلا اتصال: تتصل وتفتح الخريطة، وما يغيّر الطلب ينتظر عودته.</Note>}
         {known.saving && <Note icon="hourglass" tone="warn">يُحفظ شيء على هذا الطلب الآن.</Note>}
         {said.kind === "stop" && <Note icon="info" tone="bad" title="لا تسلّم ولا تحصّل الآن" action={<LeafButton size="small" kind="second" label="افتح التفاصيل" onPress={go(() => on.resolve(o))} />}>{said.why}</Note>}
-        {!!unread && !!o.customer_phone && missed && <Rows><Row icon="wa" title="رسالة واتساب" note="رسالة جاهزة لمن لم يرد" onPress={go(() => on.message(o))} testID="menu-message" /></Rows>}
         <Keys items={[
           !!o.customer_phone && { icon: "phone", label: "اتصال", onPress: go(() => on.call(o)), testID: "menu-call" },
           !!o.customer_phone && { icon: "wa", label: "واتساب", onPress: go(() => on.whatsapp(o)), testID: "menu-whatsapp" },
@@ -49,6 +48,7 @@ export function OrderMenu({ order: o, known, facts, on, readonly, phone, onClose
           {facts.canPin && <Row icon="star" title={facts.pinned ? "ألغِ تثبيته" : "ثبّته ليكون التالي"} note={facts.pinned ? undefined : "لهذه الجولة فقط"} onPress={go(() => on.pin(o))} chevron={false} testID="menu-pin" />}
           {facts.eta && can && <Row icon="clock" title="أخبره متى تصل" note="يظهر الوقت في صفحة طلبه" onPress={go(() => on.eta(o))} testID="menu-eta" />}
           {can && o.status === "in_delivery" && <Row icon="note" title="ملاحظتي ووقتي" note={o.captain_note || undefined} onPress={go(() => on.plan(o))} testID="menu-plan" />}
+          {can && missed && !!o.customer_phone && <Row icon="wa" title="رسالة واتساب" note="رسالة جاهزة لمن لم يرد" onPress={go(() => on.message(o))} testID="menu-message" />}
           {can && missed && <Row icon="bell" title={known.call ? "عدّل موعد الاتصال" : "ذكّرني أن أتصل"} onPress={go(() => on.remind(o))} testID="menu-remind" />}
           {can && known.postpone && <Row icon="motorcycle" title="استأنف توصيله الآن" onPress={go(() => on.resume(o))} chevron={false} testID="menu-resume" />}
           {can && <Row icon="calendar" title={known.postpone ? "عدّل التأجيل" : "أجّل لموعد متفق عليه"} onPress={go(() => on.postpone(o))} testID="menu-postpone" />}

@@ -14,7 +14,7 @@ export type Face = "order" | "customer";
 export type Done = { /** What he owed before it, when it was known. */ was?: number; change: number; at: string; /** A fast order that came in time. */ won?: Won };
 export type StopGo = {
   close: () => void; /** To the round, to close it. */ closing: () => void; menu: () => void; call: () => void; whatsapp: () => void; map: () => void; eta?: () => void; code: () => void; act: (act: Act) => void;
-  /** The app's own sheet of results. */ result: () => void; postpone: () => void; edit: () => void; price: (mode: "request" | "direct") => void; plan: () => void; give: () => void; decide: () => void; reply: (start?: "settle") => void; publicNote: () => void; ack: () => Promise<unknown>;
+  /** The app's own sheet of results. */ result: () => void; postpone: () => void; edit: () => void; price: (mode: "request" | "direct") => void; plan: () => void; give: () => void; decide: () => void; /** What came of a call that was due. */ outcome: () => void; reply: (start?: "settle") => void; publicNote: () => void; ack: () => Promise<unknown>;
   payment: (kind: "confirm" | "method") => void; stock: () => void; sources: () => void; withdrawGive: (id: string) => void; withdrawEdit: (id: string) => void; ask: (url: string) => void; share: () => void; copy: (text: string, word: string) => void;
   /** Another order of his. */ open: (order: Order, face?: Face) => void; /** The order he read is the order as it is. */ read: () => Promise<unknown>;
   /** The ordinary amount of a fast order whose time ended. */ settle: () => void; fill: () => void; takeOut: () => void; check: () => void;

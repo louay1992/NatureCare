@@ -30,7 +30,9 @@ export function CallReminderSheet({ order, current, onClose, onSaved }: {
   order: Order; current?: Followup; onClose: () => void; onSaved: (f: Followup | null) => void;
 }) {
   const save = useSave(), request = useRef(randomUUID());
-  const [mode, setMode] = useState<"15" | "30" | "60" | "custom">(current ? "custom" : "30"), [custom, setCustom] = useState<Date | null>(current ? new Date(current.due_at) : null);
+  // A reminder that is still ahead opens on its time; one that has rung is asked for anew.
+  const [ahead] = useState(() => (current && Date.parse(current.due_at) > Date.now() ? new Date(current.due_at) : null));
+  const [mode, setMode] = useState<"15" | "30" | "60" | "custom">(ahead ? "custom" : "30"), [custom, setCustom] = useState<Date | null>(ahead);
   const choices = callChoices(), at = mode === "custom" ? custom : choices.find((c) => c.key === mode)!.at, problem = validateCall(at);
   return (
     <Sheet title="ذكّرني أن أتصل" detail={who(order)} onClose={onClose} closeDisabled={!!save.run} footer={
@@ -117,13 +119,15 @@ export function PostponeSheet({ order, current, settings, onClose, onSaved, onRe
 function Small({ children }: { children: string }) { const c = useLeaf(); return <L size={13} color={c.muted}>{children}</L>; }
 
 // ───────── «نتيجة المتابعة» ─────────
-type Outcome = "agreed" | "no_answer" | "call_again" | "cancel_requested";
-export function OutcomeSheet({ order, followup, onClose, onSaved, onResume }: {
-  order: Order; followup: Followup; onClose: () => void; onSaved: (f: Followup, outcome?: Outcome) => void; onResume: () => void;
+export type Outcome = "agreed" | "no_answer" | "call_again" | "cancel_requested";
+export function OutcomeSheet({ order, followup, initial = null, onClose, onSaved, onResume }: {
+  order: Order; followup: Followup; /** What he said already, coming back from the call. */ initial?: Outcome | null; onClose: () => void; onSaved: (f: Followup, outcome?: Outcome) => void; onResume: () => void;
 }) {
-  const save = useSave(), spots = useSpots(), [outcome, setOutcome] = useState<Outcome | null>(null), [mode, setMode] = useState("60"), [next, setNext] = useState(() => later(60)), [note, setNote] = useState("");
+  const save = useSave(), spots = useSpots(), [outcome, setOutcome] = useState(initial), [mode, setMode] = useState("60"), [next, setNext] = useState(() => later(60)), [note, setNote] = useState("");
   const again = outcome === "no_answer" || outcome === "call_again", dated = followup.kind === "postpone" && !!followup.deliver_from, moment = mode === "custom" ? next : later(Number(mode)), problem = again ? validateCall(moment) : "";
-  const agreed = dated ? { title: "اتفقنا على الموعد", note: `يبقى مؤجلاً حتى ${sayTime(followup.deliver_from!)}، ويصير مؤكداً` } : { title: "اتفقنا على التسليم", note: "يعود إلى الجولة" };
+  // The answer closes the reminder or confirms the time, and nothing else: the order itself goes back to the round when he starts it.
+  const [opened] = useState(() => Date.now()), agreed = !dated ? { title: "اتفقنا على التسليم", note: order.status === "in_delivery" ? "ينتهي التذكير، والطلب في جولتك" : "ينتهي التذكير، وتعيده إلى الجولة بعدها" }
+    : { title: "اتفقنا على الموعد", note: Date.parse(followup.deliver_from!) > opened ? `يبقى مؤجلاً حتى ${sayTime(followup.deliver_from!)}، ويصير مؤكداً` : "حان وقته. إن أراده الآن فاستأنف التوصيل" };
   const line = (key: Outcome, title: string, small: string) => <Row key={key} title={title} note={small} mark="radio" on={outcome === key} disabled={!!save.run} onPress={() => { save.clear(); setOutcome(key); }} testID={"outcome-" + key} />;
   return (
     <Sheet title="نتيجة المتابعة" detail={who(order)} onClose={onClose} closeDisabled={!!save.run} scrollRef={spots.scroll} footer={

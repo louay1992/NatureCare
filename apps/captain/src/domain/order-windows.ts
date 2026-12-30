@@ -3,7 +3,8 @@
 import { damascus, fieldLabels, type CaptainSettings, type Change, type PostponeReason } from "./operations34.ts";
 import { amount } from "./model.ts";
 import { countAr, ORDERS } from "./arabic.ts";
-import type { HandoffCandidate, Status } from "./types.ts";
+import type { HandoffCandidate, Order, Status } from "./types.ts";
+import type { OrderReply } from "../../../../packages/naturecare-ui/src/orderConfirmation";
 
 /** The one thing that is missing, where it stands in the window, and what the pale button says until it is there. */
 export type Need = { at: string; say: string } | null;
@@ -41,6 +42,19 @@ export function statusSaved(no: number | string, status: Status, attempt?: "addr
   if (status === "other") return `حُفظ سبب تأخّر الطلب ${no}`;
   const key = status === "no_answer" && attempt === "address_closed" ? "address_closed" : status;
   return key in results ? `سُجّل «${results[key as ResultKey].short}» للطلب ${no}` : "تم حفظ الحالة";
+}
+
+/** What a call can have come to. Each answer opens the window where it is written, or does the one thing it names. */
+export type CallAnswer = "settle" | "ack" | "start" | "plan" | "kept" | "resume" | "missed" | "no_answer" | "closed" | "postpone" | "remind";
+export function callAnswers(o: Pick<Order, "status">, it: { reply?: OrderReply; postpone?: { deliver_from?: string | null }; /** The server keeps his follow-ups. */ canPlan: boolean; now?: number }): CallAnswer[] {
+  const r = it.reply, stopped = !!r && (r.review || r.approval === "dispute" || r.approval === "unknown"), when = Date.parse(it.postpone?.deliver_from ?? "");
+  if (it.postpone && !stopped) return [...(when > (it.now ?? Date.now()) ? ["kept" as const] : []), "resume", "postpone", "missed"];
+  return [
+    ...(r?.approval === "dispute" && !r.review && r.can_settle !== false ? ["settle" as const] : []),
+    ...(r?.readiness === "call" && !r.ready_seen ? ["ack" as const] : []),
+    o.status === "assigned" ? "start" : "plan", "no_answer", "closed",
+    ...(it.canPlan ? ["postpone" as const, "remind" as const] : []),
+  ];
 }
 
 type Item = { product_id?: string; name?: string; qty: number };
