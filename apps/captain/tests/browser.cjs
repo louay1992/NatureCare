@@ -2344,7 +2344,9 @@ async function unfoldQuick(page, id) {
     const oldCatalogReads = calls.filter(c => c.path.endsWith("/captain_catalog")).length;
     const selections = () => calls.filter(c => c.path.endsWith("/captain_sale_selection"));
     const oldSelections = selections().length;
-    await page.getByTestId("tab-sale").click();
+    // «من الكيس» in the bar, then «بيع خاص».
+    await page.getByTestId("bar-flower").click();
+    await page.getByTestId("bag-sale").click();
     await page.getByTestId("sale-directory").waitFor();
     assert.equal(await page.locator('[data-testid^="sale-product-"]').count(), 0);
     assert.equal(await page.getByText("الكل", { exact: true }).count(), 0);

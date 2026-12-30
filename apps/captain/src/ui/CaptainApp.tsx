@@ -1758,6 +1758,12 @@ function AppContent() {
     } catch (e) { show((e as Error).message, true); }
     finally { setChangingOrder(null); }
   };
+  const readSale = async (id: string) => {
+    setChangingOrder(id);
+    try { await model.refresh(); }
+    catch (e) { show((e as Error).message, true); }
+    finally { setChangingOrder(null); }
+  };
   const repeatSale = (order: Order) => {
     if (saleSending !== "idle") { show("تحقّق من البيع الأخير أولاً", true); return; }
     if (model.readonly) { show("التكرار يقرأ أسعار اليوم، ويحتاج اتصالاً", true); return; }
@@ -2930,7 +2936,7 @@ function AppContent() {
           {list && <MySales key="mine" orders={data.orders} currency={currency} closeRef={sale ? undefined : overlayClose} onClose={() => setOverlay(null)} onNew={newSale} onProfits={() => { setOverlay(null); navigate("profits"); }}
             onOpen={(o) => { setSaleTrouble(null); setOverlay({ kind: "sale", id: o.id, no: o.order_no, mine: true }); }} />}
           {sale && <SalePage key={sale.id} order={data.orders.find((o) => o.id === sale.id)} title={"البيع " + sale.no} total={sale.total} fresh={sale.fresh} currency={currency} offline={model.readonly} pending={changingOrder === sale.id} trouble={saleTrouble}
-            closeRef={overlayClose} onClose={() => setOverlay(sale.mine ? { kind: "my-sales" } : null)} onDeliver={(o) => void deliverSale(o)} onCheck={() => { const o = data.orders.find((x) => x.id === sale.id); if (o) void checkSale(o); }}
+            closeRef={overlayClose} onClose={() => setOverlay(sale.mine ? { kind: "my-sales" } : null)} onDeliver={(o) => void deliverSale(o)} onCheck={() => { const o = data.orders.find((x) => x.id === sale.id); if (o) void checkSale(o); }} onRead={() => void readSale(sale.id)}
             onCancel={cancelSale} onNew={newSale} onRepeat={repeatSale} onLater={(o) => sayOver(`البيع ${o.order_no} محفوظ في مبيعاتك حتى تسلّمه`, "hourglass")} say={(text) => show(text, true)} />}
         </React.Fragment>
       );

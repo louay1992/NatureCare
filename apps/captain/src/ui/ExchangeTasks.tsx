@@ -266,12 +266,12 @@ function Who({ no, name, address, call }: { no: number; name: string; address?: 
 
 /** The two hands of the exchange. The ivory one is what he does now; the check says what is done. */
 function Sides({ sides, qty, label }: { sides: readonly [ExchangeSide, ExchangeSide]; qty: number; label: string }) {
-  const { height } = useWindowDimensions(), low = height <= 700;
+  const c = useLeaf(), { height } = useWindowDimensions(), low = height <= 700;
   return (
     <View accessibilityLabel={label} style={{ flexDirection: "row-reverse", gap: 14, paddingTop: 18 }}>
       {sides.map((side, n) => <Side key={n} side={side} qty={qty} low={low} last={!!n} />)}
       <View pointerEvents="none" style={{ position: "absolute", top: low ? 40 : 56, left: "50%", marginLeft: -22, width: 44, height: 44, borderRadius: 22, backgroundColor: "#FFFFFF", alignItems: "center", justifyContent: "center", boxShadow: "0px 6px 16px -6px rgba(0,16,6,0.55)" }}>
-        <LeafIcon name="leftArrow" size={21} color="#0E6B34" />
+        <LeafIcon name="leftArrow" size={21} color={c.onIvory} />
       </View>
     </View>
   );

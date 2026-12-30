@@ -178,7 +178,7 @@ const variants = {
 
       // 3. The private sale: the gallery's offer cards (tag, struck price, time left), then the cart with its limits and
       //    the customer's saving.
-      await page.getByTestId("tab-sale").click();
+      await page.getByTestId("bar-flower").click(); await page.getByTestId("bag-sale").click();
       await openCategory(page, "العناية بالبشرة");
       await page.getByTestId("sale-product-p1").waitFor();
       await page.getByTestId("sale-offer-p1").waitFor();

@@ -270,7 +270,7 @@ const pack = (print, body, cap) => `<svg xmlns="http://www.w3.org/2000/svg" view
       await page.getByTestId("dashboard-screen").waitFor({ timeout: 20000 });
 
       // 4. The private sale.
-      await page.getByTestId("tab-sale").click();
+      await page.getByTestId("bar-flower").click(); await page.getByTestId("bag-sale").click();
       await openCategory(page, "العناية بالبشرة");
       await page.getByTestId("sale-product-p1").waitFor();
       if (phase === 5) {
@@ -338,10 +338,12 @@ const pack = (print, body, cap) => `<svg xmlns="http://www.w3.org/2000/svg" view
         const sent = submits.at(-1).p_items;
         assert.ok(sent.every((it) => it.product_id !== "p7"), "the gift is never sent as a line");
         assert.deepEqual(sent.filter((it) => it.basket_gift), [{ basket_gift: "p7" }], "the pick goes as one basket_gift item");
-        await page.getByTestId("sale-later").click();
+        // The fixture's orders never bring the new sale: its page says that it stands, and is left by its own arrow.
+        await page.getByTestId("sale-late").waitFor({ timeout: 12000 });
+        await page.getByTestId("sale-done").getByRole("button", { name: "رجوع", exact: true }).click();
         await page.getByTestId("sale-done").waitFor({ state: "detached" });
         // A cart with the discounted toner is offered no gift (owner, 8 December 2026): the card names the offer.
-        await page.getByTestId("tab-sale").click();
+        // He is back on the sale's own page.
         await openCategory(page, "العناية بالبشرة");
         await page.getByTestId("sale-product-p1").waitFor();
         await addToSale(page, catalog(false), ["p1", "p4", "p4", "p4", "p4"], v.reduced ? 150 : 500);
