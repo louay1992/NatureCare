@@ -365,7 +365,11 @@ const prefSteps = require("./pref-steps.cjs");
       const loaded = owner === "u1" ? orders : [];
       if (orderReadBarrier) await orderReadBarrier;
       result = loaded;
-    } else if (p.endsWith("/stock"))
+    } else if (p.endsWith("/rest/v1/orders"))
+      // One order read by itself, after a delivery whose answer said no or never came.
+      result = orders.filter((o) => "eq." + o.id === u.searchParams.get("id"));
+    else if (p.endsWith("/order_marks")) result = [];
+    else if (p.endsWith("/stock"))
       result = owner !== "u1" ? [] : [
         {
           product_id: "p1",
@@ -944,10 +948,25 @@ const prefSteps = require("./pref-steps.cjs");
       await require("./confirmation-journey.cjs")({page,id,calls,base});
       await require("./field-journey.cjs")({page,id,calls,base,out});
       assert.deepEqual(errors,[]);
-      console.log("PASS Captain compact customer confirmation, isolated gestures, consent and read-only watch");
+      console.log("PASS Captain customer's answer from the order's page, consent and read-only watch");
       return;
     }
     const home = page.getByTestId("dashboard-screen");
+    const norm = (v) => v.replace(/[\u00a0\u202f\u2009]/g, " ").replace(/[\u200e\u200f\u061c\u2066-\u2069]/g, "");
+    /** What must hold once the screen has settled (a change of its size takes a frame or two). */
+    const eventually = async (ok, label) => {
+      for (let tries = 0; tries < 30 && !await ok(); tries++) await page.waitForTimeout(100);
+      assert.ok(await ok(), label);
+    };
+    // An amount is drawn digit by digit and read as one word.
+    const amountIn = async (part) => norm(await part.locator('[aria-label*="ل.س"]').first().getAttribute("aria-label"));
+    // Fresh data without a button: he comes back to the app and it reads again. Drawing the page down has a check of its own.
+    const refresh = () => page.evaluate(() => {
+      for (const value of ["hidden", "visible"]) {
+        Object.defineProperty(document, "visibilityState", { configurable: true, value });
+        document.dispatchEvent(new Event("visibilitychange"));
+      }
+    });
     // The settings: every section is a page of its own, all of them one draft, saved from the bar at the foot (pref-steps.cjs).
     const prefSection = (id) => prefSteps.prefSection(page, id), openPrefs = (id) => prefSteps.openPrefs(page, id), leavePrefs = () => prefSteps.leavePrefs(page), applyPrefs = () => prefSteps.applyPrefs(page);
     const backFromPrefs = () => page.getByTestId("preferences-screen").getByRole("button", { name: "رجوع إلى حسابي", exact: true }).click();
@@ -1000,14 +1019,16 @@ const prefSteps = require("./pref-steps.cjs");
     const identityCard = page.getByTestId("profile-identity");
     const showProfile = async () => {await page.getByTestId("store-card").click();await identityCard.waitFor();};
     const closeProfile = async () => {await page.getByTestId("profile-screen").getByRole("button",{name:"رجوع إلى كل الأقسام",exact:true}).click();await identityCard.waitFor({state:"detached"});};
-    const openSettings = page.getByTestId("open-hub");
-    const backToAccount = page.getByRole("button", { name: "رجوع إلى حسابي", exact: true });
+    // The page that leaves is kept for the length of the motion: what is pressed belongs to the page that stands.
+    const standing = page.getByTestId("captain-screen-motion");
+    const openSettings = standing.getByTestId("open-hub");
+    const backToAccount = standing.getByRole("button", { name: "رجوع إلى حسابي", exact: true });
     const observeTransition = (destination) => page.evaluate(async (id) => {
       const readFrame = () => {
         const motionView = document.querySelector('[data-testid="captain-screen-motion"]');
         const destination = motionView?.querySelector('[data-testid="' + id + '"]');
         if (!destination) return null;
-        const style = getComputedStyle(motionView);
+        const style = getComputedStyle(motionView), paper = motionView.querySelector('[data-testid="page-paper"]');
         let custodyOpacity = null;
         const custodyCard = destination.querySelector('[data-testid="custody-card"]');
         if (custodyCard) {
@@ -1016,11 +1037,11 @@ const prefSteps = require("./pref-steps.cjs");
             custodyOpacity *= Number(getComputedStyle(element).opacity);
           }
         }
-        return { x: new DOMMatrixReadOnly(style.transform).m41, opacity: Number(style.opacity), custodyOpacity };
+        return { x: new DOMMatrixReadOnly(style.transform).m41, opacity: Number(style.opacity), custodyOpacity, paper: paper ? new DOMMatrixReadOnly(getComputedStyle(paper).transform).m41 : 0 };
       };
       const frames = [];
       const deadline = performance.now() + 2000;
-      while (performance.now() < deadline && frames.length < 24) {
+      while (performance.now() < deadline && frames.length < 45) {
         await new Promise(requestAnimationFrame);
         const frame = readFrame();
         if (frame) frames.push(frame);
@@ -1037,7 +1058,7 @@ const prefSteps = require("./pref-steps.cjs");
         wages: { delivery: 0, pickup: 0, paid: null }, adjustments: { count: 0, total: 0 },
       },
     };
-    await page.getByRole("button", { name: "تحديث البيانات", exact: true }).click();
+    await refresh();
     await page.getByTestId("tab-account").click();
     await page.getByTestId("custody-card").waitFor();
     const entering = observeTransition("hub-screen");
@@ -1060,30 +1081,28 @@ const prefSteps = require("./pref-steps.cjs");
     const returnFrames = await returning;
     assert.ok(returnFrames.some(({ x }) => x > 1), "back enters from the right in RTL");
     assert.ok(returnFrames.every(({ custodyOpacity }) => custodyOpacity === 1), "the custody card stays visible while returning to the account");
-    assert.equal(returnFrames.at(-1)?.x, 0, "back settles in place");
+    assert.ok(Math.abs(returnFrames.at(-1).x) < 1, "back settles in place");
     const switching = observeTransition("dashboard-screen");
     await page.getByTestId("tab-home").click();
     const tabFrames = await switching;
-    assert.ok(tabFrames.some(({ opacity }) => opacity < 1));
-    // The short RTL tab motion tracks the actual destination, distinct from a 28px push.
-    assert.ok(tabFrames.some(({ x }) => x > 1) && tabFrames.every(({ x }) => x >= 0 && x <= 18),
-      "from Account, Home enters from the right");
-    assert.equal(tabFrames.at(-1)?.x, 0);
+    // Between the places of the bar the green leaf stays where it is; only the white papers move, as neighbours in the bar's order.
+    assert.ok(tabFrames.every(({ x, opacity }) => x === 0 && opacity === 1), "the leaf stays between the places of the bar");
+    assert.ok(tabFrames.some(({ paper }) => paper > 1) && tabFrames.every(({ paper }) => paper >= 0), "from Account, Home's paper enters from the right");
+    assert.ok(Math.abs(tabFrames.at(-1).paper) < 1, "and settles in its place");
     const opposite = observeTransition("account-screen");
     await page.getByTestId("tab-account").click();
     const oppositeFrames = await opposite;
-    assert.ok(oppositeFrames.some(({ x }) => x < -1) && oppositeFrames.every(({ x }) => x >= -18 && x <= 0),
-      "from Home, Account enters from the left");
-    assert.equal(oppositeFrames.at(-1)?.x, 0);
+    assert.ok(oppositeFrames.some(({ paper }) => paper < -1) && oppositeFrames.every(({ paper }) => paper <= 0), "from Home, Account's paper enters from the left");
+    assert.ok(Math.abs(oppositeFrames.at(-1).paper) < 1, "and settles in its place");
     await page.getByTestId("tab-orders").click();
     await page.getByTestId("tab-stock").click();
     await page.getByTestId("tab-account").click();
     await openSettings.waitFor();
-    // Interrupt a forward transition repeatedly and resize during it: the screen settles at its layout origin.
+    // Turn a forward transition round again and again, and resize during it: the screen settles at its layout origin.
     for (let i = 0; i < 3; i++) {
       await openSettings.click();
       await page.getByTestId("hub-screen").waitFor();
-      await page.getByTestId("tab-account").click();
+      await backToAccount.click();
       await page.getByTestId("custody-card").waitFor();
     }
     await openSettings.click();
@@ -1095,7 +1114,7 @@ const prefSteps = require("./pref-steps.cjs");
     });
     const steady = await page.getByTestId("captain-screen-motion").boundingBox();
     assert.ok(steady && Math.abs(steady.x) < 1 && Math.abs(steady.width - 360) < 1, "interrupted screens keep their viewport origin and width");
-    await page.getByTestId("tab-account").click();
+    await backToAccount.click();
     await page.getByTestId("custody-card").waitFor();
     await page.setViewportSize({ width: 390, height: 844 });
     await openSettings.waitFor();
@@ -1116,6 +1135,7 @@ const prefSteps = require("./pref-steps.cjs");
     await showProfile();
     await identityCard.getByText("حلب", { exact: true }).waitFor();
     await closeProfile();
+    await backToAccount.click();
     await page.getByTestId("tab-home").click();
     await home.waitFor();
     if (process.env.CAPTAIN_SETTINGS_MOTION_ONLY === "1") {
@@ -1131,43 +1151,30 @@ const prefSteps = require("./pref-steps.cjs");
       console.log("PASS Captain preferences failed storage preserves the draft and successful retry applies it.");
       return;
     }
-    await home.getByText("جهّز منتجات الطلبات", { exact: true }).waitFor();
-    // 3.7: Today answers in order: the day pulse, the next order (products folded), then what needs action.
-    const pulse = home.getByTestId("today-pulse"), nextCard = home.getByTestId("today-next");
-    await pulse.waitFor();
-    await nextCard.waitFor();
-    await home.getByText("نبض يومك", { exact: true }).waitFor();
-    await home.getByText("يحتاج تصرفك", { exact: true }).waitFor();
-    assert.equal(await home.getByTestId("today-calm-card").count(), 0, "the calm card stays away while work is waiting");
-    const itemsToggle = nextCard.getByRole("button", { name: /في الطلب، عرض المنتجات/ });
-    await itemsToggle.waitFor();
+    // «الجولة»: the customer he is on his way to stands on the leaf, with what he takes there and the act that comes next.
+    const lead = home.getByTestId("today-next");
+    await lead.getByText("سارة أحمد", { exact: true }).waitFor();
+    assert.match(await amountIn(home.getByTestId("today-amount")), /65,000 ل\.س/);
+    await home.getByRole("button", { name: /^أنا عند الزبون/ }).waitFor();
+    await home.getByTestId("today-call").waitFor();
+    await home.getByRole("heading", { name: "بقي طلب واحد", exact: true }).waitFor();
+    assert.equal(await home.getByTestId("today-calm").count(), 0, "nothing says that all is quiet while an order is on its way");
     await page.setViewportSize({ width: 390, height: 2000 });
     await page.waitForTimeout(1400);
     await page.screenshot({ path: path.join(out, "today-main.png") });
-    await itemsToggle.click();
-    await nextCard.getByRole("button", { name: /في الطلب، إخفاء المنتجات/ }).waitFor();
-    await page.waitForTimeout(300);
-    await nextCard.screenshot({ path: path.join(out, "today-items.png") });
-    await nextCard.getByRole("button", { name: /في الطلب، إخفاء المنتجات/ }).click();
-    await page.setViewportSize({ width: 360, height: 2000 });
+    await page.setViewportSize({ width: 360, height: 844 });
     await page.waitForTimeout(300);
     await page.screenshot({ path: path.join(out, "today-360.png") });
     await page.setViewportSize({ width: 390, height: 844 });
-    // 3.3.0: the stock alert tells out of stock from low, shows what is free, and opens the stock tab on it.
-    const alert=home.getByTestId("today-stock-alert");
-    await alert.getByText("منتجات نفدت من مستودعك",{exact:true}).waitFor();
-    await alert.getByText("نفد · منتج واحد",{exact:true}).waitFor();
-    await alert.getByText("منتج نفد",{exact:true}).waitFor();
-    assert.equal(await home.getByText("شغلك مرتب",{exact:true}).count(),0,"the calm card must not sit above what needs action");
-    // The private-sale label is whole, never «بيع خا…».
-    const saleLabel=await page.getByTestId("tab-sale").evaluate((el)=>{const t=[...el.querySelectorAll("div,span")].find((n)=>n.textContent==="بيع خاص"&&!n.children.length);return t?{w:t.scrollWidth,c:t.clientWidth}:null;});
-    assert.ok(saleLabel&&saleLabel.w<=saleLabel.c+1,"the private-sale label is cut: "+JSON.stringify(saleLabel));
-    await alert.scrollIntoViewIfNeeded();
-    await page.screenshot({ path: path.join(out, "home-stock-alert.png") });
-    await alert.click();
-    await page.getByRole("radio",{name:"نفد 1",exact:true}).waitFor();
-    await page.getByRole("button",{name:"منتج نفد، متاح 0",exact:true}).waitFor();
-    assert.equal(await page.getByRole("button",{name:/مجموعة العناية اليومية/}).count(),0,"the alert opens the stock on what ran out");
+    // The three parts of his day: the bags before it, the way, and closing it at the end.
+    await home.getByTestId("phase-prep").click();
+    await home.getByTestId("prep-1234").waitFor();
+    await page.screenshot({ path: path.join(out, "today-bags.png") });
+    await home.getByTestId("phase-close").click();
+    await home.getByTestId("close-lead").waitFor();
+    await page.screenshot({ path: path.join(out, "today-close.png") });
+    await home.getByTestId("phase-round").click();
+    await lead.waitFor();
     await page.getByTestId("tab-home").click();
     await home.waitFor();
     await page.getByTestId("tab-stock").click();
@@ -1405,12 +1412,11 @@ const prefSteps = require("./pref-steps.cjs");
     assert.equal(await transferSheet.getByTestId("transfer-receive-open").count(),0);
     await transferSheet.getByRole("button",{name:"إغلاق",exact:true}).click();
     await transferSheet.waitFor({state:"hidden"});
-    await page.getByRole("tab",{name:"اليوم",exact:true}).click();
+    await page.getByRole("tab",{name:"الجولة",exact:true}).click();
     await home.waitFor();
     await page.screenshot({ path: path.join(out, "dashboard-cedar.png") });
-    await home
-      .getByRole("button", { name: "جديد، طلب واحد", exact: true })
-      .click();
+    await page.getByTestId("tab-orders").click();
+    await page.getByTestId("filter-assigned").click();
     await page.getByTestId("order-" + id).waitFor({ timeout: 20000 });
     assert.equal(
       calls.find((c) => c.path.endsWith("/token")).body.email,
@@ -1428,18 +1434,11 @@ const prefSteps = require("./pref-steps.cjs");
         ),
         label + ": page overflow",
       );
-      for (const name of ["اليوم", "الطلبات", "المخزون", "حسابي"]) {
-        const r = await page
-          .getByRole("tab", { name, exact: true })
-          .boundingBox();
-        assert.ok(
-          r &&
-            r.x >= 0 &&
-            r.y >= 0 &&
-            r.x + r.width <= page.viewportSize().width + 1 &&
-            r.y + r.height <= page.viewportSize().height + 1,
-          label + ": navigation remains reachable",
-        );
+      for (const key of ["home", "orders", "stock", "account"]) {
+        await eventually(async () => {
+          const r = await page.getByTestId("tab-" + key).boundingBox(), { width, height } = page.viewportSize();
+          return !!r && r.x >= 0 && r.y >= 0 && r.x + r.width <= width + 1 && r.y + r.height <= height + 1;
+        }, label + ": navigation remains reachable");
       }
       const clipped = await page.evaluate(() =>
         [
@@ -1461,18 +1460,16 @@ const prefSteps = require("./pref-steps.cjs");
           );
           let n;
           while ((n = walker.nextNode())) {
-            if (!n.textContent.trim()) continue;
-            const range = document.createRange();
-            range.selectNodeContents(n);
-            const t = range.getBoundingClientRect();
-            if (
-              t.width &&
-              (t.left < b.left - 2 ||
-                t.right > b.right + 2 ||
-                t.top < b.top - 2 ||
-                t.bottom > b.bottom + 2)
-            )
-              return [button.getAttribute("aria-label") || button.textContent];
+            // Word by word: the space at the end of a line hangs outside it, and the box of a font is taller than its letters.
+            const air = parseFloat(getComputedStyle(n.parentElement).fontSize) * 0.15 + 2;
+            for (const word of n.textContent.matchAll(/\S+/g)) {
+              const range = document.createRange();
+              range.setStart(n, word.index);
+              range.setEnd(n, word.index + word[0].length);
+              const t = range.getBoundingClientRect();
+              if (t.width && (t.left < b.left - 2 || t.right > b.right + 2 || t.top < b.top - air || t.bottom > b.bottom + air))
+                return [button.getAttribute("aria-label") || button.textContent];
+            }
           }
           return [];
         }),
@@ -1483,47 +1480,35 @@ const prefSteps = require("./pref-steps.cjs");
         label + ": button labels stay inside their controls",
       );
     };
-    const compactCard = page.getByTestId("order-" + id);
-    const control = (label) =>
-      compactCard.getByRole("button", { name: label, exact: true });
-    const waitForResponsiveContacts = async (width) => {
-      // useWindowDimensions commits after the viewport event. These controls
-      // establish that React has applied the new width before geometry is read.
-      await control("واتساب").waitFor({state:width<356?"detached":"visible"});
-      await control("الخريطة").waitFor({state:width<454?"detached":"visible"});
-    };
-    assert.equal(
-      await compactCard.getByText(base.customer_phone, { exact: true }).count(),
-      0,
-    );
-    await compactCard
-      .getByText(base.customer_address, { exact: true })
-      .waitFor();
-    await compactCard.getByText(base.note, { exact: true }).waitFor();
-    await compactCard.getByText(/للتحصيل.*قطعتان/).waitFor();
-    await compactCard.getByText("65,000 ل.س", { exact: true }).waitFor();
+    // An order in the list: its number, the customer, where, and what he takes there. The rest is one press away.
+    const ordersPage = page.getByTestId("orders-page"), orderCard = ordersPage.getByTestId("order-" + id);
+    assert.equal(await orderCard.getByText(base.customer_phone, { exact: true }).count(), 0, "the customer's phone is not on the card");
+    await orderCard.getByText(base.customer_name, { exact: true }).waitFor();
+    await orderCard.getByText(/المزة، بجانب المركز التجاري/).waitFor();
+    await orderCard.getByText("65,000", { exact: true }).waitFor();
+    assert.match(norm(await orderCard.getAttribute("aria-label")), /أحمد محمد.*65,000 ل\.س/, "the whole order is read as one line");
     for (const width of [320, 360, 480, 390]) {
       await page.setViewportSize({ width, height: 844 });
-      await waitForResponsiveContacts(width);
-      await layout("collapsed card " + width);
-      // 3.3.0: narrow screens keep the call button on the card; WhatsApp and the map move to «⋯».
-      const shown = ["اتصال", "واتساب", "الخريطة"].slice(0, width < 356 ? 1 : width < 454 ? 2 : 3);
-      if (width < 356) assert.equal(await control("واتساب").count(), 0);
-      if (width < 454) assert.equal(await control("الخريطة").count(), 0);
-      const contacts = await Promise.all(shown.map((label) => control(label).boundingBox()));
-      assert.ok(
-        contacts.every(
-          (r) => r && r.width >= 44 && r.height >= 44 && r.y === contacts[0].y,
-        ),
-      );
-      const primary = await control("ابدأ التوصيل").boundingBox();
-      const status = await control("تغيير حالة الطلب").boundingBox();
-      assert.equal(status.y, primary.y);
+      await layout("an order's line " + width);
+      const call = await page.getByTestId("tag-call-" + id).boundingBox();
+      assert.ok(call && call.width >= 44 && call.height >= 44, "his call stands whole at " + width);
     }
-    await control("تغيير حالة الطلب").click();
+    // The page of one order, and its menu: a long press on the line opens the menu from the list itself.
+    const orderPage = page.getByTestId("order-page"), menu = page.getByTestId("order-menu");
+    const openOrder = async (which = id) => { await ordersPage.getByTestId("order-" + which).click(); await orderPage.waitFor(); };
+    const closeOrder = async () => { await orderPage.getByRole("button", { name: "رجوع إلى القائمة", exact: true }).click(); await orderPage.waitFor({ state: "detached" }); };
+    /** The window on top, closed from its head. */
+    const closeSheet = () => page.getByRole("button", { name: "إغلاق", exact: true }).last().click();
+    await orderCard.click({ delay: 900 });
+    await menu.waitFor();
+    assert.equal(await orderPage.count(), 0, "a long press opens the menu, not the page");
+    await page.screenshot({ path: path.join(out, "order-menu.png") });
+    await menu.getByTestId("menu-result").click();
     await page.getByTestId("status-choice-no_answer").click();
-    await page.getByRole("textbox", { name: "ملاحظة الحالة" }).waitFor();
-    await page.getByRole("button", { name: "إغلاق", exact: true }).click();
+    await page.getByTestId("status-message").or(page.getByTestId("status-note")).first().waitFor();
+    await closeSheet();
+    await page.getByTestId("status-choice-no_answer").waitFor({ state: "detached" });
+    await page.getByTestId("status-chosen").waitFor({ state: "detached" });
     assert.equal(
       calls.filter((c) => c.path.endsWith("/set_order_status")).length,
       0,
@@ -1535,65 +1520,40 @@ const prefSteps = require("./pref-steps.cjs");
         ? { ...o, order_source: "marketer_app", fulfillment_warehouse_id: null }
         : o,
     );
-    await page
-      .getByRole("button", { name: "تحديث البيانات", exact: true })
-      .click();
-    const marketerCard = page.getByTestId("order-" + id);
-    await marketerCard
-      .getByRole("button", { name: "توسيع الطلب", exact: true })
-      .click();
-    await marketerCard.getByText("ملاحظة الطلب", {exact:true}).waitFor();
-    await marketerCard
-      .getByRole("button", { name: /^كل تفاصيل الطلب/ })
-      .click();
-    await page
-      .getByText("أسعار منتجات المسوّقة مثبتة. المنتج المضاف يُسعَّر بربحها المحفوظ أو ينتظر موافقتها.", {
-        exact: true,
-      })
-      .waitFor();
-    assert.equal(
-      await page
-        .getByRole("button", { name: "طلب تعديل الإجمالي", exact: true })
-        .count(),
-      0,
-    );
-    assert.equal(
-      await page
-        .getByRole("button", { name: "تعديل السعر مباشرة", exact: true })
-        .count(),
-      0,
-    );
-    await page.getByRole("button", { name: "إغلاق", exact: true }).click();
+    await refresh();
+    // An order of a marketer: its prices are hers, and his page says so instead of offering to change them.
+    await openOrder();
+    await orderPage.getByText("أحمد محمد", { exact: true }).first().waitFor();
+    await orderPage.getByTestId("order-note").getByText(base.note, { exact: true }).waitFor();
+    await orderPage.getByText("السعر ثابت من المسوّقة", { exact: true }).waitFor();
+    assert.equal(await orderPage.getByTestId("order-price").count(), 0);
+    assert.equal(await orderPage.getByTestId("order-price-direct").count(), 0);
+    await closeOrder();
     orders = orders.map((o) =>
       o.id === id ? { ...o, status: "cancelled" } : o,
     );
-    await page
-      .getByRole("button", { name: "تحديث البيانات", exact: true })
-      .click();
-    await page.getByRole("button", { name: "المزيد من الحالات", exact: true }).click();
-    await page.getByTestId("filter-cancelled").click();
+    await refresh();
+    await page.getByTestId("all-statuses").click();
+    await page.getByTestId("state-cancelled").click();
     await page.getByTestId("filter-list").waitFor({ state: "detached" });
-    await marketerCard.waitFor();
-    assert.equal(
-      await marketerCard
-        .getByRole("button", { name: "استرجاع الطلب", exact: true })
-        .count(),
-      1,
-      "a cancelled marketer order can be restored by its captain",
-    );
-    await marketerCard.getByRole("button", { name: "استرجاع الطلب", exact: true }).click();
+    await orderCard.waitFor();
+    await openOrder();
+    await orderPage.getByText("هذا الطلب ملغى", { exact: true }).waitFor();
+    assert.equal(await orderPage.getByRole("button", { name: "استرجاع الطلب", exact: true }).count(), 1, "a cancelled marketer order can be restored by its captain");
+    await orderPage.getByRole("button", { name: "استرجاع الطلب", exact: true }).click();
     await page.getByText("يعود إلى طلباتك الجديدة، ولا تبدأ جولته قبل أن تبدأ توصيله.", { exact: true }).waitFor();
     await page.getByRole("button", { name: "أعده إلى الجديدة", exact: true }).click();
-    await page.getByText("تم استرجاع الطلب", { exact: true }).waitFor();
+    await page.getByText("الطلب 1234 صار في «جديد»", { exact: true }).waitFor();
     const restored = calls.filter((c) => c.path.endsWith("/restore_order"));
     assert.deepEqual(restored.map(c => c.body), [{ p_order: id, p_note: null }]);
-    await marketerCard.waitFor({ state: "hidden" });
     assert.equal(orders.find(o => o.id === id).status, "assigned");
+    if (await orderPage.count()) await closeOrder();
+    // Its line stands where it stood and says where the order is now, until he goes on.
+    assert.match(await orderCard.getAttribute("aria-label"), /صار في «جديد»/);
+    await page.getByRole("button", { name: "عرضه", exact: true }).click();
+    await page.getByTestId("filter-assigned").and(page.getByRole("tab", { selected: true })).waitFor();
     orders = originalOrders;
-    await page
-      .getByRole("button", { name: "تحديث البيانات", exact: true })
-      .click();
-    await page.getByRole("button", { name: "حالة جديد", exact: true }).click();
+    await refresh();
     const longName = "عبد الرحمن محمد أحمد الدرويش";
     orders = orders.map((o) => ({
       ...o,
@@ -1611,9 +1571,7 @@ const prefSteps = require("./pref-steps.cjs");
       delivered_total: 19750643000,
       paid_total: 9875321500,
     });
-    await page
-      .getByRole("button", { name: "تحديث البيانات", exact: true })
-      .click();
+    await refresh();
     await page.getByText(longName, { exact: true }).first().waitFor();
     for (const viewport of [
       { width: 320, height: 640 },
@@ -1622,12 +1580,9 @@ const prefSteps = require("./pref-steps.cjs");
       { width: 844, height: 390 },
     ]) {
       await page.setViewportSize(viewport);
-      await waitForResponsiveContacts(viewport.width);
       await layout("orders " + viewport.width);
-      const cardTotal = page.locator('[data-testid^="card-total-"]').first();
-      assert.match(await cardTotal.innerText(), /9,875,321,500\s+ل\.س/);
-      assert.ok(await cardTotal.evaluate(el => el.scrollWidth <= el.clientWidth + 1),
-        "order amount and currency both fit at " + viewport.width);
+      const cardTotal = orderCard.getByText("9,875,321,500", { exact: true });
+      assert.ok(await cardTotal.evaluate(el => el.scrollWidth <= el.clientWidth + 1), "the order's amount fits at " + viewport.width);
       await page.screenshot({
         path: path.join(out, "audit-orders-" + viewport.width + ".png"),
       });
@@ -1635,20 +1590,19 @@ const prefSteps = require("./pref-steps.cjs");
     await page.setViewportSize({ width: 320, height: 640 });
     await page.getByTestId("tab-account").click();
     await layout("account long amounts");
-    const amount = page.getByTestId("hero-value");
-    assert.ok(
-      await amount.evaluate((el) => el.scrollWidth <= el.clientWidth + 1),
-      "large balance fits without cutting digits",
-    );
+    assert.ok(await page.getByTestId("custody-card").locator('[aria-label*="ل.س"]').first().evaluate((el) => {
+      const box = el.getBoundingClientRect();
+      return box.left >= 0 && box.right <= innerWidth && el.scrollWidth <= el.clientWidth + 1;
+    }), "large balance fits without cutting digits");
     await page.screenshot({ path: path.join(out, "audit-account.png") });
+    // How the list looks is chosen from the list; what a card shows is in the settings, and back leads to the orders again.
     await page.getByTestId("tab-orders").click();
-    await page
-      .getByRole("button", { name: "تخصيص عرض الطلبات", exact: true })
-      .click();
-    await page
-      .getByRole("button", { name: "رجوع إلى الطلبات", exact: true })
-      .click();
-    await page.getByRole("heading", { name: "الطلبات", exact: true }).waitFor();
+    await page.getByTestId("orders-view").click();
+    await page.getByTestId("orders-view-sheet").waitFor();
+    await page.screenshot({ path: path.join(out, "orders-view.png") });
+    await page.getByTestId("view-prefs").click();
+    await page.getByRole("button", { name: "رجوع إلى الطلبات", exact: true }).click();
+    await page.getByTestId("orders-page").waitFor();
     await page.getByTestId("tab-account").click();
     await page.getByTestId("account-preferences").click();
     await backFromPrefs();
@@ -1763,15 +1717,8 @@ const prefSteps = require("./pref-steps.cjs");
     await leavePrefs();
     await page.getByTestId("tab-stock").waitFor();
     await openPrefs();
-    // Card density: dense fits four cards a screen and compact three on a 844-high phone.
-    // Height of a card with a one-line name: a longer name's extra lines are its own, not the density's.
-    const cardHeight = async () => {
-      const card = page.locator('[data-testid^="order-0000"]').first();
-      const name = card.locator('[data-testid^="card-name-"]').first();
-      const lines = await name.evaluate((e) => { const st = getComputedStyle(e); return Math.max(1, Math.round(e.getBoundingClientRect().height / parseFloat(st.lineHeight))); });
-      const lineHeight = await name.evaluate((e) => parseFloat(getComputedStyle(e).lineHeight));
-      return (await card.boundingBox()).height - (lines - 1) * lineHeight;
-    };
+    // How large an order stands in the list: a line of the ledger, or a card with what waits under its name.
+    const cardHeight = async () => (await page.locator('[data-testid^="order-0000"]').first().boundingBox()).height;
     const sizeBefore = page.viewportSize();
     await page.setViewportSize({ width: 390, height: 844 });
     await prefSection("look");
@@ -1781,22 +1728,21 @@ const prefSteps = require("./pref-steps.cjs");
     const productsOpen = page.getByRole("switch", { name: /^تفاصيل المنتجات مفتوحة/ });
     const openBefore = (await productsOpen.getAttribute("aria-checked")) === "true";
     if (openBefore) await productsOpen.click();
-    for (const [density, most] of [["كشف", 160], ["متوازن", 215]]) {
+    for (const [density, most, shot] of [["كشف", 76, "dense"], ["متوازن", 190, "compact"]]) {
       await page.getByRole("radio", { name: "حجم البطاقة " + density, exact: true }).click();
       await page.getByTestId("card-preview").waitFor();
       await applyPrefs();
       await leavePrefs();
       await page.getByTestId("tab-orders").click();
-      // A card with a one-line name; the long-name stress card is covered by the layout checks at every width.
-      await page.getByRole("button", { name: "حالة قيد التوصيل", exact: true }).click();
+      await page.getByTestId("filter-in_delivery").click();
       const h = await cardHeight();
-      assert.ok(h <= most, density + " card is " + Math.round(h) + " high");
-      await page.screenshot({ path: path.join(out, "cards-" + (most === 160 ? "dense" : "compact") + ".png") });
+      assert.ok(h >= 44 && h <= most, density + " order is " + Math.round(h) + " high");
+      await page.screenshot({ path: path.join(out, "cards-" + shot + ".png") });
       await openPrefs("cards");
     }
     await leavePrefs();
     await page.getByTestId("tab-orders").click();
-    await page.getByRole("button", { name: "حالة جديد", exact: true }).click();
+    await page.getByTestId("filter-assigned").click();
     await openPrefs("cards");
     if (openBefore) await productsOpen.click();
     if (largeText) {
@@ -1842,41 +1788,17 @@ const prefSteps = require("./pref-steps.cjs");
     await leavePrefs();
     await page.getByTestId("tab-orders").click();
     await layout("large text detailed cards");
-    const auditedCard = page.getByTestId("order-" + id);
-    await auditedCard
-      .getByRole("button", { name: "طي الطلب", exact: true })
-      .click();
-    await auditedCard
-      .getByRole("button", { name: "توسيع الطلب", exact: true })
-      .waitFor();
-    await layout("detailed default can still be collapsed");
-    await auditedCard
-      .getByRole("button", { name: "توسيع الطلب", exact: true })
-      .click();
-    await auditedCard
-      .getByRole("button", { name: /^كل تفاصيل الطلب/ })
-      .click();
+    await openOrder();
     for (const height of [360, 480, 640]) {
       await page.setViewportSize({ width: 320, height });
-      const r = await page.getByTestId("sheet-panel").boundingBox();
-      assert.ok(
-        r &&
-          r.x >= 0 &&
-          r.y >= 0 &&
-          r.x + r.width <= 321 &&
-          r.y + r.height <= height + 1,
-        "sheet fits " + height,
-      );
-      assert.ok(
-        await page
-          .getByRole("button", { name: "إغلاق", exact: true })
-          .isVisible(),
-      );
+      await eventually(async () => {
+        const r = await orderPage.boundingBox(), act = await orderPage.getByTestId("order-act").boundingBox();
+        return r && r.x >= 0 && r.y >= 0 && r.x + r.width <= 321 && r.y + r.height <= height + 1 && act && act.y + act.height <= height;
+      }, "the order's page fits " + height + " with its main act in reach");
+      assert.ok(await orderPage.getByRole("button", { name: "رجوع إلى القائمة", exact: true }).isVisible());
     }
-    await page.screenshot({
-      path: path.join(out, "audit-details-large-text.png"),
-    });
-    await page.getByRole("button", { name: "إغلاق", exact: true }).click();
+    await page.screenshot({ path: path.join(out, "audit-details-large-text.png") });
+    await closeOrder();
     // Long amounts and names in the large letters, on the pages he looks at all day: `letters` reads each of them.
     for (const width of [320, 360, 390]) {
       await page.setViewportSize({ width, height: 844 });
@@ -1895,9 +1817,7 @@ const prefSteps = require("./pref-steps.cjs");
     await page.getByTestId("tab-orders").click();
     orders = originalOrders;
     Object.assign(balance, originalBalance);
-    await page
-      .getByRole("button", { name: "تحديث البيانات", exact: true })
-      .click();
+    await refresh();
     await page.getByText("أحمد محمد", { exact: true }).waitFor();
     for (const width of [360, 390, 430]) {
       await page.setViewportSize({ width, height: 844 });
@@ -1919,9 +1839,7 @@ const prefSteps = require("./pref-steps.cjs");
         () => document.documentElement.scrollWidth <= innerWidth,
       ),
     );
-    const bellBefore = await page
-      .getByTestId("notifications-button")
-      .boundingBox();
+    const toolBefore = await page.getByTestId("orders-view").boundingBox(), orderBefore = await orderCard.boundingBox();
     await page.evaluate(() => {
       document.documentElement.dir = "rtl";
     });
@@ -1929,76 +1847,47 @@ const prefSteps = require("./pref-steps.cjs");
       () =>
         new Promise((resolve) => requestAnimationFrame(() => resolve(null))),
     );
-    const bellAfter = await page
-      .getByTestId("notifications-button")
-      .boundingBox();
-    assert.equal(
-      Math.round(bellBefore.x),
-      Math.round(bellAfter.x),
-      "Arabic device direction must not mirror the explicit Arabic layout twice",
-    );
-    const card = page.getByTestId("order-" + id);
-    await card
-      .getByRole("button", { name: "توسيع الطلب", exact: true })
-      .click();
-    await card.getByRole("button", { name: /^كل تفاصيل الطلب/ }).click();
-    await page.getByRole("button", { name: "سجل الطلب", exact: true }).click();
-    await page.getByText("تم إسناد الطلب", { exact: true }).waitFor();
-    await page
-      .getByRole("button", { name: "طلب تعديل الإجمالي", exact: true })
-      .click();
+    const toolAfter = await page.getByTestId("orders-view").boundingBox(), orderAfter = await orderCard.boundingBox();
+    assert.deepEqual([toolAfter.x, orderAfter.x].map(Math.round), [toolBefore.x, orderBefore.x].map(Math.round), "Arabic device direction must not mirror the explicit Arabic layout twice");
+    // The page of the order: what happened to it, and its price through the administration or, where they allow it, by his own hand.
+    await openOrder();
+    await orderPage.getByTestId("order-history").click();
+    const history = page.getByTestId("history-window");
+    await history.getByText("تم إسناد الطلب", { exact: true }).waitFor();
+    await closeSheet();
+    await history.waitFor({ state: "detached" });
+    await orderPage.getByTestId("order-price").click();
     await page.getByTestId("requested-total").fill("٧٠٠٠٠");
     await page.getByTestId("price-reason").fill("تصحيح تجريبي");
-    await page
-      .getByRole("button", { name: "أرسل الطلب إلى الإدارة", exact: true })
-      .click();
+    await page.getByRole("button", { name: "أرسل الطلب إلى الإدارة", exact: true }).click();
     await page.getByTestId("requested-total").waitFor({ state: "detached" });
-    assert.equal(
-      calls.find((c) => c.path.endsWith("/request_price_change")).body
-        .p_new_total,
-      70000,
-    );
-    await card.getByRole("button", { name: /^كل تفاصيل الطلب/ }).click();
-    await page
-      .getByRole("button", { name: "تعديل السعر مباشرة", exact: true })
-      .click();
-    await page
-      .getByRole("textbox", { name: "سعر مجموعة العناية اليومية", exact: true })
-      .fill("35000");
+    assert.equal(calls.find((c) => c.path.endsWith("/request_price_change")).body.p_new_total, 70000);
+    await orderPage.getByTestId("order-price-direct").click();
+    await page.getByRole("textbox", { name: "سعر مجموعة العناية اليومية", exact: true }).fill("35000");
     await page.getByTestId("price-reason").fill("تعديل مسموح");
     await page.getByRole("button", { name: "احفظ السعر الجديد", exact: true }).click();
     await page.getByTestId("price-reason").waitFor({ state: "detached" });
-    assert.deepEqual(
-      calls.find((c) => c.path.endsWith("/update_order_prices")).body.p_prices,
-      [{ item_id: "i1", unit_price: 35000 }],
-    );
-    const dispatch = card.getByRole("button", {
-      name: "ابدأ التوصيل",
-      exact: true,
-    });
-    rejectStatus = true;
-    await dispatch.click();
-    // 3.7: starting a delivery first offers the captain's private note and planned time; with neither it just starts.
+    assert.deepEqual(calls.find((c) => c.path.endsWith("/update_order_prices")).body.p_prices, [{ item_id: "i1", unit_price: 35000 }]);
+    await closeOrder();
+    // Starting it from the list: his private note and his time are offered first; with neither it just starts.
+    const openMenu = async (which = id) => { await ordersPage.getByTestId("order-" + which).click({ delay: 900 }); await menu.waitFor(); };
+    const start = async () => { await openMenu(); await menu.getByRole("button", { name: "ابدأ التوصيل", exact: true }).click(); await planSheet.waitFor(); };
     const planSheet = page.getByTestId("plan-sheet");
-    await planSheet.waitFor();
+    rejectStatus = true;
+    await start();
     assert.equal(await page.getByTestId("plan-skip").count(), 0, "nothing written, nothing to skip");
     await page.getByTestId("plan-save").click();
     await page.getByText("رفض تجريبي لتغيير الحالة", { exact: true }).first().waitFor();
-    await page.getByRole("button", { name: "إغلاق", exact: true }).last().click();
+    await closeSheet();
     await planSheet.waitFor({ state: "detached" });
-    assert.equal(
-      await card.isVisible(),
-      true,
-      "rejected changes keep the original status",
-    );
+    assert.equal(await orderCard.isVisible(), true, "a refused start leaves the order where it was");
     rejectStatus = false;
     let finishOrderRead;
     orderReadBarrier = new Promise((resolve) => {
       finishOrderRead = resolve;
     });
     try {
-      await dispatch.click();
-      await planSheet.waitFor();
+      await start();
       await page.getByTestId("plan-note").fill("المزة");
       await page.getByTestId("plan-time-custom").click();
       await page.getByTestId("plan-clock").waitFor();
@@ -2006,8 +1895,7 @@ const prefSteps = require("./pref-steps.cjs");
       assert.match(await planSheet.getByTestId("plan-at").innerText(), /^الوصول: (اليوم|غداً) \d{1,2}:\d{2} [صم]$/);
       await page.screenshot({ path: path.join(out, "plan-sheet.png") });
       await page.getByTestId("plan-save").click();
-      await card.waitFor({ state: "detached", timeout: 2500 });
-      await page.getByText("الطلب الآن قيد التوصيل، ومعه ملاحظتك ووقتك", { exact: true }).waitFor();
+      await page.getByText("الطلب الآن قيد التوصيل، ومعه ملاحظتك ووقتك", { exact: true }).waitFor({ timeout: 2500 });
       const started = calls.filter((c) => c.path.endsWith("/set_order_status")).at(-1).body;
       assert.equal(started.p_status, "in_delivery");
       assert.equal(started.p_note, "المزة", "the note travels with the status");
@@ -2018,7 +1906,8 @@ const prefSteps = require("./pref-steps.cjs");
       orderReadBarrier = null;
       finishOrderRead();
     }
-    const bell = page.getByTestId("notifications-button");
+    await page.getByTestId("tab-home").click();
+    const bell = home.getByTestId("notifications-button");
     // «الإشعارات» is a page: what he has not seen first, all of it seen with one touch, and back to where the bell was.
     await bell.click();
     const noticesPage = page.getByTestId("notifications-screen");
@@ -2029,83 +1918,42 @@ const prefSteps = require("./pref-steps.cjs");
     await noticesPage.getByText("سابقة", { exact: true }).waitFor();
     await noticesPage.getByRole("button", { name: /^رجوع إلى / }).click();
     await noticesPage.waitFor({ state: "detached" });
-    await page
-      .getByRole("button", { name: "حالة قيد التوصيل", exact: true })
-      .click();
-    // 3.7: the plan reads on the card in delivery («المزة · ٤:١٥ م»); a tap on it opens the plan for editing.
-    const plannedCard = page.getByTestId("order-" + id), planBadgeOnCard = plannedCard.getByTestId("plan-badge");
-    await planBadgeOnCard.waitFor();
-    assert.match((await planBadgeOnCard.innerText()).replace(/[\u00a0\u202f\u2009]/g, " ").replace(/[\u200e\u200f\u061c]/g, ""), /^المزة · [٠-٩]/);
-    await plannedCard.screenshot({ path: path.join(out, "plan-badge.png") });
-    await planBadgeOnCard.click();
-    await page.getByText("ملاحظتي ووقتي", { exact: true }).last().waitFor();
-    await page.getByTestId("plan-clear").waitFor();
-    // The close button is in the sheet header, a sibling of the plan content.
-    await page.getByTestId("sheet-panel").filter({has:planSheet}).getByRole("button", { name: "إغلاق", exact: true }).click();
-    await page.getByTestId("plan-sheet").waitFor({ state: "detached" });
-    // 3.7: the basket is a small living logo: loaded it shows the count, the first time it says it can be moved, and it
-    // follows a drag to the other side, where it stays.
-    const bubble = page.getByTestId("basket-button");
-    await bubble.waitFor();
-    assert.match(await bubble.getAttribute("aria-label"), /^سلة المنتجات · \d+$/);
-    await page.waitForTimeout(500);
-    await page.screenshot({ path: path.join(out, "basket-bubble.png") });
-    const from = await bubble.boundingBox();
-    assert.ok(from.width <= 70 && from.x < 195, "a small bubble on its default left side, not a wide pill");
-    await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
-    await page.mouse.down();
-    for (let i = 1; i <= 12; i++) await page.mouse.move(from.x + from.width / 2 + i * 24, from.y + from.height / 2 - i * 14);
-    await page.mouse.up();
-    await page.waitForTimeout(900);
-    const to = await bubble.boundingBox();
-    assert.ok(to.x > 300, "dropped past the middle, it snaps to the right edge: " + to.x);
-    assert.ok(to.y < from.y - 60, "and keeps the height it was dropped at");
-    await page.screenshot({ path: path.join(out, "basket-moved.png") });
-    await page.getByTestId("basket-button").click();
-    const basketView = page.getByTestId("basket-view-list");
-    assert.doesNotMatch(await basketView.innerText(), /باركود|المسح|كاميرا/);
-    await basketView.getByRole("radio", { name: "حسب الطلب", exact: true }).click();
-    const addPiece = basketView.getByRole("button", { name: /جهّز قطعة/ }).first();
-    const undoPiece = basketView.getByRole("button", { name: /تراجع عن قطعة/ }).first();
-    await addPiece.click();
-    await page.waitForFunction(() => document.querySelector('[aria-label^="تراجع عن قطعة"]')?.getAttribute("aria-disabled") !== "true");
-    assert.ok(await undoPiece.isEnabled());
-    await undoPiece.click();
-    await page.waitForFunction(() => document.querySelector('[aria-label^="جهّز قطعة"]')?.getAttribute("aria-disabled") !== "true");
-    assert.ok(await undoPiece.isDisabled());
-    await basketView.getByRole("radio", { name: "حسب الصنف", exact: true }).click();
-    await basketView.getByRole("checkbox").click();
-    await page.getByText("جاهز للتوصيل", { exact: true }).waitFor();
-    assert.equal(
-      await page.getByText(/تم تجهيز جميع منتجات طلباتك/).count(),
-      0,
-    );
-    await page.screenshot({ path: path.join(out, "basket-ready.png") });
-    await page.getByRole("button", { name: "إغلاق", exact: true }).click();
-    await openPrefs("delivery");
-    for (const [label, mode] of [
-      ["بطاقات", "tiles"],
-    ]) {
-      await page.getByRole("radio", { name: label, exact: true }).click();
-      await applyPrefs();
-      await leavePrefs();
-      await page.getByTestId("tab-orders").click();
-      await page.getByTestId("basket-button").click();
-      const view = page.getByTestId("basket-view-" + mode);
-      await view.getByText("جاهز للتوصيل", { exact: true }).waitFor();
-      assert.equal(
-        await view.getByRole("checkbox").getAttribute("aria-checked"),
-        "true",
-      );
-      await page.getByRole("button", { name: "إغلاق", exact: true }).click();
-      await openPrefs("delivery");
-    }
-    await leavePrefs();
     await page.getByTestId("tab-orders").click();
-    await page
-      .getByTestId("order-" + id)
-      .getByRole("button", { name: "تم التسليم", exact: true })
-      .click();
+    await page.getByTestId("filter-in_delivery").click();
+    // His note and his time read under the order in the list, and in its page one press opens them to change.
+    assert.match(norm(await orderCard.getAttribute("aria-label")), /\d{1,2}:\d{2} [صم]، المزة/);
+    await orderCard.screenshot({ path: path.join(out, "plan-line.png") });
+    await openOrder();
+    await orderPage.getByTestId("order-plan").click();
+    await page.getByText("ملاحظتي ووقتي", { exact: true }).last().waitFor();
+    assert.match(await planSheet.getByLabel(/^الدقائق: /).getAttribute("aria-label"), /^الدقائق: \d\d$/, "minutes are written with two figures");
+    await page.getByTestId("plan-clear").waitFor();
+    await closeSheet();
+    await planSheet.waitFor({ state: "detached" });
+    await closeOrder();
+    // The bags before the round: each order's own bag, piece by piece, or one product for all of them.
+    await page.getByTestId("tab-home").click();
+    await home.getByTestId("phase-prep").click();
+    await home.getByTestId("prep-1234").click();
+    const bagSheet = page.getByTestId("bag-sheet"), line = bagSheet.locator('[data-testid^="bag-line-"]').first();
+    await bagSheet.waitFor();
+    assert.doesNotMatch(await bagSheet.innerText(), /باركود|المسح|كاميرا/);
+    await line.click();
+    await bagSheet.getByText("في الكيس 1 من 2", { exact: true }).waitFor();
+    await page.screenshot({ path: path.join(out, "bag-half.png") });
+    await bagSheet.getByTestId("bag-all").click();
+    await bagSheet.getByTestId("bag-next").or(bagSheet.getByTestId("bag-done")).waitFor();
+    await closeSheet();
+    await bagSheet.waitFor({ state: "detached" });
+    await home.getByTestId("prep-by-item").click();
+    await home.locator('[data-testid^="pick-"]').first().waitFor();
+    await page.screenshot({ path: path.join(out, "bags-by-item.png") });
+    await home.getByTestId("prep-by-bag").click();
+    await home.getByTestId("phase-round").click();
+    // At the customer: what he takes, what is handed over, and the press held to the end.
+    await page.getByTestId("tab-orders").click();
+    await openOrder();
+    await orderPage.getByRole("button", { name: "أنا عند الزبون", exact: true }).click();
     const hold = page.getByTestId("confirm-delivery-hold");
     await hold.waitFor();
     const getDeliveries = () =>
@@ -2123,21 +1971,13 @@ const prefSteps = require("./pref-steps.cjs");
     });
     try {
       await hold.click({ delay: 3200 });
-      await page.getByText("جارٍ تسجيل التسليم…", { exact: true }).waitFor();
-      assert.equal(
-        await page
-          .getByRole("button", { name: "إغلاق", exact: true })
-          .isDisabled(),
-        true,
-      );
+      await hold.getByText("يُسجَّل التسليم", { exact: true }).waitFor();
+      // While it is being written the page stays: back asks nothing of him and leads nowhere yet.
+      await orderPage.getByRole("button", { name: "رجوع إلى القائمة", exact: true }).click();
       assert.equal(await hold.isVisible(), true);
       finishDelivery();
-      await page
-        .getByTestId("order-" + id)
-        .waitFor({ state: "detached", timeout: 2500 });
-      await page
-        .getByTestId("confirm-delivery-hold")
-        .waitFor({ state: "detached" });
+      await page.getByTestId("delivery-done").waitFor({ timeout: 2500 });
+      await hold.waitFor({ state: "detached" });
     } finally {
       orderReadBarrier = null;
       finishOrderRead();
@@ -2149,14 +1989,13 @@ const prefSteps = require("./pref-steps.cjs");
       1,
       "completed hold submits exactly once",
     );
-    await page.getByTestId("delivery-receipt").waitFor();
+    await page.getByTestId("delivery-custody").waitFor();
     await page.screenshot({ path: path.join(out, "delivery-receipt.png") });
-    await page.getByTestId("receipt-close").click();
-    await page.getByTestId("delivery-receipt").waitFor({ state: "detached" });
+    await page.getByTestId("receipt-back").click();
+    await orderPage.waitFor({ state: "detached" });
+    assert.match(await orderCard.getAttribute("aria-label"), /سُلّم/, "its line stays where it stood and says that it was handed over");
     await page.getByTestId("tab-account").click();
-    await page
-      .getByRole("button", { name: "مجموع الطلبات المسلّمة", exact: true })
-      .click();
+    await page.getByRole("button", { name: "مجموع الطلبات المسلّمة", exact: true }).click();
     await page.getByText("#1234 — أحمد محمد").waitFor();
     await page.screenshot({ path: path.join(out, "full-ledger.png") });
     await openPrefs("delivery");
@@ -2165,16 +2004,10 @@ const prefSteps = require("./pref-steps.cjs");
     await page.getByRole("radio", { name: "سحب المقبض", exact: true }).click();
     await applyPrefs();
     await leavePrefs();
-    await page.getByTestId("tab-orders").click();
-    await page.getByTestId("basket-button").waitFor();
-    assert.match(
-      await page.getByTestId("basket-button").getAttribute("aria-label"),
-      /جاهزة$/,
-    );
-    await page.waitForTimeout(1200);
-    await page.screenshot({ path: path.join(out, "basket-ready-bubble.png") });
     // ---- Captain 3.x: hand-off, withdrawal delivery, product edit, private sale ----
+    // An order a colleague offers him waits on the round, and opens in a window of its own.
     await page.getByTestId("tab-home").click();
+    await home.getByTestId("need-handoffs").click();
     await page.getByTestId("incoming-handoffs").waitFor();
     await page.screenshot({ path: path.join(out, "handoff-incoming.png") });
     await page.getByTestId("handoff-accept-h1").click();
@@ -2246,13 +2079,12 @@ const prefSteps = require("./pref-steps.cjs");
     assert.deepEqual(calls.filter((c) => c.path.endsWith("/captain_assign_withdrawal")).map((c) => [c.body.p_id, c.body.p_captain, c.body.p_note]), [["w9", "c3", "أنا خارج المنطقة اليوم"]]);
     await page.getByTestId("withdrawal-9").waitFor({ state: "detached" });
     await page.getByTestId("tab-orders").click();
-    await page.getByRole("button", { name: "حالة جديد", exact: true }).click();
-    await page.getByTestId("order-" + handoffOrder.id).getByRole("button", { name: "توسيع الطلب", exact: true }).click();
-    await page.getByTestId("order-" + handoffOrder.id).getByRole("button", { name: /^كل تفاصيل الطلب/ }).click();
-    await page.getByTestId("edit-items").click();
+    await page.getByTestId("filter-assigned").click();
+    await openOrder(handoffOrder.id);
+    await orderPage.getByTestId("edit-items").click();
     await page.getByTestId("edit-add").click();
     await page.getByTestId("add-p3").click();
-    await page.getByText("بانتظار تسعير المسوّقة", { exact: true }).waitFor();
+    await page.getByTestId("edit-line-p3").getByText("بانتظار تسعير المسوّقة", { exact: true }).waitFor();
     await page.getByRole("button", { name: "راجع التعديل، تغيير واحد", exact: true }).waitFor();
     await page.screenshot({ path: path.join(out, "edit-items.png") });
     // Leaving with the change asks first; «ابقَ في التعديل» keeps it, and the review lists it before saving.
@@ -2283,14 +2115,15 @@ const prefSteps = require("./pref-steps.cjs");
     await page.getByText("حُفظ التعديل؛ منتجات بانتظار تسعير المسوّقة", { exact: true }).waitFor();
     const edit = calls.find((c) => c.path.endsWith("/captain_edit_order"));
     assert.deepEqual(edit.body.p_items.map((i) => i.product_id).sort(), ["p1", "p3"]);
-    await page.getByTestId("order-" + handoffOrder.id).getByRole("button", { name: /^كل تفاصيل الطلب/ }).click();
-    await page.getByTestId("edit-pending").waitFor();
+    await page.getByTestId("edit-page").waitFor({ state: "detached" });
+    await orderPage.getByTestId("edit-pending").waitFor();
     await page.screenshot({ path: path.join(out, "order-details.png") });
-    await page.getByTestId("handoff").click();
+    await orderPage.getByTestId("handoff").click();
     await page.getByTestId("candidate-c2").click();
     await page.getByTestId("handoff-send").click();
     await page.getByText("أُرسل الطلب إلى نور بانتظار قبوله", { exact: true }).waitFor();
     assert.ok(calls.some((c) => c.path.endsWith("/captain_handoff_offer") && c.body.p_to === "c2"));
+    await closeOrder();
     // Private sale: + opens the gallery, products fly to the cart, the order lands in "my private orders".
     await openPrefs();
     await page.getByText("أُرسل الطلب إلى نور بانتظار قبوله", { exact: true }).waitFor({ state: "detached" });
@@ -2398,31 +2231,29 @@ const prefSteps = require("./pref-steps.cjs");
     await page.getByRole("button", { name: "أرباحي", exact: true }).click();
     await page.waitForFunction(() => document.querySelector('[data-testid="private-profit"]')?.textContent.includes("5,000"));
     await page.screenshot({ path: path.join(out, "private-profits.png") });
-    // ---- Captain 3.1.0 motions ----
-    // «⋯» opens the order's context menu; its actions do what the card's own buttons do.
+    // ---- The order's menu, the check of its bag, pulling the list, and coming back to the app ----
     await page.getByTestId("tab-orders").click();
-    const menuCard = page.locator('[data-testid^="order-0000"]').first();
-    await menuCard.waitFor();
-    await menuCard.getByRole("button", { name: /^إجراءات الطلب / }).click();
-    const menu = page.getByTestId("context-menu");
-    await menu.waitFor();
-    for (const item of ["نسخ رقم الزبون", "تفاصيل الطلب"]) await menu.getByRole("menuitem", { name: item, exact: true }).waitFor();
-    await page.screenshot({ path: path.join(out, "context-menu.png") });
-    await menu.getByRole("menuitem", { name: "تفاصيل الطلب", exact: true }).click();
-    await page.getByTestId("order-products").waitFor();
-    await page.getByTestId("order-eye").click();
-    await page.getByText(/فحص مؤقت لا يسجّل التسليم/).waitFor();
-    const inspected = page.getByTestId("order-inspection-match");
+    await page.getByTestId("filter-in_delivery").click();
+    const moving = orders.find((o) => o.order_no === 1235).id;
+    // A long press lists what can be done with an order: its number is copied from there, and its page opens from there.
+    await openMenu(moving);
+    for (const name of ["انسخ رقم الزبون", "انسخ العنوان"]) await menu.getByRole("button", { name, exact: true }).waitFor();
+    await page.screenshot({ path: path.join(out, "order-menu.png") });
+    await page.getByTestId("menu-open").click();
+    await orderPage.waitFor();
+    // The pieces he ticks in front of the customer are for his own eye: ticking records nothing.
+    await orderPage.getByTestId("face-customer").click();
+    const piece = orderPage.getByTestId("check-0");
     const deliveries = () => calls.filter(c => /\/(captain_deliver_order|set_order_status)$/.test(c.path)).length;
     const beforeInspection = deliveries();
-    await inspected.click();
-    await inspected.getByText("تراجع عن المطابقة").waitFor();
-    await inspected.click();
-    await inspected.getByText("طابقت القطع").waitFor();
+    assert.equal(await piece.getAttribute("aria-checked"), "false");
+    await piece.click();
+    await page.waitForFunction(() => document.querySelector('[data-testid="check-0"]')?.getAttribute("aria-checked") === "true");
+    await page.screenshot({ path: path.join(out, "customer-pieces.png") });
+    await piece.click();
+    await page.waitForFunction(() => document.querySelector('[data-testid="check-0"]')?.getAttribute("aria-checked") === "false");
     assert.equal(deliveries(), beforeInspection);
-    await page.getByTestId("order-inspection-close").click();
-    await page.getByTestId("sheet-panel").getByRole("button", { name: "إغلاق", exact: true }).first().click();
-    await page.getByTestId("sheet-panel").waitFor({ state: "hidden" });
+    await closeOrder();
     // Pull to refresh: a short pull does nothing, a full pull refreshes once and the list settles back.
     const reads = () => calls.filter((c) => c.path.endsWith("/captain_workbench")).length;
     const box = await page.getByTestId("orders-list").boundingBox();
@@ -2500,13 +2331,10 @@ const prefSteps = require("./pref-steps.cjs");
     await home.waitFor();
     await page.getByTestId("captain-theme-night").waitFor();
     await page.getByTestId("tab-orders").click();
-    await page
-      .getByRole("button", { name: "حالة قيد التوصيل", exact: true })
-      .click();
-    await page.getByTestId("basket-button").waitFor();
+    await page.getByTestId("filter-in_delivery").click();
+    await ordersPage.getByTestId("order-" + moving).waitFor();
 
     // ───── Captain 3.4 on an updated server ─────
-    const norm = (v) => v.replace(/[\u00a0\u202f\u2009]/g, " ").replace(/[\u200e\u200f\u061c]/g, "");
     const t = orders.find((o) => o.status === "in_delivery" && o.order_source !== "captain_sale");
     assert.ok(t, "an order in delivery for the 3.4 checks");
     orders = orders.map((o) => (o.id === t.id ? { ...o, content_revision: 1, area_id: "a1", total: 60000 } : o));
@@ -2530,125 +2358,134 @@ const prefSteps = require("./pref-steps.cjs");
         cash: { custody: 350000, handed: 0, given: 0, held: 350000, sham: 0, pocket: 350000, own: 7000, shipping: 0, shipping_held: 0 },
         operations: ledgerRows.slice().reverse(), operations_count: 3, previous: null },
     };
-    await page.getByRole("button", { name: "تحديث البيانات", exact: true }).click();
-    // Edit after dispatch: one compact alert, a before/after comparison, an acknowledgement tied to the revision.
-    const revPill = page.getByTestId("ops-rev-" + t.id);
-    await revPill.waitFor();
-    assert.match(norm(await revPill.innerText()), /المطلوب صار 60,000 ل\.س بدل 65,000 ل\.س/);
-    await page.screenshot({ path: path.join(out, "ops-revision-pill.png") });
-    // A revision already received on this device must stop delivery without even calling the server.
+    // The administration changed the order while his page still shows what it was: the server refuses the old amount, nothing is
+    // written, and the page says so where he stands.
+    const atCustomer = async (which) => { await openOrder(which); await orderPage.getByTestId("face-customer").click(); };
     const writesBeforeReview = getDeliveries().length;
-    await page.getByTestId("order-" + t.id).getByRole("button", { name: "تم التسليم", exact: true }).click();
-    await page.getByTestId("confirm-delivery-hold").click({ delay: 3200 });
-    await page.getByText("تغيّر الطلب أثناء التأكيد", { exact: true }).waitFor();
+    orderReadBarrier = new Promise((resolve) => { finishOrderRead = resolve; });
+    try {
+      await atCustomer(t.id);
+      await hold.click({ delay: 3200 });
+      for (let tries = 0; tries < 50 && getDeliveries().length === writesBeforeReview; tries++) await page.waitForTimeout(100);
+    } finally {
+      orderReadBarrier = null;
+      finishOrderRead();
+    }
+    await page.getByTestId("delivery-refused").getByText(/تغيّر الطلب أثناء التأكيد/).waitFor();
+    assert.equal(getDeliveries().length, writesBeforeReview + 1, "the old amount went once, and was refused");
     assert.equal(orders.find((o) => o.id === t.id).status, "in_delivery", "the stale confirmation collects nothing");
     await page.screenshot({ path: path.join(out, "ops-revision-conflict.png") });
-    await page.getByTestId("revision-ack").click();
-    await page.getByTestId("sheet-panel").waitFor({ state: "hidden" });
+    // Once the change is known here, there is nothing to hold until he has read it.
+    await refresh();
+    await orderPage.getByTestId("order-change").waitFor();
+    await hold.waitFor({ state: "detached" });
+    await page.screenshot({ path: path.join(out, "ops-revision.png") });
+    await closeOrder();
+    // In the list the line itself says what it was and what it is now.
+    const changedLine = ordersPage.getByTestId("order-" + t.id);
+    const lineSays = async (pattern, line = changedLine) => pattern.test(norm(await line.getAttribute("aria-label")));
+    await eventually(() => lineSays(/ 60,000 ل\.س، .*كان 65,000/), "the line of a changed order says its old amount");
+    await page.screenshot({ path: path.join(out, "ops-revision-line.png") });
+    await atCustomer(t.id);
+    await orderPage.getByRole("button", { name: "اطّلعت على التعديل", exact: true }).last().click();
+    await orderPage.getByTestId("order-change").waitFor({ state: "detached" });
     assert.equal(calls.filter((c) => c.path.endsWith("/captain_ack_revision")).at(-1).body.p_revision, 2);
-    assert.equal(getDeliveries().length, writesBeforeReview, "review and acknowledgement must never submit a delivery");
+    assert.equal(getDeliveries().length, writesBeforeReview + 1, "reading a change must never submit a delivery");
     orders = orders.map((o) => (o.id === t.id ? { ...o, content_revision: 2 } : o));
-    await page.getByRole("button", { name: "تحديث البيانات", exact: true }).click();
-    assert.equal(await page.getByTestId("ops-rev-" + t.id).count(), 0, "the acknowledged revision clears the alert");
-    // 3.7: «قيد التوصيل» opens grouped by area (the owner's default where orders are worked); the chip turns it off.
-    await page.getByTestId("area-a1").waitFor();
-    assert.match(norm(await page.getByTestId("area-a1").innerText()), /المزة/);
+    await refresh();
+    await hold.waitFor();
+    await closeOrder();
+    await eventually(async () => !await lineSays(/كان 65,000/), "the acknowledged revision clears the line");
+    // «قيد التوصيل» stands by area: the head of an area folds it, and the view turns the areas off.
+    const area = ordersPage.getByTestId("area-a1");
+    await area.waitFor();
+    assert.match(norm(await area.getAttribute("aria-label")), /^المزة، /);
     await page.screenshot({ path: path.join(out, "ops-group-area.png") });
-    await page.getByTestId("area-a1").click();
-    await page.getByTestId("order-" + t.id).waitFor({ state: "detached" });
-    await page.getByTestId("area-a1").click();
-    await page.getByTestId("order-" + t.id).waitFor();
-    await page.getByTestId("group-area").click();
-    await page.getByTestId("area-a1").waitFor({ state: "detached" });
-    await page.waitForTimeout(400);
-    // 3.7: the lens sheet: one sort per state with a live preview; a lens that is not the default shows a gold dot.
-    assert.equal(await page.getByTestId("lens-dot").count(), 1, "turning area off is already a custom lens");
-    await page.getByTestId("lens-open").click();
-    await page.getByTestId("lens-sheet").waitFor();
-    for (const sort of ["plan", "note", "started", "amount", "manual"]) await page.getByTestId("lens-sort-" + sort).waitFor();
-    await page.getByTestId("lens-sort-amount").click();
-    await page.getByTestId("lens-preview").waitFor();
-    await page.screenshot({ path: path.join(out, "lens-sheet.png") });
-    await page.getByTestId("lens-apply").click();
-    await page.getByTestId("lens-sheet").waitFor({ state: "detached" });
-    await page.getByText("الأعلى مبلغاً", { exact: true }).waitFor();
-    // 3.7: arranging starts after a two-second hold; a small hint above the bottom bar counts down, then the list opens.
-    const second = { ...t, id: "00000000-0000-0000-0000-00000000f288", order_no: 1288, customer_name: "طلب للترتيب", total: 10, items_total: 10, created_at: now() };
+    await area.click();
+    await changedLine.waitFor({ state: "detached" });
+    await area.click();
+    await changedLine.waitFor();
+    // An order that comes in while he works waits behind one pill: the list does not move under his finger.
+    const second = { ...t, area_id: "a1", id: "00000000-0000-0000-0000-00000000f288", order_no: 1288, customer_name: "طلب للترتيب", total: 10, items_total: 10, created_at: now(), content_revision: 1 };
+    const secondLine = ordersPage.getByTestId("order-" + second.id);
     orders = [...orders, second];
-    await page.getByRole("button", { name: "تحديث البيانات", exact: true }).click();
+    await refresh();
     await page.getByTestId("fresh-orders").click();
-    await page.getByTestId("order-" + second.id).waitFor();
-    await page.waitForTimeout(700);
-    await page.getByTestId("arrange-hold").scrollIntoViewIfNeeded();
-    await page.getByTestId("arrange-hold").hover();
-    await page.mouse.down();
-    await page.getByTestId("arrange-hint").waitFor();
-    await page.waitForTimeout(700);
-    await page.screenshot({ path: path.join(out, "arrange-hint.png") });
-    await page.waitForTimeout(1700);
-    await page.mouse.up();
-    const arrangeScreen = page.getByTestId("arrange-screen");
-    await arrangeScreen.waitFor();
-    const rowOrder = () => arrangeScreen.locator('[data-testid^="arrange-"][data-testid*="-0000-"]').evaluateAll((els) => els.map((e) => ({ id: e.getAttribute("data-testid"), top: e.getBoundingClientRect().top })).sort((a, b) => a.top - b.top).map((x) => x.id));
-    const arrangedBefore = await rowOrder();
+    await secondLine.waitFor();
+    // How the list stands is chosen over the list itself, one way for each state, and holds at once.
+    await page.getByTestId("orders-view").click();
+    const view = page.getByTestId("orders-view-sheet");
+    await view.waitFor();
+    await view.getByTestId("layout-single").click();
+    await area.waitFor({ state: "detached" });
+    for (const sort of ["plan", "note", "started", "amount", "manual"]) await view.getByTestId("sort-" + sort).waitFor();
+    await view.getByTestId("sort-amount").click();
+    await page.screenshot({ path: path.join(out, "orders-view.png") });
+    await view.getByTestId("orders-view-done").click();
+    await view.waitFor({ state: "detached" });
+    const lines = () => ordersPage.locator('[data-testid^="order-0000"]:not([data-testid$="-number"])').evaluateAll((els) => els.map((e) => ({ id: e.dataset.testid.slice(6), top: e.getBoundingClientRect().top })).sort((a, b) => a.top - b.top).map((x) => x.id));
+    await eventually(async () => String(await lines()) === String([t.id, second.id]), "the highest amount stands first");
+    // His own order of them: one is dragged under the other, and kept at once.
+    await page.getByTestId("orders-view").click();
+    await view.getByTestId("view-arrange").click();
+    const arrange = page.getByTestId("arrange-screen");
+    await arrange.waitFor();
+    const rowOrder = () => arrange.locator('[data-testid^="arrange-0000"]').evaluateAll((els) => els.map((e) => ({ id: e.dataset.testid.slice(8), top: e.getBoundingClientRect().top })).sort((a, b) => a.top - b.top).map((x) => x.id));
+    await eventually(async () => String(await rowOrder()) === String([t.id, second.id]), "arranging begins from what the list shows");
+    await page.waitForTimeout(400);
     await page.screenshot({ path: path.join(out, "arrange.png") });
-    if (arrangedBefore.length >= 2) {
-      // Drag the first order below the second by its handle.
-      const handle = await arrangeScreen.getByLabel(/^اسحب لترتيب/).first().boundingBox();
-      await page.mouse.move(handle.x + handle.width / 2, handle.y + handle.height / 2);
-      await page.mouse.down();
-      for (let i = 1; i <= 8; i++) await page.mouse.move(handle.x + handle.width / 2, handle.y + handle.height / 2 + i * 10);
-      await page.mouse.up();
-      await page.waitForTimeout(600);
-      const arrangedAfter = await rowOrder();
-      assert.deepEqual(arrangedAfter.slice(0, 2), [arrangedBefore[1], arrangedBefore[0]], "the dragged order lands below the next one");
-    }
-    // «N تغييرات»: the moved order is counted in the bar, which saves it.
-    await page.getByTestId("arrange-bar").getByRole("button", { name: "مراجعة التغييرات", exact: true }).click();
-    await page.getByTestId("arrange-review").getByText("الطلبات", { exact: true }).waitFor();
-    await page.getByTestId("arrange-apply").click();
-    await page.getByText("حُفظ ترتيبك", { exact: true }).waitFor();
-    assert.equal(arrangedBefore.length, 2, "two orders were arranged");
+    const handle = await arrange.getByTestId("area-grip-" + t.id).boundingBox();
+    await page.mouse.move(handle.x + handle.width / 2, handle.y + handle.height / 2);
+    await page.mouse.down();
+    for (let i = 1; i <= 10; i++) { await page.mouse.move(handle.x + handle.width / 2, handle.y + handle.height / 2 + i * 9); await page.waitForTimeout(20); }
+    await page.mouse.up();
+    await eventually(async () => String(await rowOrder()) === String([second.id, t.id]), "the dragged order lands below the next one");
+    await arrange.getByTestId("arrange-undo").waitFor();
+    await arrange.getByTestId("arrange-close").click();
+    await arrange.waitFor({ state: "detached" });
+    if (await view.count()) { await view.getByTestId("orders-view-done").click(); await view.waitFor({ state: "detached" }); }
+    await eventually(async () => String(await lines()) === String([second.id, t.id]), "the list stands as he arranged it");
     orders = orders.filter((o) => o.id !== second.id);
-    await page.getByRole("button", { name: "تحديث البيانات", exact: true }).click();
-    await page.getByTestId("order-" + second.id).waitFor({ state: "detached" });
-    if (arrangedBefore.length >= 2) await page.getByText("ترتيبي اليدوي", { exact: true }).waitFor();
-    // New orders wait behind «طلبات جديدة (N)»; the list does not move.
+    await refresh();
+    await secondLine.waitFor({ state: "detached" });
     const fresh = { ...t, id: "00000000-0000-0000-0000-00000000f299", order_no: 1299, customer_name: "زبون جديد", content_revision: 1 };
+    const freshLine = ordersPage.getByTestId("order-" + fresh.id);
     orders = [...orders, fresh];
-    await page.getByRole("button", { name: "تحديث البيانات", exact: true }).click();
+    await refresh();
     await page.getByTestId("fresh-orders").waitFor();
-    assert.match(norm(await page.getByTestId("fresh-orders").innerText()), /طلب جديد · اضغط لعرضه/);
-    assert.match(await page.getByTestId("fresh-orders").getAttribute("aria-label"), /طلبات جديدة \(1\)/);
-    assert.equal(await page.getByTestId("order-" + fresh.id).count(), 0, "the new order is not inserted while working");
-    const ordersSearch = page.getByTestId("orders-search");
-    await ordersSearch.click({ timeout: 5000 });
-    assert.ok(await ordersSearch.evaluate((input) => input === document.activeElement), "the new-orders badge must leave search tappable");
-    await ordersSearch.blur();
+    assert.equal(await page.getByTestId("fresh-orders").getAttribute("aria-label"), "وصل طلب جديد، اعرضه");
+    assert.equal(await freshLine.count(), 0, "the new order is not inserted while working");
     await page.screenshot({ path: path.join(out, "ops-fresh-badge.png") });
+    // The pill hangs under the leaf and covers none of its tools.
+    await page.getByTestId("orders-find").click({ timeout: 5000 });
+    const ordersSearch = page.getByTestId("orders-search");
+    await ordersSearch.waitFor();
+    assert.ok(await ordersSearch.evaluate((input) => input === document.activeElement), "the search takes his letters at once");
+    await ordersPage.getByRole("button", { name: "أغلق البحث", exact: true }).click();
     await page.getByTestId("fresh-orders").click();
-    await page.getByTestId("order-" + fresh.id).waitFor();
+    await freshLine.waitFor();
     // «لم يرد»: the message for the customer is read before the save, which records with it or without it; then «ذكّرني أن أتصل».
-    await page.getByTestId("order-" + fresh.id).getByRole("button", { name: "تغيير حالة الطلب", exact: true }).click();
-    await page.getByTestId("sheet-panel").getByTestId("status-choice-no_answer").click();
-    await page.getByTestId("sheet-panel").getByTestId("status-message").waitFor();
+    await openMenu(fresh.id);
+    await menu.getByTestId("menu-result").click();
+    await page.getByTestId("status-choice-no_answer").click();
+    await page.getByTestId("status-message").waitFor();
     assert.match(await page.getByTestId("status-message").innerText(), /مرحباً زبون جديد/);
     assert.match(await page.getByTestId("status-message").innerText(), /رقم 1299/);
     await page.screenshot({ path: path.join(out, "ops-whatsapp.png") });
     await page.getByRole("button", { name: "سجّل فقط", exact: true }).click();
     await page.getByTestId("status-message").waitFor({ state: "detached" });
     await page.getByTestId("all-statuses").click();
-    await page.getByTestId("filter-no_answer").click();
-    await page.getByTestId("order-" + fresh.id).getByRole("button", { name: "إجراءات الطلب 1299", exact: true }).click();
-    await page.getByRole("menuitem", { name: "ذكّرني أتصل" }).click().catch(() => page.getByText("ذكّرني أتصل", { exact: true }).click());
+    await page.getByTestId("state-no_answer").click();
+    await openMenu(fresh.id);
+    await menu.getByTestId("menu-remind").click();
     await page.getByTestId("call-30").click();
     await page.getByTestId("call-save").click();
-    await page.getByTestId("ops-call-" + fresh.id).waitFor();
+    await page.getByTestId("call-save").waitFor({ state: "detached" });
     const due = calls.filter((c) => c.path.endsWith("/captain_set_call_reminder")).at(-1).body.p_due;
-    const calendarDay = value => new Intl.DateTimeFormat('en-CA', {timeZone:'Asia/Damascus',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(value));
-    const reminderDay = calendarDay(due) === calendarDay(Date.now()) ? 'اليوم' : 'غداً';
-    assert.ok(norm(await page.getByTestId("ops-call-" + fresh.id).innerText()).includes('متابعة ' + reminderDay + '، '), 'The reminder label follows its actual Damascus calendar day, including midnight');
-    assert.ok(new Date(calls.filter((c) => c.path.endsWith("/captain_set_call_reminder")).at(-1).body.p_due) > new Date(Date.now() + 25 * 60000));
+    const day = (value) => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Damascus", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(value));
+    // Today the clock alone; past midnight in Damascus, the day with it.
+    await eventually(() => lineSays(day(due) === day(Date.now()) ? /اتصل به \d{1,2}:\d{2} [صم]/ : /اتصل به غداً \d{1,2}:\d{2} [صم]/, freshLine), "the line says when he calls, by the day in Damascus");
+    assert.ok(new Date(due) > new Date(Date.now() + 25 * 60000));
     assert.equal(orders.find((o) => o.id === fresh.id).status, "no_answer", "a reminder never changes the status");
     await page.screenshot({ path: path.join(out, "ops-call-reminder.png") });
     // «حسابي» as the financial centre, the day ledger with balances before/after, a receipt and a statement.
@@ -2965,7 +2802,7 @@ const prefSteps = require("./pref-steps.cjs");
         ops34.round = { ...ops34.round, last_seq: seq, cash: heldNow(d.custody_after), money: { ...ops34.round.money, invest_deposits: ops34.round.money.invest_deposits + d.received, closing: d.custody_after } };
       },
     };
-    await page.getByTestId("hub-refresh").click();
+    await refresh();
     // References and signed amounts are wrapped in direction isolates on screen; the comparisons read the plain text.
     const inorm = (v) => norm(v).replace(/[\u2066-\u2069\u202a-\u202e]/g, "");
     const invCalls = (fn, dep) => calls.filter((c) => c.path.endsWith("/" + fn) && (!dep || c.body.p_id === dep));
@@ -3291,9 +3128,7 @@ const prefSteps = require("./pref-steps.cjs");
     // An older server again (or the section switched off for good): every way in disappears, nothing else changes.
     invest = null;
     Object.assign(ops34, opsBeforeInvest);
-    await page.getByTestId("tab-account").click();
-    await page.getByTestId("open-hub").click();
-    await page.getByTestId("hub-refresh").click();
+    await refresh();
     await page.getByTestId("tab-account").click();
     await page.getByTestId("custody-card").getByLabel(/350,000/).first().waitFor();
     await page.getByTestId("quick-invest-deposits").waitFor({ state: "detached" });
@@ -3308,7 +3143,7 @@ const prefSteps = require("./pref-steps.cjs");
     orders = [...orders, personal];
     const ops34Saved = ops34;
     ops34 = null;
-    await page.getByTestId("hub-refresh").click();
+    await refresh();
     await page.getByTestId("tab-orders").click();
     await page.getByRole("button", { name: "حالة قيد التوصيل", exact: true }).click();
     await page.getByTestId("basket-button").waitFor();
@@ -3351,61 +3186,74 @@ const prefSteps = require("./pref-steps.cjs");
         { method: "shamcash_cod", label: "شام كاش عند الاستلام", orders: 0, company: 0, wages: 0, door_fees: 0, received: 0 },
         { method: "shamcash_prepaid", label: "شام كاش مسبقاً", orders: 1, company: 60000, wages: 6500, door_fees: 1500, received: 66500 }],
       totals: { orders: 3, company: 180000, wages: 16500, door_fees: 1500, door_orders: 1, received: 196500, cash: 130000, shamcash: 66500 } } };
-    await page.getByRole("button", { name: "تحديث البيانات", exact: true }).click();
-    const prepaidCard = page.getByTestId("order-" + prepaid.id);
-    await page.getByTestId("fresh-orders").or(prepaidCard).first().waitFor();
-    if (await page.getByTestId("fresh-orders").count()) await page.getByTestId("fresh-orders").click();
+    await page.reload();
+    await page.getByTestId("tab-orders").click();
+    await page.getByTestId("all-statuses").click();
+    await page.getByTestId("state-in_delivery").click();
+    await page.getByTestId("filter-list").waitFor({ state: "detached" });
+    const prepaidCard = page.getByTestId("order-" + prepaid.id), sentPayment = (name) => payments.calls.filter((c) => c.name === name);
+    // Its number is a button of its own, so the row says its words in its name.
+    const rowSays = async () => norm(await prepaidCard.getAttribute("aria-label"));
+    const delivered = () => calls.filter((c) => c.path.endsWith("/captain_deliver_order") && c.body?.p_order === prepaid.id).length;
     await prepaidCard.waitFor();
-    await page.getByTestId("pay-" + prepaid.id + "-door").waitFor();
-    await page.getByTestId("pay-" + prepaid.id + "-awaiting").waitFor();
-    await page.getByTestId("confirm-payment-" + prepaid.id).waitFor();
-    assert.match(norm(await prepaidCard.innerText()), /بانتظار الدفع المسبق/);
+    assert.match(await rowSays(), /لا تحصّل بعد/);
+    assert.doesNotMatch(await rowSays(), /66,500/, "an unconfirmed prepaid order shows nothing to collect");
     await prepaidCard.scrollIntoViewIfNeeded();
+    await page.waitForTimeout(400);
     await page.screenshot({ path: path.join(out, "payment-card-awaiting.png") });
-    // Delivery first asks for the payment confirmation; nothing is delivered.
-    await prepaidCard.getByRole("button", { name: "تم التسليم", exact: true }).click();
-    await page.getByTestId("payment-before-delivery").waitFor();
+    // At the customer the delivery waits for the payment confirmation; nothing is delivered.
+    await prepaidCard.click({ position: { x: 190, y: 24 } });
+    await page.getByTestId("order-page").waitFor();
+    await page.getByTestId("order-faces").getByText("عند الزبون", { exact: true }).click();
+    await page.getByTestId("door-payment").click();
+    await page.getByTestId("payment-confirm").waitFor();
     await page.getByTestId("captain-shamcash-code").getByText("SC-2201-5588").waitFor();
-    assert.equal(calls.filter((c) => c.path.endsWith("/captain_deliver_order") && c.body?.p_order === prepaid.id).length, 0);
+    assert.equal(delivered(), 0);
     await page.screenshot({ path: path.join(out, "payment-confirm-before-delivery.png") });
-    // Change the method from the sheet: Sham Cash on delivery, with a reason.
+    // Change the method from the window: Sham Cash on delivery, with a reason.
     await page.getByTestId("payment-open-method").click();
     await page.getByTestId("payment-methods").waitFor();
+    assert.equal(await page.getByTestId("payment-method-save").count(), 0, "the present method has nothing to save");
     await page.getByTestId("method-shamcash_cod").click();
     await page.getByTestId("payment-method-note").fill("الزبونة تفضّل الدفع عند الوصول");
     await page.screenshot({ path: path.join(out, "payment-change-method.png") });
     await page.getByTestId("payment-method-save").click();
-    await page.getByTestId("pay-" + prepaid.id + "-cod").waitFor();
-    const change = payments.calls.find((c) => c.name === "captain_change_payment_method");
+    await page.getByTestId("payment-methods").waitFor({ state: "detached" });
+    const change = sentPayment("captain_change_payment_method")[0];
     assert.deepEqual([change.body.p_order, change.body.p_method, change.body.p_note], [prepaid.id, "shamcash_cod", "الزبونة تفضّل الدفع عند الوصول"]);
     assert.match(change.body.p_request, /^[0-9a-f-]{36}$/);
-    assert.match(norm(await prepaidCard.innerText()), /للتحصيل بشام كاش/);
-    // Back to prepaid from the card menu, then «تأكيد الدفع» on the card.
-    await prepaidCard.getByRole("button", { name: "إجراءات الطلب " + prepaid.order_no, exact: true }).click();
-    await page.getByRole("menuitem", { name: "تغيير طريقة الدفع", exact: true }).click();
+    // The page of the order stayed under the windows, and asks now for the transfer to his own account.
+    await page.getByTestId("customer-sham").waitFor();
+    assert.match(norm(await page.getByTestId("sham-seen").innerText()), /66,500/);
+    // Back to prepaid from the order's side of the page, then the confirmation from the same line.
+    await page.getByTestId("order-faces").getByText("الطلب", { exact: true }).click();
+    await page.getByTestId("order-payment").click();
+    await page.getByTestId("payment-confirm").or(page.getByTestId("payment-methods")).first().waitFor();
+    if (await page.getByTestId("payment-open-method").count()) await page.getByTestId("payment-open-method").click();
     await page.getByTestId("method-shamcash_prepaid").click();
     await page.getByTestId("payment-method-save").click();
-    await page.getByTestId("confirm-payment-" + prepaid.id).click();
-    await page.getByTestId("payment-confirm").waitFor();
-    assert.equal(await page.getByTestId("payment-before-delivery").count(), 0, "opened from the card, not by a delivery");
+    await page.getByTestId("payment-methods").waitFor({ state: "detached" });
+    assert.equal(sentPayment("captain_change_payment_method")[1].body.p_method, "shamcash_prepaid");
+    await page.getByTestId("order-payment").click();
     await page.getByTestId("payment-confirm").click();
-    await page.getByTestId("pay-" + prepaid.id + "-paid").waitFor();
-    assert.equal(payments.calls.filter((c) => c.name === "captain_confirm_payment").length, 1);
-    assert.match(norm(await prepaidCard.innerText()), /مدفوع مسبقاً · لا تحصيل/);
-    assert.doesNotMatch(norm(await prepaidCard.innerText()), /66,500/, "a paid prepaid order shows nothing to collect");
-    await page.screenshot({ path: path.join(out, "payment-card-paid.png") });
-    // The delivery confirmation collects 0 and explains the custody.
-    await prepaidCard.getByRole("button", { name: "تم التسليم", exact: true }).click();
-    await page.getByTestId("confirm-delivery-hold").waitFor();
-    assert.equal(norm(await page.getByTestId("confirm-delivery-amount").innerText()), "0 ل.س");
-    assert.match(norm(await page.getByTestId("confirm-delivery-prepaid").innerText()), /لا تحصيل عند الباب[\s\S]*على عهدتك للإدارة/);
+    await page.getByTestId("payment-confirm").waitFor({ state: "detached" });
+    assert.equal(sentPayment("captain_confirm_payment").length, 1);
+    assert.match(norm(await page.getByTestId("order-cash-due").innerText()), /لا شيء|لا تحصّل/, "a paid prepaid order collects nothing");
+    // At the customer there is nothing to take, and the method cannot change any more.
+    await page.getByTestId("order-faces").getByText("عند الزبون", { exact: true }).click();
+    await page.getByTestId("door-payment").waitFor({ state: "detached" });
+    assert.equal(await page.getByTestId("customer-payment").count(), 0, "a paid order keeps its way to pay");
+    assert.equal(await page.getByTestId("customer-cash").or(page.getByTestId("customer-sham")).count(), 0);
     await page.screenshot({ path: path.join(out, "payment-delivery-zero.png") });
-    await page.getByTestId("sheet-panel").getByRole("button", { name: "إلغاء", exact: true }).click();
-    await page.getByTestId("confirm-delivery-hold").waitFor({ state: "detached" });
+    assert.equal(delivered(), 0);
+    await page.getByTestId("order-page").getByRole("button", { name: "رجوع إلى القائمة", exact: true }).first().click();
+    await page.getByTestId("order-page").waitFor({ state: "detached" });
+    assert.match(await rowSays(), /لا تحصّل(?! بعد)/);
+    assert.doesNotMatch(await rowSays(), /66,500/, "a paid prepaid order shows nothing to collect");
+    await page.screenshot({ path: path.join(out, "payment-card-paid.png") });
     // «حسابي»: the period by payment method (cash in hand, Sham Cash received, door fees within the wages).
     ops34 = ops34Saved;
-    await page.getByTestId("tab-account").click(); await page.getByTestId("open-hub").click();
-    await page.getByTestId("hub-refresh").click();
+    await refresh();
     await page.getByTestId("tab-account").click();
     await page.getByTestId("payment-breakdown").click();
     await page.getByTestId("payment-breakdown-window").waitFor();
@@ -3420,8 +3268,7 @@ const prefSteps = require("./pref-steps.cjs");
     await page.getByTestId("payment-breakdown-window").waitFor({ state: "detached" });
     ops34 = null;
     networkDown = true;
-    await page.getByTestId("open-hub").click();
-    await page.getByTestId("hub-refresh").click();
+    await refresh();
     await page.getByText(/تُعرض آخر نسخة محفوظة/).waitFor();
     assert.ok(
       !(await page.evaluate(() => JSON.stringify(localStorage))).includes(
@@ -3449,7 +3296,7 @@ const prefSteps = require("./pref-steps.cjs");
     orders = [...orders, heldOrder];
     stockHolds = [{ order_id: heldOrder.id, order_no: 1277, status: "assigned", customer_name: "ريم سعيد", since: now(), get eta() { return tomorrow(); }, lines: [heldLine] }];
     await page.getByTestId("tab-home").click();
-    await page.getByRole("button", { name: "تحديث البيانات", exact: true }).click();
+    await refresh();
     await page.getByTestId("tab-orders").click();
     await page.getByRole("button", { name: "حالة جديد", exact: true }).click();
     const heldCard = page.getByTestId("order-" + heldOrder.id);
@@ -3532,7 +3379,7 @@ const prefSteps = require("./pref-steps.cjs");
     const workingOrders = orders;
     orders = orders.map((o) => (o.order_source === "captain_sale" ? o : { ...o, status: "delivered", delivered_at: now(), status_at: now() }));
     await page.getByTestId("tab-home").click();
-    await page.getByRole("button", { name: "تحديث البيانات", exact: true }).click();
+    await refresh();
     await page.getByText("أنهيت كل طلبات اليوم", { exact: true }).waitFor();
     await page.waitForTimeout(1600);
     await page.getByTestId("today-pulse").screenshot({ path: path.join(out, "today-done.png") });
@@ -3600,9 +3447,7 @@ const prefSteps = require("./pref-steps.cjs");
     assert.equal(await page.getByTestId("order-" + id).count(), 0);
     await page.getByTestId("tab-home").click();
     allowed = false;
-    await page
-      .getByRole("button", { name: "تحديث البيانات", exact: true })
-      .click();
+    await refresh();
     await page.getByText("انتهى اشتراك الشركة", { exact: true }).waitFor();
     assert.equal(await page.getByTestId("tab-orders").count(), 0);
     // The stop itself leads out of the account.

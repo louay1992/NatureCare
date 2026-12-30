@@ -201,7 +201,7 @@ export function PaperPage({ strip, fixed, foot, children, testID, refresh, ...he
   return (
     <View testID={testID} style={{ flex: 1 }}>
       {top}
-      <Animated.View style={{ flex: 1, minHeight: 0, backgroundColor: c.bg, borderTopLeftRadius: PAPER, borderTopRightRadius: PAPER, overflow: "hidden", transform: move ? [{ translateX: move.paper }] : undefined }}>{body}</Animated.View>
+      <Animated.View testID="page-paper" style={{ flex: 1, minHeight: 0, backgroundColor: c.bg, borderTopLeftRadius: PAPER, borderTopRightRadius: PAPER, overflow: "hidden", transform: move ? [{ translateX: move.paper }] : undefined }}>{body}</Animated.View>
     </View>
   );
 }
@@ -261,7 +261,7 @@ export function LeafPage({ lead, action, after, children, tone = "", ground, tes
           {after}
         </OnLeafProvider>
       </Animated.View>
-      <Animated.View style={[{ flexGrow: 1, zIndex: 1, backgroundColor: c.bg, transform: move ? [{ translateX: move.paper }] : undefined, borderTopLeftRadius: PAPER, borderTopRightRadius: PAPER, boxShadow: "0px -18px 38px -22px rgba(0,26,10,0.6)", paddingTop: 20, paddingHorizontal: side, paddingBottom: 28 + dock }, paperStyle]}>
+      <Animated.View testID="page-paper" style={[{ flexGrow: 1, zIndex: 1, backgroundColor: c.bg, transform: move ? [{ translateX: move.paper }] : undefined, borderTopLeftRadius: PAPER, borderTopRightRadius: PAPER, boxShadow: "0px -18px 38px -22px rgba(0,26,10,0.6)", paddingTop: 20, paddingHorizontal: side, paddingBottom: 28 + dock }, paperStyle]}>
         <View style={{ width: "100%", maxWidth: 760, alignSelf: "center" }}><OnLeafProvider value={false}>{children}</OnLeafProvider></View>
       </Animated.View>
     </Animated.ScrollView>

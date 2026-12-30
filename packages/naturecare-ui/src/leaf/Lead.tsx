@@ -8,7 +8,7 @@ import { SvgXml } from "react-native-svg";
 import { DewButton, LeafButton, type LeafButtonProps } from "./Button";
 import { useLeaf } from "./colors";
 import { useUITheme } from "../theme";
-import { POUNDS, sizeWithin, tied, widthOf } from "./figures";
+import { POUNDS, sizeInLines, sizeWithin, tied, widthOf } from "./figures";
 import { useDew } from "./Ground";
 import { Name, type NameParts } from "./Numbers";
 import { Squeeze } from "./press";
@@ -40,17 +40,23 @@ export function LeadPlace({ title, sub, end, gold }: { title: string; sub?: stri
 
 /** The order and its customer: the number he reads from the bag, the name, and where in the building. */
 export function LeadWho({ no, name, lines, small }: { no: string | number; name: NameParts | string; lines: (string | null | undefined | false)[]; /** Under them, quieter. */ small?: string | null }) {
-  const dew = useDew(), { at, low, w, letters } = useLeadSizes(), long = String(no).length > 3, number = long ? Math.min(62, w * 0.16) : Math.min(low ? 80 : 96, w * (low ? 0.22 : 0.255));
-  // Large letters on a narrow phone: the lines under the name stand beside each other as far as they go.
-  const shown = lines.filter(Boolean) as string[];
+  const dew = useDew(), { at, low, w, room, letters } = useLeadSizes(), long = String(no).length > 3, number = long ? Math.min(62, w * 0.16) : Math.min(low ? 80 : 96, w * (low ? 0.22 : 0.255));
+  // A name of four or five words comes down a little instead of standing one word a line beside the number.
+  const beside = room - 15 - widthOf(String(no)) * number, size = sizeInLines(typeof name === "string" ? name : name.join(""), beside, 2, at(25, 0.084), 19, letters);
+  const shown = lines.filter(Boolean) as string[], quiet = letters > 1.3 ? 15 : 16;
+  // An address in the customer's own words can be long: past three lines beside the number it takes the whole width under it.
+  const under = widthOf(shown.join(" ")) * quiet * letters > beside * 3;
+  const words = <>
+    {shown.map((line, i) => <L key={i} size={quiet} color={dew.soft} style={{ lineHeight: undefined }}>{tied(line)}</L>)}
+    {!!small && <L size={14} color={dew.soft} style={{ lineHeight: undefined }}>{small}</L>}
+  </>;
   return (
-    <View style={[rtlRow, { gap: 15, paddingTop: low ? 2 : 8, alignItems: "center" }]}>
-      <L selectable={false} allowFontScaling={false} weight={800} color="#FFFFFF" numberOfLines={1} style={{ flexShrink: 0, fontSize: number, lineHeight: number * (long ? 1.2 : 1.02), writingDirection: "ltr" }}>{String(no)}</L>
-      <View style={{ flex: 1, minWidth: 0 }}>
-        <Name parts={name} size={at(25, 0.084)} weight={800} color="#FFFFFF" />
-        {shown.map((line, i) => <L key={i} size={letters > 1.3 ? 15 : 16} color={dew.soft} style={{ lineHeight: undefined }}>{tied(line)}</L>)}
-        {!!small && <L size={14} color={dew.soft} style={{ lineHeight: undefined }}>{small}</L>}
+    <View style={{ paddingTop: low ? 2 : 8 }}>
+      <View style={[rtlRow, { gap: 15, alignItems: "center" }]}>
+        <L selectable={false} allowFontScaling={false} weight={800} color="#FFFFFF" numberOfLines={1} style={{ flexShrink: 0, fontSize: number, lineHeight: number * (long ? 1.2 : 1.02), writingDirection: "ltr" }}>{String(no)}</L>
+        <View style={{ flex: 1, minWidth: 0 }}><Name parts={name} size={size} weight={800} color="#FFFFFF" />{!under && words}</View>
       </View>
+      {under && <View style={{ marginTop: low ? 2 : 6 }}>{words}</View>}
     </View>
   );
 }

@@ -217,8 +217,8 @@ export function DecisionSheet({ order, current, onClose, onSaved, onSeen }: {
 // ───────── «تعديلات الطلب» ─────────
 const counted = (items: { name: string; qty: number }[]) => items.map((i) => `${i.name} ×${i.qty}`).join("، ");
 const parts = (items: { name: string; qty: number }[]) => items.map((i) => (i.qty > 1 ? `${i.name} ×${i.qty}` : i.name)).join("، و");
-export function RevisionSheet({ order, currency, onClose, onAck, conflict }: {
-  order: Order; currency: string; onClose: () => void; onAck: (revision: number) => Promise<void>; conflict?: boolean;
+export function RevisionSheet({ order, currency, onClose, onAck, conflict, locked }: {
+  order: Order; currency: string; onClose: () => void; onAck: (revision: number) => Promise<void>; conflict?: boolean; /** A fast order changes at the administration only. */ locked?: boolean;
 }) {
   const c = useLeaf(), save = useSave(), [data, setData] = useState<Awaited<ReturnType<typeof api.orderRevisions>> | null>(null), [error, setError] = useState(""), [again, setAgain] = useState(0);
   useEffect(() => {
@@ -246,7 +246,7 @@ export function RevisionSheet({ order, currency, onClose, onAck, conflict }: {
           {!!work && <L weight={700} style={{ marginTop: 4 }}>{`${work} قبل التسليم.`}</L>}
         </View>
       </Note>}
-      {!!it?.facts.length && <L size={14} color={c.muted}>الاطلاع لا يعني موافقة مالية أو استبدال البضاعة. إن اختلف ما في الكيس عن الطلب فعدّل المنتجات أو أسند الطلب.</L>}
+      {!!it?.facts.length && <L size={14} color={c.muted}>الاطلاع لا يعني موافقة مالية أو استبدال البضاعة. {locked ? "إن اختلف ما في الكيس عن الطلب فاطلب قراراً من الإدارة." : "إن اختلف ما في الكيس عن الطلب فعدّل المنتجات أو أسند الطلب."}</L>}
       {!!data && !data.revisions.length && <Note icon="checkc" tone="good">لا تعديلات على هذا الطلب.</Note>}
       {!!data?.revisions.length && <View>
         <Section title="كل التعديلات" tight />
