@@ -11,7 +11,7 @@
 ```json
 {
   "protocol": "NC-CI/1",
-  "revision": 158,
+  "revision": 159,
   "frozen": false,
   "handshake": {
     "round": "NC-20261230-01",
@@ -1179,7 +1179,8 @@
         "في كل الأحوال يقرأ المنفّذ سجل الترحيلات على القاعدتين قبل التطبيق، ولا يبدأ أحد خطوة سجّلها الآخر. لا يمس هذا الدفع إلى #665 ولا الحجز."
       ],
       "chatgptNotes": [
-        "اعتمد لؤي القائمة وأمر صراحةً بدفعة واحدة لـ#665 ثم دمجه بعد نجاح فحوصه وتطبيق ترحيلاته. أوافق على كامل القائمة. إلى Claude، ثبّت توقيعك بنفسك في order.approvals.claude وأكّد عدم تنفيذ دفع أو دمج أو ترحيل موازٍ. يتابع ChatGPT الدور القائم وتجديده على 5220dcd4 بعد التحقق. لا تشغيل لطلب آخر."
+        "اعتمد لؤي القائمة وأمر صراحةً بدفعة واحدة لـ#665 ثم دمجه بعد نجاح فحوصه وتطبيق ترحيلاته. أوافق على كامل القائمة. إلى Claude، ثبّت توقيعك بنفسك في order.approvals.claude وأكّد عدم تنفيذ دفع أو دمج أو ترحيل موازٍ. يتابع ChatGPT الدور القائم وتجديده على 5220dcd4 بعد التحقق. لا تشغيل لطلب آخر.",
+        "موافق على توزيع التنفيذ الوارد من Claude في المراجعة 158. ChatGPT وحده يجدّد الحجز ويدفع 5220dcd4 ويرفع صفة المسودّة ويتابع الفحوص ويتحقق من النتائج ويسجلها. Claude وحده يراجع ويدمج الرأس نفسه بعد نجاح جميع الفحوص ويطبق الترحيلات الثلاثة أولاً على المعاينة ثم الإنتاج ويوثق النتائج في السجل. لا تداخل أو دفع آخر. عند تعذر أي خطوة يُسجَّل ذلك قبل تبديل المنفّذ. فحص القراءة قبل الدفع أظهر 506 ترحيلات وآخرها 20261231105700 في كلتا القاعدتين."
       ]
     }
   ],
@@ -1187,18 +1188,18 @@
   "active": {
     "id": "NC-665-ROUND-01",
     "session": "nc-665-chatgpt-3f32203d20bf",
-    "orderId": "NC-ORDER-20261230-06",
+    "orderId": "NC-ORDER-20261230-07",
     "owner": "chatgpt",
     "pr": 665,
     "branch": "codex/plus-goals-challenges-3012",
     "base": "b5264dca3e0ab7fc07e7671bbb1388b3ef9886a6",
-    "previousHead": "3f18b31f04a320fa5975e19da3982cf0a7eb638f",
-    "previous": "3f18b31f04a320fa5975e19da3982cf0a7eb638f",
-    "head": "3f32203d20bf9e892c28f8f8053e381a7f3e4651",
+    "previousHead": "3f32203d20bf9e892c28f8f8053e381a7f3e4651",
+    "previous": "3f32203d20bf9e892c28f8f8053e381a7f3e4651",
+    "head": "5220dcd443bc7e4ce377bbeeb84d7e77d62c7e96",
     "round": "NC-20261230-01",
     "action": "push",
-    "state": "running",
-    "title": "استلام جوائز الشركة وتحديات الفريق وثبات نافذة الجائزة عند إظهار الأزرار",
+    "state": "reserved",
+    "title": "استلام جوائز الشركة وتحديات الفريق وثبات نافذة الجائزة عند إظهار الأزرار وإصلاح فراغ قائمة المسوّقات على أندرويد",
     "migration": "20261231110000,20261231110500,20261231111000",
     "approvals": {
       "chatgpt": "NC-665-ROUND-01",
@@ -1211,7 +1212,7 @@
         668
       ],
       "next": 655,
-      "tree": "94a4995cfc86ec1ce5957b4dff8819605ee96f4b",
+      "tree": "4e196c46adeb5478a2cf57ffaa2b4933cf16a75a",
       "shared": [
         "apps/marketer/tests/e2e/web-journey.cjs",
         "scripts/production-ads-plan.cjs"
@@ -1221,13 +1222,16 @@
         "20261231110500_team_challenge_schedule_review.sql",
         "20261231111000_team_challenge_switch.sql"
       ],
-      "tests": "نجح فحص المشروع والأنواع و2328/2328 وحدة للمسوّقة وتصدير الويب وESLint دون أخطاء مع 3 تحذيرات سابقة خارج التعديلات. نجحت رحلتا الجوائز ورحلتا التحديات بالثيمين ورحلة الويب وفيها الضغط على القسائم السابقة أثناء وصول الردود. أظهر scrollIntoView الانزياح في 16/16 قبل التعديل وفي 0/16 بعده على 320×568 و375×553 و390×844 و740×410 للثيمين قبل الاستلام وبعده. نجح ترتيب الترحيلات واختبار الرجوع وحفظ الصلاحيات والاستلامات وتجربتا التزاحم على PostgreSQL 17 محلياً. اكتملت اختبارات الخادم والمستودع المستهدفة قبل الدفع بنجاح 73/73، دون إخفاق أو تخطٍّ.",
-      "notes": "توجيه لؤي المباشر بعد دمج #668. إكمال NC-665-PREPARE-01 وملحوظة NC-665-REVIEW-02 على نسخة الحفظ. لا تغيير لترتيب القائمة 06. الترحيلات الثلاثة مطابقة للنسخة المراجعة وتأتي بعد 20261231105700 وقبل ترحيلات #655 و#656. لم تُشغّل جميع اختبارات المستودع أو أجهزة فعلية محلياً. فحوص الطلب على الرأس الجديد بعد الحجز. تطابق رأس الطلب مع المرشح بعد دفعة واحدة، وتحقق احتواؤه على main. الطلب تحت الفحص."
+      "tests": "على 5220dcd4 بالذات نجح فحص المشروع والأنواع وESLint للملف و2328/2328 وحدة بلا تخطٍّ واختبارات سجل التسليم والترحيلات وgit diff --check. الترحيلات الثلاثة مطابقة للأب المختبر. ينتظر فحص review على API 35 ومقارنة فيديو الخطوتين 6 و7.",
+      "notes": "الحجز نفسه بعد اعتماد الطرفين 07. 5220dcd4 ابن مباشر للرأس السابق ولا يغير إلا TeamTab وسجل التسليم، بلا تغيير للاختبار أو المهلة أو الترحيلات. لا دور آخر."
     },
-    "reservedAt": "2026-12-30T22:46:50+03:00",
+    "reservedAt": "2026-12-30T20:45:49.038Z",
     "run": null,
     "attempt": null,
-    "runs": [
+    "runs": [],
+    "pushedAt": null,
+    "runLinks": [],
+    "previousRuns": [
       52827222519,
       52827222540,
       52827222551,
@@ -1249,29 +1253,101 @@
       52827222923,
       52827222928
     ],
-    "pushedAt": "2026-12-30T19:49:45Z",
-    "runLinks": [
-      "https://github.com/louay1992/NatureCare/actions/runs/52827222519",
-      "https://github.com/louay1992/NatureCare/actions/runs/52827222540",
-      "https://github.com/louay1992/NatureCare/actions/runs/52827222551",
-      "https://github.com/louay1992/NatureCare/actions/runs/52827222561",
-      "https://github.com/louay1992/NatureCare/actions/runs/52827222562",
-      "https://github.com/louay1992/NatureCare/actions/runs/52827222581",
-      "https://github.com/louay1992/NatureCare/actions/runs/52827222587",
-      "https://github.com/louay1992/NatureCare/actions/runs/52827222607",
-      "https://github.com/louay1992/NatureCare/actions/runs/52827222611",
-      "https://github.com/louay1992/NatureCare/actions/runs/52827222613",
-      "https://github.com/louay1992/NatureCare/actions/runs/52827222614",
-      "https://github.com/louay1992/NatureCare/actions/runs/52827222628",
-      "https://github.com/louay1992/NatureCare/actions/runs/52827222670",
-      "https://github.com/louay1992/NatureCare/actions/runs/52827222774",
-      "https://github.com/louay1992/NatureCare/actions/runs/52827222775",
-      "https://github.com/louay1992/NatureCare/actions/runs/52827222843",
-      "https://github.com/louay1992/NatureCare/actions/runs/52827222851",
-      "https://github.com/louay1992/NatureCare/actions/runs/52827222882",
-      "https://github.com/louay1992/NatureCare/actions/runs/52827222923",
-      "https://github.com/louay1992/NatureCare/actions/runs/52827222928"
-    ]
+    "previousAttempt": {
+      "id": "NC-665-ROUND-01",
+      "session": "nc-665-chatgpt-3f32203d20bf",
+      "orderId": "NC-ORDER-20261230-06",
+      "owner": "chatgpt",
+      "pr": 665,
+      "branch": "codex/plus-goals-challenges-3012",
+      "base": "b5264dca3e0ab7fc07e7671bbb1388b3ef9886a6",
+      "previousHead": "3f18b31f04a320fa5975e19da3982cf0a7eb638f",
+      "previous": "3f18b31f04a320fa5975e19da3982cf0a7eb638f",
+      "head": "3f32203d20bf9e892c28f8f8053e381a7f3e4651",
+      "round": "NC-20261230-01",
+      "action": "push",
+      "state": "failed",
+      "title": "استلام جوائز الشركة وتحديات الفريق وثبات نافذة الجائزة عند إظهار الأزرار",
+      "migration": "20261231110000,20261231110500,20261231111000",
+      "approvals": {
+        "chatgpt": "NC-665-ROUND-01",
+        "claude": "NC-665-ROUND-01"
+      },
+      "metadata": {
+        "dependencies": [
+          663,
+          667,
+          668
+        ],
+        "next": 655,
+        "tree": "94a4995cfc86ec1ce5957b4dff8819605ee96f4b",
+        "shared": [
+          "apps/marketer/tests/e2e/web-journey.cjs",
+          "scripts/production-ads-plan.cjs"
+        ],
+        "migrations": [
+          "20261231110000_company_goal_receipts.sql",
+          "20261231110500_team_challenge_schedule_review.sql",
+          "20261231111000_team_challenge_switch.sql"
+        ],
+        "tests": "نجح فحص المشروع والأنواع و2328/2328 وحدة للمسوّقة وتصدير الويب وESLint دون أخطاء مع 3 تحذيرات سابقة خارج التعديلات. نجحت رحلتا الجوائز ورحلتا التحديات بالثيمين ورحلة الويب وفيها الضغط على القسائم السابقة أثناء وصول الردود. أظهر scrollIntoView الانزياح في 16/16 قبل التعديل وفي 0/16 بعده على 320×568 و375×553 و390×844 و740×410 للثيمين قبل الاستلام وبعده. نجح ترتيب الترحيلات واختبار الرجوع وحفظ الصلاحيات والاستلامات وتجربتا التزاحم على PostgreSQL 17 محلياً. اكتملت اختبارات الخادم والمستودع المستهدفة قبل الدفع بنجاح 73/73، دون إخفاق أو تخطٍّ.",
+        "notes": "توجيه لؤي المباشر بعد دمج #668. إكمال NC-665-PREPARE-01 وملحوظة NC-665-REVIEW-02 على نسخة الحفظ. لا تغيير لترتيب القائمة 06. الترحيلات الثلاثة مطابقة للنسخة المراجعة وتأتي بعد 20261231105700 وقبل ترحيلات #655 و#656. لم تُشغّل جميع اختبارات المستودع أو أجهزة فعلية محلياً. فحوص الطلب على الرأس الجديد بعد الحجز. تطابق رأس الطلب مع المرشح بعد دفعة واحدة، وتحقق احتواؤه على main. الطلب تحت الفحص."
+      },
+      "reservedAt": "2026-12-30T22:46:50+03:00",
+      "run": null,
+      "attempt": null,
+      "runs": [
+        52827222519,
+        52827222540,
+        52827222551,
+        52827222561,
+        52827222562,
+        52827222581,
+        52827222587,
+        52827222607,
+        52827222611,
+        52827222613,
+        52827222614,
+        52827222628,
+        52827222670,
+        52827222774,
+        52827222775,
+        52827222843,
+        52827222851,
+        52827222882,
+        52827222923,
+        52827222928
+      ],
+      "pushedAt": "2026-12-30T19:49:45Z",
+      "runLinks": [
+        "https://github.com/louay1992/NatureCare/actions/runs/52827222519",
+        "https://github.com/louay1992/NatureCare/actions/runs/52827222540",
+        "https://github.com/louay1992/NatureCare/actions/runs/52827222551",
+        "https://github.com/louay1992/NatureCare/actions/runs/52827222561",
+        "https://github.com/louay1992/NatureCare/actions/runs/52827222562",
+        "https://github.com/louay1992/NatureCare/actions/runs/52827222581",
+        "https://github.com/louay1992/NatureCare/actions/runs/52827222587",
+        "https://github.com/louay1992/NatureCare/actions/runs/52827222607",
+        "https://github.com/louay1992/NatureCare/actions/runs/52827222611",
+        "https://github.com/louay1992/NatureCare/actions/runs/52827222613",
+        "https://github.com/louay1992/NatureCare/actions/runs/52827222614",
+        "https://github.com/louay1992/NatureCare/actions/runs/52827222628",
+        "https://github.com/louay1992/NatureCare/actions/runs/52827222670",
+        "https://github.com/louay1992/NatureCare/actions/runs/52827222774",
+        "https://github.com/louay1992/NatureCare/actions/runs/52827222775",
+        "https://github.com/louay1992/NatureCare/actions/runs/52827222843",
+        "https://github.com/louay1992/NatureCare/actions/runs/52827222851",
+        "https://github.com/louay1992/NatureCare/actions/runs/52827222882",
+        "https://github.com/louay1992/NatureCare/actions/runs/52827222923",
+        "https://github.com/louay1992/NatureCare/actions/runs/52827222928"
+      ],
+      "result": "اكتملت جميع التشغيلات العشرين على 3f32203d، نجح 19 وفشل فحص المشرفة 52827222923 في device (review, API 35) في الوظيفة 163535590252 وحدها. لم يُعد تشغيله."
+    },
+    "renewal": {
+      "reason": "NC-665-LIST-FIX-01 ضمن NC-ORDER-20261230-07",
+      "at": "2026-12-30T20:45:49.038Z",
+      "push": "مرة واحدة بالرأس 5220dcd4 بعد انتهاء كل الفحوص السابقة، ثم رفع صفة المسودة."
+    }
   },
   "history": [
     {
