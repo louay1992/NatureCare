@@ -11,13 +11,13 @@
 ```json
 {
   "protocol": "NC-CI/1",
-  "revision": 8,
+  "revision": 9,
   "frozen": true,
   "handshake": {
     "round": "NC-20261230-01",
     "claude": "NC-20261230-01",
     "chatgpt": "NC-20261230-01",
-    "echo": null
+    "echo": "NC-20261230-01"
   },
   "transport": {
     "chatgptTest": "NC-20261230-01",
