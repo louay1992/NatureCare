@@ -1,4 +1,5 @@
-import { digits } from "./inventory";
+import { countAr, PIECES } from "./arabic.ts";
+import { digits } from "./inventory.ts";
 
 type TransferStatus = "in_transit" | "partial" | "completed";
 const maxQuantity = 2147483647;
@@ -41,4 +42,44 @@ export function receiptPayload(items: TransferItem[], draft: ReceiptDraft, value
   }).filter(i=>receiptFields.some(([field])=>i[field]>0));
   if(!lines.length)throw Error("أدخل كمية واحدة على الأقل.");
   return {items:lines,note};
+}
+
+// ───────── Counting what arrived. He says only what differs (damaged, missing, not here yet, above the paper); the rest arrived sound. ─────────
+export type ReceiptChange = "damaged" | "missing" | "later" | "excess";
+type Row = ReceiptDraft[string] | undefined;
+type Counted = Pick<TransferItem, "remaining">;
+export function lineOf(item: Counted, row: Row) {
+  const n = (key: ReceiptField) => Number(digits(row?.[key] ?? "")) || 0;
+  const good = n("received"), damaged = n("damaged"), missing = n("missing"), excess = n("excess");
+  return { good, damaged, missing, excess, later: Math.max(0, item.remaining - good - damaged - missing), done: !!(good || damaged || missing || excess), differs: !!(damaged || missing || excess) };
+}
+/** The four differences as the row the server's receipt is made of. */
+export function fromChanges(item: Counted, change: Record<ReceiptChange, number>): ReceiptDraft[string] {
+  const row: Record<ReceiptField, number> = { received: Math.max(0, item.remaining - change.damaged - change.missing - change.later), damaged: change.damaged, missing: change.missing, excess: change.excess };
+  return Object.fromEntries(Object.entries(row).filter(([, n]) => n > 0).map(([key, n]) => [key, String(n)]));
+}
+/** One of the four becomes `to`: never more than what the others leave of what was sent; pieces above it have no such end. */
+export function shiftReceipt(item: Counted, row: Row, key: ReceiptChange, to: number) {
+  const line = lineOf(item, row), change = { damaged: line.damaged, missing: line.missing, later: line.done ? line.later : 0, excess: line.excess };
+  const others = change.damaged + change.missing + change.later - (key === "excess" ? 0 : change[key]);
+  change[key] = Math.max(0, Math.min(to, key === "excess" ? maxQuantity : item.remaining - others));
+  return fromChanges(item, change);
+}
+export function receiptSums(items: TransferItem[], draft: ReceiptDraft) {
+  const sums = { good: 0, damaged: 0, missing: 0, excess: 0, left: 0, sent: 0, matched: 0, of: 0 };
+  for (const item of items) {
+    const line = lineOf(item, draft[item.product_id]);
+    sums.good += line.good; sums.damaged += line.damaged; sums.missing += line.missing; sums.excess += line.excess;
+    sums.left += line.later; sums.sent += item.remaining;
+    if (item.remaining > 0) { sums.of++; if (line.done) sums.matched++; }
+  }
+  return sums;
+}
+export function transferSays(t: Pick<TransferRow, "status" | "remaining" | "differences">) {
+  const settles = t.differences > 0 ? `${countAr(t.differences, PIECES)} عند الإدارة للتسوية` : "";
+  if (t.remaining > 0) {
+    const n = countAr(t.remaining, PIECES);
+    return t.status === "in_transit" ? `على الطريق إليك، ${n}` : [`بقيت منها ${n}`, settles && `و${settles}`].filter(Boolean).join("، ");
+  }
+  return settles || "استلمتها كاملة";
 }

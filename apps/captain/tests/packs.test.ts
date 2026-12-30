@@ -41,12 +41,12 @@ test("Arabic counts: boxes and sachets", () => {
 
 test("the preview counts what will be on hand after opening or assembling", () => {
   assert.deepEqual(packAfter(pack(), "open", 1), { boxes: 2, sachets: 10 });
-  assert.equal(packPreview(pack(), "open", 1), "بعد التفكيك: 2 علبة، 10 ظروف");
+  assert.equal(packPreview(pack(), "open", 1), "يصير عندك علبتان و10 ظروف");
   assert.equal(packPreview(pack({ box: { id: "box", name: "b", on_hand: 3, free: 3 }, sachet: { id: "sachet", name: "s", on_hand: 10, free: 10 } }), "open", 1),
-    "بعد التفكيك: 2 علبة، 20 ظرفاً");
+    "يصير عندك علبتان و20 ظرفاً");
   const loose = pack({ box: { id: "box", name: "b", on_hand: 1, free: 1 }, sachet: { id: "sachet", name: "s", on_hand: 25, free: 23 }, can_open: 1, can_assemble: 2 });
   assert.deepEqual(packAfter(loose, "assemble", 2), { boxes: 3, sachets: 5 });
-  assert.equal(packPreview(loose, "assemble", 2), "بعد التجميع: 3 علب، 5 ظروف");
+  assert.equal(packPreview(loose, "assemble", 2), "يصير عندك 3 علب و5 ظروف");
 });
 
 test("how many boxes can be chosen, and why an action is off", () => {
@@ -63,8 +63,7 @@ test("how many boxes can be chosen, and why an action is off", () => {
 
 test("after an action: what changed, in one sentence", () => {
   const after = pack({ box: { id: "box", name: "b", on_hand: 1, free: 1 }, sachet: { id: "sachet", name: "s", on_hand: 20, free: 20 }, can_open: 1, can_assemble: 2 });
-  assert.equal(packDone(after, "open", 2), "فُكّكت 2 علبة · صار عندك 1 علبة و20 ظرفاً");
-  assert.equal(packDone(after, "assemble", 1), "جُمّعت 1 علبة · صار عندك 1 علبة و20 ظرفاً");
+  assert.equal(packDone(after), "صار عندك علبة واحدة و20 ظرفاً");
 });
 
 test("the stock list shows a box and its sachets as one pair, where the first of them stood", () => {
@@ -92,9 +91,9 @@ test("a side of the pair opens as a stock row, even when that row is on another 
 
 test("the movements of opening and assembling have their own names", () => {
   const m = (kind: string, qty: number): StockMovement => ({ id: "m", kind, qty, qty_before: 0, qty_after: qty, created_at: "2026-12-07T10:00:00Z" });
-  assert.equal(movementTitle(m("unpack", 10)), "تفكيك");
-  assert.equal(movementTitle(m("unpack", -1)), "تفكيك");
-  assert.equal(movementTitle(m("pack", 1)), "تجميع");
+  assert.equal(movementTitle(m("unpack", 10)), "فتح علبة");
+  assert.equal(movementTitle(m("unpack", -1)), "فتح علبة");
+  assert.equal(movementTitle(m("pack", 1)), "تجميع علبة");
   assert.equal(movementIcon(m("unpack", 10)), "unpack");
   assert.equal(movementIcon(m("pack", -10)), "pack");
   // The server's default note repeats the name: said once.
@@ -113,8 +112,8 @@ test("the private sale says when a sachet will be opened from a box", () => {
 });
 
 test("an order line names a sachet with the size of its box, and nothing for any other product", () => {
-  assert.equal(sachetLine({ pack_of: "box", pack_size: 10 }), "ظرف · العلبة فيها 10 ظروف");
-  assert.equal(sachetLine({ pack_of: "box", pack_size: 12 }), "ظرف · العلبة فيها 12 ظرفاً");
+  assert.equal(sachetLine({ pack_of: "box", pack_size: 10 }), "ظرف، العلبة فيها 10 ظروف");
+  assert.equal(sachetLine({ pack_of: "box", pack_size: 12 }), "ظرف، العلبة فيها 12 ظرفاً");
   assert.equal(sachetLine({ pack_of: null, pack_size: null }), "");
   assert.equal(sachetLine({}), "", "an older read without the fields");
   assert.equal(sachetLine(undefined), "");

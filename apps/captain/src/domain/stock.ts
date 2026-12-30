@@ -178,8 +178,8 @@ export function movementTitle(m: StockMovement) {
     case "transfer_in": return peer ? "استلام من كابتن" : "مناقلة واردة";
     case "transfer_out": return peer ? "تسليم إلى كابتن" : "مناقلة صادرة";
     // A box opened into sachets, or sachets put back into a box (both rows of the pair move).
-    case "unpack": return "تفكيك";
-    case "pack": return "تجميع";
+    case "unpack": return "فتح علبة";
+    case "pack": return "تجميع علبة";
     default: return m.qty >= 0 ? "إضافة" : "خصم";
   }
 }
@@ -194,7 +194,9 @@ export function movementReference(m: StockMovement) {
 /** The movement's note, unless the title or the reference already says it. */
 export function movementNote(m: StockMovement) {
   const note = m.note?.trim();
-  return note && note !== movementTitle(m) && !movementReference(m) ? note : null;
+  // The server names the two actions on boxes by one word, and the title says it already.
+  const named = (m.kind === "unpack" && note === "تفكيك") || (m.kind === "pack" && note === "تجميع");
+  return note && !named && note !== movementTitle(m) && !movementReference(m) ? note : null;
 }
 export function movementIcon(m: StockMovement) {
   if (m.kind === "unpack" || m.kind === "pack") return m.kind;

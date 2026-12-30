@@ -59,8 +59,8 @@ export function holdSummary(hold: Pick<StockHold, "lines">, max = 2) {
 /** What a line needs, in words: out of stock, or what is left after earlier orders. */
 export function lineReason(l: HoldLine) {
   return l.state === "out"
-    ? `نفد من مستودعك · يلزم ${l.short}`
-    : `المتوفر لا يكفي بعد الطلبات الأسبق · ينقص ${l.short} من ${l.needed}`;
+    ? `نفد من مستودعك، يلزم ${l.short}`
+    : `لا يكفي بعد الطلبات الأسبق، ينقص ${l.short} من ${l.needed}`;
 }
 
 export function holdsByOrder(holds: StockHold[] | undefined) {
@@ -129,3 +129,11 @@ export function supplyText(r: SupplyRequestRecord) {
 export function supplyFileName(r: Pick<SupplyRequestRecord, "request_no" | "created_at">) {
   return `NatureCare-supply-${r.request_no}-${r.created_at.slice(0, 10)}.pdf`;
 }
+
+/** What he lacks, in two: what nothing on its way covers (orders that wait first), and what comes with a transfer already sent. */
+export function supplyParts(rows: SupplyRow[]) {
+  const covered = (r: SupplyRow) => r.incoming > 0 && r.incoming >= Math.max(1, r.suggested);
+  return { needs: rows.filter((r) => !covered(r)).sort((a, b) => Number(b.urgent) - Number(a.urgent)), coming: rows.filter(covered) };
+}
+/** The suggested quantities, less what is on its way. */
+export const suggestedPicks = (rows: SupplyRow[]) => Object.fromEntries(rows.map((r) => [r.product_id, Math.max(1, r.suggested - Math.max(0, r.incoming))]));
