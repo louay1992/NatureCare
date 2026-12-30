@@ -94,7 +94,7 @@ import { ChatsNote } from "./customerChats/ChatsNote";
 import { useCustomerChats } from "./customerChats/useCustomerChats";
 import type { ShowcasePlace } from "./showcase/ShowcaseScreen";
 import { confirmCustomer, homePreferences, loadActivity, loadRepeatOrder, pendingPricing, readNotice, savedProfits, type SavedProfits } from "./account";
-import { HomeCardSettings } from "./storefront/PersonalHomeCards";
+import { HomeCardSettings, type SavedCardsRead } from "./storefront/PersonalHomeCards";
 import { useOrderTracking } from "./storefront/useOrderTracking";
 import { tracking } from "./tracking";
 import { defaultHomeLayout, type HomeLayout } from "./storefront/personalHome";
@@ -427,7 +427,11 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
   const productViews = useRef<Record<string, ProductViewMemory>>({});
   const [repeat, setRepeat] = useState<Order>();
   const [repeatNotes, setRepeatNotes] = useState<string[]>([]);
+  // Her panels as the server keeps them. Until they are read (`personalRead`), the home shows the default ones, but
+  // «تخصيص بطاقات الرئيسية» does not offer them as hers: saving from there replaces what she has saved.
   const [personal, setPersonal] = useState(defaultHomeLayout);
+  const [personalRead, setPersonalRead] = useState<SavedCardsRead>("loading");
+  const personalRevision = useRef(0);
   const [personalOpen, setPersonalOpen] = useState(false);
   const [appearanceOpen, setAppearanceOpen] = useState(false);
   const [storefrontOpen, setStorefrontOpen] = useState(false);
@@ -714,11 +718,18 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
     void savedProfits().then((saved) => {
       if (current && version === profitRevision.current) { setProfits(saved); }
     }).catch(() => {});
-    void homePreferences().then((saved) => {
-      if (current) setPersonal(saved);
-    }).catch(() => {});
     return () => { current = false; };
   }, [owner]);
+  // A newer read replaces the one before it, whichever answers first.
+  const readPersonal = useCallback(() => {
+    const revision = ++personalRevision.current;
+    const latest = () => mounted.current && revision === personalRevision.current;
+    setPersonalRead("loading");
+    void homePreferences().then((saved) => {
+      if (latest()) { setPersonal(saved); setPersonalRead("ready"); }
+    }, () => { if (latest()) setPersonalRead("failed"); });
+  }, []);
+  useEffect(() => { void Promise.resolve().then(readPersonal); }, [owner, readPersonal]);
   useEffect(() => {
     let current = true;
     void pendingPricing().then((rows) => {
@@ -2104,7 +2115,7 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
           </Pressable>
         ))}
       </Sheet>}
-      {personalOpen && <HomeCardSettings current={personal} close={() => setPersonalOpen(false)}
+      {personalOpen && <HomeCardSettings current={personal} read={personalRead} reload={readPersonal} close={() => setPersonalOpen(false)}
         onSaved={(settings: HomeLayout) => setPersonal(settings)} />}
       {appearanceOpen && <Appearance current={appearance} preview={previewAppearance} cartShape={prefs.storefront.cartIcon}
         close={() => { previewAppearance(undefined); setAppearanceOpen(false); }}
