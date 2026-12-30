@@ -11,7 +11,7 @@
 ```json
 {
   "protocol": "NC-CI/1",
-  "revision": 124,
+  "revision": 125,
   "frozen": false,
   "handshake": {
     "round": "NC-20261230-01",
@@ -900,18 +900,33 @@
     "session": "session_01FZihCUP3gMLSzRSt8VZAGo",
     "orderId": "NC-ORDER-20261230-06",
     "owner": "claude",
-    "pr": null,
+    "pr": 668,
     "branch": "claude/vouchers-steady-press",
     "base": "2d267f47cb0fc6057bbcd079288fc704a5bc6034",
     "previousHead": "d106f0ba1d2b749e3984183981f5dc5a921869e0",
     "head": "d106f0ba1d2b749e3984183981f5dc5a921869e0",
     "round": "NC-20261230-01",
     "action": "open",
-    "state": "reserved",
+    "state": "running",
     "title": "«قسائمي» لا تتحرك تحت إصبع المسوّقة على الويب",
     "migration": null,
     "reservedAt": "2026-12-30T21:08:09+03:00",
-    "runs": [],
+    "runs": [
+      52809635234,
+      52809635255,
+      52809635261,
+      52809635280,
+      52809635305,
+      52809635456,
+      52809635506,
+      52809635561,
+      52809635612,
+      52809635622,
+      52809635641,
+      52809635695,
+      52809635821,
+      52809635892
+    ],
     "local": "على الرأس نفسه: 2295/2295 والأنواع وESLint، و5 من 5 رحلات (390 و375x770 و740x410 وقسائم الجوائز 375x812 وmonthly hidden). الفرق خمسة ملفات بلا إصلاح الزهرة."
   },
   "history": [
