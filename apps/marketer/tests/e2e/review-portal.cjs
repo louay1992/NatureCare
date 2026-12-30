@@ -95,7 +95,17 @@ async function runPortalReview({ page, shot, out }) {
   if (introRoom) {
     const bubble = await intro.getByRole("button", { name: /^هذه مساحتكِ للمكافآت والنمو/ }).boundingBox();
     assert.ok(bubble.height <= 64, `the introduction is one short line beside the flower (${Math.round(bubble.height)} px high)`);
-    assert.ok(bubble.x > start.b.x + start.b.width - 1, "beside the flower, on the side with room");
+    // On the Jasmine home the flower stands in the row of shortcuts, so the line goes under the row; elsewhere beside it.
+    const under = bubble.y >= start.b.y + start.b.height;
+    assert.ok(under || bubble.x > start.b.x + start.b.width - 1, "under the flower's row, or beside it on the side with room");
+    for (const name of ["التوصيل", "رصيدي", "إعادة طلب", "بلاس"]) {
+      const label = page.getByText(name, { exact: true }).filter({ visible: true }).first();
+      if (!(await label.count())) continue;
+      // The word and the icon above it, which is what she reads and presses.
+      const text = await label.boundingBox(), box = { x: text.x, y: text.y - 48, width: text.width, height: text.height + 48 };
+      const apart = box.x + box.width <= bubble.x || bubble.x + bubble.width <= box.x || box.y + box.height <= bubble.y || bubble.y + bubble.height <= box.y;
+      assert.ok(apart, `the introduction does not cover «${name}»`);
+    }
     await snap("01-intro");
     // A touch on the page answers it (it never waits for her).
     await heading("أهلاً ليلى").click();
@@ -138,6 +148,9 @@ async function runPortalReview({ page, shot, out }) {
     // Larger text can move the whole row. Independently verify the new seat above
     // its visible label (48 dp slot + 3 gap − 24 centre − 6 flower offset).
     await heading("أهلاً ليلى").waitFor();
+    // On a short screen larger text pushes the row under the bottom bar, and the flower leaves with it: scroll to it.
+    await page.getByText("بلاس", { exact: true }).evaluate((node) => node.scrollIntoView({ block: "center", behavior: "instant" }));
+    await page.waitForTimeout(400);
     const rested = await settled();
     const label = await page.getByText("بلاس", { exact: true }).boundingBox();
     assert.ok(label && Math.abs(rested.x - label.x - label.width / 2) <= 2 &&
@@ -457,8 +470,12 @@ async function runPortalReview({ page, shot, out }) {
   await heading("تفضيلات NatureCare Plus").waitFor({ state: "hidden" });
   await button("رجوع").click();
   await page.getByTestId("plus-mark").waitFor({ state: "detached" });
-  const reset = await settled();
-  assert.ok(Math.abs(reset.x - start.x) <= 3 && Math.abs(reset.y - start.y) <= 3, "back at the default place");
+  // The default place is the seat above its word, wherever the home has been scrolled to.
+  const seatWord = page.getByText("بلاس", { exact: true });
+  await seatWord.evaluate((node) => node.scrollIntoView({ block: "center", behavior: "instant" }));
+  await page.waitForTimeout(400);
+  const reset = await settled(), seat = await seatWord.boundingBox();
+  assert.ok(seat && Math.abs(reset.x - seat.x - seat.width / 2) <= 3 && Math.abs(reset.y - (seat.y - 21)) <= 3, "back at the default place");
   // «ثابتة»: nothing plays on its own.
   await page.evaluate(() => { window.__still = new Set(); const el = document.querySelector('[data-testid="portal-logo"]'); const end = performance.now() + 6000; const tick = () => { window.__still.add(getComputedStyle(el).transform); if (performance.now() < end) requestAnimationFrame(tick); }; requestAnimationFrame(tick); });
   await page.waitForTimeout(6200);
