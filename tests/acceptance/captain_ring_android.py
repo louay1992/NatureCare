@@ -220,6 +220,12 @@ def shell(command, check=False):
     return adb('shell', command, check=check)
 
 
+@cache
+def android():
+    """The phone's Android, by its API level. Android 11 (30) is the oldest that is tried here, and it says some of the same things in other words."""
+    return int(shell('getprop ro.build.version.sdk'))
+
+
 def wait(what, asks, seconds=20, every=0.25):
     """Until `asks` answers with something, which it gives back. `what` is said when it never does."""
     end = time.monotonic() + seconds * PATIENCE
@@ -241,8 +247,8 @@ def picture(name):
 
 def front():
     """What stands before his eyes, and whether the phone is locked behind it."""
-    said = shell("dumpsys activity activities | grep -E 'topResumedActivity|mKeyguardShowing='")
-    top = re.search(r'topResumedActivity=\S+ \S+ (\S+)', said)
+    said = shell("dumpsys activity activities | grep -E 'ResumedActivity|mKeyguardShowing='")
+    top = re.search(r'topResumedActivity=\S+ \S+ (\S+)' if android() > 30 else r'\bResumedActivity: \S+ \S+ (\S+)', said)
     return top.group(1).split('/')[-1] if top else '', 'mKeyguardShowing=true' in said
 
 
@@ -271,9 +277,9 @@ def played(user):
         if whose := re.search(r' uid/pid:(\d+)/', said):
             one['user'] = whose[1]
         one['alarm'] |= 'usage=USAGE_ALARM' in said
-        if 'event:started' in said:
+        if re.search('(event|state):started', said):
             one['began'], one['ended'] = one['began'] or at, None
-        elif one['began'] and (it[0].strip().split(' ')[2] == 'releasing' or re.search('event:(paused|stopped)', said)):
+        elif one['began'] and (it[0].strip().split(' ')[2] == 'releasing' or re.search('(event|state):(paused|stopped)', said)):
             one['ended'] = one['ended'] or at
     return [(one['began'], one['ended']) for one in all_of_them.values() if one['user'] == user and one['alarm'] and one['began']]
 
@@ -287,6 +293,9 @@ def goes_on(after):
 
 def shakes():
     """The phone shakes with it, as an alarm does."""
+    if android() < 31:
+        now = shell("dumpsys vibrator | grep mCurrentVibration=")
+        return 'Usage=ALARM' in now and f' uid: {UID},' in now
     now = shell('dumpsys vibrator_manager').partition('CurrentVibration:')[2].partition('NextVibration:')[0]
     return 'status = running' in now and f'uid={UID},' in now and 'mUsage=ALARM' in now
 
@@ -323,17 +332,19 @@ def misses(before):
 
 def heads_up():
     """Where the phone shows a card over whatever stands there: left, top, right and bottom. Its window covers the screen, and only the card in it takes his touch."""
-    it = re.search(r'inputConfig=NOT_FOCUSABLE .*touchableRegion=\[([1-9]\d*),(\d+)\]\[(\d+),(\d+)\]', shell("dumpsys input | grep 'name=.* NotificationShade,'"))
+    quiet = 'inputConfig=NOT_FOCUSABLE ' if android() > 30 else r'canReceiveKeys=false'
+    it = re.search(quiet + r'.*touchableRegion=\[([1-9]\d*),(\d+)\]\[(\d+),(\d+)\]', shell("dumpsys input | grep 'name=.* NotificationShade[},]'"))
     return tuple(map(int, it.groups())) if it else None
 
 
 def press(nth, rests=0.8):
     """His finger on a button of that card, counted from the left: 0 or 1. A clock runs on the card, so uiautomator never finds it at rest, and
-    the places are those of Android's own drawing: 34 points above its lower edge. A new question does not listen in its first moment."""
+    the places are those of Android's own drawing, in points from its left and lower edges. A new question does not listen in its first moment."""
     dense = density()
+    places, high = ((95, 186), 34) if android() > 30 else ((104, 299), 40)
     left, _, _, bottom = wait('the card over the app', heads_up)
     time.sleep(rests)
-    shell(f'input tap {left + round((95, 186)[nth] * dense)} {bottom - round(34 * dense)}')
+    shell(f'input tap {left + round(places[nth] * dense)} {bottom - round(high * dense)}')
 
 
 @cache
@@ -564,6 +575,12 @@ def prepare():
     tap('تسجيل الدخول')
     wait('his day in the app', lambda: found('اليوم'), 90)
     ties(world.ties())
+
+
+def hushes():
+    """His phone has a lock, is on silent, and is not to be disturbed."""
+    silence = 'cmd audio set-ringer-mode SILENT' if android() > 30 else 'cmd media_session volume --stream 2 --set 0'
+    shell(f'locksettings set-pin {PIN}; {silence}; cmd notification set_dnd priority')
 
 
 def ties(binding):
@@ -813,6 +830,7 @@ def declined_over_another_app():
     order = offered(150)
     wait('the ring', rings, 25)
     wait('the card over the app', heads_up)
+    time.sleep(PATIENCE)
     picture('card-1-over-another-app')
     press(1)
     wait('the question', lambda: titled('تعتذر عن هذا الطلب؟', 'express_ring'))
@@ -832,7 +850,7 @@ def declined_over_another_app():
 
 
 def swept_away():
-    """He sweeps the card aside: it comes back and goes on ringing, because only his answer ends it. One touch on «أقبل الطلب» makes the order his, and «افتح الطلب» leads him to it, although the phone had closed the app behind him."""
+    """He sweeps the card aside: it comes back, or never left as up to Android 13, and goes on ringing, because only his answer ends it. One touch on «أقبل الطلب» makes the order his, and «افتح الطلب» leads him to it, although the phone had closed the app behind him."""
     closed()
     another_app()
     order = offered(150)
@@ -848,6 +866,7 @@ def swept_away():
         while time.monotonic() < end:
             if (born() or first) > first:
                 return True
+        return android() < 34 and heads_up() and born() == first
     wait('the card again', sweeps)
     goes_on('sweeping the card away')
     wait('the card over the app again', heads_up)
@@ -982,6 +1001,7 @@ PARTS = {
     'minute': (whole_minute, the_phone_rings, the_page_takes_over),
     'answers': (accepted_by_the_leaf, declined_after_the_question, withdrawn, without_network, one_after_the_other, folded_and_opened, without_the_page),
     'open': (declined_over_another_app, swept_away, left_by_the_home_button, in_the_app, out_of_the_app, nothing_new, notices_off),
+    'older': (whole_minute, accepted_by_the_leaf, folded_and_opened, declined_over_another_app, swept_away),  # on Android 11
 }
 LOCKED = PART != 'open'
 
@@ -1006,7 +1026,7 @@ def tries(case):
 if __name__ == '__main__':
     prepare()
     if LOCKED:
-        shell(f'locksettings set-pin {PIN}; cmd audio set-ringer-mode SILENT; cmd notification set_dnd priority')
+        hushes()
     faults = [case.__name__ for case in PARTS[PART] if (not ONLY or case.__name__ in ONLY) and not tries(case)]
     (OUT / 'report.md').write_text(f'## The ring on a real Android: {PART}\n\n' + '\n'.join(log) + '\n', encoding='utf-8')
     if faults:

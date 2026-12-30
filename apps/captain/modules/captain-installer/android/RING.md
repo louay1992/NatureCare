@@ -28,7 +28,8 @@ One of the two stands before him, the page or the card, and never both:
   did not arrive: he is about to give it again. The next one rings after it, a full minute.
 - «لاحقاً» on an answered order shows the next offer when one rings, and «افتح الهاتف» leads to the order he pressed it for, whatever came since.
 - When the minute ends, a page that nobody has touched folds into its quiet card. The one he opened or touched stays until the screen goes dark.
-- Android 14 and later let him sweep the card away. It is back within a second and the ring never broke: only his answer ends it.
+- Android 14 and later let him sweep the card away. It is back within a second and the ring never broke: only his answer ends it. Up to Android 13
+  a sweep leaves such a card where it is, and one pushed up out of his sight stands in the shade; both ring on.
 
 A page of the app may take his answer to the server itself (`carry`). The phone is silent meanwhile, for fifteen seconds at most. When that page
 ends without a word of the server, the phone asks how the offer stands, because `express_ring_end` never goes to the phone that answered.
@@ -68,7 +69,8 @@ after it (`ring_claims`). His only phone always rings, and an app that stays ope
 ## Trying it on a phone
 
 `tests/acceptance/captain_ring_android.py` drives a real Android with the app, its own server and the messages of `express-ring.ts`; only
-Google's delivery is played. It runs in `captain-transfer-acceptance.yml` (job `ring`). Everything he can press on the page has an id
+Google's delivery is played. It runs in `captain-transfer-acceptance.yml` (job `ring`): all its cases on Android 15, and those that an older phone
+meets differently (the lock, the card, silence) on Android 11 too, in the part `older`. Everything he can press on the page has an id
 (`res/values/nc_ring.xml`), because uiautomator never finds a page at rest that counts every second: the test reads the page's own views.
 
 ## Files made outside the repository
