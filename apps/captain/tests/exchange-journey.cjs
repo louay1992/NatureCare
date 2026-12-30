@@ -16,6 +16,11 @@ module.exports = function exchangeJourney() {
   // A localised title cannot be used to identify the transaction.
   const notice = { id: "00000000-0000-4000-8000-000000000081", kind: "order", title: "استلام قطعة",
     body: "مهمة جديدة", exchange_id: list[0].id, created_at: new Date().toISOString(), read_by: [] };
+  // A word of the administration above it, to be read and no more.
+  const word = { id: "00000000-0000-4000-8000-000000000082", kind: "admin_note", title: "كلمة من الإدارة", body: "شكراً لك", created_at: new Date().toISOString(), read_by: [] };
+  // The answer to a read mark can be held until the journey lets it go. That mark is then kept, as the server keeps it.
+  let held = null;
+  const read = async (reader, ids) => { if (held) { for (const n of [word, notice]) if (ids.includes(n.id)) n.read_by = [reader]; await held; } };
   let reads = 0;
   const details = (body) => {
     assert.deepEqual(body, { p_notice: notice.id, p_exchange: notice.exchange_id });
@@ -118,10 +123,24 @@ module.exports = function exchangeJourney() {
     await page.screenshot({ path: path.join(out, "captain-exchange-history.png") });
     // The same old notification may still be among his notices after completion: the page he came from.
     await page.getByRole("button", { name: "رجوع إلى الإشعارات", exact: true }).click();
-    await page.getByText(notice.title, { exact: true }).click();
+    // His finger is already on it when the read mark of the notice above arrives: nothing may move, or the release falls beside it and the
+    // press is lost.
+    let arrive;
+    held = new Promise((resolve) => { arrive = resolve; });
+    await page.getByText(word.title, { exact: true }).click();
+    const place = () => page.getByText(notice.title, { exact: true }).boundingBox();
+    await page.waitForTimeout(400);
+    const before = await place(), unread = page.getByTestId("notice-" + word.id);
+    await page.mouse.move(before.x + before.width / 2, before.y + before.height / 2);
+    await page.mouse.down();
+    arrive();
+    for (let i = 0; i < 60 && (await unread.getAttribute("role")) === "button"; i++) await page.waitForTimeout(50);
+    assert.notEqual(await unread.getAttribute("role"), "button", "the word is read, and there is nothing in it to open");
+    assert.deepEqual(await place(), before, "a notice stays in its place when the read mark of another arrives");
+    await page.mouse.up();
     await page.getByText("لم تعد هذه المهمة متاحة لحسابك.", { exact: true }).waitFor();
     assert.equal(await by("sheet").count(), 0);
     assert.equal(writes.size, 5);
   }
-  return { rpc, run, notice, details };
+  return { rpc, run, notices: [word, notice], details, read };
 };

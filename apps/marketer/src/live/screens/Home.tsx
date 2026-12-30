@@ -54,11 +54,14 @@ function HomeLink({ label, onPress }: { label: string; onPress: () => void }) {
   );
 }
 
-export function HomeScreen({ jasminePlus, jasmineTeam, jasmineHide, jasmineCustomize, onJasmineScroll, wallet, programme, openProgramme, openInvest, owner, profile, catalog, orders, cartCount, hideAmounts, startOrder, browse, openProduct, openOrder, goOrders, active, revised, openPromotion, homeLayout, openWallet, openTelecom, priceDisplay, profits, pausePromotions, actionCards, actionCount, openActions, homeTaskKinds = defaultTaskKinds, pickupShortcut = false, openPickups, managedFollowups, trackingRows = [], trackingStale = false, offersEntry, limitedOffers, trackScroll, catalogLoading = false, catalogProblem, retryCatalog }: {
+export function HomeScreen({ jasminePlus, jasmineTeam, jasmineHide, jasmineCustomize, jasmineMotion, openPlus, openTeam, onJasmineScroll, wallet, programme, openProgramme, openInvest, owner, profile, catalog, orders, cartCount, hideAmounts, startOrder, browse, openProduct, openOrder, goOrders, active, revised, openPromotion, homeLayout, openWallet, openTelecom, priceDisplay, profits, pausePromotions, actionCards, actionCount, openActions, homeTaskKinds = defaultTaskKinds, pickupShortcut = false, openPickups, managedFollowups, trackingRows = [], trackingStale = false, offersEntry, limitedOffers, trackScroll, catalogLoading = false, catalogProblem, retryCatalog }: {
   jasmineTeam?: React.ReactNode;
   jasminePlus?: React.ReactNode;
   jasmineHide?: () => void;
   jasmineCustomize?: () => void;
+  jasmineMotion?: StageActions["motion"];
+  openPlus?: () => void;
+  openTeam?: () => void;
   onJasmineScroll?: () => void;
   offersEntry?: React.ReactNode;
   /** The catalogue's limited offers, below the work cards and before browsing by category. */
@@ -127,8 +130,8 @@ export function HomeScreen({ jasminePlus, jasmineTeam, jasmineHide, jasmineCusto
   useEffect(() => { if (wantsOccasion && active) void refreshAmbience(owner); }, [active, owner, revised, wantsOccasion]);
   const [homeSheet, setHomeSheet] = useState(false);
   const stageActions = useMemo<StageActions>(() => ({
-    customize: jasmineCustomize, toggleHidden: jasmineHide, startOrder, openOrder, goOrders, openWallet, openTelecom, openPickups: openPickups ?? openWallet, openProgramme, openInvest, openProduct,
-  }), [jasmineCustomize, jasmineHide, goOrders, openInvest, openOrder, openPickups, openProduct, openProgramme, openWallet, openTelecom, startOrder]);
+    customize: jasmineCustomize, motion: jasmineMotion, toggleHidden: jasmineHide, startOrder, openOrder, goOrders, openWallet, openTelecom, openPickups: openPickups ?? openWallet, openProgramme, openInvest, openProduct,
+  }), [jasmineCustomize, jasmineMotion, jasmineHide, goOrders, openInvest, openOrder, openPickups, openProduct, openProgramme, openWallet, openTelecom, startOrder]);
   const stageData = useMemo(() => ({
     profile, catalog, orders, cartCount, layout: homeLayout, hidden: hideAmounts, tracking: trackingRows, trackingStale,
     wallet, programme, invest, ambience,
@@ -203,7 +206,7 @@ export function HomeScreen({ jasminePlus, jasmineTeam, jasmineHide, jasmineCusto
       </SteadyWhilePressed>
       {wantsInvest && <InvestProbe owner={owner} turn={revised} onHome={setInvest} />}
       <HomeStage owner={owner} data={stageData} actions={stageActions} active={active} revised={revised} open={openPromotion} pausePromotions={pausePromotions || (jasmine && homeSheet)} />
-      {jasmine && <HomeShortcuts plus={jasminePlus} team={jasmineTeam} actions={stageActions} data={stageData} onSheet={setHomeSheet} onJasmineScroll={onJasmineScroll} />}
+      {jasmine && <HomeShortcuts plus={jasminePlus} team={jasmineTeam} openPlus={openPlus} openTeam={openTeam} actions={stageActions} data={stageData} onSheet={setHomeSheet} onJasmineScroll={onJasmineScroll} />}
 
       {limitedOffers}
 

@@ -8,7 +8,7 @@ import { usePalette } from "../../design/Theme";
 import { orderStatusLabel } from "../model";
 import type { StageActions } from "../storefront/StagePanels";
 import { Sheet, rtlRow } from "../storefront/controls";
-import { goalPlan, type DaySummary } from "./day";
+import { goalPlan, paceLine, type DaySummary } from "./day";
 import { HomeLine } from "./Shortcuts";
 import { money, type DaySheet } from "./Today";
 
@@ -31,7 +31,7 @@ function Plan({ day }: { day: DaySummary }) {
         {predicted > 0 && <View style={{ flex: predicted, backgroundColor: color.gold }} />}
         {rest > 0 && <View style={{ flex: rest, backgroundColor: color.lineStrong }} />}
       </View>
-      <Txt kind="small">{pace.reached ? "حقّقتِ هدفك لهذا الشهر." : "على وتيرتكِ الحالية، نحو " + pace.forecast + " تسليماً بنهاية الشهر."}</Txt>
+      <Txt kind="small">{paceLine(pace)}</Txt>
     </View>
     {!pace.reached && <>
       {!!day.eligible.length && <>
@@ -70,7 +70,7 @@ export function DayDetails({ day, sheet, hidden, actions, close }: {
       <View style={[s.card, { backgroundColor: color.brandSoft }]}>
         <Txt kind="small">ربح اليوم المسجّل</Txt>
         <Txt tone="brand" kind="title" numeric>{money(day.recorded, hidden)}</Txt>
-        {day.credits.map(credit => <Row key={credit.id} label={credit.order_no ? "طلب " + credit.order_no : "قيد ربح طلب"}
+        {day.credits.map(credit => <Row key={credit.id} label={(credit.kind === "order_return" ? "مرتجع · " : credit.kind === "exchange_profit" ? "تبديل · " : "") + (credit.order_no ? "طلب " + credit.order_no : "قيد ربح طلب")}
           value={money(credit.amount, hidden)} />)}
         {day.recorded == null && <Txt kind="caption" tone="soft">{day.partial ? "الكشف المتاح لا يشمل اليوم كاملاً." : "لا يتوفر كشف الحركات حالياً."}</Txt>}
       </View>

@@ -1007,6 +1007,73 @@ const server = http.createServer((q, r) => {
       if(status==="other") await page.getByText("يرجى الاتصال لتحديد موعد جديد",{exact:true}).waitFor();
       await shot("tracking-"+(attempt||status));
     }
+    // Where a control stands: its middle, which the smaller drawing of a pressed control does not move.
+    const middle=async(control)=>{const box=await control.boundingBox();return [box.x+box.width/2,box.y+box.height/2];};
+    const stayed=(before,after,what)=>assert.ok(before.every((at,i)=>Math.abs(at-after[i])<=1),`${what} stays under her finger (${before.map(Math.round)} → ${after.map(Math.round)})`);
+    // An answer that arrives while she presses a row of the index (the campaigns take the products' place) waits for her
+    // finger: the row stays under it, one press opens the card she pressed, and the campaign is there right after.
+    {
+      const feed=/\/marketer_home_card_feed/;
+      let answer; const late=new Promise((resolve)=>{answer=resolve;});
+      await page.route(feed,async(route)=>{await late;await route.fallback();});
+      trackingFeed=[{...live,status:"cancelled",revision:7}];
+      await page.reload();
+      await page.getByRole("button",{name:/^فهرس البطاقات/}).click();
+      const row=page.getByRole("button",{name:"متابعة التوصيل المباشرة",exact:true}), place=()=>middle(row);
+      await row.waitFor();
+      for(let before,still=0;still<3;){const now=JSON.stringify(await place());still=now===before?still+1:0;before=now;await page.waitForTimeout(100);}
+      assert.equal(await page.getByRole("button",{name:"عناية مختارة",exact:true}).count(),0,"the campaign has not arrived yet");
+      const box=await row.boundingBox();
+      await page.mouse.move(box.x+box.width/2,box.y+box.height/2);
+      await page.mouse.down(); await page.waitForTimeout(150);
+      const pressed=await place();
+      const arrived=page.waitForResponse(feed); answer(); await arrived; await page.waitForTimeout(400);
+      const during=await place();
+      await page.mouse.up();
+      stayed(pressed,during,"the pressed row of the index");
+      await page.getByRole("heading",{name:"أُلغي الطلب",exact:true}).waitFor();
+      await page.getByRole("button",{name:/^فهرس البطاقات/}).click();
+      await page.getByRole("button",{name:"عناية مختارة",exact:true}).waitFor();
+      await page.unroute(feed);
+      console.log("checked: an answer during a press never moves the index");
+    }
+    // The line about prices still being checked comes above the page 1.5 s after it opens: not under her finger either.
+    {
+      const sync=/\/rpc\/catalogue_sync/, notice=page.getByTestId("price-check-notice");
+      let answer; const late=new Promise((resolve)=>{answer=resolve;});
+      await page.route(sync,async(route)=>{await late;await route.fallback().catch(()=>{});});
+      const opener=page.getByRole("button",{name:/^فهرس البطاقات/});
+      // Only a press that is down on the opener before the line shows proves anything: on a slow machine, open again.
+      let ready=false;
+      for(let attempt=0;attempt<8&&!ready;attempt++){
+        await page.reload(); await opener.waitFor();
+        // On a phone on its side the strip starts under the bottom bar. Still for ten frames, then the press at once.
+        const [x,y]=await opener.evaluate(async(node)=>{
+          node.scrollIntoView({block:"center",behavior:"instant"});
+          const at=()=>{const box=node.getBoundingClientRect();return [box.x+box.width/2,box.y+box.height/2];};
+          for(let before,still=0;still<10;){const now=at().join();still=now===before?still+1:0;before=now;await new Promise(requestAnimationFrame);}
+          return at();
+        });
+        await page.mouse.move(x,y); await page.mouse.down();
+        ready=await opener.evaluate((node,point)=>!document.querySelector('[data-testid="price-check-notice"]')&&node.contains(document.elementFromPoint(...point)),[x,y]);
+        if(!ready){await page.mouse.move(1,1);await page.mouse.up();}
+      }
+      assert.ok(ready,"she presses the opener before the line shows");
+      await page.waitForTimeout(150);
+      const pressed=await middle(opener); await page.waitForTimeout(2500);
+      const during=await middle(opener);
+      await page.mouse.up();
+      stayed(pressed,during,"the pressed opener of the index");
+      await page.getByRole("button",{name:"متابعة التوصيل المباشرة",exact:true}).waitFor();
+      await notice.waitFor();
+      answer(); await notice.waitFor({state:"detached"});
+      await page.unroute(sync);
+      console.log("checked: the price line never comes under a press");
+      // The settings that follow change the saved cards, so they wait for them to be read.
+      const saved=page.waitForResponse(/\/marketer_home_preferences/);
+      await showTracking(); await saved;
+      await page.getByRole("heading",{name:"أُلغي الطلب",exact:true}).waitFor();
+    }
     await page.getByRole("button",{name:"الإعدادات",exact:true}).click();
     await page.getByRole("button",{name:"تخصيص بطاقات الرئيسية",exact:true}).click();
     await page.getByRole("switch",{name:"متابعة التوصيل المباشرة",exact:true}).click();
@@ -1460,10 +1527,24 @@ const server = http.createServer((q, r) => {
   await page.getByText("استُلم طلب القبض وحُجز المبلغ.", { exact: true }).waitFor();
   assert.equal(withdrawalIds.size, 1);
   await page.getByRole("button", { name: "كشف الحركات", exact: true }).click();
+  // react-native-web reads a row's size in a timer. On a slow machine the next filter shortens the statement before the
+  // timers of its rows end, and FlashList threw for the places it no longer has. They are held here until the list is short.
+  await page.evaluate(() => {
+    const start = window.setTimeout, stop = window.clearTimeout, held = new Map();
+    let next = 1e9;
+    window.setTimeout = (run, wait, ...rest) => { if (wait) return start(run, wait, ...rest); held.set(++next, () => run(...rest)); return next; };
+    window.clearTimeout = (id) => { if (!held.delete(id)) stop(id); };
+    window.releaseTimers = () => { window.setTimeout = start; window.clearTimeout = stop; for (const run of held.values()) start(run, 0); return held.size; };
+  });
   await page.getByRole("button", { name: "طلبات القبض", exact: true }).click();
   await page.getByText("تم الصرف", { exact: true }).waitFor();
   await page.getByText("قيد المراجعة", { exact: true }).first().waitFor();
   await page.getByRole("button", { name: "الإيداعات", exact: true }).click();
+  await page.getByRole("button", { name: "إيداع من الإدارة", exact: true }).waitFor();
+  assert.ok(await page.evaluate(() => window.releaseTimers()) > 0, "the rows reported their sizes");
+  await page.waitForTimeout(200);
+  assert.deepEqual(errors, [], "a row's old place never reaches the shorter list");
+  console.log("checked: a row's late size never reaches a shorter list");
   await page.getByRole("button", { name: "إيداع من الإدارة", exact: true }).click();
   await page.getByText("إيداع مسجل", { exact: true }).waitFor();
   await page.getByRole("button", { name: "إغلاق", exact: true }).click();

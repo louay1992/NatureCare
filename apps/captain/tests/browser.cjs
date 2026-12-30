@@ -517,7 +517,7 @@ async function unfoldQuick(page, id) {
           created_at: now(),
           read_by: readNotifications,
         },
-        ...(exchange ? [exchange.notice] : []),
+        ...(exchange ? exchange.notices : []),
         // The server tells the captain about a wallet deposit request with the kind `invest_deposit` (no record id).
         ...(invest ? [{ id: "n-invest", kind: "invest_deposit", level: "info", title: "طلب إيداع محفظة NC-DEP-31",
           body: "استلام 200,000 ل.س من ريم العلي. لا يُضاف الرصيد قبل تأكيدك للاستلام.", created_at: now(), read_by: readNotifications }] : []),
@@ -572,6 +572,7 @@ async function unfoldQuick(page, id) {
       result = { captain_note: body.p_note || null, captain_note_at: now(), captain_eta: body.p_eta || null };
     } else if (p.endsWith("/mark_notifications_read")) {
       readNotifications = [owner + "@captain.local"];
+      if (exchange) await exchange.read(readNotifications[0], body.p_ids);
       result = {};
     } else if (
       p.endsWith("/request_price_change") ||

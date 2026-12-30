@@ -3,7 +3,7 @@
 // events; anything unknown stays out of every category and shows under «الكل» only.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { noticeCategory, noticeGroup, noticeGroups, noticeLine, noticeUnread, noticeWay } from "../src/domain/notices.ts";
+import { noticeCategory, noticeGroup, noticeGroups, noticeLine, noticeSplit, noticeUnread, noticeWay } from "../src/domain/notices.ts";
 
 test("a return on his order is filed under «الطلبات» with the other order events", () => {
   assert.equal(noticeCategory("order_return"), "orders");
@@ -50,4 +50,14 @@ test("a line says what the notice says and since when, without a stop in its mid
   assert.equal(noticeLine("", "أمس"), "أمس");
   assert.equal(noticeUnread(notice({ read_by: ["me@x"] }), "Me@X"), false);
   assert.equal(noticeUnread(notice({ read_by: [] }), "me@x"), true);
+});
+test("a read mark that arrives while he stands on the page moves no notice from its place", () => {
+  const a = notice({ id: "a" }), b = notice({ id: "b" }), c = notice({ id: "c", read_by: ["me@x"] }), ids = (list: { id: string }[]) => list.map((n) => n.id);
+  const opened = noticeSplit([a, b, c], [], "me@x");
+  assert.deepEqual([ids(opened.fresh), ids(opened.seen), opened.stood], [["a", "b"], ["c"], ["a", "b"]]);
+  const marked = noticeSplit([{ ...a, read_by: ["me@x"] }, b, c], opened.stood, "me@x");
+  assert.deepEqual([ids(marked.fresh), ids(marked.seen)], [["a", "b"], ["c"]]);
+  assert.equal(marked.stood, opened.stood, "nothing new, so nothing to keep again");
+  const late = noticeSplit([notice({ id: "d" }), a, b, c], opened.stood, "me@x");
+  assert.deepEqual([ids(late.fresh), late.stood], [["d", "a", "b"], ["a", "b", "d"]]);
 });

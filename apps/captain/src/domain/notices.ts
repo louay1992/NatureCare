@@ -49,6 +49,13 @@ export const noticeIcon = (kind: string) => icons[kind] ?? groupIcons[noticeCate
 
 export const noticeUnread = (n: Pick<Notice, "read_by">, email?: string) => !(n.read_by || []).includes((email || "").toLowerCase());
 
+/** The new ones above those he saw. What was new when he came to the page stays where it stands until he leaves it: a read mark that arrives would
+ *  move the notice under his finger, and the touch would fall beside it. */
+export function noticeSplit<N extends Pick<Notice, "id" | "read_by">>(page: N[], stood: readonly string[], email?: string): { fresh: N[]; seen: N[]; stood: readonly string[] } {
+  const late = page.filter((n) => noticeUnread(n, email) && !stood.includes(n.id)).map((n) => n.id), all = late.length ? [...stood, ...late] : stood;
+  return { fresh: page.filter((n) => all.includes(n.id)), seen: page.filter((n) => !all.includes(n.id)), stood: all };
+}
+
 export type NoticeWay = { to: "order" | "exchange" | "peer" | "stock-request" | "transfers" | "invoices" | "deposits" | "incentives"; id?: string };
 /** Where one touch leads. Null: there is nothing to open, or he has no such section. */
 export function noticeWay(n: Notice, can: { exchanges: boolean; peers: boolean; stock: boolean; deposits: boolean; incentives: boolean }): NoticeWay | null {

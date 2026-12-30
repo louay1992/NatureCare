@@ -173,3 +173,21 @@ test("only a scoped, bound, unambiguous supervisor follow-up reaches the team re
     stop();
   }
 });
+
+test("a supervisor's web push to a personal draw opens one coupon, only for the current supervisor binding", async () => {
+  const id = "6f1c2a3b-4d5e-4f60-8a7b-9c0d1e2f3a4b", uid = "4b8e6c1a-2f3d-4e5a-9b6c-7d8e9f0a1b2c";
+  const binding = "a8d262ff-d3bf-4962-bee3-56eb1f046f0a";
+  const link = "https://web.nature-care.net/?notification=1&plus_campaign=" + id + "&plus_ticket=" + uid;
+  for (const suffix of ["supervisor", "marketer", "supervisor&team_notice=" + id]) {
+    const { fake, push } = setup(link + "&binding_id=" + binding + "&app_scope=" + suffix,
+      async (value, scope) => value === binding && scope === "supervisor");
+    const opened: Destination[] = [];
+    const stop = push.listenDestinations(target => opened.push(target), () => {});
+    await settle();
+    fake.fire("popstate");
+    await settle();
+    assert.equal(fake.location.search, "");
+    assert.deepEqual(JSON.parse(JSON.stringify(opened)), suffix === "supervisor" ? [{kind:"plus-ticket", id, uid}] : []);
+    stop();
+  }
+});

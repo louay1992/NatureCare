@@ -1,8 +1,9 @@
-// «الإشعارات»: a page of its own. What he has not seen stands first, on blue; one touch opens what it is about and it moves to those he saw.
+// «الإشعارات»: a page of its own. What he has not seen stands first, on blue; one touch opens what it is about, and when he comes back it stands
+// with those he saw.
 import React, { useState } from "react";
 import { useWindowDimensions } from "react-native";
 import { L, LeafButton, Note, PageScroll, PageTool, PaperPage, Row, Rows, Section, useLetters, type PageRefresh } from "@naturecare/ui";
-import { noticeGroup, noticeGroups, noticeIcon, noticeLine, noticeUnread, noticeWay, type NoticeGroup, type NoticeWay } from "../domain/notices";
+import { noticeGroup, noticeGroups, noticeIcon, noticeLine, noticeSplit, noticeUnread, noticeWay, type NoticeGroup, type NoticeWay } from "../domain/notices";
 import { inOurWords } from "../domain/server-words";
 import { money } from "../domain/model";
 import type { RoundUpdate } from "../domain/round-updates";
@@ -28,7 +29,9 @@ export function NotificationsPage({ data, changes = [], hideAmounts = true, now,
   const [part, setPart] = useState<"all" | NoticeGroup>("all"), [limit, setLimit] = useState(PAGE), [error, setError] = useState("");
   const me = data.captain.email, all = data.notifications, parts = noticeGroups(all), chosen = parts.some((p) => p.key === part) ? part : "all";
   const shown = all.filter((n) => chosen === "all" || noticeGroup(n.kind) === chosen), page = shown.slice(0, limit);
-  const fresh = page.filter((n) => noticeUnread(n, me)), seen = page.filter((n) => !noticeUnread(n, me)), unread = all.filter((n) => noticeUnread(n, me));
+  // What was new when he came stays among the new ones while he stands here; its colour alone says that he has seen it.
+  const [kept, setKept] = useState<readonly string[]>([]), { fresh, seen, stood } = noticeSplit(page, kept, me), unread = all.filter((n) => noticeUnread(n, me));
+  if (stood !== kept) setKept(stood);
   const read = (ids: string[]) => {
     if (locked || !ids.length) return;
     setError("");
@@ -37,8 +40,8 @@ export function NotificationsPage({ data, changes = [], hideAmounts = true, now,
   const readAll = () => read(unread.map((n) => n.id));
   // The words stand beside the name of the page; on a narrow phone with large letters their mark does, and says them.
   const tight = useWindowDimensions().width / useLetters() < 275;
-  const line = (n: Notice, isNew: boolean) => {
-    const way = noticeWay(n, can), level = n.level === "warning" ? "warn" : n.level;
+  const line = (n: Notice) => {
+    const isNew = noticeUnread(n, me), way = noticeWay(n, can), level = n.level === "warning" ? "warn" : n.level;
     return (
       <Row key={n.id} testID={"notice-" + n.id} icon={noticeIcon(n.kind)} tone={!isNew ? (way ? undefined : "plain") : level === "danger" ? "bad" : level === "warn" ? "warn" : "info"} title={inOurWords(n.title ?? "")} note={noticeLine(inOurWords(n.body ?? ""), ago(n.created_at, now))}
         hint={isNew ? "لم تقرأه بعد" : undefined} onPress={way || isNew ? () => { if (isNew) read([n.id]); if (way) onOpen(way, n); } : undefined} />
@@ -62,8 +65,8 @@ export function NotificationsPage({ data, changes = [], hideAmounts = true, now,
               onPress={x.order ? () => onOpen({ to: "order", id: x.order! }) : undefined} />)}
           </Rows>
         </>}
-        {fresh.length > 0 && <><Section title="جديدة" first={!changes.length || chosen !== "all"} tight /><Rows>{fresh.map((n) => line(n, true))}</Rows></>}
-        {seen.length > 0 && <><Section title="سابقة" first={!fresh.length && (!changes.length || chosen !== "all")} tight /><Rows>{seen.map((n) => line(n, false))}</Rows></>}
+        {fresh.length > 0 && <><Section title="جديدة" first={!changes.length || chosen !== "all"} tight /><Rows>{fresh.map(line)}</Rows></>}
+        {seen.length > 0 && <><Section title="سابقة" first={!fresh.length && (!changes.length || chosen !== "all")} tight /><Rows>{seen.map(line)}</Rows></>}
         {!shown.length && <Empty icon="bell" title="لا إشعارات" detail="يصلك هنا كل طلب جديد أو تعديل أو رد من الإدارة." />}
         {shown.length > limit && <LeafButton kind="second" size="small" label="اعرض الأقدم" style={{ alignSelf: "center", marginTop: 12 }} onPress={() => setLimit(limit + PAGE)} />}
         {!off && <Rows style={{ marginTop: 20 }}><Row testID="notices-reach" icon="phone" title="وصول الإشعارات إلى هاتفك" note="افحصه، أو جرّب إشعاراً" onPress={onReach} /></Rows>}
