@@ -11,7 +11,7 @@
 ```json
 {
   "protocol": "NC-CI/1",
-  "revision": 83,
+  "revision": 84,
   "frozen": false,
   "handshake": {
     "round": "NC-20261230-01",
@@ -529,31 +529,31 @@
   ],
   "plan": [],
   "active": {
-    "id": "NC-663-ROUND-01",
+    "id": "NC-663-FIX-01",
     "session": "nc-663-chatgpt-7527f4dbe2ad",
     "orderId": "NC-ORDER-20261230-03",
     "owner": "chatgpt",
     "pr": 663,
     "branch": "codex/plus-ticket-tear-29",
     "base": "d778f89b4a8a0ebc3ad3783128184028a88136f8",
-    "previousHead": "ccfdda28c83415a4884dd8dbd34c9c1727fc69e4",
-    "previous": "ccfdda28c83415a4884dd8dbd34c9c1727fc69e4",
-    "head": "7527f4dbe2ad13b3da36d7fb6222a6c2ff0de21f",
+    "previousHead": "7527f4dbe2ad13b3da36d7fb6222a6c2ff0de21f",
+    "previous": "7527f4dbe2ad13b3da36d7fb6222a6c2ff0de21f",
+    "head": "7fc96dd4e48bb252daca68b09f3b3cbe30143a16",
     "round": "NC-20261230-01",
     "action": "push",
-    "state": "running",
-    "title": "كوبون القرعة وإرجاء إيداعه مع إظهار التنبيهات وتصحيح ترتيب الترحيل بعد #654",
+    "state": "reserved",
+    "title": "إعادة تحميل الكوبون وإبعاد التنبيهات عن أزرار الإيداع والتأجيل",
     "migration": "20261231105700",
     "approvals": {
-      "chatgpt": "NC-663-ROUND-01",
-      "claude": "NC-663-ROUND-01"
+      "chatgpt": "NC-663-FIX-01",
+      "claude": "NC-663-FIX-01"
     },
     "metadata": {
       "dependencies": [
         654
       ],
       "next": 665,
-      "tree": "f68cfd0e59fd0b8db6d61be6b1675055e0cbb99f",
+      "tree": "4b9e369f5f2ab5206b7c7ad0b763ba6925a30f05",
       "shared": [
         "apps/marketer/src/live/Shell.tsx",
         "apps/marketer/build/plus-surface.cjs",
@@ -562,57 +562,10 @@
       "migrations": [
         "20261231105700_plus_ticket_tear.sql"
       ],
-      "tests": "نجح فحص الترحيلات على الرأس 7527f4db وفحص المشروع والأنواع وESLint بلا أخطاء مع 3 تحذيرات سابقة خارج التعديل. نجحت 2294 من 2294 من اختبارات تطبيق المسوّقة، بينها 22 للتنبيهات والكوبون والروابط، و35 للترحيلات والخطة والسجل، و5 للكوبون على قاعدة معزولة و13 للقرعة وصفحات بلاس و24 لضوابط المعاينة. نجح بناء معاينة الويب واختبار أدواتها محلياً على Chromium، واختبار لوحة القرعة بمقاسين ورحلات الكوبون الأربع واختبار طبقة التنبيهات بالثيمين وأربعة مقاسات. لم تُشغّل حزمة المستودع الكاملة أو اختبارات أجهزة Android محلياً. تبقى فحوص GitHub والمراجعة قبل الدمج.",
-      "notes": "نص الترحيل مطابق للنسخة السابقة. رُتّب بعد 20261231105500 وقبل 20261231110000. لا ملف رجوع يشير إلى الرقم القديم. ToastLayer داخل نافذة الكوبون لكل حالاتها دون تعديل الاختبار. التحقق من main مباشرة عبر مرجع الفرع ومن وجوده والنسخة السابقة كوالدَين للرأس المرشح. اشتُقت الموافقتان من القائمة المعتمدة نفسها."
+      "tests": "تحققت من تطابق شجرة 7fc96dd4 مع النسخة المختبرة. نجح فحص المشروع وفحص الترحيلات والأنواع وESLint بلا أخطاء مع 3 تحذيرات سابقة خارج التعديل. نجح 2295/2295 للتطبيق، منها 23 للكوبون والروابط والتنبيهات. فشل اختبار إعادة فتح كوبون آخر بعد انقطاع التحميل قبل الإصلاح ثم نجح، وفتح زر إعادة المحاولة الكوبون نفسه على 320×568 و740×410. فشل اختبار موضع الانتظار قبل الإصلاح ثم نجحت رحلات الكوبون الست في الويب ومستند الهاتف، بما فيها 320×568 و375×553 و740×410، مع تحقق ظهور رسالتي الانتظار والخطأ بعيداً عن الأزرار وعدم اعتراض اللمس. نجحت لوحة القرعة بمقاسين وطبقة التنبيهات بأربعة مقاسات وفحص التسليم. لا تغيير لترحيل 20261231105700 أو الإيداع. لم تُشغّل حزمة المستودع كاملة أو محاكيات Android محلياً.",
+      "notes": "ضمن الدور نفسه وفق NC-663-REVIEW-01. الترحيل كما هو، ولا تعديل على فحوص الطلبات الأخرى."
     },
-    "reservedAt": "2026-12-30T16:15:20+03:00",
-    "pushedAt": "2026-12-30T16:15:28+03:00",
-    "runs": [
-      52757712332,
-      52757712351,
-      52757712360,
-      52757712381,
-      52757712388,
-      52757712390,
-      52757712391,
-      52757712396,
-      52757712407,
-      52757712410,
-      52757712433,
-      52757712438,
-      52757712474,
-      52757712512,
-      52757712528,
-      52757712565,
-      52757712571,
-      52757712587,
-      52757712648,
-      52757712681
-    ],
-    "checks": "https://github.com/louay1992/NatureCare/pull/663/checks",
-    "commit": "https://github.com/louay1992/NatureCare/commit/7527f4dbe2ad13b3da36d7fb6222a6c2ff0de21f",
-    "runLinks": {
-      "Check marketer app": "https://github.com/louay1992/NatureCare/actions/runs/52757712565",
-      "Captain transfers on Android": "https://github.com/louay1992/NatureCare/actions/runs/52757712512",
-      "Captain peer operations acceptance": "https://github.com/louay1992/NatureCare/actions/runs/52757712396",
-      "Marketer acceptance (isolated server and Android)": "https://github.com/louay1992/NatureCare/actions/runs/52757712381",
-      "Pricing and store management": "https://github.com/louay1992/NatureCare/actions/runs/52757712351",
-      "Catalogue wide event at 5,200 SKUs": "https://github.com/louay1992/NatureCare/actions/runs/52757712410",
-      "Build connected marketer APK": "https://github.com/louay1992/NatureCare/actions/runs/52757712433",
-      "Check notification flow": "https://github.com/louay1992/NatureCare/actions/runs/52757712391",
-      "Marketer web navigation": "https://github.com/louay1992/NatureCare/actions/runs/52757712407",
-      "Catalogue sync concurrency": "https://github.com/louay1992/NatureCare/actions/runs/52757712438",
-      "Migration check": "https://github.com/louay1992/NatureCare/actions/runs/52757712571",
-      "Supervisor acceptance (isolated server and Android)": "https://github.com/louay1992/NatureCare/actions/runs/52757712648",
-      "Commerce foundation validation": "https://github.com/louay1992/NatureCare/actions/runs/52757712474",
-      "Marketer web app": "https://github.com/louay1992/NatureCare/actions/runs/52757712681",
-      "Check marketer native tracking": "https://github.com/louay1992/NatureCare/actions/runs/52757712360",
-      "Automatic app diagnostics acceptance": "https://github.com/louay1992/NatureCare/actions/runs/52757712332",
-      "Reviewed preview APKs and Expo OTA": "https://github.com/louay1992/NatureCare/actions/runs/52757712587",
-      "Customer store": "https://github.com/louay1992/NatureCare/actions/runs/52757712388",
-      "Captain peer operations in the browser": "https://github.com/louay1992/NatureCare/actions/runs/52757712528",
-      "Console on phone engines": "https://github.com/louay1992/NatureCare/actions/runs/52757712390"
-    }
+    "reservedAt": "2026-12-30T17:08:47+03:00"
   },
   "history": [
     {
@@ -929,6 +882,94 @@
       ],
       "finishedAt": "2026-12-30T15:49:22+03:00",
       "result": "نجحت تشغيلات الطلب الـ14 من المرة الأولى. دُمج في d778f89b، ونجحت تشغيلات main الأربعة، ومنها رحلة الروابط. طُبّق 20261231105500 على المعاينة والإنتاج."
+    },
+    {
+      "id": "NC-663-ROUND-01",
+      "session": "nc-663-chatgpt-7527f4dbe2ad",
+      "orderId": "NC-ORDER-20261230-03",
+      "owner": "chatgpt",
+      "pr": 663,
+      "branch": "codex/plus-ticket-tear-29",
+      "base": "d778f89b4a8a0ebc3ad3783128184028a88136f8",
+      "previousHead": "ccfdda28c83415a4884dd8dbd34c9c1727fc69e4",
+      "previous": "ccfdda28c83415a4884dd8dbd34c9c1727fc69e4",
+      "head": "7527f4dbe2ad13b3da36d7fb6222a6c2ff0de21f",
+      "round": "NC-20261230-01",
+      "action": "push",
+      "state": "superseded",
+      "title": "كوبون القرعة وإرجاء إيداعه مع إظهار التنبيهات وتصحيح ترتيب الترحيل بعد #654",
+      "migration": "20261231105700",
+      "approvals": {
+        "chatgpt": "NC-663-ROUND-01",
+        "claude": "NC-663-ROUND-01"
+      },
+      "metadata": {
+        "dependencies": [
+          654
+        ],
+        "next": 665,
+        "tree": "f68cfd0e59fd0b8db6d61be6b1675055e0cbb99f",
+        "shared": [
+          "apps/marketer/src/live/Shell.tsx",
+          "apps/marketer/build/plus-surface.cjs",
+          "scripts/production-ads-plan.cjs"
+        ],
+        "migrations": [
+          "20261231105700_plus_ticket_tear.sql"
+        ],
+        "tests": "نجح فحص الترحيلات على الرأس 7527f4db وفحص المشروع والأنواع وESLint بلا أخطاء مع 3 تحذيرات سابقة خارج التعديل. نجحت 2294 من 2294 من اختبارات تطبيق المسوّقة، بينها 22 للتنبيهات والكوبون والروابط، و35 للترحيلات والخطة والسجل، و5 للكوبون على قاعدة معزولة و13 للقرعة وصفحات بلاس و24 لضوابط المعاينة. نجح بناء معاينة الويب واختبار أدواتها محلياً على Chromium، واختبار لوحة القرعة بمقاسين ورحلات الكوبون الأربع واختبار طبقة التنبيهات بالثيمين وأربعة مقاسات. لم تُشغّل حزمة المستودع الكاملة أو اختبارات أجهزة Android محلياً. تبقى فحوص GitHub والمراجعة قبل الدمج.",
+        "notes": "نص الترحيل مطابق للنسخة السابقة. رُتّب بعد 20261231105500 وقبل 20261231110000. لا ملف رجوع يشير إلى الرقم القديم. ToastLayer داخل نافذة الكوبون لكل حالاتها دون تعديل الاختبار. التحقق من main مباشرة عبر مرجع الفرع ومن وجوده والنسخة السابقة كوالدَين للرأس المرشح. اشتُقت الموافقتان من القائمة المعتمدة نفسها."
+      },
+      "reservedAt": "2026-12-30T16:15:20+03:00",
+      "pushedAt": "2026-12-30T16:15:28+03:00",
+      "runs": [
+        52757712332,
+        52757712351,
+        52757712360,
+        52757712381,
+        52757712388,
+        52757712390,
+        52757712391,
+        52757712396,
+        52757712407,
+        52757712410,
+        52757712433,
+        52757712438,
+        52757712474,
+        52757712512,
+        52757712528,
+        52757712565,
+        52757712571,
+        52757712587,
+        52757712648,
+        52757712681
+      ],
+      "checks": "https://github.com/louay1992/NatureCare/pull/663/checks",
+      "commit": "https://github.com/louay1992/NatureCare/commit/7527f4dbe2ad13b3da36d7fb6222a6c2ff0de21f",
+      "runLinks": {
+        "Check marketer app": "https://github.com/louay1992/NatureCare/actions/runs/52757712565",
+        "Captain transfers on Android": "https://github.com/louay1992/NatureCare/actions/runs/52757712512",
+        "Captain peer operations acceptance": "https://github.com/louay1992/NatureCare/actions/runs/52757712396",
+        "Marketer acceptance (isolated server and Android)": "https://github.com/louay1992/NatureCare/actions/runs/52757712381",
+        "Pricing and store management": "https://github.com/louay1992/NatureCare/actions/runs/52757712351",
+        "Catalogue wide event at 5,200 SKUs": "https://github.com/louay1992/NatureCare/actions/runs/52757712410",
+        "Build connected marketer APK": "https://github.com/louay1992/NatureCare/actions/runs/52757712433",
+        "Check notification flow": "https://github.com/louay1992/NatureCare/actions/runs/52757712391",
+        "Marketer web navigation": "https://github.com/louay1992/NatureCare/actions/runs/52757712407",
+        "Catalogue sync concurrency": "https://github.com/louay1992/NatureCare/actions/runs/52757712438",
+        "Migration check": "https://github.com/louay1992/NatureCare/actions/runs/52757712571",
+        "Supervisor acceptance (isolated server and Android)": "https://github.com/louay1992/NatureCare/actions/runs/52757712648",
+        "Commerce foundation validation": "https://github.com/louay1992/NatureCare/actions/runs/52757712474",
+        "Marketer web app": "https://github.com/louay1992/NatureCare/actions/runs/52757712681",
+        "Check marketer native tracking": "https://github.com/louay1992/NatureCare/actions/runs/52757712360",
+        "Automatic app diagnostics acceptance": "https://github.com/louay1992/NatureCare/actions/runs/52757712332",
+        "Reviewed preview APKs and Expo OTA": "https://github.com/louay1992/NatureCare/actions/runs/52757712587",
+        "Customer store": "https://github.com/louay1992/NatureCare/actions/runs/52757712388",
+        "Captain peer operations in the browser": "https://github.com/louay1992/NatureCare/actions/runs/52757712528",
+        "Console on phone engines": "https://github.com/louay1992/NatureCare/actions/runs/52757712390"
+      },
+      "finishedAt": "2026-12-30T17:08:47+03:00",
+      "result": "انتهت التشغيلات العشرون على 7527f4db. نجح 19 وأُلغي تشغيل المشرفة 52757712648 بعد ثبوت المانعين. انتهت بقية التشغيلات دون إعادة. لم يُدمج هذا الرأس. جُدّد الحجز للجلسة نفسها لإصلاح المانعين ضمن #663 حسب NC-663-REVIEW-01."
     }
   ],
   "order": {
