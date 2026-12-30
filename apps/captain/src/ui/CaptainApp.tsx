@@ -8,7 +8,7 @@ import { Express } from "./Express";
 import { pickupAttempt } from "../domain/pickupReceipt";
 import { rememberPickup } from "../services/pickupAttempts";
 import { useAnimatedValue } from "./animation";
-import { ResultIcon, Pull, Stagger, TabIcon, UpdateBanner, type Refresh } from "./motion";
+import { Pull, Stagger, type Refresh } from "./motion";
 
 import { router, usePathname } from "expo-router";
 import React, {
@@ -36,7 +36,6 @@ import {
   TextInput,
   View,
 } from "react-native";
-import { LinearGradient } from "expo-linear-gradient";
 import { BlurTargetView } from "expo-blur";
 import {
   SafeAreaProvider,
@@ -60,7 +59,6 @@ import {
   FlexSwitch,
   SegmentTabs,
 
-  TabLabel,
   useTheme,
   useSystemReducedMotion,
   themes,
@@ -68,11 +66,14 @@ import {
   type ScreenMotionKind,
 } from "./primitives";
 import { Login } from "./Login";
-import { activeTab, backTarget, barTabs, hiddenDestinations, openedFrom, parseTabs, tabCatalog } from "../domain/navigation";
+import { activeTab, backLabel as backLabelTo, backTarget, hiddenDestinations, isPlace, openedFrom, pageNames, parseTabs, placeOf, placeOrder, tabCatalog } from "../domain/navigation";
+import { dayCount } from "../domain/day";
+import { Pocket } from "./Pocket";
+import { NEWS_OVER_BAR, NEWS_OVER_EDGE, OldPage, Shell } from "./Shell";
 import { FinanceCenter, LedgerScreen as CustodyLedger, StatementScreen } from "./Finance";
 import { RoundCloseScreen, roundLeft, useRoundClosed } from "./RoundClose";
 import { FollowupPreferences } from "./FollowupPrefs";
-import { AnimatedLogo, CaptainBoot } from "./AnimatedLogo";
+import { CaptainBoot } from "./AnimatedLogo";
 import { KitBridge } from "./KitBridge";
 import { fontFiles } from "./fonts";
 import { BiometricGate } from "./BiometricGate";
@@ -94,7 +95,7 @@ import {
   LedgerScreen,
 } from "./screens";
 import { PreferencesScreen } from "./Preferences";
-import { AnimatedLogo as KitLogo, StateGlyph, ChangeRow, basketChosen, basketGift, changesCount, PrefAction, PrefDraftFooter, PrefGroup, PrefRow, RefreshStrip, readBasket, readBasketTiers, readOrderTiers, type BasketTier, type OrderTier } from "@naturecare/ui";
+import { AnimatedLogo as KitLogo, StateGlyph, ChangeRow, basketChosen, basketGift, changesCount, PrefAction, PrefDraftFooter, PrefGroup, PrefRow, RefreshStrip, readBasket, readBasketTiers, readOrderTiers, LeafToast, NetStrip, PageTool, litLeaves, type BasketTier, type Kept, type OrderTier } from "@naturecare/ui";
 import { BrandImage, useBrandSource } from "../services/branding";
 import { NotificationsPanel, notificationUnread } from "./Notifications";
 import { StockInvoices } from "./StockInvoices";
@@ -138,7 +139,7 @@ import { ShippingSettlementScreen } from "./ShippingSettlement";
 import { depositEntry } from "../domain/invest-deposits";
 import { WithdrawalsScreen } from "./Withdrawals";
 import { DeliveryReceipt } from "./Receipt";
-import { SaleGallery, CartButton, CartForm, Flight, PrivateSection, PrivateProfits, PlusTab, type Rect } from "./PrivateSale";
+import { SaleGallery, CartButton, CartForm, Flight, PrivateSection, PrivateProfits, type Rect } from "./PrivateSale";
 import { isPrivate, privateOpen, cartTotals, cartPayload, type CartLine } from "../domain/operations";
 import { privateQtyMax } from "../domain/offers";
 import { randomUUID } from "expo-crypto";
@@ -186,9 +187,6 @@ import type { CatalogProduct, Order, Snapshot, Status } from "../domain/types";
 type Diagnostic = { error: string } | { permission: string; configured: boolean; bound: boolean; preview: boolean };
 const permissionText = (p: string) =>
   p === "granted" ? "مسموح" : p === "denied" ? "مرفوض: اسمح بها من إعدادات الجهاز" : p === "undetermined" ? "لم يُطلب بعد" : p;
-/** The header's way back, named after where it leads. */
-const backLabelTo = (screen: string) =>
-  ({ settings: "رجوع إلى الأمان والتحديثات", diagnostics: "رجوع إلى فحص الاتصال", hub: "رجوع إلى الأقسام", account: "رجوع إلى حسابي", orders: "رجوع إلى الطلبات", round: "رجوع إلى كشف الجولة" } as Record<string, string>)[screen] || "رجوع إلى اليوم";
 type Screen =
   | "telecom"
   | "finance-log"
@@ -221,6 +219,7 @@ type Screen =
   | "shipping-accounts"
   | "supply";
 type Overlay =
+  | { kind: "pocket"; order?: undefined; priceMode?: undefined }
   | { kind: "door" | "call-result"; order: Order; priceMode?: undefined; fromDetails?:boolean }
   | { kind: "profile" }
   | { kind: "my-sales" }
@@ -278,10 +277,9 @@ function AppContent() {
     insets = useSafeAreaInsets(),
     root = useRef<React.ElementRef<typeof View> | null>(null),
     blurTarget = useRef<React.ElementRef<typeof View> | null>(null),
-    bell = useRef<React.ElementRef<typeof View> | null>(null),
     list = useRef<FlatList<Order>>(null);
   const { colors, s } = themes[prefs.theme];
-  const { width, fontScale } = useWindowDimensions();
+  const { width, fontScale } = useWindowDimensions(), narrow = width <= 345;
   const systemReducedMotion = useSystemReducedMotion();
   const motion = prefs.motion === "full" && !systemReducedMotion;
   const updates = useUpdates(
@@ -419,17 +417,13 @@ function AppContent() {
   const confirmFlight = useRef(false);
   const refreshFlight = useRef(false);
   const overlayClose = useRef<(() => void) | null>(null);
-  const navPos = useAnimatedValue(0),
-    [navWidth, setNavWidth] = useState(0),
-    shake = useAnimatedValue(0);
-  // The captain's own bar (3.3.0): his four tabs in his order, with the «+» in the middle when he keeps it.
+  const shake = useAnimatedValue(0);
+  // His four places, and the page that stands now: one of them on the leaf, or a page that lies over them with a way back.
   const myTabs = parseTabs(prefs.navTabs, prefs.privateProfit);
-  const tabs = barTabs(myTabs, prefs.navPlus);
-  const tabCount = tabs.length;
+  const arranging = screen === "orders" && !!arrange;
+  const place = !arranging && isPlace(screen, myTabs), pageId = arranging ? "arrange" : placeOf(screen, myTabs);
   const active = activeTab(screen, myTabs);
-  // A count rides with its tab wherever the captain put it.
   const badgeFor = (id: string) => (id === "orders" ? activeCount : id === "withdrawals" ? data?.withdrawals?.open.length || 0 : 0);
-  const index = Math.max(0, tabs.length - 1 - tabs.findIndex(([id]) => id === active));
   const currency = data?.settings.currency || "";
   const business = data?.settings.business_name || "NatureCare";
   // An unset province is not shown as a warning in the header: the captain's phone stands in until the admin sets it.
@@ -440,8 +434,6 @@ function AppContent() {
   const headerLine = model.opening && data?.keptAt
     ? "نسخة " + cardTime(new Date(data.keptAt).toISOString()) + " · يجري التحديث"
     : province;
-  const screenTitle=screen==="home"?"جولة اليوم":screen==="account"?"حسابي":screen==="orders"?"الطلبات":
-    ["stock","stock-invoices","stock-transfers"].includes(screen)?"المخزون":"";
   const [hubQuery,findAction]=useState<string|null>(null);
   const hubSearch=hubQuery!==null;
   const captainContactLine = [province, captainReach].filter(Boolean).join(" · ");
@@ -451,14 +443,11 @@ function AppContent() {
   if (seen.screen !== screen) {
     const request = pendingTransition;
     if(pendingTransition)requestTransition(null);
-    const d = (x: string) => screenDepth[x] ?? 1;
-    // An explicit kind wins (the bar's fade, every Back: each Back path passes "back" itself). Otherwise a bar
-    // destination fades wherever it was opened from (tabs are peers: they never slide), and every other move is a push
-    // from the left whatever the depths: settings → preferences (same depth), or the header bell opening «التحويلات»
-    // (depth 1) from «تفضيلات الكابتن» or «حوافز التوصيل» (depth 2). Depth alone never makes a Back.
+    // An explicit kind wins (every Back says so itself). Otherwise every move is a push: the places of the bar decide among
+    // themselves which side they come from, and never lie over one another (`moveOf` of the kit).
     const kind = request?.from === seen.screen && request.to === screen && request.kind
       ? request.kind
-      : d(screen) === 0 ? "fade" : "forward";
+      : "forward";
     setSeen({ screen, kind });
   }
   const unread =
@@ -635,7 +624,6 @@ function AppContent() {
     void model.savePreferences({ ordersMode: mode }).catch((error) => show(error.message, true));
   };
   const showSwitcher = screen === "orders" && showShip && !arrange;
-  const switchBelowHeader = width - insets.left - insets.right < 380 || fontScale > 1.15 || prefs.font === "large";
   const searchOnOwnRow = width - insets.left - insets.right < 307 || fontScale > 1.3;
   const orderSwitcher = showSwitcher ? (
     <ShippingSwitcher mode={ordersMode} onChange={chooseMode} deliveryCount={deliveryCount} shippingCount={shippingCount} shippingUrgent={shippingNeedsYou} />
@@ -772,16 +760,6 @@ function AppContent() {
     return () => clearTimeout(t);
   }, [toast]);
   useEffect(() => {
-    if (!motion) navPos.setValue((navWidth / tabCount) * index);
-    else
-      Animated.spring(navPos, {
-        toValue: (navWidth / tabCount) * index,
-        damping: 24,
-        stiffness: 230,
-        useNativeDriver: Platform.OS !== "web",
-      }).start();
-  }, [index, navWidth, motion, navPos, tabCount]);
-  useEffect(() => {
     shake.setValue(0);
     // The bell swings once when a new notification arrives (Motion UI 6: ±24°, settles in 760 ms), not on a loop.
     const previous = lastUnread.current;
@@ -879,6 +857,38 @@ function AppContent() {
       active = false;
     };
   }, [data?.owner]);
+  // Where the page that stands now goes back to: the arrow of its head and the phone's button say and do the same.
+  const backOf: Partial<Record<Screen, Screen>> = {
+    "peer-transfers": peerBack, supply: supplyBack, sale: saleBack, preferences: preferencesBack, updates: updatesBack, ring: ringBack, "invest-deposits": investBack,
+    exchanges: exchangeBack, "payment-requests": payBack, incentives: incentiveBack, "shipping-accounts": shipBack, round: roundBack, "finance-log": logBack, withdrawals: pickupsBack,
+  };
+  const before = arranging ? "orders" : (backOf[screen] ?? (backTarget(screen) as Screen | null));
+  /** One step back. A page is asked first: what is on its way to the server keeps him there, and an open part of it closes before the page does. */
+  const stepBack = (): boolean => {
+    if (arranging) { setArrange(null); return true; }
+    if (screen === "exchanges" && exchangeBusy.current) return true;
+    if (screen === "payment-requests" && payBusy.current) return true;
+    if (screen === "invest-deposits" && investBusy.current) return true;
+    if (screen === "shipping-accounts" && (shipBusy.current || shipScreenBack.current?.())) return true;
+    if (screen === "telecom" && telecomBack.current?.()) return true;
+    if (screen === "round" && (roundBusy.current || roundInnerBack.current?.())) return true;
+    if (!before) return false;
+    const leave = () => setScreen(before, "back");
+    if (screen === "preferences" && prefsGuard.current?.(leave)) return true;
+    leave();
+    return true;
+  };
+  const stepBackNow = useRef(stepBack);
+  useEffect(() => { stepBackNow.current = stepBack; });
+  const day = dayCount(work, { closedAt: roundClosed.at, postponed: (o) => isPostponedAway(byOrder.get(o.id), now), now });
+  const headBack = useCallback(() => { stepBackNow.current(); }, []);
+  // A place of the bar, and a page he comes back to, stand where he left them. A page he opens begins at its top.
+  const [places] = useState(() => new Map<string, number>());
+  const leftAt = arranging ? "arrange" : screen;
+  const kept = useMemo<Kept>(() => ({ read: () => places.get(leftAt) ?? 0, keep: (y) => { places.set(leftAt, y); } }), [places, leftAt]);
+  const forget = useEffectEvent(() => { for (const id of [...places.keys()]) if (id !== leftAt && !isPlace(id, myTabs) && id !== before) places.delete(id); });
+  useEffect(() => { forget(); }, [leftAt]);
+  useEffect(() => { places.clear(); }, [places, data?.owner]);
   useEffect(() => {
     const sub = BackHandler.addEventListener("hardwareBackPress", () => {
       if (updatePrompt) {
@@ -895,87 +905,12 @@ function AppContent() {
         else setOverlay(null);
         return true;
       }
-      if (screen === "peer-transfers") {
-        setScreen(peerBack, "back");
-        return true;
-      }
-      if (screen === "supply") {
-        setScreen(supplyBack, "back");
-        return true;
-      }
-      if (screen === "sale") {
-        setScreen(saleBack, "back");
-        return true;
-      }
-      if (screen === "preferences") {
-        if (!prefsGuard.current?.(() => setScreen(preferencesBack, "back"))) setScreen(preferencesBack, "back");
-        return true;
-      }
-      if (screen === "updates") {
-        setScreen(updatesBack, "back");
-        return true;
-      }
-      if (screen === "ring") {
-        setScreen(ringBack, "back");
-        return true;
-      }
-      if (screen === "invest-deposits") {
-        setScreen(investBack, "back");
-        return true;
-      }
-      if (screen === "exchanges") {
-        if (!exchangeBusy.current) setScreen(exchangeBack, "back");
-        return true;
-      }
-      if (screen === "payment-requests") {
-        if (!payBusy.current) setScreen(payBack, "back");
-        return true;
-      }
-      if (screen === "incentives") {
-        setScreen(incentiveBack, "back");
-        return true;
-      }
-      // The screen is asked first, from this one listener (it adds none of its own): a payment or a void on its way keeps
-      // him there, and an open sheet steps back or closes. Only then does Back leave to where the screen was opened from.
-      if (screen === "shipping-accounts") {
-        if (shipBusy.current || shipScreenBack.current?.()) return true;
-        setScreen(shipBack, "back");
-        return true;
-      }
-      if (screen === "telecom" && telecomBack.current?.()) return true;
-      if (screen === "round") {
-        if (!roundBusy.current && !roundInnerBack.current?.()) setScreen(roundBack, "back");
-        return true;
-      }
-      if (screen === "finance-log" || screen === "withdrawals") {
-        setScreen(screen === "withdrawals" ? pickupsBack : logBack, "back");
-        return true;
-      }
-      const parent = backTarget(screen);
-      if (!parent) return false;
-      setScreen(parent as Screen, "back");
-      return true;
+      return stepBackNow.current();
     });
     return () => sub.remove();
   }, [
-    screen,
     overlay,
     confirmation,
-    setScreen,
-    preferencesBack,
-    peerBack,
-    updatesBack,
-    ringBack,
-    saleBack,
-    supplyBack,
-    investBack,
-    exchangeBack,
-    shipBack,
-    payBack,
-    roundBack,
-    logBack,
-    pickupsBack,
-    incentiveBack,
     updatePrompt,
     dismissUpdate,
   ]);
@@ -1648,14 +1583,7 @@ function AppContent() {
   };
   const openBell = () => {
     setToast(null);
-    root.current?.measureInWindow((rootX, rootY) => {
-      bell.current?.measureInWindow((x, y, width, height) =>
-        setOverlay({
-          kind: "notifications",
-          anchor: { x: x - rootX, y: y - rootY, width, height },
-        }),
-      );
-    });
+    setOverlay({ kind: "notifications", anchor: { x: insets.left + 12, y: insets.top + 8, width: 48, height: 48 } });
   };
   /* ---- captain 3.x operations ---- */
   const loadSale = useCallback(() => {
@@ -2074,7 +2002,6 @@ function AppContent() {
                 onOpen={(o) => setOverlay({ kind: "details", order: o })}
               />
               {!!data.exchangeAttention && <WorkAction label={"مهام تبديل بانتظارك (" + data.exchangeAttention + ")"} icon="swap" onPress={() => navigate("exchanges")} testID="orders-exchanges"/>}
-              {showSwitcher&&!switchBelowHeader&&<View accessible accessibilityRole="header" accessibilityLabel="الطلبات" style={{ position: "absolute", top: 0, right: 0, width: 1, height: 1 }} />}
               <View style={[s.row, { gap: 4, flexWrap: searchOnOwnRow ? "wrap" : "nowrap" }]}>
                 <View
                   style={[
@@ -2904,6 +2831,11 @@ function AppContent() {
       <Text>{business} · كابتن توصيل{showShip?" وشحن":""}</Text>
       <Text style={s.muted}>{appVersion} · توقيت دمشق</Text>
     </Sheet>;
+    if (overlay.kind === "pocket") return <Pocket orders={work.filter((o) => !isPrivate(o))} haptics={prefs.haptics} sale={prefs.navPlus ? { count: cart.length } : null}
+      current={undefined} area={(o) => (o.area_id ? areaById.get(o.area_id)?.name : null)} money={(n) => (prefs.hideBalance ? "••••" : money(n, currency))}
+      signals={(o) => ({ stopped: pausedOrder(customerReplies?.[o.id]), held: holdByOrder.has(o.id) || !!waitOrders.get(o.id)?.length, changed: unseen(revByOrder.get(o.id)) })}
+      onCustomer={(o) => setOverlay({ kind: "door", order: o })} onOrder={(o) => setOverlay({ kind: "details", order: o })} onReceipt={(o) => setOverlay({ kind: "receipt", order: o })}
+      onSale={() => { setOverlay(null); navigate("sale"); }} onSections={() => { setOverlay(null); navigate("hub"); }} onClose={() => setOverlay(null)} />;
     if (overlay.kind==="my-sales") {
       const sales=data.orders.filter(x=>x.order_source==="captain_sale").sort((a,b)=>Date.parse(b.created_at)-Date.parse(a.created_at));
       return <Sheet title="مبيعاتي" onClose={()=>setOverlay(null)}>
@@ -3277,8 +3209,27 @@ function AppContent() {
       </Sheet>
     );
   }
+  const edges = { flex: 1, paddingTop: insets.top, paddingBottom: insets.bottom } as const;
+  const savedAt = data ? (data.keptAt ?? data.savedAt) : undefined;
+  const netNote = model.readonly && savedAt ? "نسخة " + new Date(savedAt).toLocaleString("ar-SY-u-nu-latn", { timeZone: "Asia/Damascus", ...(damascusDay(savedAt) === damascusDay(now) ? {} : { day: "numeric", month: "numeric" }), hour: "numeric", minute: "2-digit" }) : undefined;
+  // Where he was when the app went behind: said once, with one press to go back there.
+  const away = point && !overlay && !confirmation && !bioLocked && screen === prefs.home && now - point.at < 900000 && (pausedStop || (!point.order && screen !== point.screen)) ? point : null;
+  const news = arrangeHint.kind || updatePrompt || confirmation || (overlay && !toast?.error) ? null : toast ?? (away ? {
+    text: pausedStop ? "كنت عند الطلب " + pausedStop.order_no : point!.screen === "stock" ? "كنت في الجرد" : point!.screen === "orders" ? "كنت في الطلبات" : "كنت في الجولة", icon: "back",
+    action: { label: "عد إليه", onPress: () => { model.rememberPlace(null); navigate(away.screen); if (pausedStop) setOverlay({ kind: "details", order: pausedStop }); } },
+  } : null);
+  /** The page in the house of the design. A page that is not rebuilt yet stands in it with its old body. */
+  const framed = () => {
+    const bell = <PageTool key="bell" testID="notifications-button" icon="bell" label="الإشعارات" hint={unread ? unread + " غير مقروء" : undefined} expanded={overlay?.kind === "notifications"} count={unread || undefined} onPress={openBell}>
+      <Animated.View testID="bell-indicator" style={{ transform: [{ rotate: shake.interpolate({ inputRange: [-1, 1], outputRange: ["-24deg", "24deg"] }) }] }}><Icon name="bell" size={24} color={place ? "#fff" : colors.primary} /></Animated.View>
+    </PageTool>;
+    const hub = <PageTool key="hub" testID="open-hub" icon="grid" label="كل الأقسام" onPress={() => navigate("hub")} />;
+    const settings = <PageTool key="settings" testID="account-preferences" icon="sliders" label="تفضيلات الكابتن" onPress={() => { navigate("preferences"); setPrefTab("look"); }} />;
+    return <OldPage key={pageId} bare={["telecom", "preferences", "sale"].includes(screen)} title={pageNames[arranging ? "arrange" : screen]} tools={screen === "account" ? [settings, bell, hub] : place ? [bell, hub] : undefined}
+      strip={showSwitcher ? orderSwitcher : undefined}>{page}</OldPage>;
+  };
   return (
-    <UiContext.Provider value={{ prefs, motion, blurTarget }}>
+    <UiContext.Provider value={{ prefs, motion, blurTarget, narrow }}>
       <KitBridge topInset={insets.top}>
       <View
         ref={root}
@@ -3290,24 +3241,18 @@ function AppContent() {
           direction: "ltr",
           backgroundColor:
             !data && !model.stopped && !model.gate ? colors.navy : colors.bg,
-          paddingTop: insets.top,
-          paddingBottom: insets.bottom,
           paddingLeft: insets.left,
           paddingRight: insets.right,
         }}
       >
         <StatusBar
-          style={
-            colors.dark || (!data && !model.stopped && !model.gate)
-              ? "light"
-              : "dark"
-          }
+          style={colors.dark || (place && !!data && !model.gate && !model.stopped) || (!data && !model.stopped && !model.gate) ? "light" : "dark"}
         />
         <PreviewTools locked={model.busy||confirming||Boolean(overlay||confirmation)}/>
         {(model.loading && !data) || model.gate === "checking" ? (
-          <CaptainBoot/>
+          <View style={edges}><CaptainBoot/></View>
         ) : model.stopped || model.gate ? (
-          <View style={[s.content, { flex: 1, justifyContent: "center" }]}>
+          <View style={[s.content, edges, { justifyContent: "center" }]}>
             <Card style={{ gap: 15, alignItems: "center" }}>
               <Icon name="lock" size={44} />
               <Text style={s.heading}>
@@ -3345,11 +3290,11 @@ function AppContent() {
             </Card>
           </View>
         ) : !data ? (
-          <Login
+          <View style={edges}><Login
             busy={model.busy}
             error={model.error}
             onLogin={(id, pw) => void model.login(id, pw)}
-          />
+          /></View>
         ) : (
           <>
             <BlurTargetView
@@ -3364,320 +3309,20 @@ function AppContent() {
                 overlay || confirmation || updatePrompt,
               )}
             >
-              {/* The blur target is a native Android view that clips each child to its own box, so whatever rose out
-                  of the bar (the raised «+», the circular indicator) was cut at the bar's top edge on the phone, at
-                  any elevation. One plain React Native view in between lets the bar draw above itself; it must not
-                  be flattened away. */}
-              <View collapsable={false} style={{ flex: 1 }}>
-              {!["telecom","hub","preferences","sale"].includes(screen) && <View
-                style={{
-                  paddingHorizontal: 12,
-                  paddingTop: 5,
-                  paddingBottom: 2,
-                  width: "100%",
-                  maxWidth: 760,
-                  minWidth: 0,
-                  overflow: "hidden",
-                  alignSelf: "center",
-                }}
-              >
-                <View style={[s.row,{gap:4}]}>
-                  <Pressable accessibilityRole="button" accessibilityLabel="الملف الشخصي" style={{width:44,minHeight:48,justifyContent:"center",alignItems:"center"}} onPress={()=>setOverlay({kind:"profile"})}>
-                    <BrandImage accessibilityLabel="NatureCare كابتن التوصيل" style={{width:39,height:39,borderRadius:12}}/>
-                  </Pressable>
-                  {showSwitcher && !switchBelowHeader ? orderSwitcher : <View testID="captain-header-identity" style={{flex:1,minWidth:0}}>
-                    <Text accessibilityRole="header" style={{fontSize:screenTitle?19:16,fontWeight:"700",color:colors.text}} numberOfLines={1}>
-                      {screenTitle||data.captain.name}
-                    </Text>
-                    <View style={[s.row,{gap:3,minWidth:0}]}>
-                      {!!screenTitle && !model.opening && <Text style={{fontSize:12,lineHeight:18,color:colors.muted,flexShrink:1}} numberOfLines={1}>{data.captain.name}</Text>}
-                      {!!screenTitle && !model.opening && !!headerLine && <Text style={{fontSize:12,lineHeight:18,color:colors.muted}}>·</Text>}
-                      {!!headerLine && <Text style={{fontSize:12,lineHeight:18,color:colors.muted,flexShrink:1}} numberOfLines={1}>{headerLine}</Text>}
-                    </View>
-                  </View>}
-                  {screen==="account"&&!!data.operations&&<Tool icon="sliders" testID="account-preferences" label="تفضيلات الكابتن" onPress={()=>{navigate("preferences");setPrefTab("look");}}/>}
-                  {screen==="home"&&<Tool icon="search" label="بحث في الطلبات" onPress={()=>navigate("orders")}/>}
-                  <View ref={bell} collapsable={false}>
-                    <Pressable
-                      accessibilityRole="button"
-                      accessibilityLabel="الإشعارات"
-                      accessibilityHint={
-                        unread ? unread + " غير مقروء" : undefined
-                      }
-                      accessibilityState={{
-                        expanded: overlay?.kind === "notifications",
-                      }}
-                      testID="notifications-button"
-                      onPress={openBell}
-                      style={[s.iconButton,{backgroundColor:"transparent",borderWidth:0}]}
-                    >
-                      <Animated.View
-                        testID="bell-indicator"
-                        style={{
-                          transform: [
-                            {
-                              rotate: shake.interpolate({
-                                inputRange: [-1, 1],
-                                outputRange: ["-24deg", "24deg"],
-                              }),
-                            },
-                          ],
-                        }}
-                      >
-                        <Icon name="bell" color={colors.text} />
-                      </Animated.View>
-                      {unread > 0 && (
-                        <View
-                          style={{
-                            position: "absolute",
-                            right: 1,
-                            top: 6,
-                            minWidth: 19,
-                            minHeight: 22,
-                            borderRadius: 10,
-                            backgroundColor: colors.accent,
-                            alignItems: "center",
-                            justifyContent: "center",
-                            paddingHorizontal: 4,
-                          }}
-                        >
-                          <Text
-                            style={{
-                              color: colors.onAccent,
-                              fontSize: 12,
-                              lineHeight: 18,
-                              fontWeight: "700",
-                            }}
-                          >
-                            {unread > 99 ? "99+" : unread}
-                          </Text>
-                        </View>
-                      )}
-                    </Pressable>
-                  </View>
-                  {screen==="account"&&!!data.operations?<Tool icon="grid" testID="open-hub" caption="الأقسام" label="الأقسام والإعدادات" onPress={()=>navigate("hub")}/>:<Pressable
-                    accessibilityRole="button"
-                    accessibilityLabel="تحديث البيانات"
-                    onPress={() => void refreshData()}
-                    disabled={refreshing || model.opening}
-                    accessibilityState={{ busy: refreshing || model.opening }}
-                    style={[s.iconButton,{backgroundColor:"transparent",borderWidth:0}]}
-                  >
-                    {refreshing || model.opening ? (
-                      <AnimatedLogo size={29} variant="fetch" mode="wait" />
-                    ) : (
-                      <Icon name="refresh" color={colors.text} />
-                    )}
-                  </Pressable>}
-                  {screen==="home"&&width>=360&&<Tool icon="sliders" label="تفضيلات الكابتن" onPress={()=>navigate("preferences")}/>}
-                </View>
-                {switchBelowHeader && orderSwitcher && <View style={{ marginTop: 6, minHeight: 54 }}>{orderSwitcher}</View>}
-              </View>}
-              {point&&!overlay&&!confirmation&&!bioLocked&&screen===prefs.home&&now-point.at<900000&&
-                (pausedStop||(!point.order&&screen!==point.screen))&&
-                <View style={[s.row,{paddingHorizontal:10,backgroundColor:colors.soft}]}>
-                  <Pressable accessibilityRole="button" onPress={()=>{
-                    model.rememberPlace(null);
-                    navigate(point.screen);
-                    if(pausedStop)setOverlay({kind:"details",order:pausedStop});
-                  }} style={[s.row,{minHeight:46,flex:1}]}>
-                    <Icon name="replyHistory" size={18}/>
-                    <Text style={{fontWeight:"700"}}>{pausedStop?"متابعة الطلب #"+pausedStop.order_no:point.screen==="stock"?"متابعة الجرد":point.screen==="orders"?"متابعة الطلبات":"متابعة اليوم"}</Text>
-                  </Pressable>
-                  <Tool label="إخفاء المتابعة" icon="x" onPress={()=>model.rememberPlace(null)}/>
-                </View>}
-              {!model.opening && (model.readonly || model.error) && (
-                <Pressable
-                  onPress={() => void refreshData()}
-                  style={{
-                    backgroundColor: model.readonly
-                      ? colors.warningFill
-                      : colors.dangerFill,
-                    padding: 10,
-                  }}
-                >
-                  <Text
-                    style={{
-                      textAlign: "center",
-                      fontSize: 13,
-                      color: model.readonly ? colors.warning : colors.red,
-                    }}
-                  >
-                    {model.error ||
-                      "وضع القراءة دون اتصال — اضغط لإعادة الاتصال"}
-                    {model.readonly&&!!data.savedAt&&" · آخر نسخة محفوظة "+new Date(data.keptAt??data.savedAt).toLocaleString("ar-SY-u-nu-latn",{timeZone:"Asia/Damascus",day:"numeric",month:"numeric",hour:"numeric",minute:"2-digit"})}
-                  </Text>
-                </Pressable>
-              )}
-              {release && screen !== "updates" && (
-                <UpdateBanner
-                  label={updates.installing ? "جارٍ فتح التثبيت" : updates.downloading ? "جارٍ تنزيل التحديث" : updates.isReady ? "جاهز للتثبيت" : "تحديث متاح"}
-                  version={release.versionName}
-                  active={!updates.downloading && !updates.installing && !overlay && !confirmation && !updatePrompt}
-                  onPress={() => navigate("updates")}
-                />
-              )}
-              <View
-                style={{
-                  flex: 1,
-                  width: "100%",
-                  maxWidth: 760,
-                  minWidth: 0,
-                  overflow: "hidden",
-                  alignSelf: "center",
-                }}
-              >
-                {model.opening && <RefreshStrip/>}
-                {/* A sheet inside this target cannot use it as its Android blur backdrop. */}
-                <UiContext.Provider value={{ prefs, motion, blurTarget: null }}>
-                  <Motion testID="captain-screen-motion" identity={screen} kind={seen.kind}>{page}</Motion>
-                </UiContext.Provider>
-                {/* Content fades into the bar instead of being cut by its edge. */}
-                {screen !== "preferences" && screen !== "telecom" && /^#[0-9a-f]{6}$/i.test(colors.bg) && (
-                  <LinearGradient pointerEvents="none" colors={[colors.bg + "00", colors.bg]}
-                    style={{ position: "absolute", left: 0, right: 0, bottom: 0, height: 14 }} />
-                )}
-              </View>
-              {/* The preferences are a task of their own, like the marketer's sheet: their footer is the last thing on the
-                  screen, never under the raised «+» or the circular indicator; the way out is «رجوع» or Android back, both
-                  guarded while changes are not applied. */}
-              {screen !== "preferences" && screen !== "telecom" && (
-              <View
-                onLayout={(e) =>
-                  setNavWidth(Math.min(520, e.nativeEvent.layout.width - 16))
-                }
-                // Above the page, so what rises out of the bar (the raised «+», the circular indicator) is not covered
-                // by it. The clipping seen on phones came from the blur target; see the plain view above.
-                style={{
-                  backgroundColor: colors.bar,
-                  borderTopWidth: 1,
-                  borderColor: colors.border,
-                  paddingVertical: 4,
-                  paddingHorizontal: 8,
-                  alignItems: "center",
-                  overflow: "visible",
-                  zIndex: 20,
-                  elevation: 16,
-                  shadowColor: colors.shadow,
-                  shadowOpacity: 0.08,
-                  shadowRadius: 10,
-                  shadowOffset: { width: 0, height: -3 },
-                }}
-              >
-                <View
-                  style={{
-                    width: "100%",
-                    maxWidth: 520,
-                    flexDirection: "row-reverse",
-                    overflow: "visible",
-                  }}
-                >
-                  {prefs.navStyle === "orb" ? (
-                    // Circular indicator (Code & Chill, Codea con Horacio): the active icon rides a raised circle whose
-                    // ring in the bar colour reads as a notch in the edge, and the circle slides to the chosen tab.
-                    <Animated.View
-                      pointerEvents="none"
-                      testID="nav-orb-indicator"
-                      style={{
-                        position: "absolute",
-                        left: 0,
-                        top: -26,
-                        width: navWidth / tabs.length,
-                        alignItems: "center",
-                        opacity: 1,
-                        transform: [{ translateX: navPos }],
-                        zIndex: 2,
-                      }}
-                    >
-                      <View style={{ width: 56, height: 56, borderRadius: 28, borderWidth: 5, borderColor: colors.bar, backgroundColor: colors.action, alignItems: "center", justifyContent: "center", shadowColor: "#000", shadowOpacity: 0.16, shadowRadius: 6, shadowOffset: { width: 0, height: 3 }, elevation: 5 }}>
-                        <Icon name={tabs.find((t) => t[0] === active)?.[2] || "home"} size={22} color="#fff" />
-                      </View>
-                    </Animated.View>
-                  ) : prefs.navStyle === "classic" ? (
-                    <Animated.View
-                      style={{
-                        position: "absolute",
-                        left: 0,
-                        top: 0,
-                        bottom: 0,
-                        width: navWidth / tabs.length,
-                        borderRadius: 14,
-                        backgroundColor: colors.soft,
-                        opacity: active === "sale" ? 0 : 1,
-                        transform: [{ translateX: navPos }],
-                      }}
-                    />
-                  ) : null}
-                  {tabs.map(([id, label, icon]) => id === "sale" ? (
-                    <PlusTab
-                      key={id}
-                      inline
-                      on={screen === "sale"}
-                      label={label}
-                      count={cart.reduce((n, l) => n + l.qty, 0)}
-                      onPress={() => navigate("sale")}
-                    />
-                  ) : (
-                    <Pressable
-                      key={id}
-                      testID={"tab-" + id}
-                      accessibilityRole="tab"
-                      accessibilityLabel={label}
-                      accessibilityState={{ selected: active === id }}
-                      onPress={() => navigate(id, "fade")}
-                      style={{
-                        flex: 1,
-                        alignItems: "center",
-                        justifyContent: prefs.navStyle === "orb" ? "flex-end" : "center",
-                        minHeight: prefs.navStyle === "compact" ? 50 : 58,
-                        gap: prefs.navStyle === "compact" ? 1 : 3,
-                      }}
-                    >
-                      {/* In the circular style the active icon sits in the circle; its slot keeps the label. */}
-                      {prefs.navStyle === "orb" && active === id ? (
-                        <View style={{ height: 24 }} />
-                      ) : (
-                        <TabIcon on={active === id} destination={id}>
-                          <Icon
-                            name={icon}
-                            color={active === id ? colors.primary : colors.muted}
-                            size={prefs.navStyle === "compact" ? 19 : 21}
-                          />
-                        </TabIcon>
-                      )}
-                      <TabLabel size={prefs.navStyle === "compact" ? 11 : 12} color={active === id ? colors.primary : colors.muted}>
-                        {label}
-                      </TabLabel>
-                      {badgeFor(id) > 0 && (
-                        <View
-                          style={{
-                            position: "absolute",
-                            top: 0,
-                            right: Math.max(1, navWidth / tabs.length / 2 - 29),
-                            backgroundColor: colors.accent,
-                            borderRadius: 9,
-                            minWidth: 18,
-                            paddingHorizontal: 4,
-                          }}
-                        >
-                          <Text
-                            style={{
-                              fontSize: 11,
-                              lineHeight: 17,
-                              color: colors.onAccent,
-                              textAlign: "center",
-                            }}
-                          >
-                            {badgeFor(id) > 99 ? "99+" : badgeFor(id)}
-                          </Text>
-                        </View>
-                      )}
-                    </Pressable>
-                  ))}
-                </View>
-              </View>
-              )}
-              </View>
+              {/* A sheet inside this target cannot use it as its Android blur backdrop. */}
+              <UiContext.Provider value={{ prefs, motion, blurTarget: null, narrow }}>
+                <Shell id={pageId} place={place} kind={arranging || seen.kind === "back" ? (arranging ? "forward" : "back") : seen.kind} order={placeOrder(myTabs)}
+                  tabs={myTabs.map((id) => ({ key: id, label: tabCatalog[id].label, icon: tabCatalog[id].icon, count: badgeFor(id) || undefined, testID: "tab-" + id }))}
+                  active={active} onTab={(id) => navigate(id as Screen)} bar={prefs.navStyle === "orb" ? "orb" : prefs.navStyle === "compact" ? "compact" : "classic"}
+                  flower={{ lit: litLeaves(day.delivered, day.all), ...day, cart: cart.length, onPress: () => setOverlay({ kind: "pocket" }) }}
+                  back={headBack} backLabel={backLabelTo(before)} kept={kept} insets={{ ...insets, left: 0, right: 0 }}
+                  strip={!model.opening && (model.readonly || model.error) ? (
+                    <NetStrip testID="net-strip" title={model.readonly ? "بلا اتصال" : model.error} note={netNote} action="أعد المحاولة" tone={model.readonly ? "wait" : "bad"} icon={model.readonly ? "clock" : "info"} busy={refreshing} onRetry={() => void refreshData()} />
+                  ) : undefined}
+                  over={model.opening && <View pointerEvents="none" style={{ position: "absolute", top: insets.top, left: 0, right: 0, height: 3 }}><RefreshStrip/></View>}>
+                  {framed()}
+                </Shell>
+              </UiContext.Provider>
             </BlurTargetView>
             {screen === "sale" && (
               <CartButton
@@ -3801,35 +3446,10 @@ function AppContent() {
         )}
         {/* Above the bottom bar and the basket button: never under the finger, never clipped by the header. */}
         <ArrangeHint kind={arrangeHint.kind} at={arrangeHint.at} bottom={insets.bottom + 150} />
-        {toast && !arrangeHint.kind && !updatePrompt && !confirmation && (!overlay || toast.error) && (
-          <View
-            pointerEvents="none"
-            accessibilityLiveRegion="polite"
-            style={{
-              position: "absolute",
-              // On «طلبات القبض» the custody counter and its falling amount sit at the bottom: the notice goes to the top there,
-              // so the captain sees the old amount, the drop and the new custody (owner, 2 December 2026).
-              // «الشحن والتسوية» too: its sheets keep their main button at the bottom.
-              // Always across from the card of a fast order that rings.
-              ...((ringOffer ? !overlay : overlay) || screen === "withdrawals" || screen === "invest-deposits" || screen === "shipping-accounts" || screen === "payment-requests"
-                ? { top: insets.top + 10 }
-                : { bottom: insets.bottom + 90 }),
-              left: 20,
-              right: 20,
-              maxWidth: 600,
-              alignSelf: "center",
-              backgroundColor: toast.error ? colors.dangerAction : colors.navy,
-              padding: 14,
-              borderRadius: 16,
-              elevation: 30,
-            }}
-          >
-            <View style={[s.row,{gap:9,alignItems:"center",justifyContent:"center"}]}>
-              <ResultIcon key={toast.text} error={!!toast.error} success={!toast.error}/>
-              <Text style={{ color: "#fff", fontSize: 14, flexShrink:1, textAlign: "center" }}>{toast.text}</Text>
-            </View>
-          </View>
-        )}
+        {/* On the pages of money the custody and its falling amount stand at the foot: the word comes from above there. Always across from
+            the card of a fast order that rings. */}
+        <LeafToast news={news} at={(ringOffer ? !overlay : overlay) || ["withdrawals", "invest-deposits", "shipping-accounts", "payment-requests"].includes(screen) ? "head" : "foot"}
+          inset={(ringOffer ? !overlay : overlay) || ["withdrawals", "invest-deposits", "shipping-accounts", "payment-requests"].includes(screen) ? insets.top + 10 : insets.bottom + (place ? NEWS_OVER_BAR : NEWS_OVER_EDGE)} />
         {updatePrompt && release && (
           <Sheet title="تحديث جديد متاح" onClose={dismissUpdate}>
             <ApkUpdate
@@ -3887,13 +3507,6 @@ function AppContent() {
   );
 }
 void SplashScreen.preventAutoHideAsync().catch(() => {});
-/** How deep each screen sits, for the direction of its transition: the bar's destinations, then what opens from them. */
-const screenDepth: Record<string, number> = {
-  home: 0, orders: 0, stock: 0, account: 0, withdrawals: 0, "stock-transfers": 0, "stock-invoices": 0, profits: 0, sale: 0,
-  telecom: 1, hub: 1, ledger: 1, "finance-log": 1, statement: 1, round: 1, "peer-transfers": 1, arrange: 1,
-  settings: 2, preferences: 2, exchanges: 2, "club-rewards": 2, "invest-deposits": 2, "payment-requests": 2, incentives: 2, "incentive-orders": 3,
-  updates: 3, diagnostics: 3, ring: 4,
-};
 export default function CaptainApp({
   children,
 }: {

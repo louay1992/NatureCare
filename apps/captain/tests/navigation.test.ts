@@ -2,7 +2,7 @@
 // swaps instead of repeats, and the right tab lit for every screen.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { hiddenDestinations, tabPresets as presets34, tabIds as ids34, parseTabs as parse34, activeTab, barTabs, defaultTabs, moveTab, parseTabs, placeTab } from "../src/domain/navigation.ts";
+import { hiddenDestinations, tabPresets as presets34, tabIds as ids34, parseTabs as parse34, activeTab, backLabel, defaultTabs, isPlace, moveTab, pageNames, parseTabs, placeOf, placeOrder, placeTab, tabCatalog } from "../src/domain/navigation.ts";
 import { normalizePreferences } from "../src/domain/preferences.ts";
 
 test("parseTabs keeps known tabs once, keeps حسابي and fills to four", () => {
@@ -13,9 +13,27 @@ test("parseTabs keeps known tabs once, keeps حسابي and fills to four", () =
   assert.deepEqual(parseTabs("profits,home,orders,account", true), ["profits", "home", "orders", "account"]);
 });
 
-test("barTabs puts the + in the middle only when kept", () => {
-  assert.deepEqual(barTabs(defaultTabs, true).map((t) => t[0]), ["home", "stock", "sale", "orders", "account"]);
-  assert.deepEqual(barTabs(defaultTabs, false).map((t) => t[0]), defaultTabs);
+test("the places are his four tabs, the parts of the stock, and the round; every other screen lies over them", () => {
+  for (const id of defaultTabs) assert.ok(isPlace(id, defaultTabs), id);
+  assert.ok(isPlace("stock-invoices", defaultTabs), "a part of the stock");
+  assert.ok(!isPlace("stock-invoices", ["home", "orders", "withdrawals", "account"]), "without the stock in the bar it is a page of its own");
+  assert.ok(isPlace("home", ["orders", "stock", "stock-transfers", "account"]), "the app begins there also when it has no slot");
+  for (const screen of ["sale", "hub", "preferences", "telecom", "round", "withdrawals", "ledger"]) assert.ok(!isPlace(screen, defaultTabs), screen);
+});
+
+test("the parts of the stock are one page, unless a part has its own slot", () => {
+  assert.equal(placeOf("stock-transfers", defaultTabs), "stock");
+  assert.equal(placeOf("stock-transfers", ["orders", "stock", "stock-transfers", "account"]), "stock-transfers");
+  assert.equal(placeOf("orders", defaultTabs), "orders");
+  assert.deepEqual(placeOrder(defaultTabs), defaultTabs);
+  assert.deepEqual(placeOrder(["orders", "stock", "account"]), ["home", "orders", "stock", "account"]);
+});
+
+test("every page has a name, and the way back says where it leads", () => {
+  for (const id of ids34) assert.ok(pageNames[id], id);
+  assert.equal(tabCatalog.home.label, pageNames.home);
+  assert.equal(backLabel("hub"), "رجوع إلى كل الأقسام");
+  assert.equal(backLabel(null), "رجوع");
 });
 
 test("placeTab swaps instead of repeating and never removes حسابي", () => {
@@ -27,14 +45,14 @@ test("placeTab swaps instead of repeating and never removes حسابي", () => {
   assert.deepEqual(moveTab([...t], 0, -1), [...t]);
 });
 
-test("activeTab lights the screen's own tab, else the tab that leads to it", () => {
+test("activeTab lights the place he is in, and nothing under a page that lies over the places", () => {
   const cash = ["home", "orders", "withdrawals", "account"] as const;
-  assert.equal(activeTab("withdrawals", [...cash]), "withdrawals");
-  assert.equal(activeTab("withdrawals", [...defaultTabs]), "orders");
-  assert.equal(activeTab("stock-transfers", [...defaultTabs]), "stock");
-  assert.equal(activeTab("stock-transfers", ["orders", "stock-invoices", "home", "account"]), "stock-invoices");
-  assert.equal(activeTab("stock", [...cash]), "account");
-  assert.equal(activeTab("sale", [...cash]), "sale");
+  assert.equal(activeTab("withdrawals", cash), "withdrawals");
+  assert.equal(activeTab("withdrawals", defaultTabs), undefined);
+  assert.equal(activeTab("stock-transfers", defaultTabs), "stock");
+  assert.equal(activeTab("stock-transfers", ["orders", "stock-transfers", "stock", "account"]), "stock-transfers");
+  assert.equal(activeTab("sale", cash), undefined);
+  assert.equal(activeTab("home", ["orders", "stock", "stock-invoices", "account"]), undefined, "the round without a slot lights none");
 });
 
 test("saved preferences normalise the bar", () => {

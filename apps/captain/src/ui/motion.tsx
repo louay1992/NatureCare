@@ -1,7 +1,7 @@
 // Captain 3.1.0 motions from the owner's request and the binding specs (development plan, section 8):
 // pull to refresh with 35% resistance, staggered first rows (70 ms), and the long-press context menu (400 ms hold).
 // Every motion has a direct alternative and collapses to an immediate change when motion is reduced.
-import React, { cloneElement, useEffect, useRef, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import {
   AccessibilityInfo,
   AppState,
@@ -15,15 +15,13 @@ import {
   View,
   useWindowDimensions,
   type GestureResponderEvent,
-  type NativeScrollEvent,
-  type NativeSyntheticEvent,
 } from "react-native";
 import * as Haptics from "expo-haptics";
 import { BlurView } from "expo-blur";
 import { Icon, Text, UiContext, useMotion, useTheme } from "./primitives";
 import { useAnimatedValue } from "./animation";
 import { touchPoint } from "./useTapGuard";
-import { Landing, landRun, ease } from "@naturecare/ui";
+import { Landing, PageList, landRun, ease } from "@naturecare/ui";
 
 const native = Platform.OS !== "web";
 
@@ -32,154 +30,15 @@ export interface Refresh {
   onRefresh: () => void;
 }
 
-/** Pull to refresh (Motion UI 2): the list follows the finger at 35% of its travel. Past the threshold the NatureCare
- *  indicator holds while the fetch runs and the current rows stay readable; then the list settles back. */
-export function PullRefresh({ refreshing, onRefresh, children }: Refresh & { children: React.ReactElement<any> }) {
-  const { colors } = useTheme();
-  const motion = useMotion();
-  const { prefs } = React.useContext(UiContext);
-  const pull = useAnimatedValue(0),
-    spin = useAnimatedValue(0);
-  const [atTop, setAtTop] = useState(true);
-  const armed = useRef(false),
-    busy = useRef(refreshing);
-  const [label, setLabel] = useState("");
-  const THRESHOLD = 64, // list travel = 183 px of finger at 35%
-    HOLD = 56,
-    MAX = 120;
-  const settle = (to: number) =>
-    (motion
-      ? Animated.spring(pull, { toValue: to, useNativeDriver: native, speed: 16, bounciness: to ? 6 : 4 })
-      : Animated.timing(pull, { toValue: to, duration: 120, useNativeDriver: native })
-    ).start();
-  useEffect(() => {
-    const was = busy.current;
-    busy.current = refreshing;
-    if (refreshing && !was) {
-      settle(HOLD);
-      setLabel("جارٍ التحديث");
-    } else if (!refreshing && was) {
-      settle(0);
-      setLabel("");
-    }
-    if (refreshing && motion) {
-      const loop = Animated.loop(Animated.timing(spin, { toValue: 1, duration: 800, easing: Easing.linear, useNativeDriver: native }));
-      loop.start();
-      return () => {
-        loop.stop();
-        spin.setValue(0);
-      };
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [refreshing, motion]);
-  const onRefreshRef = useRef(onRefresh);
-  useEffect(() => {
-    onRefreshRef.current = onRefresh;
-  }, [onRefresh]);
-  const origin = useRef({ x: 0, y: 0 });
-  const travel = (e: GestureResponderEvent) => ({ dx: e.nativeEvent.pageX - origin.current.x, dy: e.nativeEvent.pageY - origin.current.y });
-  const release = () => {
-    if (armed.current) {
-      armed.current = false;
-      busy.current = true;
-      settle(HOLD);
-      setLabel("جارٍ التحديث");
-      onRefreshRef.current();
-    } else settle(0);
-  };
-  const gesture = {
-    // Record where the finger went down without taking the touch from the list or its buttons.
-    onStartShouldSetResponderCapture: (e: GestureResponderEvent) => {
-      origin.current = { x: e.nativeEvent.pageX, y: e.nativeEvent.pageY };
-      return false;
-    },
-    onMoveShouldSetResponderCapture: (e: GestureResponderEvent) => {
-      const { dx, dy } = travel(e);
-      return !busy.current && atTop && dy > 8 && dy > Math.abs(dx) * 1.4;
-    },
-    onResponderMove: (e: GestureResponderEvent) => {
-      const v = Math.min(MAX, Math.max(0, travel(e).dy * 0.35));
-      pull.setValue(v);
-      const next = v >= THRESHOLD;
-      if (next !== armed.current) {
-        armed.current = next;
-        if (next && prefs.haptics && native) void Haptics.selectionAsync().catch(() => {});
-      }
-    },
-    onResponderRelease: release,
-    onResponderTerminate: () => {
-      armed.current = false;
-      settle(0);
-    },
-    onResponderTerminationRequest: () => false,
-  };
-  const child = cloneElement(children, {
-    scrollEventThrottle: 16,
-    onScroll: (e: NativeSyntheticEvent<NativeScrollEvent>) => {
-      const top = e.nativeEvent.contentOffset.y <= 1;
-      setAtTop((was) => (was === top ? was : top));
-      children.props.onScroll?.(e);
-    },
-  });
-  return (
-    <View style={{ flex: 1 }} {...gesture}>
-      <Animated.View
-        pointerEvents="none"
-        accessibilityLiveRegion="polite"
-        accessibilityLabel={label || undefined}
-        testID="pull-indicator"
-        style={{
-          position: "absolute",
-          top: 0,
-          left: 0,
-          right: 0,
-          alignItems: "center",
-          zIndex: 2,
-          opacity: pull.interpolate({ inputRange: [0, 20, 40], outputRange: [0, 0.4, 1], extrapolate: "clamp" }),
-          transform: [{ translateY: pull.interpolate({ inputRange: [0, HOLD, MAX], outputRange: [-36, 10, 30], extrapolate: "clamp" }) }],
-        }}
-      >
-        <View
-          style={{
-            width: 40,
-            height: 40,
-            borderRadius: 20,
-            backgroundColor: colors.paper,
-            borderWidth: 1,
-            borderColor: colors.border,
-            alignItems: "center",
-            justifyContent: "center",
-            shadowColor: colors.shadow,
-            shadowOpacity: 0.12,
-            shadowRadius: 8,
-            shadowOffset: { width: 0, height: 3 },
-            elevation: 3,
-          }}
-        >
-          <Animated.View
-            style={{
-              transform: [
-                {
-                  rotate: refreshing
-                    ? spin.interpolate({ inputRange: [0, 1], outputRange: ["0deg", "360deg"] })
-                    : pull.interpolate({ inputRange: [0, THRESHOLD], outputRange: ["0deg", "270deg"], extrapolate: "clamp" }),
-                },
-              ],
-            }}
-          >
-            <Icon name="refresh" size={20} color={colors.primary} />
-          </Animated.View>
-        </View>
-      </Animated.View>
-      <Animated.View style={{ flex: 1, transform: [{ translateY: pull }] }}>{child}</Animated.View>
-    </View>
-  );
-}
-
-/** Wraps a screen's scroller in PullRefresh when the screen can refresh. */
+/** Wraps a page's list: it is brought back to where he left it, ends above the bar, and is drawn down for fresh data (when the page can fetch). */
 export function Pull({ refresh, children }: { refresh?: Refresh; children: React.ReactElement<any> }) {
-  return refresh ? <PullRefresh {...refresh}>{children}</PullRefresh> : children;
+  const { prefs } = React.useContext(UiContext);
+  const armed = () => { if (prefs.haptics && native) void Haptics.selectionAsync().catch(() => {}); };
+  if (children.type === View) return children;
+  return <PageList refresh={refresh ? { ...refresh, onArmed: armed } : undefined}>{children}</PageList>;
 }
+/** The same for a page that always can. */
+export const PullRefresh = ({ children, ...refresh }: Refresh & { children: React.ReactElement<any> }) => <Pull refresh={refresh}>{children}</Pull>;
 
 /** Staggered rows (Motion UI 22): the first visible rows of a list's first load fade and rise 10 px in 220 ms, each a
  *  little sooner after the one before (0, 50, 90, 125, 155, 185 ms), so the group settles instead of ticking. The group

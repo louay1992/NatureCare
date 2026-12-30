@@ -3,7 +3,7 @@
 //
 // Motion: the blocks rise in turn on first sight (45 ms apart); the sum rolls to its new value when a movement arrives; the three
 // cells of the count's result land one after the other, the difference last. Reduced motion: everything is simply there.
-import React, { useContext, useEffect, useRef, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { Modal, Pressable, ScrollView, View, useWindowDimensions, type LayoutChangeEvent, type StyleProp, type TextStyle } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
 import { AnimatedLogo as KitLogo, Landing, StateGlyph } from "@naturecare/ui";

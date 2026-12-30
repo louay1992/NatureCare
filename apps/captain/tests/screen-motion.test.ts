@@ -1,78 +1,50 @@
-// The captain's screen moves (plan 034, docs/motion-map.ar.md §5): a bar destination fades wherever it is opened from,
-// every other move with no explicit kind is a push (forward, from the left, whatever the depth), every Back says so
-// explicitly and comes from the right, and Back mirrors forward on the kit's clock.
+// How the captain's pages give their place to one another (docs/motion-map.ar.md §5, the approved design of 29 December 2026): the places of
+// the bar stand side by side under every other page; a page opens over them, and every Back uncovers what it was opened from. The arrow in the
+// head and the phone's own button are one step, asked in one place.
 import assert from "node:assert/strict";
 import test from "node:test";
 import { readFileSync } from "node:fs";
+import { moveOf } from "../../../packages/naturecare-ui/src/leaf/turn.ts";
+import { isPlace, placeOf, placeOrder, defaultTabs } from "../src/domain/navigation.ts";
 
 const read = (file: string) => readFileSync(new URL(`../src/ui/${file}`, import.meta.url), "utf8");
 const app = read("CaptainApp.tsx");
+const end = (screen: string) => ({ id: placeOf(screen, defaultTabs), root: isPlace(screen, defaultTabs) });
+const move = (from: string, to: string, kind: "forward" | "back" = "forward") => moveOf(kind, end(from), end(to), placeOrder(defaultTabs));
 
-// The resolver that picks a move's kind (CaptainApp.tsx, `const kind = request?.from === …`) and the depth table,
-// evaluated as the source has them.
-const resolver = app.match(/const kind = (request\?\.from === seen\.screen[\s\S]*?);\n/)?.[1];
-const table = app.match(/const screenDepth: Record<string, number> = \{([\s\S]*?)\};/)?.[1];
-const depth = (table ? new Function(`return {${table}};`)() : {}) as Record<string, number>;
-const d = (x: string) => depth[x] ?? 1;
-const kind = (from: string, screen: string, request?: { from: string; to: string; kind?: string }) =>
-  new Function("d", "screen", "seen", "request", `return ${resolver};`)(d, screen, { screen: from }, request) as string;
-
-test("no navigation defaults to forward by argument; the implicit rule is fade for a bar destination, forward otherwise", () => {
-  assert.doesNotMatch(app, /kind: ScreenMotionKind = "forward"/);
-  assert.match(app, /: d\(screen\) === 0 \? "fade" : "forward";/);
-  assert.ok(resolver && table, "the kind resolver and the screenDepth table");
+test("the places lie side by side, in the order he gave the bar: none ever comes in over another", () => {
+  // home, stock, orders, account from the right: a place further along stands to the left.
+  assert.equal(move("home", "account"), "left");
+  assert.equal(move("account", "home"), "right");
+  assert.equal(move("orders", "stock"), "right");
+  assert.equal(move("orders", "home", "back"), "right", "also when Back brings him there");
+  assert.equal(moveOf("forward", { id: "home", root: true }, { id: "orders", root: true }, ["home", "orders"]), "left");
 });
 
-test("a push into a shallower non-bar screen still comes from the left (the header bell from deep screens)", () => {
-  // The bell's onPeer / onStockRequest open «التحويلات» (depth 1) with setScreen("peer-transfers") and no kind.
-  assert.match(app, /setScreen\("peer-transfers"\);/);
-  assert.equal(d("peer-transfers"), 1);
-  for (const from of ["settings", "preferences", "incentives", "exchanges", "incentive-orders", "updates", "diagnostics"])
-    assert.equal(kind(from, "peer-transfers"), "forward", `bell from ${from}`);
-  assert.equal(kind("settings", "preferences"), "forward");
-  assert.equal(kind("hub", "settings"), "forward");
-  assert.equal(kind("preferences", "telecom"), "forward");
+test("a page opens over the one before it, and leaving it uncovers that one", () => {
+  for (const [from, to] of [["home", "hub"], ["hub", "settings"], ["settings", "preferences"], ["preferences", "telecom"], ["account", "round"], ["incentives", "incentive-orders"]])
+    assert.equal(move(from, to), "over", `${from} → ${to}`);
+  for (const [from, to] of [["settings", "hub"], ["incentive-orders", "incentives"], ["hub", "home"], ["round", "account"]])
+    assert.equal(move(from, to, "back"), "away", `${from} → ${to}`);
+  assert.equal(move("preferences", "orders"), "away", "a place is never laid over the page he was on: that page leaves");
 });
 
-test("bar destinations fade wherever they are opened from", () => {
-  for (const [from, to] of [["home", "orders"], ["hub", "orders"], ["account", "sale"], ["settings", "account"], ["incentive-orders", "home"]])
-    assert.equal(kind(from, to), "fade", `${from} → ${to}`);
+test("the head's arrow and the phone's button are the same step, and it always says back", () => {
+  const step = app.match(/const stepBack = \(\): boolean => \{[\s\S]*?\n  \};/)?.[0];
+  assert.ok(step, "one step back");
+  for (const call of step.match(/setScreen\([^;]*?\)(?=[;)\s])/g) ?? []) assert.match(call, /, "back"\)$/, call);
+  assert.match(step, /if \(!before\) return false;/, "from the round, Back leaves the app");
+  const phone = app.match(/BackHandler\.addEventListener\("hardwareBackPress"[\s\S]*?return \(\) => sub\.remove\(\);/)?.[0];
+  assert.ok(phone && phone.includes("return stepBackNow.current();"));
+  assert.match(app, /const headBack = useCallback\(\(\) => \{ stepBackNow\.current\(\); \}, \[\]\);/);
+  assert.match(app, /back=\{headBack\} backLabel=\{backLabelTo\(before\)\}/);
+  // Nothing he sent is left behind: these pages keep him until the answer is there, and open parts close before the page does.
+  for (const guard of ["exchangeBusy", "payBusy", "investBusy", "shipBusy", "shipScreenBack", "telecomBack", "roundBusy", "roundInnerBack", "prefsGuard"]) assert.ok(step.includes(guard + ".current"), guard);
 });
 
-test("the implicit rule never goes back: only an explicit request does, and it wins", () => {
-  for (const from of Object.keys(depth))
-    for (const to of Object.keys(depth))
-      if (from !== to) assert.notEqual(kind(from, to), "back", `${from} → ${to} implicit`);
-  assert.equal(kind("settings", "hub", { from: "settings", to: "hub", kind: "back" }), "back");
-  assert.equal(kind("incentives", "account", { from: "incentives", to: "account", kind: "back" }), "back");
-  assert.equal(kind("incentive-orders", "incentives", { from: "incentive-orders", to: "incentives", kind: "back" }), "back");
-  // A stale request (another move landed first) falls back to the rule.
-  assert.equal(kind("settings", "hub", { from: "preferences", to: "hub", kind: "back" }), "forward");
-});
-
-test("every hardware Back passes back", () => {
-  const handler = app.match(/BackHandler\.addEventListener\("hardwareBackPress"[\s\S]*?return \(\) => sub\.remove\(\);/)?.[0];
-  assert.ok(handler, "the hardwareBackPress listener");
-  const calls = handler.match(/setScreen\([^;]*?\)(?=[;)\s])/g) ?? [];
-  assert.ok(calls.length >= 12, `found ${calls.length} setScreen calls in the Back handler`);
-  for (const call of calls) assert.match(call, /, "back"\)$/, call);
-  assert.match(handler, /setScreen\(incentiveBack, "back"\);/);
-});
-
-test("every on-screen Back passes back", () => {
+test("every way back that a page draws itself says back", () => {
   const backs = [...app.matchAll(/\b(?:onBack|onExit)=\{\(\)\s*=>\s*([^}]+)\}/g)].map((m) => m[1]);
-  const bars = [...app.matchAll(/<(?:BackBar|Tool icon="back")[^>]*?onPress=\{\(\)\s*=>\s*([^}]+)\}/g)].map((m) => m[1]);
-  assert.ok(backs.length >= 16, `found ${backs.length} onBack/onExit handlers`);
-  assert.ok(bars.length >= 4, `found ${bars.length} BackBar handlers`);
-  for (const call of [...backs, ...bars]) assert.match(call, /^navigateBack\(|, "back"\)$/, call);
-  // The four incentives paths: hardware Back (above) and the three on-screen Backs.
-  assert.equal((app.match(/onBack=\{\(\) => navigateBack\(incentiveBack\)\}/g) ?? []).length, 2);
-  assert.equal((app.match(/onBack=\{\(\) => navigateBack\("incentives"\)\}/g) ?? []).length, 1);
-  // The «+» tab pressed again returns where the sale was opened from.
-  assert.match(app, /if \(to === "sale" && screen === "sale"\) \{\n\s*setScreen\(saleBack, "back"\);/);
+  for (const call of backs) assert.match(call, /^navigateBack\(|, "back"\)$/, call);
   assert.match(app, /const navigateBack = \(to: Screen\) => navigate\(to, "back"\);/);
-});
-
-test("Back mirrors forward on the kit's clock", () => {
-  assert.match(read("primitives.tsx"), /back: \{ duration: motionDuration\.enter, distance: 28, opacity: 0\.88 \},/);
+  assert.doesNotMatch(app, /kind: ScreenMotionKind = "forward"/, "no navigation asks for a direction by default");
 });

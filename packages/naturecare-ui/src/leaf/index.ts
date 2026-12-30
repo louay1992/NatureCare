@@ -12,5 +12,11 @@ export { GroundToneProvider, LeafGround, groundOf, useDew, useGroundTone, type D
 export { DayFlower, PaleFlower } from "./Flower";
 export { DewButton, LeafButton, Waiting, type ButtonKind, type ButtonSize, type LeafButtonProps } from "./Button";
 export { BAR_ROOM, BarMelt, LeafBar, type BarStyle, type BarTab } from "./Bar";
-export { LeafPage, LeafScreen, PageFoot, PageFrameProvider, PageHead, PageScroll, PageTool, PaperPage, TitlePair, useGutter, useOnLeaf, usePageEnds, usePageFrame, usePageList, usePageRoom, type Frame, type HeadProps } from "./Page";
+export { LeafPage, LeafScreen, PageFoot, PageHead, PageList, PageScroll, PageTool, PaperPage, TitlePair, useGutter, usePageEnds, usePageList, usePageRoom, type HeadProps, type PageRefresh } from "./Page";
 export { litLeaves } from "./bar";
+export { PageFrameProvider, useKeptPlace, usePageFrame, type Frame, type Kept } from "./frame";
+export { PageStack, usePageMove } from "./Stack";
+export { PullDown, type PullProps } from "./Pull";
+export { LeafToast, NetStrip, type News } from "./News";
+export { OnLeafProvider, useOnLeaf } from "./onLeaf";
+export { BagLeaf, LeafCard, Name, NumberPad, OrderRow, Stub, type NameParts, type NumberTone, type OrderLine, type OrderRowProps } from "./Numbers";

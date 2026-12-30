@@ -2,12 +2,12 @@
 // (packages/naturecare-ui/src/leaf): the names and what they take stay the app's own. base.tsx holds the theme, the text and the shared shapes;
 // Sheet.tsx the window that rises from the foot of the screen.
 import { useAnimatedValue } from "./animation";
-import { barTabs, parseTabs } from "../domain/navigation";
+import { parseTabs, placeOrder } from "../domain/navigation";
 import React, { useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { Animated, AppState, Platform, Pressable, ScrollView, StyleSheet, View, useWindowDimensions, type GestureResponderEvent, type ScrollViewProps, type StyleProp, type TextProps, type ViewStyle } from "react-native";
+import { Animated, AppState, Platform, Pressable, ScrollView, View, useWindowDimensions, type GestureResponderEvent, type ScrollViewProps, type StyleProp, type TextProps, type ViewStyle } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
-import { Ground, LeafButton, PaleFlower, RoundButton, Segments, duration as motionDuration, ease, leaf, springOf, type ButtonKind } from "@naturecare/ui";
-import { Icon, Text, UiContext, useFit, useLetters, useMotion, useTheme, toneColors, type Tone } from "./base";
+import { Ground, LeafButton, PaleFlower, RoundButton, Segments, duration as motionDuration, ease, springOf, usePageFrame, type ButtonKind } from "@naturecare/ui";
+import { Icon, Text, UiContext, useFit, useMotion, useTheme, toneColors, type Tone } from "./base";
 export { Icon, Text, UiContext, useFit, useLetters, useMotion, useSystemReducedMotion, useTheme, themes, toneColors, type Tone } from "./base";
 export { Sheet, useKeyboardHold, type Anchor } from "./Sheet";
 
@@ -102,6 +102,8 @@ export function StatusBadge({ label, color, tone, icon }: { label: string; color
 /** The head of a page that was opened from another one: the way back, and its name. */
 export function BackBar({ label, onPress, title }: { label: string; onPress: () => void; title?: string }) {
   const { s } = useTheme();
+  // The house gives the page its head and its way back.
+  if (usePageFrame().back) return null;
   return (
     <View style={[s.row, { gap: 12, minHeight: 60 }]}>
       {/* RTL: "back" points to the right, where the reader came from. */}
@@ -315,7 +317,7 @@ export function Motion({
   const previous = useRef(identity);
   const [moving, setMoving] = useState<number|null>(null);
   const {prefs}=useContext(UiContext);
-  const bar=barTabs(parseTabs(prefs.navTabs,prefs.privateProfit),prefs.navPlus).map(([id])=>id).join(",");
+  const bar=placeOrder(parseTabs(prefs.navTabs,prefs.privateProfit)).join(",");
   const { width, height } = useWindowDimensions();
   const { duration, distance, opacity } = screenMotion[kind];
   useLayoutEffect(() => {

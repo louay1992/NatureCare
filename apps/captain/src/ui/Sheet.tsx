@@ -1,6 +1,6 @@
 // The window that rises from the foot of the screen (the approved design): one white sheet, edge to edge, that follows the finger when its head
 // is pulled down. The page it covers steps back a little behind it. `edge="details"` is not a window but a page of its own, in from the side.
-import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
+import React, { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Animated, Easing, Keyboard, KeyboardAvoidingView, PanResponder, Platform, Pressable, StyleSheet, View, useWindowDimensions } from "react-native";
 import Reanimated, { LinearTransition } from "react-native-reanimated";
 import { LinearGradient } from "expo-linear-gradient";
@@ -21,14 +21,19 @@ const RISE = 420, LEAVE = 270, PAGE = 360;
 /** How far the page behind has stepped back (0 not at all, 1 whole). The shell draws it; the first window in sends it, the last one out brings it back. */
 export const steppedBack = new Animated.Value(0);
 let windows = 0;
+const watchers = new Set<() => void>();
+const say = () => watchers.forEach((watcher) => watcher());
+const watch = (watcher: () => void) => { watchers.add(watcher); return () => { watchers.delete(watcher); }; };
+/** Whether a window stands over the page: the page has round corners while it stands behind one. */
+export const useWindowOver = () => useSyncExternalStore(watch, () => windows > 0, () => false);
 function stepBack(motion: boolean) {
   const go = (to: number, ms: number) => {
     if (!motion) { steppedBack.stopAnimation(); steppedBack.setValue(0); return; }
     Animated.timing(steppedBack, { toValue: to, duration: ms, easing: settled, useNativeDriver: native, isInteraction: false }).start();
   };
-  if (windows++ === 0) go(1, RISE);
+  if (windows++ === 0) { go(1, RISE); say(); }
   let left = false;
-  return () => { if (left) return; left = true; if (--windows === 0) go(0, LEAVE); };
+  return () => { if (left) return; left = true; if (--windows === 0) { go(0, LEAVE); say(); } };
 }
 
 export function Sheet({ title, detail, ownFrame = false, children, onClose, closeDisabled = false, footer, closeRef, holdClose, testID, holdHeight = false, steady = false, edge = false, closeLabel = "إغلاق", headerTools, scrollRef }: {
@@ -176,6 +181,7 @@ export function Sheet({ title, detail, ownFrame = false, children, onClose, clos
       Animated.spring(a, { toValue: 1, velocity: (-pullSpeed(offset, velocity) * 1000) / whole, ...springOf("release"), useNativeDriver: native, isInteraction: false }).start();
     } };
   });
+  // eslint-disable-next-line react-hooks/refs -- its handlers run under a finger, never while the window is drawn
   const [grab] = useState(() => PanResponder.create({
     onMoveShouldSetPanResponder: (_, g) => !live.current.locked && !closing.current && claimsSheetDrag(g.dx, g.dy),
     onPanResponderGrant: (event) => {

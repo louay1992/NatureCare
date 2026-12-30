@@ -43,7 +43,7 @@ test("the bottom bar reads as its tab names; undo takes one field back", () => {
   const draft = { ...defaults, navTabs: "home,orders,withdrawals,account", navPlus: !defaults.navPlus };
   const changes = draftChanges(defaults, draft, prefFields);
   assert.deepEqual(changes.map((c) => c.key), ["navTabs", "navPlus"]);
-  assert.equal(changes[0].after, "اليوم، الطلبات، القبض، حسابي");
+  assert.equal(changes[0].after, "الجولة، الطلبات، القبض، حسابي");
   assert.deepEqual(draftChanges(defaults, undoChange(draft, defaults, prefFields, "navTabs"), prefFields).map((c) => c.key), ["navPlus"]);
 });
 

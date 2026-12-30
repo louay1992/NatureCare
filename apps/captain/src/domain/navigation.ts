@@ -1,12 +1,13 @@
-// The captain's own bottom bar (owner request, 30 Nov 2026): four slots he fills and orders, with the «+» for a private
-// sale in the middle when he wants it. «حسابي» always stays, because settings and sign-out live there.
+// The captain's own bottom bar (owner request, 30 Nov 2026): four slots he fills and orders. The flower of the day stands
+// in its middle and asks which bag is in his hand; the private sale, when he wants it, is a step from there.
+// «حسابي» always stays, because settings and sign-out live there.
 export const tabCatalog = {
-  home: { label: "اليوم", icon: "home", hint: "الطلب التالي وما يحتاج تصرفك" },
-  orders: { label: "الطلبات", icon: "box", hint: "كل طلباتك وحالاتها" },
+  home: { label: "الجولة", icon: "motorcycle", hint: "الطلب الذي معك الآن وما يحتاج تصرفك" },
+  orders: { label: "الطلبات", icon: "bag", hint: "كل طلباتك وحالاتها" },
   stock: { label: "المخزون", icon: "boxes", hint: "الجرد والموجود والمتاح" },
   account: { label: "حسابي", icon: "wallet", hint: "الرصيد والكشوف والإعدادات" },
   withdrawals: { label: "القبض", icon: "handcash", hint: "طلبات القبض المسندة إليك" },
-  "stock-transfers": { label: "المناقلات", icon: "inbound", hint: "الشحنات الواردة إلى مستودعك" },
+  "stock-transfers": { label: "المناقلات", icon: "swap", hint: "الشحنات الواردة إلى مستودعك" },
   "stock-invoices": { label: "الفواتير", icon: "receipt", hint: "فواتير المنتجات وحالتها" },
   profits: { label: "أرباحي", icon: "chart", hint: "مبيعاتك وأرباحك الخاصة" },
 } as const;
@@ -40,24 +41,23 @@ export function parseTabs(raw: unknown, privateProfit: boolean): TabId[] {
 }
 export const serializeTabs = (tabs: TabId[]) => tabs.join(",");
 
-/** The bar in RTL reading order: two slots, the «+», two slots; without the «+», the four slots. */
-export function barTabs(tabs: TabId[], plus: boolean): [TabId | "sale", string, string][] {
-  const row: [TabId | "sale", string, string][] = tabs.map((id) => [id, tabCatalog[id].label, tabCatalog[id].icon]);
-  if (plus) row.splice(2, 0, ["sale", "بيع خاص", "plus"]);
-  return row;
+const stockFamily = ["stock", "stock-transfers", "stock-invoices"];
+/** Whether a screen is one of the places the bar stands under: his four tabs, the parts of «المخزون» with it, and the
+ *  round, where the app begins. Every other screen is a page that opens over them and has a way back. */
+export function isPlace(screen: string, tabs: readonly TabId[]): boolean {
+  return screen === "home" || (tabs as readonly string[]).includes(screen) || (stockFamily.includes(screen) && tabs.includes("stock"));
 }
+/** One page may show several screens: the parts of «المخزون» change inside it, unless one of them has a slot of its own. */
+export function placeOf(screen: string, tabs: readonly TabId[]): string {
+  return stockFamily.includes(screen) && tabs.includes("stock") && !(tabs as readonly string[]).includes(screen) ? "stock" : screen;
+}
+/** The places from the right, as they stand in the bar: a page moves towards the side where the next one stands. */
+export const placeOrder = (tabs: readonly TabId[]): string[] => (tabs.includes("home") ? [...tabs] : ["home", ...tabs]);
 
-/** Which tab lights up for a screen: the screen itself when it is in the bar, else the tab that leads to it. */
-export function activeTab(screen: string, tabs: TabId[]): TabId | "sale" {
-  if (screen === "sale") return "sale";
-  if ((tabs as string[]).includes(screen)) return screen as TabId;
-  if (screen === "withdrawals" && tabs.includes("orders")) return "orders";
-  if (["stock", "stock-invoices", "stock-transfers"].includes(screen) && tabs.includes("stock")) return "stock";
-  if (["stock-invoices", "stock-transfers"].includes(screen)) {
-    const other = tabs.find((t) => t === "stock-invoices" || t === "stock-transfers");
-    if (other) return other;
-  }
-  return "account";
+/** Which tab lights up: the place he is in. None for the round when it has no slot, and under a page that lies over the places the one it was opened from is not known here. */
+export function activeTab(screen: string, tabs: readonly TabId[]): TabId | undefined {
+  const place = placeOf(screen, tabs);
+  return tabs.find((id) => id === place);
 }
 
 /** Moves a slot one place towards the start (-1) or the end (+1). */
@@ -87,14 +87,14 @@ export function hiddenDestinations(tabs: TabId[], privateProfit: boolean): TabId
   return tabIds.filter((id) => id !== "account" && !tabs.includes(id) && (id !== "profits" || privateProfit));
 }
 
-/** Where the phone's back button leads from a screen with a fixed parent, matching its header's «رجوع إلى …».
+/** Where Back leads from a screen with a fixed parent, the head's arrow and the phone's button alike.
  *  Screens whose way back depends on how they were opened (sale, supply, preferences, updates) are not here.
- *  `null` on «اليوم»: back leaves the app. */
+ *  `null` on «الجولة»: back leaves the app. */
 export function backTarget(screen: string): string | null {
   if (screen === "home") return null;
   if (screen === "stock-invoices" || screen === "stock-transfers") return "stock";
   if (screen === "diagnostics" || screen === "ring") return "settings";
-  // «الإعدادات» and the team destinations open from «متجرك».
+  // «الإعدادات» and the team destinations open from «كل الأقسام».
   if (screen === "settings" || screen === "club-rewards" || screen === "incentives") return "hub";
   if (screen === "incentive-orders") return "incentives";
   // «إيداعات المحفظة» and «الشحن والتسوية» return to where they were opened from (the app remembers it, see
@@ -103,9 +103,20 @@ export function backTarget(screen: string): string | null {
   return "home";
 }
 
-/** Where a money screen opened from the day, «حسابي», «متجرك» or the orders goes back to, its header and the phone's
+/** Where a money screen opened from the day, «حسابي», «كل الأقسام» or the orders goes back to, its header and the phone's
  *  back button alike («إيداعات المحفظة», «الشحن والتسوية»); from the statement of his round, back to it; from anywhere
  *  else, «حسابي». */
 export function openedFrom(screen: string): "home" | "account" | "hub" | "orders" | "round" {
   return screen === "home" || screen === "hub" || screen === "orders" || screen === "round" ? screen : "account";
 }
+
+/** What a page that lies over the places is called, in its head. */
+export const pageNames: Record<string, string> = {
+  hub: "كل الأقسام", telecom: "خدمات الاتصالات", "finance-log": "حركات العهدة", statement: "كشف حساب", round: "إغلاق الجولة", ledger: "سجل الحساب",
+  "peer-transfers": "عمليات بين الكباتن", supply: "طلب بضاعة", exchanges: "التبديل والإرجاع", "club-rewards": "جوائز Plus", "invest-deposits": "إيداعات المحفظة",
+  "payment-requests": "تسجيل دفعة", incentives: "حوافز التوصيل", "incentive-orders": "الطلبات المؤثرة", "shipping-accounts": "حسابات الشحن", withdrawals: "طلبات القبض",
+  profits: "أرباحي", "stock-invoices": "الفواتير", "stock-transfers": "المناقلات", stock: "المخزون", orders: "الطلبات", account: "حسابي", home: "الجولة",
+  settings: "الأمان والتحديثات", preferences: "الإعدادات", diagnostics: "الإشعارات وفحص الاتصال", ring: "رنين الطلب السريع", updates: "تحديث التطبيق", sale: "بيع خاص", arrange: "رتّب طلباتك",
+};
+/** The way back, named after where it leads. */
+export const backLabel = (to: string | null | undefined): string => (to ? `رجوع إلى ${pageNames[to] ?? "الجولة"}` : "رجوع");

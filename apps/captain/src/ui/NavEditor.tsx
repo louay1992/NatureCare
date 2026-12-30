@@ -6,7 +6,6 @@ import { Pressable, View } from "react-native";
 import { FlexSwitch, Icon, Text, useLetters, useTheme } from "./primitives";
 import { widthOf } from "./face";
 import {
-  barTabs,
   defaultTabs,
   moveTab,
   parseTabs,
@@ -37,7 +36,7 @@ export function NavEditor({
   const [picking, setPicking] = useState<number | null>(null);
   const isDefault = serializeTabs(tabs) === serializeTabs(defaultTabs) && plus;
   const available = tabIds.filter((id) => id !== "profits" || privateProfit);
-  const row = barTabs(tabs, plus);
+  const row = tabs.map((id) => [id as string, tabCatalog[id].label, tabCatalog[id].icon] as const);
   // The name of a slot is never broken: on a narrow phone the three buttons of every row stand under it instead.
   const names = Math.ceil(Math.max(...tabs.map((id) => widthOf(tabCatalog[id].label))) * 16 * useLetters()) + 2;
   return (
