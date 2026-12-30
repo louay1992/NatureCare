@@ -8,6 +8,7 @@ import { deliveredThisRound, inRound, phaseOf, type Phase } from "../domain/day"
 import { arrival, fastLine, overdue, won, type Won } from "../domain/fast";
 import { orderPhoto } from "../domain/field-stop";
 import { takeOut } from "../domain/bags";
+import { firstAct } from "../domain/customerReply";
 import { alikeOf, cashAnswer, confirmWords, gateOf, type Bagged } from "../domain/stop";
 import { take } from "../domain/stand";
 import { destination as savedDestination, fullAddress } from "../domain/location";
@@ -67,7 +68,7 @@ type Outside = {
     payment: (o: Order, kind: "confirm" | "method") => void; hold: (o: Order) => void; wait: (o: Order) => void; dial: (o: Order) => void; whatsapp: (o: Order) => void; resume: (o: Order) => void; start: (o: Order) => void; restore: (o: Order) => void;
     decide: (h: IncomingHandoff, accept: boolean) => Promise<unknown>; orders: (filter: string) => void; page: (page: "home" | "round" | "ring" | "exchanges" | "withdrawals" | "invest-deposits" | "supply") => void; peers: () => void; count: () => void; past: () => void; pickup: () => void; returns: () => void; shipping: () => void; /** One transfer, or their list. */ transfer: (id?: string) => void; /** His stock, on what ran out or what is about to. */ stock: (part: "out" | "low") => void;
     /** Read it again: something about it was saved outside. */ again: () => void;
-    price: (o: Order, mode: "request" | "direct") => void; publicNote: (o: Order) => void; reply: (o: Order, start?: "settle") => void; ack: (o: Order, revision: number) => Promise<unknown>; withdrawGive: (id: string) => void; withdrawEdit: (id: string) => void;
+    price: (o: Order, mode: "request" | "direct") => void; publicNote: (o: Order) => void; reply: (o: Order, start?: "settle" | "whats") => void; ack: (o: Order, revision: number) => Promise<unknown>; withdrawGive: (id: string) => void; withdrawEdit: (id: string) => void;
   };
 };
 
@@ -187,7 +188,7 @@ export function useDay(it: Outside) {
   };
   const actions: MenuActions = {
     call: go.dial, whatsapp: go.whatsapp, map, result: go.status, act, open: go.details, copy, plan: go.plan, resume: go.resume, give: go.give, edit: go.edit, payment: go.payment, sources: go.wait, stock: go.hold, resolve: go.details,
-    pin: (o) => { it.say(route.pinned === o.id ? "عاد ترتيب الجولة المعتاد" : `الطلب ${o.order_no} هو التالي`); route.toggle(o); }, eta: (order) => open({ kind: "eta", order }), remind: (o) => go.ops("call", o), postpone: (o) => go.ops("postpone", o), decide: (o) => go.ops("decision", o), revision: (o) => go.ops("revision", o), message: (o) => go.ops("whatsapp", o),
+    pin: (o) => { it.say(route.pinned === o.id ? "عاد ترتيب الجولة المعتاد" : `الطلب ${o.order_no} هو التالي`); route.toggle(o); }, eta: (order) => open({ kind: "eta", order }), remind: (o) => go.ops("call", o), postpone: (o) => go.ops("postpone", o), decide: (o) => go.ops("decision", o), revision: (o) => go.ops("revision", o), message: (o) => go.ops("whatsapp", o), reply: go.reply,
   };
   /** An order as it is now: the window it opened with may be older than the last reading. */
   const latest = (o: Order) => work.find((x) => x.id === o.id) ?? o;
@@ -216,7 +217,7 @@ export function useDay(it: Outside) {
     }
     const o = latest(w.order), r = replies?.[o.id], done = !openNow(o);
     return <OrderMenu order={o} known={known(o)} readonly={readonly || it.busy} phone={o.customer_phone} on={actions} onClose={close}
-      facts={{ pinned: route.pinned === o.id, canPin: !done && route.list.includes(o) && !route.stopped.includes(o), address: !!fullAddress(o, area(o)), eta: o.status === "in_delivery" && !!r && !r.door, tracked: false, pickupDue: false, reminded: false, inside: w.inside }} />;
+      facts={{ pinned: route.pinned === o.id, canPin: !done && route.list.includes(o) && !route.stopped.includes(o), address: !!fullAddress(o, area(o)), first: firstAct(o, r, prefs.quickAction), eta: o.status === "in_delivery" && !!r && !r.door, tracked: false, pickupDue: false, reminded: false, inside: w.inside }} />;
   };
   // The order as he read it when he came to the customer. Another sum or other pieces under his eyes, before the office's own word about it has come,
   // stop the hand-over until he has seen them. What he changes himself, in a window over the page, is not news to him.

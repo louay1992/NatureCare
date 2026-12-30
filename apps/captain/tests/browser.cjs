@@ -1759,9 +1759,6 @@ const prefSteps = require("./pref-steps.cjs");
     const largeText = (await page.getByRole("radio", { name: "حجم النص كبير", exact: true }).getAttribute("aria-checked")) === "true";
     if (largeText) await page.getByRole("radio", { name: "حجم النص عادي", exact: true }).click();
     await prefSection("cards");
-    const productsOpen = page.getByRole("switch", { name: /^تفاصيل المنتجات مفتوحة/ });
-    const openBefore = (await productsOpen.getAttribute("aria-checked")) === "true";
-    if (openBefore) await productsOpen.click();
     for (const [density, most, shot] of [["كشف", 76, "dense"], ["متوازن", 190, "compact"]]) {
       await page.getByRole("radio", { name: "حجم البطاقة " + density, exact: true }).click();
       await page.getByTestId("card-preview").waitFor();
@@ -1778,12 +1775,11 @@ const prefSteps = require("./pref-steps.cjs");
     await page.getByTestId("tab-orders").click();
     await page.getByTestId("filter-assigned").click();
     await openPrefs("cards");
-    if (openBefore) await productsOpen.click();
     if (largeText) {
       await prefSection("look");
       await page.getByRole("radio", { name: "حجم النص كبير", exact: true }).click();
     }
-    if (openBefore || largeText) await applyPrefs();
+    if (largeText) await applyPrefs();
     await page.setViewportSize(sizeBefore);
     await prefSection("look");
     for (const theme of ["coast", "night", "cedar"]) {
@@ -1814,8 +1810,6 @@ const prefSteps = require("./pref-steps.cjs");
       await openPrefs("look");
     }
     await page.getByRole("radio", { name: "حجم النص كبير", exact: true }).click();
-    await prefSection("cards");
-    await productsOpen.click();
     await applyPrefs();
     await page.waitForTimeout(1600);
     await page.screenshot({ path: path.join(out, "preferences-large-text.png") });
@@ -1844,8 +1838,6 @@ const prefSteps = require("./pref-steps.cjs");
     }
     await openPrefs("look");
     await page.getByRole("radio", { name: "حجم النص عادي", exact: true }).click();
-    await prefSection("cards");
-    await productsOpen.click();
     await applyPrefs();
     await leavePrefs();
     await page.getByTestId("tab-orders").click();

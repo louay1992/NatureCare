@@ -24,12 +24,12 @@ export function KitTheme({ children }: { children: ReactNode }) {
     scrim: colors.scrim, font: { regular: family("Arabic"), semi: family("ArabicSemi"), bold: family("ArabicBold"), heavy: family("ArabicHeavy"), reach: REACH },
     radius: { sm: 15, md: 20, lg: 24, xl: 34 }, leaf: leafOf(colors), icons, leafArt,
     density: prefs.cardDensity === "comfortable" ? "comfortable" : "compact",
-    textScale: prefs.font === "large" ? 1.15 : 1,
+    textScale: prefs.font === "large" ? 1.15 : 1, hand: prefs.hand,
     // «ليل عميق» keeps a light green for text and its deeper action green for filled surfaces under white text.
     brandFill: colors.action, onGold: colors.onAccent,
     // The captain's hero card is a navy band with header ink.
     heroFrom: colors.navy, heroTo: colors.navy, onHero: colors.headerText,
-  }), [colors, prefs.cardDensity, prefs.font]);
+  }), [colors, prefs.cardDensity, prefs.font, prefs.hand]);
   return <NatureCareUIProvider theme={theme} reduceMotion={!motion}>{children}</NatureCareUIProvider>;
 }
 

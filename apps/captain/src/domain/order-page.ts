@@ -2,7 +2,7 @@
 // who changed it. Pure: the page draws them.
 import type { OrderReply } from "../../../../packages/naturecare-ui/src/orderConfirmation";
 import { adminPayment, paymentLabels, statuses, walletPaid } from "./model.ts";
-import { fieldLabels, unseen, type RevisionAlert } from "./operations34.ts";
+import { decisionReasons, fieldLabels, unseen, type Decision, type RevisionAlert } from "./operations34.ts";
 import { isShipping } from "./shipping.ts";
 import { ago } from "./stand.ts";
 import type { Order } from "./types.ts";
@@ -72,6 +72,13 @@ export function changeBox(alert: RevisionAlert | undefined, money: (n: number) =
   }
   if (last?.reason?.trim()) facts.push({ label: "السبب", is: last.reason.trim() });
   return { title: [WHO[last?.actor_kind ?? ""] ?? "تغيّر الطلب", last?.at ? ago(last.at, now) : ""].filter(Boolean).join(" "), facts };
+}
+
+/** What he asked of the administration and where it stands. `stands`: still his to follow, so the order's page says it above everything else. */
+export function decisionWord(ask: Decision | undefined, now: number) {
+  if (!ask) return null;
+  const open = ask.status === "open", about = decisionReasons.find(([key]) => key === ask.reason)?.[1] ?? "أمر آخر";
+  return { title: open ? `قرار الإدارة مطلوب: ${about}` : "ردّت الإدارة", text: open ? `أُرسل ${ago(ask.created_at, now)}، ولم يصل رد بعد.` : ask.answer?.trim() || "أُغلق السؤال دون رد مكتوب.", stands: open || !ask.seen };
 }
 
 export const historyWord = (status: string) => statuses[status as Order["status"]]?.label ?? "تحديث على الطلب";

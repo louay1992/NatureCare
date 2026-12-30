@@ -1,4 +1,5 @@
 import type { OrderReply } from "@naturecare/ui/src/orderConfirmation";
+import { openStatuses } from "./model.ts";
 import type { Order } from "./types";
 
 export type ReplySummary = {
@@ -87,6 +88,11 @@ export function whatsappBlock(r: OrderReply, order?: Order) {
   if (order && order.status !== "new" && order.status !== "assigned")
     return "تجهيز رابط التأكيد متاح للطلبات الجديدة فقط.";
   return r.can_share ? "" : "لا يمكن تجهيز رابط التأكيد حالياً. حدّث الطلب وتحقّق من المهلة.";
+}
+/** What stands first in the menu of an order its customer has not confirmed yet: the act he chose, or his reply and its log where that act cannot be done now. */
+export function firstAct(order: Order, r: OrderReply | undefined, quick: "log" | "whatsapp" | "page") {
+  if (!r || r.approval !== "pending" || r.decision_at || r.review || !openStatuses.includes(order.status)) return undefined;
+  return (quick === "page" && whatsappBlock(r, order)) || (quick === "whatsapp" && !order.customer_phone) ? "log" : quick;
 }
 
 export function validReminder(reason: string) {

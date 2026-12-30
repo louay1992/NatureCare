@@ -12,6 +12,7 @@ import {
   callChoices, clock, dayLabel, decisionReasons, fieldLabels, postponeChoices, postponeReasons, reminderChoices, validateCall,
   type CaptainSettings, type Decision, type DecisionReason, type Followup, type PostponeReason,
 } from "../domain/operations34";
+import { decisionWord } from "../domain/order-page";
 import { actorOf, offHours, postponeNeeds, revisionFacts } from "../domain/order-windows";
 import { sayTime, windowSay } from "../domain/pick-time";
 import { ago } from "../domain/stand";
@@ -188,8 +189,8 @@ export function WhatsAppSheet({ onRemind, order, kind, captain, country, setting
 export function DecisionSheet({ order, current, onClose, onSaved, onSeen }: {
   order: Order; current?: Decision; onClose: () => void; onSaved: (d: Decision) => void; onSeen: (d: Decision) => void;
 }) {
-  const c = useLeaf(), save = useSave(), spots = useSpots(), request = useRef(randomUUID()), [reason, setReason] = useState<DecisionReason | null>(null), [note, setNote] = useState("");
-  const open = current?.status === "open", unread = !!current && !open && !current.seen, asks = !current || (!open && !unread), about = (key: DecisionReason) => decisionReasons.find(([r]) => r === key)?.[1] || key;
+  const c = useLeaf(), save = useSave(), spots = useSpots(), request = useRef(randomUUID()), [reason, setReason] = useState<DecisionReason | null>(null), [note, setNote] = useState(""), [now] = useState(Date.now);
+  const open = current?.status === "open", unread = !!current && !open && !current.seen, asks = !current || (!open && !unread), said = decisionWord(current, now);
   const need = !reason ? { at: "reason", say: "اختر ما يحتاج قراراً" } : !note.trim() ? { at: "note", say: "اشرحه باختصار" } : null;
   return (
     <Sheet title="اطلب قراراً من الإدارة" detail={who(order)} onClose={onClose} closeDisabled={!!save.run} scrollRef={spots.scroll} footer={
@@ -200,11 +201,11 @@ export function DecisionSheet({ order, current, onClose, onSaved, onSeen }: {
             : <LeafButton kind="second" label="حسناً" onPress={onClose} />}
       </Foot>
     }>
-      {current && <Note icon="msg" tone="info" title={open ? `قرار الإدارة مطلوب: ${about(current.reason)}` : "ردّت الإدارة"} testID="decision-current">
+      {current && <Note icon="msg" tone="info" title={said!.title} testID="decision-current">
         <View style={{ gap: 4 }}>
-          {!open && !!current.answer && <L>{current.answer}</L>}
-          {!!current.note && <L color={open ? undefined : c.muted}>{open ? current.note : `سألت عن ${about(current.reason)}: ${current.note}`}</L>}
-          <L size={14} color={c.muted}>{open ? `أُرسل ${ago(current.created_at)}، ولم يصل رد بعد.` : [current.answered_by, current.answered_at && ago(current.answered_at)].filter(Boolean).join("، ")}</L>
+          {!open && <L>{said!.text}</L>}
+          {!!current.note && <L color={open ? undefined : c.muted}>{open ? current.note : `سؤالك: ${current.note}`}</L>}
+          <L size={14} color={c.muted}>{open ? said!.text : [current.answered_by, current.answered_at && ago(current.answered_at)].filter(Boolean).join("، ")}</L>
           {!open && <L size={14} color={c.muted}>الاطلاع لا يعني أن المشكلة حُلّت. أي تعديل يصل الطلب بمساره المعتمد.</L>}
         </View>
       </Note>}

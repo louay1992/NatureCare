@@ -1,5 +1,7 @@
 // «الإعدادات»: one directory of sections, one search over every setting, and what goes back to its origin by section.
 import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
 import { test } from "node:test";
 import { findSettings, resettable, resetTo, sectionNow, sections, settings } from "../src/domain/settings.ts";
 import { prefFields, sectionOf } from "../src/domain/prefChanges.ts";
@@ -11,7 +13,7 @@ test("every preference that can change is in a section of the directory and is f
   for (const f of prefFields) {
     assert.ok(sections[f.section], f.key + " has a section");
     // His own order by hand is made in the lists, not in the settings: it only comes back to its origin here.
-    if (["manualOrders", "areaOrder", "statusOrder"].includes(f.key)) continue;
+    if (["manualOrders", "areaOrder"].includes(f.key)) continue;
     const key = f.key.startsWith("lens:") ? "lenses" : f.key;
     assert.ok(listed.has(key), key + " is found by the search");
     assert.equal(settings.find((s) => s.keys.includes(key))!.section, f.section, key + " stands in the same section");
@@ -61,4 +63,11 @@ test("his private profit off takes «أرباحي» out of the bar with it", () 
   const draft: Preferences = { ...defaults, privateProfit: true, navTabs: "home,orders,profits,account" };
   assert.equal(resetTo(draft, ["sale"]).navTabs, "home,orders,account,stock");
   assert.equal(sectionOf("motion"), "touch");
+});
+
+// A choice he makes and that changes nothing is worse than none: each one is read by a screen, not only by the settings that show it.
+test("every choice of the settings changes something outside them", () => {
+  const root = path.join(import.meta.dirname, "../src"), own = /(?:domain\/(?:preferences|settings|prefChanges)\.ts|ui\/(?:SettingBlocks|SettingDesk|Preferences|NavEditor)\.tsx)$/;
+  const rest = fs.readdirSync(root, { recursive: true, encoding: "utf8" }).filter((name) => /\.tsx?$/.test(name) && !own.test(name.split(path.sep).join("/"))).map((name) => fs.readFileSync(path.join(root, name), "utf8")).join("\n");
+  assert.deepEqual(Object.keys(defaults).filter((key) => !new RegExp(`(?:prefs|preferences|rule|before|v)\\??\\.${key}\\b`).test(rest)), []);
 });

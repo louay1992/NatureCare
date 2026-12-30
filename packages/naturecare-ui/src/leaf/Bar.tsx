@@ -5,15 +5,16 @@ import { Animated, Pressable, View, useWindowDimensions } from "react-native";
 import Svg, { Path } from "react-native-svg";
 import { LinearGradient } from "expo-linear-gradient";
 import { native } from "../motion";
-import { useReduceMotion } from "../theme";
+import { useReduceMotion, useUITheme } from "../theme";
 import { barOutline } from "./bar";
 import { alpha, useLeaf } from "./colors";
 import { DayFlower } from "./Flower";
+import { sizeWithin, widthOf } from "./figures";
 import { Count } from "./Rows";
 import { useSqueeze } from "./press";
 import { leaf } from "./shape";
 import { springOf } from "./spring";
-import { L, LeafIcon } from "./text";
+import { L, LeafIcon, useLetters } from "./text";
 
 export type BarTab = { key: string; label: string; icon: string; count?: number; testID?: string };
 /** `classic`: words under the icons. `compact`: icons alone, lower. `orb`: the same bar on the dark of the leaf. */
@@ -39,6 +40,8 @@ export function LeafBar({ tabs, active, onChange, flower, inset = 0, kind = "cla
   const c = useLeaf(), reduced = useReduceMotion(), { width } = useWindowDimensions();
   const m = measures(kind, width), [wide, setWide] = useState(0), [words, setWords] = useState<Record<string, number>>({});
   const half = Math.ceil(tabs.length / 2), slot = wide ? (wide - 12 - m.wide) / Math.max(1, tabs.length) : 0;
+  // A place of the bar is read whole, with large letters on a narrow phone as well.
+  const letters = Math.min(useLetters(), 1.25 * (useUITheme().textScale ?? 1)), sized = (word: string, room: number) => (room > 0 ? sizeWithin(widthOf(word), room, 12, letters) : 12);
   const index = tabs.findIndex((tab) => tab.key === active), orb = kind === "orb", compact = kind === "compact";
   // Places run from the right; the flower stands between the two halves.
   const leftOf = (i: number) => wide - 6 - (i + 1) * slot - (i >= half ? m.wide : 0);
@@ -82,7 +85,7 @@ export function LeafBar({ tabs, active, onChange, flower, inset = 0, kind = "cla
                   <>
                     {pressed && !on && <View style={[{ position: "absolute", top: 4, bottom: 4, width: Math.min(68, slot - 4), backgroundColor: orb ? "rgba(255,255,255,0.12)" : c.pressed }, leaf("key")]} />}
                     <LeafIcon name={tab.icon} size={24} color={on ? chosen : quiet} />
-                    {!compact && <L center selectable={false} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75} maxFontSizeMultiplier={1.25} size={12} weight={on ? 700 : 400} color={on ? chosen : quiet} style={{ lineHeight: undefined }}
+                    {!compact && <L center selectable={false} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75} maxFontSizeMultiplier={1.25} size={sized(tab.label, slot - 2)} weight={on ? 700 : 400} color={on ? chosen : quiet} style={{ lineHeight: undefined }}
                       onLayout={(event) => { const w = event.nativeEvent.layout.width; setWords((was) => (Math.abs((was[tab.key] ?? 0) - w) < 1 ? was : { ...was, [tab.key]: w })); }}>{tab.label}</L>}
                     {!!tab.count && <Count n={tab.count} ring={ground} style={{ position: "absolute", top: 1, right: "50%", marginRight: 7 }} />}
                   </>
@@ -96,7 +99,7 @@ export function LeafBar({ tabs, active, onChange, flower, inset = 0, kind = "cla
             style={{ position: "absolute", top: 0, left: circle.x - m.wide / 2, width: m.wide, height: m.rise + m.height - 6, alignItems: "center" }}>
             <Animated.View style={{ alignItems: "center", flex: 1, alignSelf: "stretch", justifyContent: "space-between", transform: [{ scale: press.scale }] }}>
               <DayFlower lit={flower.lit} size={m.flower} style={{ borderRadius: r }} />
-              {!compact && <L center selectable={false} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75} maxFontSizeMultiplier={1.25} size={12} color={quiet} style={{ lineHeight: undefined, marginBottom: 7 }}>{flower.label}</L>}
+              {!compact && <L center selectable={false} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75} maxFontSizeMultiplier={1.25} size={sized(flower.label, m.wide - 2)} color={quiet} style={{ lineHeight: undefined, marginBottom: 7 }}>{flower.label}</L>}
               {!!flower.count && <Count n={flower.count} ring={ground} style={{ position: "absolute", top: 2, right: "50%", marginRight: 16 }} />}
             </Animated.View>
           </Pressable>

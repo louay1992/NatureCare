@@ -5,7 +5,7 @@ import React from "react";
 import { Platform, Text, View } from "react-native";
 import * as Haptics from "expo-haptics";
 import { SwipeActions } from "@naturecare/ui/src/SwipeActions";
-import { L, LeafButton, LeafIcon, OrderRow, RoundButton, useLeaf, type NameParts } from "@naturecare/ui";
+import { L, LeafButton, LeafIcon, OrderRow, RoundButton, useLeaf, useThumbRow, type NameParts } from "@naturecare/ui";
 import { countAr, ORDERS } from "../domain/arabic";
 import { money as pounds, openStatuses } from "../domain/model";
 import { actOf, amountOf, linesOf, rowTone, take, type Act, type Known, type Line } from "../domain/stand";
@@ -42,7 +42,7 @@ export function OrderTag({ order, known, money, name, place, now, look, on, swip
   /** The customer he is on his way to. */ now?: boolean; look: TagLook; on: TagActions; swipes?: boolean;
   /** Only what stands under the name is left out. */ quiet?: boolean; /** It has just left this list; its line stands until he goes on. */ gone?: boolean; testID?: string; children?: React.ReactNode;
 }) {
-  const c = useLeaf(), dense = look.density === "dense", roomy = look.density === "comfortable", open = openStatuses.includes(order.status);
+  const c = useLeaf(), flexDirection = useThumbRow(), dense = look.density === "dense", roomy = look.density === "comfortable", open = openStatuses.includes(order.status);
   const amount = amountOf(order, known, figures), tone = now ? "now" : gone && order.status !== "delivered" ? "off" : rowTone(order, known), act = actOf(order, known), stop = take(order, known.reply).kind === "stop";
   const lines = quiet || gone ? [] : linesOf(order, { ...known, note: roomy && look.note }, figures), away = order.status === "in_delivery" && !stop && !gone, id = testID ?? "order-" + order.id;
   const tap = () => { if (look.haptics && Platform.OS !== "web") void Haptics.selectionAsync().catch(() => {}); };
@@ -59,7 +59,7 @@ export function OrderTag({ order, known, money, name, place, now, look, on, swip
       extra={!dense && (roomy || look.items) ? <L size={14} color={c.muted} numberOfLines={roomy ? 3 : 2} style={{ marginTop: 2 }}>{products(order)}</L> : undefined}>
       {children}
       {roomy && !gone && (
-        <View style={{ flexDirection: "row-reverse", alignItems: "center", gap: 8, marginTop: 4 }}>
+        <View style={{ flexDirection, alignItems: "center", gap: 8, marginTop: 4 }}>
           {act ? <LeafButton label={act.label} icon={act.icon} size="small" kind={now ? "main" : "second"} disabled={known.saving || (look.readonly && !["stopped", "receipt", "offer"].includes(act.key))} busy={known.saving} onPress={() => on.onAct(order, act)} testID={"tag-act-" + order.id} style={{ flex: 1 }} /> : <View style={{ flex: 1 }} />}
           {call && phone}
           {more}

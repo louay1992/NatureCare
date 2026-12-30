@@ -133,21 +133,16 @@ function Density() {
 function Shows({ solo }: { solo?: boolean }) {
   const { draft } = useDesk(), size = draft.cardDensity, name = `«${choiceNames.cardDensity[size]}»`, inside = `داخل الطلب في ${name}`, dense = size === "dense";
   return (
-    <Block title="ما تعرضه البطاقة" keys={["cardAddress", "cardNote", "cardContacts", "cardItems", "cards"]}>
+    <Block title="ما تعرضه البطاقة" keys={["cardAddress", "cardNote", "cardContacts", "cardItems"]}>
       <Rows ground>
         <Toggle k="cardAddress" title="العنوان" {...(dense ? { shown: false, disabled: true, note: inside } : null)} />
         <Toggle k="cardNote" title="ملاحظة الطلب" {...(size === "comfortable" ? null : { shown: false, disabled: true, note: inside })} />
         <Toggle k="cardContacts" title="زر الاتصال" {...(dense ? { shown: false, disabled: true, note: inside } : null)} />
         <Toggle k="cardItems" title="المنتجات" {...(dense ? { shown: false, disabled: true, note: inside } : size === "comfortable" ? { shown: true, disabled: true, note: `ظاهرة دائماً في ${name}` } : null)} />
-        <Folded />
       </Rows>
       {solo && <Lines n={1} />}
     </Block>
   );
-}
-function Folded() {
-  const { draft, set, changed } = useDesk(), open = draft.cards === "detailed";
-  return <Row title="تفاصيل المنتجات مفتوحة" note={open ? "تظهر مع البطاقة دون لمسة" : "تفتحها بلمسة على البطاقة"} dot={changed.has("cards") ? UNSAVED : undefined} mark="switch" on={open} onPress={() => set({ cards: open ? "compact" : "detailed" })} />;
 }
 function Lines({ n }: { n: number }) {
   const { draft } = useDesk();
@@ -181,7 +176,7 @@ function Quick() {
   const { draft } = useDesk();
   return (
     <Block title="أول إجراء عند الضغط المطوّل" keys={["quickAction"]} note={`الضغط المطوّل على بطاقة لم تُؤكَّد يبدأ بـ «${choiceNames.quickAction[draft.quickAction]}».`}>
-      <Pick k="quickAction" label="أول إجراء عند الضغط المطوّل" items={[{ key: "log", label: "سجّل رده", name: "سجّل رد الزبون" }, { key: "whatsapp", label: "واتساب", name: "رسالة واتساب" }, { key: "page", label: "رابط الطلب", name: "أرسل رابط الطلب" }]} />
+      <Pick k="quickAction" label="أول إجراء عند الضغط المطوّل" items={[{ key: "log", label: "رده", name: "رد الزبون وسجله" }, { key: "whatsapp", label: "واتساب", name: "رسالة واتساب" }, { key: "page", label: "رابط الطلب", name: "أرسل رابط الطلب" }]} />
     </Block>
   );
 }
@@ -193,9 +188,9 @@ const layouts: { key: OrderLayout; label: string; name: string }[] = [{ key: "ar
 const layoutSaid: Record<OrderLayout, string> = { area: "حسب المنطقة", single: "بطاقات فقط", joined: "عرض مجمّع" };
 function Lenses() {
   const { draft, set, changed } = useDesk(), c = useLeaf(), lenses = parseLenses(draft.lenses), [open, setOpen] = useState<LensKey | null>(null);
-  const original = serializeLenses(lenses) === serializeLenses(defaultLenses) && !draft.manualOrders && !draft.areaOrder && !draft.statusOrder;
+  const original = serializeLenses(lenses) === serializeLenses(defaultLenses) && !draft.manualOrders && !draft.areaOrder;
   return (
-    <Block title="ترتيب كل قائمة وشكلها" keys={lensKeys.map((key) => "lens:" + key).concat("manualOrders", "areaOrder", "statusOrder")}>
+    <Block title="ترتيب كل قائمة وشكلها" keys={lensKeys.map((key) => "lens:" + key).concat("manualOrders", "areaOrder")}>
       <Rows ground testID="lens-preferences">
         {lensKeys.map((key) => {
           const lens = lenses[key], shape = orderLayout(lens), on = open === key, sort = sortChoices[key].find((x) => x.key === lens.sort)?.label ?? "";
@@ -223,7 +218,7 @@ function Lenses() {
           );
         })}
       </Rows>
-      {!original && <LeafButton kind="text" size="small" icon="undo" label="أعد كل القوائم إلى ترتيبها الأصلي" onPress={() => set({ lenses: serializeLenses(defaultLenses), manualOrders: "", areaOrder: "", statusOrder: "" })} style={{ marginTop: 6 }} />}
+      {!original && <LeafButton kind="text" size="small" icon="undo" label="أعد كل القوائم إلى ترتيبها الأصلي" onPress={() => set({ lenses: serializeLenses(defaultLenses), manualOrders: "", areaOrder: "" })} style={{ marginTop: 6 }} />}
     </Block>
   );
 }

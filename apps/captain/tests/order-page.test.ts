@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { billOf, changeBox, custodyOf, custodySay, historyWord, payName, replyWord } from "../src/domain/order-page.ts";
+import { billOf, changeBox, custodyOf, custodySay, decisionWord, historyWord, payName, replyWord } from "../src/domain/order-page.ts";
 import type { Order } from "../src/domain/types.ts";
 
 const order = (over: Record<string, unknown> = {}) => ({ id: "a", order_no: 48, status: "in_delivery", total: 87500, items_total: 67500, delivery_fee: 20000, payment_method: "cash", payment_status: "due", fulfillment_type: "delivery", order_items: [], ...over }) as unknown as Order;
@@ -55,4 +55,15 @@ test("an edit he has not seen: who, when, what, and why", () => {
 test("one step of its history, in words", () => {
   assert.equal(historyWord("in_delivery"), "قيد التوصيل");
   assert.equal(historyWord("something_new"), "تحديث على الطلب");
+});
+
+test("a question to the administration stands on the order's page until its answer is read", () => {
+  const now = Date.parse("2026-12-30T12:00:00Z"), ask = { id: "d", order_id: "o", reason: "price" as const, note: "الزبون يقول غير هذا", status: "open" as const, seen: true, created_at: "2026-12-30T11:50:00Z" };
+  assert.equal(decisionWord(undefined, now), null);
+  assert.deepEqual(decisionWord(ask, now), { title: "قرار الإدارة مطلوب: المبلغ أو السعر", text: "أُرسل قبل 10 دقائق، ولم يصل رد بعد.", stands: true });
+  const answered = { ...ask, status: "answered" as const, answer: "أبقِ المبلغ كما هو", seen: false };
+  assert.deepEqual(decisionWord(answered, now), { title: "ردّت الإدارة", text: "أبقِ المبلغ كما هو", stands: true });
+  // Once he has read it, it is no longer in his way; the row below still opens it.
+  assert.equal(decisionWord({ ...answered, seen: true }, now)!.stands, false);
+  assert.equal(decisionWord({ ...answered, status: "closed" as const, answer: null }, now)!.text, "أُغلق السؤال دون رد مكتوب.");
 });

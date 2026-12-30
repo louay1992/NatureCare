@@ -3,7 +3,7 @@
 import React, { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { BackHandler, Modal, View, useWindowDimensions } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { DewButton, Field, L, LeafIcon, Lit, Name, PageFrameProvider, RoundButton, Row, SkeletonBlock, SkeletonRegion, Stub, leaf, useGutter, useLeaf, useLetters, usePageFrame, widthOf, type FieldProps, type Frame } from "@naturecare/ui";
+import { DewButton, Field, L, LeafIcon, Lit, Name, PageFrameProvider, RoundButton, Row, SkeletonBlock, SkeletonRegion, Stub, leaf, useGutter, useLeaf, useLetters, usePageFrame, useThumbRow, widthOf, type FieldProps, type Frame } from "@naturecare/ui";
 import { parseAmount } from "../domain/invest-deposits";
 import { figureParts, type RowTone, type RowWords } from "../domain/shipping-desk";
 import { familyPicture } from "./familyPicture";
@@ -29,7 +29,7 @@ export type ParcelRowProps = {
 };
 /** One parcel, one line of the page: its number, who and where, what to do with it, and why. */
 export function ParcelRow({ no, name, place, words, items, dense, testID, label, onPress, onLongPress, onCall, onMore, acts, onMatch, match, matchID }: ParcelRowProps) {
-  const c = useLeaf(), ink = useInk(), { width } = useWindowDimensions(), gap = width <= 345 ? 8 : width <= 374 ? 11 : 14, under = 58 + gap;
+  const c = useLeaf(), ink = useInk(), flexDirection = useThumbRow(), { width } = useWindowDimensions(), gap = width <= 345 ? 8 : width <= 374 ? 11 : 14, under = 58 + gap;
   const [first, rest] = words.say.text.startsWith("اتصل به، ") ? ["اتصل به، ", words.say.text.slice(9)] : [words.say.text, ""];
   // The round key beside the words already says «phone».
   const calls = !dense && !acts && !!onCall, icon = calls && words.say.icon === "phone" ? "" : words.say.icon;
@@ -57,7 +57,7 @@ export function ParcelRow({ no, name, place, words, items, dense, testID, label,
         </Lit>
         {calls ? <RoundButton icon="phone" label={`اتصل بـ${name}`} onPress={onCall} box /> : !dense && !acts && !!onMore && <RoundButton icon="more" label={`إجراءات الطلب ${no}`} onPress={onMore} quiet />}
       </View>
-      {!dense && !!acts && <View style={[row, { gap: 8, marginRight: under, marginTop: -3, marginBottom: 11 }]}>{acts}</View>}
+      {!dense && !!acts && <View style={[row, { flexDirection, gap: 8, marginRight: under, marginTop: -3, marginBottom: 11 }]}>{acts}</View>}
       {!!onMatch && (
         <Lit testID={matchID} accessibilityRole="button" accessibilityLabel="شحنة مطابقة متاحة، اضغط لاستبدال المستلم" onPress={onMatch} style={[row, { gap: 7, minHeight: 48, marginTop: acts ? -10 : -12, marginRight: under }]}>
           <LeafIcon name="swap" size={17} color={c.info} /><L size={14} weight={600} color={c.info} style={{ flex: 1 }}>{match}</L>

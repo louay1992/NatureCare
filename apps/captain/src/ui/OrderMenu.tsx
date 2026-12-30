@@ -14,9 +14,10 @@ export type MenuActions = {
   call: (o: Order) => void; whatsapp: (o: Order) => void; map: (o: Order) => void; result: (o: Order) => void; act: (o: Order, act: Act) => void; open: (o: Order) => void;
   copy: (o: Order, what: "phone" | "address" | "amount" | "waybill") => void; pin: (o: Order) => void; eta: (o: Order) => void; plan: (o: Order) => void; remind: (o: Order) => void; postpone: (o: Order) => void; resume: (o: Order) => void; give: (o: Order) => void; decide: (o: Order) => void;
   edit: (o: Order) => void; payment: (o: Order, kind: "confirm" | "method") => void; revision: (o: Order) => void; sources: (o: Order) => void; stock: (o: Order) => void; message: (o: Order) => void; resolve: (o: Order) => void;
+  /** The page of the customer's reply, or the window that sends him the order's link. */ reply: (o: Order, start?: "whats") => void;
   track?: (o: Order) => void; reassign?: (o: Order) => void; pickup?: (o: Order) => void;
 };
-export type MenuFacts = { pinned: boolean; canPin: boolean; address: boolean; /** The customer sees his arrival on the order's page. */ eta: boolean; tracked: boolean; pickupDue: boolean; reminded: boolean; /** Opened from the order's own page. */ inside?: boolean };
+export type MenuFacts = { pinned: boolean; canPin: boolean; address: boolean; /** What he chose to stand first for an order that is not confirmed yet. */ first?: "log" | "whatsapp" | "page"; /** The customer sees his arrival on the order's page. */ eta: boolean; tracked: boolean; pickupDue: boolean; reminded: boolean; /** Opened from the order's own page. */ inside?: boolean };
 
 export function OrderMenu({ order: o, known, facts, on, readonly, phone, onClose }: { order: Order; known: Known; facts: MenuFacts; on: MenuActions; readonly: boolean; /** His number as he reads it. */ phone: string; onClose: () => void }) {
   const c = useLeaf(), open = openStatuses.includes(o.status) && !isShipping(o), can = open && !readonly && !known.saving, ship = isShipping(o), said = take(o, known.reply), act = actOf(o, known), missed = o.status === "no_answer" || o.status === "closed";
@@ -30,6 +31,8 @@ export function OrderMenu({ order: o, known, facts, on, readonly, phone, onClose
         {readonly && <Note icon="unavailable" tone="warn">بلا اتصال: تتصل وتفتح الخريطة، وما يغيّر الطلب ينتظر عودته.</Note>}
         {known.saving && <Note icon="hourglass" tone="warn">يُحفظ شيء على هذا الطلب الآن.</Note>}
         {said.kind === "stop" && <Note icon="info" tone="bad" title="لا تسلّم ولا تحصّل الآن" action={<LeafButton size="small" kind="second" label="افتح التفاصيل" onPress={go(() => on.resolve(o))} />}>{said.why}</Note>}
+        {!facts.inside && !!facts.first && <Rows><Row testID="menu-first" icon={{ log: "replyHistory", whatsapp: "wa", page: "share" }[facts.first]} title={{ log: "رد الزبون وسجله", whatsapp: "رسالة واتساب", page: "أرسل له رابط الطلب" }[facts.first]} note="لم يؤكد الزبون الطلب بعد"
+          onPress={go(() => (facts.first === "whatsapp" ? on.whatsapp(o) : on.reply(o, facts.first === "page" ? "whats" : undefined)))} /></Rows>}
         <Keys items={[
           !!o.customer_phone && { icon: "phone", label: "اتصال", onPress: go(() => on.call(o)), testID: "menu-call" },
           !!o.customer_phone && { icon: "wa", label: "واتساب", onPress: go(() => on.whatsapp(o)), testID: "menu-whatsapp" },

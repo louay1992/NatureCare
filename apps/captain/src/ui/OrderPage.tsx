@@ -4,7 +4,7 @@ import React, { useEffect, useRef, useState } from "react";
 import { View, type ScrollView } from "react-native";
 import { Bill, BillTotal, InPlace, isCustomerChannel, isTrustedCustomer, Keys, L, LeadKeys, LeadMoney, LeadSay, LeadWho, LeafButton, LeafPage, Note, PageScroll, PageTool, PaperPage, Row, Rows, Section, StateWord, Strip, useDew, useLeaf } from "@naturecare/ui";
 import { countAr, PIECES } from "../domain/arabic";
-import { billOf, changeBox, payName, replyWord } from "../domain/order-page";
+import { billOf, changeBox, decisionWord, payName, replyWord } from "../domain/order-page";
 import { canEditItems, canHandOff, isPrivate, isRestored } from "../domain/operations";
 import { adminPayment, awaitingPayment, canChangePayment, canOpenPayment, cashDue, fulfillmentNote, mapLink, openStatuses, phone as dialled, walletPaid } from "../domain/model";
 import { isFreeItem, orderOfferLine } from "../domain/offers";
@@ -107,7 +107,7 @@ function StopLead({ customer, onShowCustomer }: { customer: boolean; onShowCusto
 
 /** What the page of an order says before anything else: what stops it, what changed, what he must know, what is still open about it. */
 function Notices() {
-  const stop = useStop(), { order: o, known, go, readonly, now, money, hide, bag, bagged } = stop, live = openStatuses.includes(o.status), ship = isShipping(o), c = useLeaf(), can = live && !readonly, note = fulfillmentNote(o)?.trim();
+  const stop = useStop(), { order: o, known, go, readonly, now, money, hide, bag, bagged } = stop, live = openStatuses.includes(o.status), ship = isShipping(o), c = useLeaf(), can = live && !readonly, note = fulfillmentNote(o)?.trim(), asked = decisionWord(known.decision, now);
   const amount = (n: number) => (hide ? HIDDEN : money(n)), change = live ? changeBox(known.revision, amount, now) : null, ask = live && !ship ? askOf(known.reply) : undefined, twin = stop.twins.length ? stop.twins[0] : undefined, twinOrder = twin === undefined ? undefined : stop.mine(twin);
   const out: React.ReactNode[] = [], add = (key: string, node: React.ReactNode) => out.push(<React.Fragment key={key}>{node}</React.Fragment>);
   if (known.unsure) add("unsure", <UnsureNote />);
@@ -118,8 +118,10 @@ function Notices() {
   if (change || stop.moved) add("change", <View style={{ gap: 8 }}><ChangeNote />{!!change && !bagged.out && !readonly && <LeafButton kind="second" size="small" icon="check" label="اطّلعت على التعديل" disabled={stop.busy} onPress={() => void go.read().catch(() => {})} testID="order-seen" />}</View>);
   if (live && known.wait?.length) add("wait", <Note icon="hourglass" tone="warn" title="بانتظار توفّر المنتجات" action={<LeafButton kind="second" size="small" label="من أين تصل؟" onPress={go.sources} testID="order-sources" />}>منتجات هذا الطلب لم تصل إلى مستودعك.</Note>);
   else if (live && known.hold) add("hold", <Note icon="hourglass" tone="warn" title="مستودعك لا يغطي هذا الطلب" action={<LeafButton kind="second" size="small" label="اعرض ما ينقص" onPress={go.stock} testID="order-stock" />} />);
-  if (known.postpone && live) add("postpone", <Note icon="calendar" tone={isDue(known.postpone, now) ? "warn" : undefined} title={isDue(known.postpone, now) ? "حان موعده المؤجل" : "مؤجل لموعد متفق عليه"}>{timeOf(known.postpone.deliver_from ?? known.postpone.due_at, now)}</Note>);
+  if (known.postpone && live) add("postpone", <Note icon="calendar" tone={isDue(known.postpone, now) ? "warn" : undefined} title={isDue(known.postpone, now) ? "حان موعده المؤجل" : "مؤجل لموعد متفق عليه"} testID="order-postpone"
+    action={can && isDue(known.postpone, now) && <LeafButton kind="second" size="small" icon="calendar" label="غيّر موعده" disabled={stop.busy} onPress={go.postpone} />}>{timeOf(known.postpone.deliver_from ?? known.postpone.due_at, now)}</Note>);
   if (live && isDue(known.call, now)) add("call", <CallDue />);
+  if (live && asked?.stands) add("decision", <Note icon="msg" tone="info" title={asked.title} testID="order-decision" action={<LeafButton kind="second" size="small" label={known.decision!.status === "open" ? "تابع طلب القرار" : "اقرأ الرد"} onPress={go.decide} />}>{asked.text}</Note>);
   if (note) add("note", <Note icon="note" title={note} testID="order-note" />);
   if (twin !== undefined && live) add("twin", <Note icon="copy" tone="warn" title={`طلب مكرر برقم ${stop.twins.join("، ")}`} testID="order-duplicates" action={twinOrder && <LeafButton kind="second" size="small" label={`افتح الطلب ${twin}`} onPress={() => go.open(twinOrder)} />}>الهاتف نفسه والمنتجات نفسها. تأكّد من الزبون قبل التوصيل.</Note>);
   if (ask && ask !== "issue" && known.reply) add("ask", <Note icon={ask === "call" ? "phone" : ask === "ready" ? "checkc" : "calendar"} tone={ask === "ready" ? "good" : "warn"} title={askWords(known.reply, now)} testID="order-ask" action={!readonly && <View style={{ flexDirection: "row-reverse", flexWrap: "wrap", gap: 8 }}>

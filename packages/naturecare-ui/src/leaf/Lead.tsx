@@ -7,7 +7,7 @@ import { Amount } from "./Amount";
 import { SvgXml } from "react-native-svg";
 import { DewButton, LeafButton, type LeafButtonProps } from "./Button";
 import { useLeaf } from "./colors";
-import { useRoom } from "./frame";
+import { useRoom, useThumbRow } from "./frame";
 import { useUITheme } from "../theme";
 import { POUNDS, sizeInLines, sizeWithin, tied, widthOf } from "./figures";
 import { useDew } from "./Ground";
@@ -110,9 +110,9 @@ export function LeadTitle({ title, text, testID }: { title: string; text?: strin
 
 /** What comes next, on ivory, and beside it the one act he may want before it. */
 export function LeadAct({ side, children, ...button }: LeafButtonProps & { side?: { icon: string; label: string; onPress: () => void; testID?: string; disabled?: boolean } | null; children?: React.ReactNode }) {
-  const { low } = useLeadSizes();
+  const { low } = useLeadSizes(), flexDirection = useThumbRow();
   return (
-    <View style={[rtlRow, { gap: 12, paddingTop: low ? 12 : 18, alignItems: "center" }]}>
+    <View style={{ flexDirection, gap: 12, paddingTop: low ? 12 : 18, alignItems: "center" }}>
       <LeafButton kind="ivory" size="large" {...button} style={[{ flex: 1 }, button.style]} />
       {!!side && <DewButton icon={side.icon} label={side.label} onPress={side.onPress} testID={side.testID} disabled={side.disabled} size={62} />}
       {children}

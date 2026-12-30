@@ -2,6 +2,7 @@
 import { createContext, useContext, useEffect, useMemo, useRef } from "react";
 import { useWindowDimensions, type NativeScrollEvent, type NativeSyntheticEvent } from "react-native";
 import type { GroundTone } from "./Ground";
+import { useUITheme } from "../theme";
 
 /** Where a page stood when he left it. */
 export type Kept = { read: () => number; keep: (y: number) => void };
@@ -30,6 +31,9 @@ export function useRoom() {
   const window = useWindowDimensions(), { rail = 0, width = window.width } = useContext(PageFrame);
   return { height: window.height, fontScale: window.fontScale, width: width - rail };
 }
+
+/** The direction of a row of acts whose main one stands under the thumb of the hand that holds the phone. */
+export const useThumbRow = () => (useUITheme().hand === "left" ? "row" as const : "row-reverse" as const);
 
 /** What a page of the bar tells the leaf under it. A page that lies over the places brings its own leaf. */
 export function useShellTone(tone: GroundTone) {

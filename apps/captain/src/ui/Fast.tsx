@@ -2,7 +2,7 @@
 // offers, the offer that waits for his answer, or the fast order that is his now, with the time that is left.
 import React, { useEffect, useEffectEvent, useState } from "react";
 import { View } from "react-native";
-import { Bill, BillTotal, Chip, L, LeafButton, LeafCard, LeafDial, LeafPage, LeadMoney, LeadTitle, LeadWho, LeafScreen, Mark, Note, Row, Rows, Section, Squeeze, leaf, useDew, useLeaf, useLetters, useRoom } from "@naturecare/ui";
+import { Bill, BillTotal, Chip, L, LeafButton, LeafCard, LeafDial, LeafPage, LeadMoney, LeadTitle, LeadWho, LeafScreen, Mark, Note, Row, Rows, Section, Squeeze, leaf, useDew, useLeaf, useLetters, useRoom, useThumbRow } from "@naturecare/ui";
 import { countAr, ORDERS, PIECES } from "../domain/arabic";
 import { deadlineOf, fastPay, leftOf, pressure, timer, type FastJob } from "../domain/fast";
 import { clock } from "../domain/operations34";
@@ -156,7 +156,7 @@ export function FastOffer({ fast, id, order, near, hidden, money, onOrder, onSay
   const [said, setSaid] = useState(false), openIt = useEffectEvent((o: Order) => onOrder(o));
   // What he has just accepted is his: the offer gives way to the page of the order.
   useEffect(() => { if (said && order) openIt(order); }, [said, order]);
-  const [show, setShow] = useState(false), [last, setLast] = useState<FastJob>(), found = fast.job(id), job = found ?? last, dew = useDew(), { width } = useRoom(), c = useLeaf();
+  const [show, setShow] = useState(false), [last, setLast] = useState<FastJob>(), found = fast.job(id), job = found ?? last, dew = useDew(), { width, height } = useRoom(), c = useLeaf(), thumb = useThumbRow(), low = height < 480;
   if (found && found !== last) setLast(found);
   const open = found?.phase === "offered" && !order, left = useLeft(open ? found.reply : undefined, fast.offset);
   // It stands here with its own buttons, so no card rings over it.
@@ -182,8 +182,8 @@ export function FastOffer({ fast, id, order, near, hidden, money, onOrder, onSay
           </View>
         </View>
       </View>}
-      foot={<View style={{ gap: 4 }}>
-        <LeafButton testID="fast-accept" icon="flash" label="اقبل العرض" busy={fast.busy === "accept"} disabled={!!fast.busy || !left || fast.disabled} onPress={() => void fast.run("accept", { order: id, note: undefined }).then((ok) => { if (ok) { setSaid(true); onSay(`الطلب ${job.number} معك. انطلق به قبل ${clock(job.start)}`); } })} />
+      foot={<View style={low ? { flexDirection: thumb, alignItems: "center", gap: 10 } : { gap: 4 }}>
+        <LeafButton testID="fast-accept" style={low ? { flex: 1 } : undefined} icon="flash" label="اقبل العرض" busy={fast.busy === "accept"} disabled={!!fast.busy || !left || fast.disabled} onPress={() => void fast.run("accept", { order: id, note: undefined }).then((ok) => { if (ok) { setSaid(true); onSay(`الطلب ${job.number} معك. انطلق به قبل ${clock(job.start)}`); } })} />
         <LeafButton testID="fast-decline" kind="text" label="أعتذر عنه" busy={fast.busy === "decline"} disabled={!!fast.busy || fast.disabled} onPress={() => void fast.run("decline", { order: id, note: undefined }).then((ok) => { if (ok) { onSay("اعتذرت عن العرض، وتبحث الإدارة عن كابتن آخر"); onClose(); } })} />
       </View>}>
       {fast.disabled && <Note icon="unavailable" tone="warn" title="بلا اتصال، فلا يصل قبولك الآن" style={{ marginBottom: 12 }}>المهلة تمضي عند الإدارة.</Note>}

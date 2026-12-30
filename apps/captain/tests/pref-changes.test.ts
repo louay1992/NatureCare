@@ -54,10 +54,10 @@ test("the volume key as the scan trigger is on by default, and turning it off re
   assert.equal(sectionOf("scanVolumeKey"), "delivery");
 });
 
-test("the packing bubble is gone: its side is no setting any more, and an older saved file still opens", () => {
-  assert.equal(normalizePreferences({ basketSide: "right", basketView: "progress" }).basketSide, "right");
-  assert.equal(sectionOf("basketSide"), undefined);
-  assert.deepEqual(draftChanges(defaults, { ...defaults, basketSide: "right" as const }, prefFields), []);
+test("what is no setting any more leaves an older saved file, and the file still opens", () => {
+  const older = normalizePreferences({ basketSide: "right", basketY: 0.4, cards: "detailed", sort: "oldest", groupArea: true, statusOrder: "assigned", hand: "left" });
+  assert.deepEqual(Object.keys(older).sort(), Object.keys(defaults).sort());
+  assert.equal(older.hand, "left");
 });
 
 test("the packing by product has two shapes; the third one of older files is the list", () => {

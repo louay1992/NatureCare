@@ -3,6 +3,7 @@ import test from "node:test";
 import {
   checkWatch,
   draftText,
+  firstAct,
   replyClock,
   replySay,
   replyStamp,
@@ -139,4 +140,16 @@ test("the customer's answer says what the captain does now", () => {
   assert.deepEqual([said({ approval: "confirmed", decision_at: last }).tone, said({ approval: "confirmed", decision_at: last }).title], ["good", "أكّد الزبون الطلب"]);
   assert.equal(said({ decision_at: last }).title, "تأكيد هاتفي موثّق");
   assert.equal(said({ approval: "resolved", resolved_at: end }).title, "حُلّ الاعتراض");
+});
+
+// «أول إجراء عند الضغط المطوّل»: only for an order whose customer has not answered yet, and only what can be done with it now.
+test("the act he chose stands first in the menu of an order its customer has not confirmed", () => {
+  const order = { status: "assigned", customer_phone: "0900000000" } as Parameters<typeof firstAct>[0];
+  assert.deepEqual((["log", "whatsapp", "page"] as const).map((quick) => firstAct(order, reply, quick)), ["log", "whatsapp", "page"]);
+  assert.equal(firstAct(order, { ...reply, can_share: false }, "page"), "log", "a link that cannot be sent leaves the reply and its log");
+  assert.equal(firstAct({ ...order, status: "in_delivery" }, reply, "page"), "log", "a link belongs to a new order");
+  assert.equal(firstAct({ ...order, customer_phone: "" }, reply, "whatsapp"), "log", "nobody to write to");
+  for (const said of [undefined, { ...reply, approval: "confirmed" as const }, { ...reply, approval: "dispute" as const }, { ...reply, approval: "resolved" as const }, { ...reply, review: true }])
+    assert.equal(firstAct(order, said, "log"), undefined);
+  for (const status of ["delivered", "cancelled", "returned"]) assert.equal(firstAct({ ...order, status } as typeof order, reply, "log"), undefined);
 });

@@ -32,7 +32,7 @@ export const settings: Setting[] = [
   one("haptics", "touch", "الاهتزاز عند اللمس", "هزاز رجاج", "haptics"),
   one("sounds", "touch", "أصوات خدمات الاتصالات", "صوت نغمة", "telecomSounds"),
   one("density", "cards", "حجم البطاقة", "كثافة مريح متوازن مكثف كشف عدد الطلبات", "cardDensity"),
-  one("shows", "cards", "ما تعرضه البطاقة", "عنوان شارع ملاحظة زر اتصال منتجات اصناف كمية مطوية مفتوحة", "cards", "cardAddress", "cardNote", "cardContacts", "cardItems"),
+  one("shows", "cards", "ما تعرضه البطاقة", "عنوان شارع ملاحظة زر اتصال منتجات اصناف كمية", "cardAddress", "cardNote", "cardContacts", "cardItems"),
   one("swipe", "cards", "سحب البطاقة", "سحب اتصال حالة سريع خاطف", "swipeOrder", "swipeFast"),
   one("hand", "cards", "اليد التي تمسك بها الهاتف", "يمين يسار يمنى يسرى اعسر", "hand"),
   one("quick", "cards", "أول إجراء عند الضغط المطوّل", "اختصار تأكيد واتساب صفحة سجل رابط", "quickAction"),
