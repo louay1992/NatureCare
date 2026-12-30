@@ -77,7 +77,7 @@ function Sheet({ tone }: { tone: GroundTone }) {
   const picture = c.art === "flat" ? undefined : leafArt?.ground[tone || (c.art === "coast" ? "coast" : "leaf")];
   return (
     <View style={[StyleSheet.absoluteFill, { backgroundColor: groundOf(c, tone), overflow: "hidden" }]} onLayout={(event) => setWide(event.nativeEvent.layout.width)}>
-      {!!picture && <Image source={picture} fadeDuration={0} resizeMode="stretch" accessible={false} style={{ position: "absolute", left: 0, top: 0, width: wide, height: wide * RATIO }} />}
+      {!!picture && <Image source={picture} fadeDuration={0} resizeMode="stretch" style={{ position: "absolute", left: 0, top: 0, width: wide, height: wide * RATIO }} />}
       {/* At night the leaf is the same one in less light. */}
       {!!picture && c.dark && <View style={[StyleSheet.absoluteFill, { backgroundColor: "#000000", opacity: tone ? 0.28 : 0.38 }]} />}
     </View>

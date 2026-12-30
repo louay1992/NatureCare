@@ -6,11 +6,11 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { AccessibilityInfo, Linking, Platform, View, type ScrollView } from "react-native";
 import * as Haptics from "expo-haptics";
 import * as Clipboard from "expo-clipboard";
-import { L, LeafButton, LeafPage, MoneyLead, Note, NumberLead, OrderRow, PageScroll, PaperPage, Reaches, Row, Rows, Section, Story, Strip, useLeaf } from "@naturecare/ui";
+import { L, LeafButton, LeafPage, MoneyLead, Note, NumberLead, OrderRow, PageScroll, PaperPage, Reaches, Row, Rows, Section, Story, Strip, tied, useLeaf } from "@naturecare/ui";
 import { api, NetworkError } from "../services/api";
 import { phone } from "../domain/model";
 import { clubChanged, clubChanges, clubCounts, clubRefusal, clubRows, clubStages, clubStory, deliveryOutcome, rewardKind, rewardKinds, type ClubFilter, type ClubRefusal, type ClubRewardTask } from "../domain/club";
-import { calledBy, keepNumbers, toWhom } from "../domain/money-view";
+import { calledBy, toWhom } from "../domain/money-view";
 import type { Preferences } from "../domain/preferences";
 import { HoldToConfirm } from "./DeliveryConfirm";
 import { InnerPages } from "./InnerPages";
@@ -20,7 +20,7 @@ import { call } from "./WithdrawalPages";
 
 const native = Platform.OS !== "web", BRAND = "NatureCare Plus", still = () => {};
 const https = (url?: string | null) => (url && /^https:\/\/[^\s]+$/i.test(url) ? url : "");
-const placeOf = (t: ClubRewardTask) => keepNumbers([t.area || t.province, t.address].filter(Boolean).join("، "));
+const placeOf = (t: ClubRewardTask) => tied([t.area || t.province, t.address].filter(Boolean).join("، "));
 const pictureOf = (t: ClubRewardTask) => ({ image: https(t.image_url) ? { uri: https(t.image_url) } : undefined, icon: rewardKinds[rewardKind(t)].icon });
 
 export function ClubRewards({ prefs, currency, readonly, onBusy, onChanged }: {
@@ -159,7 +159,7 @@ function GiftPage({ task, mine, prefs, currency, readonly, busy, refusal, refusa
       <View style={{ gap: 12 }}>
         {!!refusal && (
           <Note testID="club-refusal" icon={stale ? "edit" : "unavailable"} tone={warn ? "warn" : "bad"} alert title={refusal.title}>
-            {stale && <L testID="club-changed-fields" weight={700}>{changed.length ? keepNumbers(clubChanged(task, changed, currency).join("\n")) : "تغيّرت تفاصيلها لدى الإدارة."}</L>}
+            {stale && <L testID="club-changed-fields" weight={700}>{changed.length ? tied(clubChanged(task, changed, currency).join("\n")) : "تغيّرت تفاصيلها لدى الإدارة."}</L>}
             <L>{refusal.detail}</L>
           </Note>
         )}

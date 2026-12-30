@@ -6,6 +6,7 @@ const { chromium } = require("playwright");
 const fs = require("node:fs/promises");
 const path = require("node:path");
 const http = require("node:http");
+const { dressPrefs } = require("./pref-steps.cjs");
 
 const variants = {
   "390-cedar": { width: 390, theme: "cedar", full: true },
@@ -206,16 +207,7 @@ const variants = {
       await page.getByTestId("login-phone").fill("0991234567"); await page.getByTestId("login-password").fill("fixture-password"); await page.getByTestId("login-submit").click();
       await page.getByTestId("dashboard-screen").waitFor({ timeout: 20000 });
       if (v.theme !== "cedar" || v.font) {
-        await page.getByTestId("tab-account").click();
-        await page.getByTestId("account-preferences").click();
-        await page.getByTestId("pref-sections").waitFor();
-        if (v.theme !== "cedar") await page.getByTestId("theme-" + v.theme).click();
-        if (v.font) await page.getByRole("radio", { name: "حجم النص كبير", exact: true }).click();
-        await page.getByTestId("changes-bar").getByRole("button", { name: "مراجعة التغييرات", exact: true }).click();
-        await page.getByTestId("prefs-review-apply").click();
-        await page.getByTestId("prefs-review").waitFor({ state: "detached" });
-        await page.getByRole("button", { name: /^رجوع إلى / }).first().click();
-        await page.getByTestId("pref-sections").waitFor({ state: "detached" });
+        await dressPrefs(page, v);
         await page.getByTestId("tab-home").click();
       }
       // «حسابي»: one total, two balances, and the way into «الشحن والتسوية».
@@ -312,9 +304,8 @@ const variants = {
         await screen.getByRole("button", { name: "رجوع إلى حسابي", exact: true }).click();
         await page.getByTestId("custody-scope-shipping").waitFor(); await shot("18-back-to-account");
         await page.getByTestId("open-hub").click();
-        await page.getByRole("button",{name:"العمليات المالية",exact:true}).click();
         await page.getByTestId("hub-shipping-accounts").click();
-        await screen.getByRole("button", { name: "رجوع إلى الأقسام", exact: true }).click();
+        await screen.getByRole("button", { name: "رجوع إلى كل الأقسام", exact: true }).click();
         await page.getByTestId("hub-shipping-accounts").waitFor(); await shot("19-back-to-hub");
         // A hidden balance hides every amount, in the lists and in the payment being recorded.
         await page.getByTestId("tab-account").click(); await page.getByTestId("toggle-amounts").click();

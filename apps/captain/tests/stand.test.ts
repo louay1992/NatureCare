@@ -99,3 +99,11 @@ test("the same building is the same area, street and building; an order without 
   assert.deepEqual(sameBuilding(list[0], list).map((o) => o.order_no), [2]);
   assert.deepEqual(sameBuilding(list[4], list), []);
 });
+
+test("a fast order says its own time in its row, and only «توصيل سريع» while the time is not known", () => {
+  const o = order(1), line = (known: object) => linesOf(o, known, money).find((l) => l.key === "express");
+  assert.equal(line({ express: "rapid", fast: "سريع، سلّمه قبل 5:20 م" })?.text, "سريع، سلّمه قبل 5:20 م");
+  assert.equal(line({ express: "rapid" })?.text, "توصيل سريع");
+  assert.equal(line({ fast: "انتهت مهلة السريع" })?.text, "انتهت مهلة السريع", "it is said after the phase has changed too");
+  assert.equal(line({}), undefined);
+});

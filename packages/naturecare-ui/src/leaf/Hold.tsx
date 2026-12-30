@@ -58,7 +58,7 @@ export function HoldButton({ label, note, busyLabel, seconds = 3, icon = "checkc
       style={[{ minHeight: 68, overflow: "hidden", backgroundColor: ground, justifyContent: "center", paddingHorizontal: 20, paddingVertical: 8, boxShadow: locked ? undefined : glow(ground) }, leaf("hold")]}>
       <Animated.View pointerEvents="none" style={{ position: "absolute", left: from.x - reach, top: from.y - reach, width: reach * 2, height: reach * 2, borderRadius: reach, backgroundColor: onLeaf && !danger ? "rgba(10,74,36,0.16)" : "rgba(255,255,255,0.24)", transform: [{ scale: fill.interpolate({ inputRange: [0, 1], outputRange: [0.001, 1] }) }] }} />
       <View style={[rtlRow, { gap: 10, justifyContent: "center" }]}>
-        {busy ? <Waiting color={ink} /> : <LeafIcon name={icon} size={24} color={ink} />}
+        {busy ? <Waiting color={ink} /> : !!icon && <LeafIcon name={icon} size={24} color={ink} />}
         <View style={{ flexShrink: 1, minWidth: 0 }}>
           <L selectable={false} center weight={700} size={17} color={ink}>{busy ? busyLabel ?? label : label}</L>
           <L selectable={false} center size={13} color={ink} style={{ opacity: 0.94 }}>{says}</L>

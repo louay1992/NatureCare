@@ -1,24 +1,21 @@
 // 3.7 order lenses and the delivery plan (owner's request, 1 December 2026):
 //   - LensSheet: how one order state is shown — grouped by area (on by default where orders are worked on) and one
 //     sort among choices that make sense for that state, with a live preview of the first orders before applying.
-//   - PlanSheet: when a delivery starts (or from the card later), a private note and an optional planned time, read
-//     in Arabic-Indic digits («المزة · ٤:١٥ م»), with a preview of the card badge.
 //   - HoldToArrange: hold two seconds to start arranging; a small hint with a filling ring and a countdown sits above
 //     the finger, and letting go early leaves nothing behind.
 //   - ArrangePanel: the captain's own order of orders, area groups or state chips — by drag and drop (finger 1:1 on
 //     the UI thread, neighbours make room, a spring settles the drop) or by arrows, as chosen in his preferences.
 // Every motion settles at once when motion is reduced; every gesture has a tap alternative (arrows).
-import { planDraftKey } from "../domain/plan-draft";
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { Animated as RNAnimated, Easing, Platform, Pressable, ScrollView, TextInput, useWindowDimensions, View } from "react-native";
+import { Animated as RNAnimated, Easing, Platform, Pressable, useWindowDimensions, View } from "react-native";
 import { LANDING_GRACE, landRun, ease } from "@naturecare/ui";
 import Animated, { Easing as REasing, cancelAnimation, useAnimatedProps, useAnimatedStyle, useSharedValue, withSpring, withTiming } from "react-native-reanimated";
 import { scheduleOnRN } from "react-native-worklets";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import Svg, { Circle } from "react-native-svg";
-import * as Haptics from "expo-haptics";
-import { Button, FlexSwitch, Icon, Sheet, StatusBadge, Text, UiContext, useMotion, useTheme } from "./primitives";
+import { Button, FlexSwitch, Icon, Sheet, Text, UiContext, useMotion, useTheme } from "./primitives";
 import { useAnimatedValue } from "./animation";
+import { useTick } from "./tick";
 import {
   applyLens, defaultLenses, lensLabels, planBadge, planTime, sortChoices, toHindi,
   type Lens, type LensContext, type LensKey, type SortKey,
@@ -28,13 +25,6 @@ import type { Order } from "../domain/types";
 const native = Platform.OS !== "web";
 const RingCircle = Animated.createAnimatedComponent(Circle);
 
-function useTick() {
-  const { prefs } = React.useContext(UiContext);
-  return (kind: "select" | "success" = "select") => {
-    if (!prefs.haptics || !native) return;
-    void (kind === "success" ? Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success) : Haptics.selectionAsync()).catch(() => {});
-  };
-}
 
 /** The plan badge on a card in delivery: «المزة · ٤:١٥ م»; late turns it amber with «متأخر ٢٠ د». */
 export function PlanBadge({ order, now, onPress }: { order: Pick<Order, "captain_note" | "captain_eta">; now?: number; onPress?: () => void }) {
@@ -176,191 +166,6 @@ function Choice({ choice, on, onPress }: { choice: { key: SortKey; label: string
         <Icon name="checkc" size={20} color={colors.primary} />
       </RNAnimated.View>
     </Pressable>
-  );
-}
-
-const damascusHour = (d: Date) => Number(new Intl.DateTimeFormat("en-GB", { hour: "numeric", hourCycle: "h23", timeZone: "Asia/Damascus" }).format(d));
-const damascusMinute = (d: Date) => Number(new Intl.DateTimeFormat("en-GB", { minute: "numeric", timeZone: "Asia/Damascus" }).format(d));
-/** The next moment at hour:minute in Damascus (today, or tomorrow when it already passed more than an hour ago). */
-export function nextAt(hour24: number, minute: number, from = new Date()) {
-  const diff = ((hour24 - damascusHour(from)) * 60 + (minute - damascusMinute(from)));
-  const minutes = diff < -60 ? diff + 24 * 60 : diff;
-  const t = new Date(from.getTime() + minutes * 60000);
-  t.setSeconds(0, 0);
-  return t;
-}
-
-/** The private note and planned time of a delivery: at its start (with «تخطي») or later from the card. */
-type PlanProps = {
-  order: Order;
-  start: boolean;
-  area?: string | null;
-  recent: string[];
-  keepNote: (o:Order,text:string)=>void;
-  readNote:(key:string)=>string|undefined;
-  draftError:boolean;
-  onSave: (note: string, eta: string | null) => Promise<void>;
-  onSkip?: () => void;
-  onClose: () => void;
-};
-export function PlanSheet(props: PlanProps) {
-  return <PlanEditor key={planDraftKey(props.order)} {...props}/>;
-}
-function PlanEditor({order,start,area,recent,onSave,onSkip,onClose,keepNote,readNote,draftError}:PlanProps) {
-  const { colors, s } = useTheme();
-  const tick = useTick();
-  const key = planDraftKey(order);
-  const [offer, showOffer] = useState(true);
-  const draft = offer ? readNote(key) : undefined;
-  const [note, setNote] = useState(order.captain_note || "");
-  const changeNote = (value:string) => {
-    setNote(value);
-    showOffer(false);
-    keepNote(order,value===order.captain_note?"":value);
-  };
-  const initial = order.captain_eta ? new Date(order.captain_eta) : null;
-  const [mode, setMode] = useState<"none" | "30" | "60" | "120" | "custom">(initial ? "custom" : "none");
-  const [hour, setHour] = useState(() => { const h = initial ? damascusHour(initial) : (damascusHour(new Date()) + 1) % 24; return h % 12 || 12; });
-  const [minute, setMinute] = useState(() => (initial ? Math.round(damascusMinute(initial) / 5) * 5 % 60 : 0));
-  const [pm, setPm] = useState(() => (initial ? damascusHour(initial) : (damascusHour(new Date()) + 1) % 24) >= 12);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
-  // The preview reads from the moment the sheet opened; saving recomputes from the moment of saving.
-  const [opened] = useState(() => Date.now());
-  const etaAt = (base: number) => {
-    if (mode === "none") return null;
-    if (mode === "custom") return nextAt((hour % 12) + (pm ? 12 : 0), minute, new Date(base)).toISOString();
-    const t = new Date(base + Number(mode) * 60000);
-    t.setSeconds(0, 0);
-    t.setMinutes(Math.ceil(t.getMinutes() / 5) * 5);
-    return t.toISOString();
-  };
-  const eta = etaAt(opened);
-  const suggestions = useMemo(() => [...new Set([area, ...recent].filter((x): x is string => !!x && !!x.trim()))].slice(0, 6), [area, recent]);
-  const save = async (clear=false) => {
-    if (busy) return;
-    setBusy(true);
-    setError("");
-    try {
-      await onSave(clear?"":note.trim(), clear?null:etaAt(Date.now()));
-      keepNote(order,"");
-      showOffer(false);
-      tick("success");
-    } catch (e) {
-      setError((e as Error).message || "تعذّر الحفظ، حاول مرة أخرى");
-    } finally {
-      setBusy(false);
-    }
-  };
-  const step = (v: number, d: number, lo: number, hi: number) => (v + d > hi ? lo : v + d < lo ? hi : v + d);
-  const stepper = (label: string, value: string, minus: () => void, plus: () => void) => (
-    <View style={{ flex: 1, alignItems: "center", gap: 4 }}>
-      <Text style={[s.muted, { fontSize: 12 }]}>{label}</Text>
-      <View style={[s.row, { gap: 6 }]}>
-        <Pressable accessibilityRole="button" accessibilityLabel={"زيادة " + label} onPress={() => { tick(); plus(); }} style={[s.iconButton, { width: 44, height: 44, backgroundColor: colors.paper }]}>
-          <Icon name="plus" size={18} />
-        </Pressable>
-        <Text accessibilityLabel={label + " " + value} style={{ fontSize: 26, lineHeight: 34, fontWeight: "700", minWidth: 44, textAlign: "center" }}>{value}</Text>
-        <Pressable accessibilityRole="button" accessibilityLabel={"إنقاص " + label} onPress={() => { tick(); minus(); }} style={[s.iconButton, { width: 44, height: 44, backgroundColor: colors.paper }]}>
-          <Icon name="minus" size={18} />
-        </Pressable>
-      </View>
-    </View>
-  );
-  const timeChips: [typeof mode, string][] = [["none", "بلا وقت"], ["30", "بعد ٣٠ د"], ["60", "بعد ساعة"], ["120", "بعد ساعتين"], ["custom", "وقت محدد"]];
-  return (
-    <Sheet
-      title={start ? "قبل أن تنطلق" : "خطتك لهذا الطلب"}
-      onClose={onClose}
-      closeDisabled={busy}
-      footer={
-        <View style={{ gap: 8 }}>
-          {!!error && <Text testID="plan-error" style={{ color: colors.red, textAlign: "center" }}>{error}</Text>}
-          <Button testID="plan-save" accent icon={start ? "truck" : "check"} disabled={busy}
-            label={busy ? "جارٍ الحفظ…" : start ? "ابدأ التوصيل" : "حفظ الخطة"} onPress={() => void save()} />
-          {start && onSkip ? (
-            <Button testID="plan-skip" outline disabled={busy} label="ابدأ دون ملاحظة" onPress={()=>{ keepNote(order,""); onSkip(); }} />
-          ) : (order.captain_note || order.captain_eta) ? (
-            <Button testID="plan-clear" outline disabled={busy} label="مسح الخطة" onPress={()=>void save(true)} />
-          ) : null}
-        </View>
-      }
-    >
-      <View style={{ gap: 14 }} testID="plan-sheet">
-        <Text style={s.muted}>#{order.order_no} · {order.customer_name}. ملاحظة خاصة بك تظهر على بطاقة الطلب وترتّب بها طلباتك، ويراها الإداري.</Text>
-        <View style={{ gap: 6 }}>
-          {draftError&&<Text accessibilityRole="alert" style={{color:colors.red}}>تعذّر تحديث المسودة على الجهاز. قد تفقد آخر تعديل عند الإغلاق.</Text>}
-          {!!draft&&<View style={[s.notice,{gap:6}]} testID="plan-draft">
-            <Text style={{fontWeight:"700"}}>مسودة ملاحظة لم تُرسل</Text>
-            <Text>{draft}</Text>
-            <Text style={s.muted}>المسودة متاحة لمدة 15 دقيقة من آخر تعديل. استعادتها تتيح مراجعتها قبل الحفظ.</Text>
-            <View style={[s.row,{gap:8,flexWrap:"wrap"}]}>
-              <Button outline label="استعادة" disabled={busy} onPress={()=>{
-                const saved = readNote(key);
-                if (saved) changeNote(saved);
-                else {showOffer(false);setError("انتهت صلاحية المسودة");}
-              }}/>
-              <Button outline label="تجاهل" disabled={busy} onPress={()=>{keepNote(order,"");showOffer(false);}}/>
-            </View>
-          </View>}
-          <Text style={{ fontWeight: "700" }}>ملاحظتك</Text>
-          <TextInput
-            testID="plan-note"
-            accessibilityLabel="ملاحظتك الخاصة"
-            value={note}
-            onChangeText={changeNote}
-            editable={!busy}
-            maxLength={200}
-            placeholder="مثلاً: المزة، أو بعد العصر"
-            placeholderTextColor={colors.muted}
-            style={s.input}
-          />
-          {suggestions.length > 0 && (
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ flexDirection: "row-reverse", gap: 8 }}>
-              {suggestions.map((x) => (
-                <Pressable key={x} accessibilityRole="button" accessibilityLabel={"استخدم «" + x + "»"} onPress={() => { tick(); changeNote(x); }}
-                  style={[s.chip, { minHeight: 40, backgroundColor: note === x ? colors.action : colors.card }]}>
-                  <Text style={{ color: note === x ? "#fff" : colors.text, fontSize: 14 }}>{x}</Text>
-                </Pressable>
-              ))}
-            </ScrollView>
-          )}
-        </View>
-        <View style={[s.row, { gap: 8, justifyContent: "space-between" }]} testID="plan-preview">
-          <Text style={[s.muted, { fontSize: 13 }]}>على البطاقة:</Text>
-          {note.trim() || eta ? <PlanBadge order={{ captain_note: note, captain_eta: eta }} /> : <StatusBadge label="بلا خطة" tone="neutral" />}
-        </View>
-        <View style={{ gap: 8 }}>
-          <Text style={{ fontWeight: "700" }}>وقتك (اختياري)</Text>
-          <View style={[s.row, { flexWrap: "wrap", gap: 8 }]} accessibilityRole="radiogroup">
-            {timeChips.map(([k, label]) => (
-              <Pressable key={k} testID={"plan-time-" + k} accessibilityRole="radio" accessibilityState={{ checked: mode === k }} onPress={() => { tick(); setMode(k); }}
-                style={[s.chip, { minHeight: 44, backgroundColor: mode === k ? colors.action : colors.card, borderColor: mode === k ? colors.action : colors.border }]}>
-                <Text style={{ color: mode === k ? "#fff" : colors.text, fontSize: 14, fontWeight: mode === k ? "700" : "400" }}>{label}</Text>
-              </Pressable>
-            ))}
-          </View>
-          {mode === "custom" && (
-            <View style={[s.card, { gap: 10, padding: 12 }]} testID="plan-clock">
-              {/* A time reads hour:minute from left to right even in Arabic («٤:١٥»), as on the card badge. */}
-              <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8 }}>
-                {stepper("الساعة", toHindi(hour), () => setHour(step(hour, -1, 1, 12)), () => setHour(step(hour, 1, 1, 12)))}
-                <Text style={{ fontSize: 26, fontWeight: "700", marginTop: 16 }}>:</Text>
-                {stepper("الدقائق", toHindi(String(minute).padStart(2, "0")), () => setMinute(step(minute, -5, 0, 55)), () => setMinute(step(minute, 5, 0, 55)))}
-              </View>
-              <View style={[s.row, { justifyContent: "center", gap: 8 }]} accessibilityRole="radiogroup">
-                {([false, true] as const).map((p) => (
-                  <Pressable key={String(p)} accessibilityRole="radio" accessibilityState={{ checked: pm === p }} onPress={() => { tick(); setPm(p); }}
-                    style={[s.chip, { minHeight: 40, minWidth: 72, justifyContent: "center", backgroundColor: pm === p ? colors.action : colors.paper }]}>
-                    <Text style={{ color: pm === p ? "#fff" : colors.text, fontWeight: "700" }}>{p ? "مساءً" : "صباحاً"}</Text>
-                  </Pressable>
-                ))}
-              </View>
-            </View>
-          )}
-        </View>
-      </View>
-    </Sheet>
   );
 }
 

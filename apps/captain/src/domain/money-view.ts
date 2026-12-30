@@ -106,5 +106,3 @@ export function calledBy(name: string) {
   const words = name.trim().split(/\s+/);
   return words.slice(0, /^(أبو|أبي|أم|عبد|ابن)$/.test(words[0]) ? 2 : 1).join(" ");
 }
-/** «الطابق 2»: a short number stays beside the word before it when the line is broken. */
-export const keepNumbers = (text: string) => text.replace(/ (?=\d{1,4}(?!\d))/g, "\u00a0");

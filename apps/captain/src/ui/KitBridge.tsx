@@ -9,7 +9,8 @@ import icons from "./icon-paths.json";
 import { family } from "./fonts";
 import { REACH } from "./face";
 
-export function KitBridge({ children, topInset = 0 }: { children: ReactNode; topInset?: number }) {
+/** The kit in the colours, letters and motion of the preferences around it: the whole app, or a part drawn with choices that are not kept yet. */
+export function KitTheme({ children }: { children: ReactNode }) {
   const { colors } = useTheme();
   const motion = useMotion();
   const { prefs } = React.useContext(UiContext);
@@ -29,5 +30,9 @@ export function KitBridge({ children, topInset = 0 }: { children: ReactNode; top
     // The captain's hero card is a navy band with header ink.
     heroFrom: colors.navy, heroTo: colors.navy, onHero: colors.headerText,
   }), [colors, prefs.cardDensity, prefs.font]);
-  return <NatureCareUIProvider theme={theme} reduceMotion={!motion}><ToastProvider topInset={topInset}>{children}</ToastProvider></NatureCareUIProvider>;
+  return <NatureCareUIProvider theme={theme} reduceMotion={!motion}>{children}</NatureCareUIProvider>;
+}
+
+export function KitBridge({ children, topInset = 0 }: { children: ReactNode; topInset?: number }) {
+  return <KitTheme><ToastProvider topInset={topInset}>{children}</ToastProvider></KitTheme>;
 }

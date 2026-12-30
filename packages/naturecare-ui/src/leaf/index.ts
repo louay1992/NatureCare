@@ -2,16 +2,16 @@
 // claude/captain-redesign holds the approved pictures and the rules. Read the head of each file for what it is for.
 export { LEAF, PANEL, NOTE, SHEET, PAPER, FIELD, leaf, isBig, gutter, type LeafSize } from "./shape";
 export { SPRING, spring, springOf, type SpringName } from "./spring";
-export { POUNDS, QUIET, amountParts, sizeWithin, widthOf } from "./figures";
+export { POUNDS, QUIET, amountParts, sizeWithin, tied, widthOf } from "./figures";
 export { alpha, float, glow, lift, mix, toneOf, useLeaf, type LeafColors, type LeafTone } from "./colors";
 export { L, LeafIcon, quietAmounts, useLetters, type LeafWeight } from "./text";
 export { Lit, Squeeze, useSqueeze } from "./press";
-export { Bill, BillTotal, Chip, Count, Facts, Ground, IconTile, Keys, Note, Progress, RoundButton, Row, Rows, Section, StateWord, useOnGround, type Fact, type Key, type RowProps, type Segment as LeafSegment } from "./Rows";
+export { Bill, BillTotal, Chip, Count, Facts, Ground, IconTile, Keys, Note, Petal, Progress, RoundButton, Row, Rows, Section, StateWord, useOnGround, type Fact, type Key, type RowProps, type Segment as LeafSegment } from "./Rows";
 export { Segments, Strip } from "./Tabs";
 export { GroundToneProvider, LeafGround, groundOf, useDew, useGroundTone, type Dew, type GroundTone, type LeafArt } from "./Ground";
 export { DayFlower, PaleFlower } from "./Flower";
 export { DewButton, LeafButton, Waiting, type ButtonKind, type ButtonSize, type LeafButtonProps } from "./Button";
-export { BAR_ROOM, BarMelt, LeafBar, type BarStyle, type BarTab } from "./Bar";
+export { BAR_ROOM, BarMelt, LeafBar, flowerPlace, type BarStyle, type BarTab } from "./Bar";
 export { LeafPage, LeafScreen, PageFoot, PageHead, PageList, PageScroll, PageTool, PaperPage, TitlePair, useGutter, usePageEnds, usePageList, usePageRoom, type HeadProps, type PageRefresh } from "./Page";
 export { litLeaves } from "./bar";
 export { PageFrameProvider, useKeptPlace, usePageFrame, type Frame, type Kept } from "./frame";
@@ -25,3 +25,8 @@ export { CodeField, Field, Quantity, SearchField, type FieldProps } from "./Fiel
 export { HoldButton } from "./Hold";
 export { Amount } from "./Amount";
 export { CashTask, Flow, Hands, MoneyLead, MoneyRow, MoneySteps, NoteLine, OptionCard, Pocket, Pockets, Reaches, Story, NumberLead, SumPanel, ThreeParts, WordLink, usePageWidth, type Happened, type MoneyStep, type Reach, type TaskMark } from "./Cash";
+export { LeadAct, LeadBags, LeadBranch, LeadKeys, LeadMoney, LeadPlace, LeadSay, LeadTitle, LeadWho, SumRow, useLeadSizes, type BagLook, type BranchLeaf } from "./Lead";
+export { InPlace } from "./InPlace";
+export { LeafDial } from "./Dial";
+export { AreaHead, FoldCell, useFolding, type FanLeaf, type Folding } from "./Area";
+export { WordMark } from "./WordMark";

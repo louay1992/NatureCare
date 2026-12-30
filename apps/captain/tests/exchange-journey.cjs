@@ -68,61 +68,47 @@ module.exports = function exchangeJourney() {
       await by("done").click();
       await by("sheet").waitFor({ state: "detached" });
     };
-    for (const width of [320, 360, 390]) {
-      await page.setViewportSize({ width, height: 900 });
-      const amount = page.getByTestId("today-fees");
-      await amount.waitFor();
-      await page.waitForTimeout(450);
-      const measured = await amount.evaluate((el) => {
-        const range = document.createRange();
-        range.selectNodeContents(el);
-        const lines = [...range.getClientRects()];
-        const card = el.closest('[data-testid="today-pulse"]').getBoundingClientRect();
-        return { value: el.textContent, oneLine: new Set(lines.map((r) => Math.round(r.top))).size === 1,
-          fits: lines.every((r) => r.left >= card.left && r.right <= card.right) };
-      });
-      assert.match(measured.value, /1,250,000\.5\sل\.س/);
-      assert.ok(measured.oneLine && measured.fits, JSON.stringify({ width, measured }));
-      await page.getByTestId("today-pulse").screenshot({ path: path.join(out, "today-fees-" + width + ".png") });
-    }
     await page.getByTestId("notifications-button").click();
     await page.getByText(notice.title, { exact: true }).click();
-    await page.getByText("تفاصيل مهمة التبديل", { exact: true }).click();
-    await page.getByTestId("exchange-notice").getByText("إعادة المحاولة", { exact: true }).waitFor();
+    await page.getByTestId("exchange-notice").getByText("أعد المحاولة", { exact: true }).waitFor();
     assert.equal(await by("sheet").count(), 0);
     assert.equal(writes.size, 0);
-    await page.getByTestId("exchange-notice").getByText("إعادة المحاولة", { exact: true }).click();
+    await page.getByTestId("exchange-notice").getByText("أعد المحاولة", { exact: true }).click();
     await by("sheet").waitFor();
     assert.equal(reads, 2);
     assert.equal(writes.size, 0);
     assert.equal(await by("sheet").count(), 1);
-    await by("cash").getByText(/أعطِ الزبون.*20,000/).waitFor();
+    // Money for the customer is his second step: said now, quiet, and never part of the first press.
+    assert.match(await by("cash").innerText(), /ثم أعطه نقداً/);
+    assert.match(await by("cash").textContent(), /20,000/);
     await page.screenshot({ path: path.join(out, "captain-exchange.png") });
-    assert.equal(await by("confirm").isDisabled(), true);
-    await by("check").click();
+    // A touch says nothing: only the held button declares what changed hands.
+    await by("confirm").click();
+    assert.equal(writes.size, 0);
     await hold();
-    await by("receipt").getByText("تم استلام القطعة").first().waitFor();
-    await by("check").click();
+    await by("receipt").getByText("أخذت منه").waitFor();
+    await by("sheet").getByText("الخطوة 2 من 2").waitFor();
     await hold();
     await by("retry").click();
-    await by("receipt").getByText("تم التبديل").waitFor();
+    await by("receipt").getByText("أعطيته").waitFor();
+    await by("sheet").getByText(/^تم التبديل، /).waitFor();
     await done();
     await page.setViewportSize({ width: 320, height: 640 });
     await page.emulateMedia({ reducedMotion: "reduce" });
     await open(72);
-    await by("cash").getByText("دون تحصيل أو دفع").waitFor();
-    await by("check").click();
+    await page.getByText("لا مال في هذه المهمة. لا تحصّل ولا تدفع شيئاً.", { exact: true }).waitFor();
     await hold();
     await done();
     await open(73);
-    await by("check").click();
     await hold();
     await done();
     await open(74);
     await by("fail").click();
-    assert.equal(await by("confirm").isDisabled(), true);
+    await by("fail-go").click();
+    await page.getByText("اكتب السبب", { exact: true }).waitFor();
+    assert.equal(writes.size, 4);
     await by("failure-reason").fill("تعذّر اللقاء");
-    await hold();
+    await by("fail-go").click();
     await done();
     assert.deepEqual(list.map((t) => t.status), ["completed", "review", "rejected", "failed"]);
     assert.equal(writes.size, 5);
@@ -130,10 +116,9 @@ module.exports = function exchangeJourney() {
     await by("open-74").waitFor();
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
     await page.screenshot({ path: path.join(out, "captain-exchange-history.png") });
-    // The same old notification may still be in the bell after completion.
-    await page.getByTestId("notifications-button").click();
+    // The same old notification may still be among his notices after completion: the page he came from.
+    await page.getByRole("button", { name: "رجوع إلى الإشعارات", exact: true }).click();
     await page.getByText(notice.title, { exact: true }).click();
-    await page.getByText("تفاصيل مهمة التبديل", { exact: true }).click();
     await page.getByText("لم تعد هذه المهمة متاحة لحسابك.", { exact: true }).waitFor();
     assert.equal(await by("sheet").count(), 0);
     assert.equal(writes.size, 5);

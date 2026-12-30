@@ -46,7 +46,7 @@ export function Amount({ value, hidden, currency = POUNDS, size, room, weight = 
   if (last.value !== value) setLast({ value, up: value > last.value });
   const marks = [...text];
   return (
-    <View testID={testID} accessible accessibilityRole="text" accessibilityLabel={(name ? name + ": " : "") + (hidden ? "مخفي" : whole)} style={[{ flexDirection: "row-reverse", alignItems: "baseline", gap: fits * 0.2 }, style]}>
+    <View testID={testID} accessible accessibilityRole="text" accessibilityLabel={(name ? name + ": " : "") + (hidden ? "مخفي" : whole)} style={[{ flexDirection: "row-reverse", alignItems: "baseline", gap: Math.max(4, fits * 0.12) }, style]}>
       {/* Counted from the units: a figure keeps its place when the amount grows by one before it. */}
       <View style={{ flexDirection: "row", direction: "ltr" }}>
         {marks.map((mark, i) => <Figure key={marks.length - i} mark={mark} look={look} wait={(marks.length - 1 - i) * 17} up={last.up} quick={quick} />)}

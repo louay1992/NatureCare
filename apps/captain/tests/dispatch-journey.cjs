@@ -92,20 +92,20 @@ module.exports = async ({ page, id, calls, out, base, fixture }) => {
     assert.ok(direction, "the vertical touch exercise needs a scrollable list");
     for (const sign of [direction, -direction]) {
       assert.ok(sign * await drag(0, 100 * sign) > 10, "a held vertical drag must scroll orders");
-      assert.ok(!await ui("status-submit").isVisible());
+      assert.ok(!await ui("status-back").isVisible());
     }
     await page.setViewportSize({ width: 390, height: 844 });
     await page.waitForTimeout(450);
     await drag(-145, 0, "touchCancel");
-    assert.ok(!await ui("status-submit").isVisible());
+    assert.ok(!await ui("status-back").isVisible());
     await drag(-145, 0, "touchEnd", true);
-    assert.ok(!await ui("status-submit").isVisible());
+    assert.ok(!await ui("status-back").isVisible());
     await drag(-150, 0);
-    await ui("status-submit").waitFor();
+    await ui("status-back").waitFor();
     assert.deepEqual(phoneTargets, []);
     await close("sheet-panel");
     await drag(155, 0);
-    assert.ok(!await ui("status-submit").isVisible());
+    assert.ok(!await ui("status-back").isVisible());
     assert.equal(phoneTargets.length, 1, "a physical right swipe requests a single call");
     assert.ok(phoneTargets[0].endsWith(base.customer_phone.slice(-9)));
     const box = await detail.boundingBox();

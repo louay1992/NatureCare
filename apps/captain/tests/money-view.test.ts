@@ -1,7 +1,7 @@
 // What the money pages say, worked out once: the account's leaf, the period he reads, the days of the log, what was refused.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { accountFigures, calendarOf, groupDays, logQuery, monthAfter, movementAbout, movementTitle, periodRange, periodWords, pickDay, quickRanges, refusedNow, spanDays, calledBy, toWhom, keepNumbers } from "../src/domain/money-view.ts";
+import { accountFigures, calendarOf, groupDays, logQuery, monthAfter, movementAbout, movementTitle, periodRange, periodWords, pickDay, quickRanges, refusedNow, spanDays, calledBy, toWhom } from "../src/domain/money-view.ts";
 import type { PaymentRequestRow, PaymentRequestsBalance } from "../src/domain/payment-requests.ts";
 
 const waits = (over: Partial<PaymentRequestsBalance>): PaymentRequestsBalance => ({ total: 0, shipping: 0, delivery: 0, pending: 0, ...over });
@@ -95,10 +95,4 @@ test("a name inside a sentence: «دفعت لريم», and the name he calls her
   assert.equal(calledBy("أبو الخير الدمشقي"), "أبو الخير");
   assert.equal(calledBy("عبد الرحمن الشهابي"), "عبد الرحمن");
   assert.equal(calledBy("  "), "");
-});
-
-test("a number stays beside the word it belongs to, and a long amount stays free to move", () => {
-  assert.equal(keepNumbers("جادة الشطا، بناء 9، الطابق 2"), "جادة الشطا، بناء\u00a09، الطابق\u00a02");
-  assert.equal(keepNumbers("المزة"), "المزة");
-  assert.equal(keepNumbers("استلم 120000"), "استلم 120000");
 });

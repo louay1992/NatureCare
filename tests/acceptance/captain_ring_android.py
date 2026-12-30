@@ -572,7 +572,7 @@ def prepare():
         type_in_focus(value, adb=adb, dump=read, sleep=time.sleep, label=name, clear=30)
         if re.search(r'mInputShown=true|mImeWindowVis=3', shell('dumpsys input_method')):
             shell('input keyevent KEYCODE_BACK')
-    tap('تسجيل الدخول')
+    tap('ادخل إلى حسابي')
     wait('his day in the app', lambda: found('اليوم'), 90)
     ties(world.ties())
 

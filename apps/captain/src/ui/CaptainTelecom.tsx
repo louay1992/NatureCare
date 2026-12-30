@@ -1,16 +1,20 @@
+// Telecom in the captain's app: its server, its sounds and his unlock, around the operation the kit carries out and the pages that show it.
 import React, { useEffect, useRef } from "react";
 import { AppState, Platform } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { randomUUID } from "expo-crypto";
 import * as Haptics from "expo-haptics";
 import { createAudioPlayer, setAudioModeAsync, type AudioPlayer } from "expo-audio";
 import { createSoundGate, type SoundId } from "@naturecare/ui";
-import { Flow } from "@naturecare/ui/src/telecom/Flow";
+import { useTelecom, type TelecomProps } from "@naturecare/ui/src/telecom/Flow";
 import type { RPC } from "@naturecare/ui/src/telecom/Journal";
 import { biometric } from "../services/biometric";
 import { vault } from "../services/vault";
 import { client } from "../services/api";
 import { previewOperations } from "../services/previewOperations";
+import type { Preferences } from "../domain/preferences";
+import { TelecomPages } from "./telecom/Pages";
+
+export { TelecomGate } from "./telecom/Pages";
 
 const sounds: Partial<Record<SoundId, number>> = {
   tap: require("../../../marketer/assets/sounds/zumurrud/tap.m4a"),
@@ -42,16 +46,15 @@ const rpc: RPC = (name, args = {}, signal) =>
       };
     return data;
   });
-type Props = Pick<
-  React.ComponentProps<typeof Flow>,
-  "owner" | "hidden" | "registerBack" | "onExit" | "onStatement" | "onChanged"
-> & { sounds: boolean; haptics: boolean; verify: boolean };
-export function CaptainTelecom(props: Props) {
-  const { bottom } = useSafeAreaInsets(),
-    gate = useRef(createSoundGate()).current;
-  const player = useRef<AudioPlayer | null>(null);
+// The pages answer the way back themselves: they know which of them lies over the other.
+const pagesDo = () => {};
+type Props = Pick<TelecomProps, "owner" | "hidden" | "registerBack" | "onStatement" | "onChanged"> & {
+  prefs: Preferences; currency: string; verify: boolean; offline: boolean; say: React.ComponentProps<typeof TelecomPages>["say"];
+};
+export function CaptainTelecom({ prefs, currency, verify, offline, say, registerBack, ...props }: Props) {
+  const gate = useRef(createSoundGate()), player = useRef<AudioPlayer | null>(null);
   useEffect(() => {
-    if (props.sounds)
+    if (prefs.telecomSounds)
       void setAudioModeAsync({
         playsInSilentMode: false,
         interruptionMode: "mixWithOthers",
@@ -63,36 +66,28 @@ export function CaptainTelecom(props: Props) {
       } catch {}
       player.current = null;
     };
-  }, [props.sounds]);
-  return (
-    <Flow
-      {...props}
-      bottom={bottom}
-      custody
-      rpc={rpc}
-      vault={vault}
-      next={randomUUID}
-      verify={async () => !props.verify || (await biometric.unlock(props.owner)) === "ok"}
-      notify={(ok) => {
-        if (props.haptics && Platform.OS !== "web")
-          void Haptics.notificationAsync(
-            ok ? Haptics.NotificationFeedbackType.Success : Haptics.NotificationFeedbackType.Error,
-          ).catch(() => {});
-      }}
-      sound={(id) => {
-        if (props.haptics && Platform.OS !== "web" && (id === "tap" || id === "step_next"))
-          void Haptics.selectionAsync().catch(() => {});
-        const source = sounds[id];
-        if (!source || !props.sounds || AppState.currentState !== "active" || !gate.pass(id, Date.now())) return;
-        try {
-          player.current?.remove();
-          player.current = createAudioPlayer(source);
-          player.current.volume = 0.44;
-          player.current.play();
-        } catch {
-          /* A silent device must still be able to confirm. */
-        }
-      }}
-    />
-  );
+  }, [prefs.telecomSounds]);
+  const sound = (id: SoundId) => {
+    if (prefs.haptics && Platform.OS !== "web" && (id === "tap" || id === "step_next"))
+      void Haptics.selectionAsync().catch(() => {});
+    const source = sounds[id];
+    if (!source || !prefs.telecomSounds || AppState.currentState !== "active" || !gate.current.pass(id, Date.now())) return;
+    try {
+      player.current?.remove();
+      player.current = createAudioPlayer(source);
+      player.current.volume = 0.44;
+      player.current.play();
+    } catch {
+      /* A silent device must still be able to confirm. */
+    }
+  };
+  const flow = useTelecom({
+    ...props, registerBack: pagesDo, bottom: 0, custody: true, rpc, vault, sound, next: randomUUID,
+    verify: async () => !verify || (await biometric.unlock(props.owner)) === "ok",
+    notify: (ok) => {
+      if (prefs.haptics && Platform.OS !== "web")
+        void Haptics.notificationAsync(ok ? Haptics.NotificationFeedbackType.Success : Haptics.NotificationFeedbackType.Error).catch(() => {});
+    },
+  });
+  return <TelecomPages flow={flow} offline={offline} rpc={rpc} prefs={prefs} currency={currency} sound={sound} say={say} onStatement={props.onStatement} registerBack={registerBack} />;
 }
