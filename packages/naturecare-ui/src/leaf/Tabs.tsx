@@ -39,16 +39,18 @@ export function Segments<K extends string>({ items, value, onChange, label, role
 }) {
   const c = useLeaf(), ground = useOnGround(), reduced = useReduceMotion(), letters = useLetters(), big = isBig(letters);
   const [width, setWidth] = useState(0);
-  const index = Math.max(0, items.findIndex((item) => item.key === value)), slot = width / Math.max(1, items.length);
+  // A question he has not answered yet: no part is raised.
+  const found = items.findIndex((item) => item.key === value), index = Math.max(0, found), slot = width / Math.max(1, items.length);
   const at = useRef(new Animated.Value(0)).current, placed = useRef(false);
   const to = slot * (items.length - 1 - index);
   useEffect(() => {
     if (!slot) return;
+    if (found < 0) { placed.current = false; return; }
     if (reduced || !placed.current) { at.stopAnimation(); at.setValue(to); placed.current = true; return; }
     const run = Animated.spring(at, { toValue: to, ...springOf("choice"), useNativeDriver: native });
     run.start();
     return () => run.stop();
-  }, [to, slot, reduced, at]);
+  }, [to, slot, reduced, at, found]);
   // A picture stands over its name. A count goes under its word in large letters, and wherever the word would break beside it.
   const led = items.some((item) => item.lead), widest = (name: string) => Math.max(...(name.length <= 9 ? [name] : name.split(" ")).map(widthOf));
   const breaks = (item: Segment<K>) => item.count != null && !!slot && widest(item.label) * 13 * letters + 34 > slot;
@@ -59,7 +61,7 @@ export function Segments<K extends string>({ items, value, onChange, label, role
   return (
     <View testID={testID} accessibilityRole={role === "radio" ? "radiogroup" : "tablist"} accessibilityLabel={label} onLayout={(event) => setWidth(event.nativeEvent.layout.width - 8)}
       style={[rtlRow, { padding: 4, backgroundColor: ground ? mix(c.tint, c.wash, 0.7) : c.wash }, leaf("track"), style]}>
-      {width > 0 && <Animated.View pointerEvents="none" style={[{ position: "absolute", top: 4, bottom: 4, left: 4, width: slot, backgroundColor: c.paper, boxShadow: lift(c), transform: [{ translateX: at }] }, leaf("key")]} />}
+      {width > 0 && found >= 0 && <Animated.View pointerEvents="none" style={[{ position: "absolute", top: 4, bottom: 4, left: 4, width: slot, backgroundColor: c.paper, boxShadow: lift(c), transform: [{ translateX: at }] }, leaf("key")]} />}
       {items.map((item) => {
         const on = item.key === value;
         return (

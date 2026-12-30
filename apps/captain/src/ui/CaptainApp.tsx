@@ -81,7 +81,6 @@ import { CaptainTelecom, TelecomGate } from "./CaptainTelecom";
 import { biometric } from "../services/biometric";
 import { ArrangePage, OrdersPage, StatesSheet, ViewSheet, type ListHandle } from "./Orders";
 import { stateOf } from "../domain/order-list";
-import { OrderCard } from "./OrderCard";
 import { useDay, type DayWindow, type Stand } from "./useDay";
 import { forgetShamAccount } from "./useShamAccount";
 import {
@@ -115,8 +114,9 @@ import type { Wanted } from "../domain/peers";
 import { ShippingSheet } from "./ShippingSheet";
 import { shippingCall } from "./shippingActions";
 import { ShippingSection, shippingUrgent, useShippingCompanies, useShippingDue, type ShippingListMemory } from "./ShippingSection";
-import { ShippingSwitcher } from "./ShippingSwitcher";
+import { areaOf, type StepAct } from "../domain/shipping-desk";
 import { ShippingReassign } from "./ShippingReassign";
+import { ShippingStock } from "./ShippingStock";
 import { ShippingSettings } from "./ShippingSettings";
 import { isResting } from "./shippingBadgeCore";
 import { matchesRouteSearch } from "../domain/route-assistant";
@@ -124,7 +124,6 @@ import { planDraftKey } from "../domain/plan-draft";
 import { worthAsking } from "../domain/entry";
 import { pausedOrder, canReviewCall, phoneTarget } from "../domain/field-stop";
 import { isShipping } from "../domain/shipping";
-import { opTitles } from "../domain/shipping-flow";
 import { findReassignableOrders, markReminded, remindedToday } from "../domain/shipping-match";
 import { UpdatePrompt, UpdatesPage } from "./ApkUpdate";
 import { NoticesAsk, PermissionsPage, ReachPage } from "./PhonePages";
@@ -265,7 +264,7 @@ type Overlay =
   // 3.7: the captain's private note and planned time, when a delivery starts or later from the card.
   | { kind: "plan"; order: Order; start: boolean; priceMode?: undefined }
   // Shipping orders: hand-over to the company, its stages, delivery, and the returned parcel.
-  | { kind: "shipping"; order: Order; priceMode?: undefined }
+  | { kind: "shipping"; order: Order; /** What he pressed on the list: its window stands open at once. */ act?: StepAct; /** Its parcel has just come to it. */ taken?: boolean; priceMode?: undefined }
   // «استبدال المستلم»: give an uncollected parcel to a new confirmed order (or the reverse).
   | { kind: "reassign"; order: Order; priceMode?: undefined }
   // Sham Cash (20261202150000): confirm a prepaid payment (also when a delivery waits for it), or change the method.
@@ -596,25 +595,24 @@ function AppContent() {
       }
     }
   }, [ops?.followups, now, data?.orders]);
-  // The switch's live counts: open delivery orders (his private sales included) and shipping orders still on their way.
-  const deliveryCount = useMemo(
-    () => current.filter((o) => !isShipping(o) && openStatuses.includes(o.status)).length + privateOrders.length,
-    [current, privateOrders],
-  );
+  // Shipping orders still on their way, and those that wait for him.
   const shippingCount = useMemo(() => shippingOrders.filter((o) => o.shipping_stage && !isResting(o.shipping_stage)).length, [shippingOrders]);
   const shippingNeedsYou = useMemo(() => shippingUrgent(shippingOrders, shippingDue.map), [shippingOrders, shippingDue.map]);
   // «ذكّر الزبائن»: who was reminded today (the mark expires at midnight, Damascus time).
   const remindedIds = useMemo(() => remindedToday(prefs.pickupReminded, damascusDay(now)), [prefs.pickupReminded, now]);
+  const shippingContext = useMemo(() => ({ due: shippingDue.map, reminded: remindedIds, matches: shippingMatches, areas: ops?.areas ?? [], provinces: ops?.provinces ?? [] }), [shippingDue.map, remindedIds, shippingMatches, ops?.areas, ops?.provinces]);
+  // His pieces at the companies stand over the shipping list, and an order of theirs over them.
+  const [shipStock, setShipStock] = useState(false);
+  /** The company whose account he asked for from his parcels, until that page has opened. */
+  const [shipAccount, setShipAccount] = useState<string | null>(null);
+  if (shipStock && (screen !== "orders" || ordersMode !== "shipping")) setShipStock(false);
+  const productImages = useMemo(() => Object.fromEntries((data?.stock ?? []).filter((s) => s.image).map((s) => [s.product_id, s.image!])), [data?.stock]);
   const markReminder = (o: Order) =>
     void model.savePreferences({ pickupReminded: markReminded(prefs.pickupReminded, damascusDay(), o.id) }).catch(() => {});
   const chooseMode = (mode: "delivery" | "shipping") => {
     Keyboard.dismiss();
     void model.savePreferences({ ordersMode: mode }).catch((error) => show(error.message, true));
   };
-  const showSwitcher = screen === "orders" && ordersMode === "shipping";
-  const orderSwitcher = showSwitcher ? (
-    <ShippingSwitcher mode={ordersMode} onChange={chooseMode} deliveryCount={deliveryCount} shippingCount={shippingCount} shippingUrgent={shippingNeedsYou} />
-  ) : null;
   const telecomBack = useRef<(() => boolean) | null>(null);
   // «إغلاق الجولة»: where it was opened from, and the statement as he left it for one of the pages it leads to. While it closes he
   // stays there until the answer; the phone's Back steps out of its inner pages first.
@@ -1772,29 +1770,26 @@ function AppContent() {
           readonly={model.readonly}
           refresh={refreshControl}
           currency={currency}
+          hidden={prefs.hideBalance}
+          captain={data.captain.name}
+          business={business}
+          density={prefs.cardDensity}
+          onDensity={(key) => void model.savePreferences({ cardDensity: key }).catch((e) => show(e.message, true))}
+          deliveryDot={(counts.assigned || 0) > 0}
+          onMode={chooseMode}
           onRemind={markReminder}
           onReassign={(o) => setOverlay({ kind: "reassign", order: o })}
-          onOpenShipping={(o) => setOverlay({ kind: "shipping", order: o })}
-          onOpenOrder={(id) => void openOrder(id)}
+          onOpenShipping={(o, act) => setOverlay({ kind: "shipping", order: o, act })}
+          onStock={() => setShipStock(true)}
+          onDetails={(o) => setOverlay({ kind: "details", order: o })}
+          onHandoff={(o) => setOverlay({ kind: "handoff", order: o })}
+          onDecision={ops ? (o) => setOverlay({ kind: "decision", order: o }) : undefined}
+          onPayment={model.readonly ? undefined : (o) => setOverlay({ kind: "payment", order: o })}
+          onAccounts={(company) => { setShipAccount(company ?? null); navigate("shipping-accounts"); }}
+          onSettings={() => { navigate("preferences"); setPrefTab("shipping"); }}
+          onDeliverySearch={(q) => { setQuery(q); chooseMode("delivery"); }}
           onError={(m) => show(m, true)}
-          renderCard={(o, extra) => (
-            <OrderCard
-              key={o.id + prefs.cards}
-              order={o} express={day.fast.rapid.get(o.id)}
-              currency={currency}
-              business={business}
-              country={data.settings.phone_country || ""}
-              captain={data.captain.name}
-              requests={data.prices}
-              changing={changingOrder === o.id}
-              actionsDisabled={model.busy || model.readonly || Boolean(changingOrder)}
-              onAction={(x, k) => changeStatus(x, k)}
-              onDetail={(x) => setOverlay({ kind: "details", order: x })}
-              onStatus={(x) => setOverlay({ kind: "status", order: x })}
-              onError={(m) => show(m, true)}
-              {...extra}
-            />
-          )}
+          onNotice={(m) => show(m)}
           initialList={scrollMemory.shipping()}
           onRememberList={scrollMemory.remember}
         />
@@ -1952,12 +1947,15 @@ function AppContent() {
           captain={data.captain.name}
           hidden={prefs.hideBalance}
           readonly={model.readonly}
-          backLabel={backLabelTo(shipBack)}
-          onBack={() => navigateBack(shipBack)}
           onOrder={(id) => void openOrder(id)}
           onNotice={(text, error) => show(text, error)}
           onBusy={(busy) => { shipBusy.current = busy; }}
           backRef={shipScreenBack}
+          start={shipAccount}
+          onStarted={() => setShipAccount(null)}
+          onPay={() => navigate("payment-requests")}
+          onLedger={() => { setLedgerQuery({}); navigate("finance-log"); }}
+          onSettings={() => { navigate("preferences"); setPrefTab("shipping"); }}
         />
       );
     } else if (screen === "profits") {
@@ -2105,7 +2103,7 @@ function AppContent() {
           // draft never writes back a stale copy of them.
           save={(next) => { const { pickupReminderTemplate: _t, pickupReminded: _r, ordersMode: _m, ...rest } = next; return model.savePreferences(rest).then(()=>{setCart(lines=>previewCart(lines,prefs,next));}); }}
           account={ops ? ops.settings || NO_SETTINGS : undefined} saveAccount={async (patch) => { const next = await api.saveSettings(patch); patchOps((x) => ({ ...x, settings: next })); }} online={!model.readonly}
-          shipping={showShip ? <ShippingSettings prefs={prefs} readonly={model.readonly} onSave={(c) => model.savePreferences(c)} /> : undefined}
+          shipping={showShip ? <ShippingSettings prefs={prefs} readonly={model.readonly} orders={data.orders} onSave={(c) => model.savePreferences(c)} onNotice={show} /> : undefined}
           captain={data.captain.name} currency={currency} cart={cart} say={(text, more) => setToast({ text, error: false, ...more, here: true })}
           lock={biometric.available() ? { on: bioOwner === owner && !!owner, turn: toggleBiometric, now: () => setBioLocked(true) } : null}
           phone={{ off: phoneNotices.off, ring: ring.supported, version: appVersion, found: release?.versionName, me: [data.captain.name, data.captain.phone].filter(Boolean).join("، ") }}
@@ -2206,33 +2204,56 @@ function AppContent() {
         <ShippingSheet
           key={o.id}
           order={o}
+          orders={shippingOrders}
           currency={currency}
+          hidden={prefs.hideBalance}
           readonly={model.readonly}
+          country={data.settings.phone_country || ""}
+          template={prefs.pickupReminderTemplate}
+          context={shippingContext}
+          companies={shippingCompanies}
+          images={productImages}
+          start={overlay.kind === "shipping" ? overlay.act : "events"}
+          taken={overlay.kind === "shipping" && overlay.taken}
           onClose={() => setOverlay(null)}
-          onRun={(op, p) => run(() => shippingCall(o.id, op, p), `${opTitles[op]}: تم`, false)}
+          // The page says itself what was saved, refused or left without an answer, where he pressed.
+          onRun={async (op, p) => { await model.mutate(() => shippingCall(o.id, op, p)); }}
+          onCheck={async () => { const fresh = await api.order(o.id, data.captain.id); await model.refresh(); return fresh ?? null; }}
           onReassign={() => setOverlay({ kind: "reassign", order: o })}
           onChangeMethod={model.readonly ? undefined : () => setOverlay({ kind: "payment-method", order: o })}
-          reassignAvailable={shippingMatches.has(o.id)}
-          due={shippingDue.map[o.id] ?? null}
-          pickupTemplate={prefs.pickupReminderTemplate}
-          company={o.shipping_company_id ? shippingCompanies[o.shipping_company_id] : undefined}
-          phoneCountry={data.settings.phone_country || undefined}
           onReceiptUpdated={async () => { await model.refresh(); }}
+          onRestore={model.readonly || !orderActionAllowed(o, "assigned") ? undefined : async () => { await model.mutate(() => api.status(o.id, "assigned", "")); }}
+          onRemind={markReminder}
+          onDetails={() => setOverlay({ kind: "details", order: o })}
+          onEdit={model.readonly ? undefined : () => setOverlay({ kind: "edit", order: o })}
+          onHandoff={model.readonly ? undefined : () => setOverlay({ kind: "handoff", order: o })}
+          onDecision={ops && !model.readonly && openStatuses.includes(o.status) ? () => setOverlay({ kind: "decision", order: o }) : undefined}
+          onPayment={model.readonly ? undefined : () => setOverlay({ kind: "payment", order: o })}
+          onAccounts={(company) => { setOverlay(null); setShipAccount(company ?? null); navigate("shipping-accounts"); }}
+          onMarked={() => void shippingDue.refresh()}
+          onOpen={(next) => setOverlay({ kind: "shipping", order: next })}
+          onSay={(text, error) => (error ? show(text, true) : sayOver(text))}
         />
       );
     }
     if (overlay.kind === "reassign") {
       const o = data.orders.find((x) => x.id === overlay.order.id) || overlay.order;
       return (
-        <Sheet title="استبدال المستلم" onClose={() => setOverlay(null)}>
-          <ShippingReassign
-            key={o.id}
-            order={o}
-            currency={currency}
-            onClose={() => setOverlay(null)}
-            onConfirm={(source, target, note) => run(() => api.shippingReassign(source, target, note), "تم تحويل الشحنة إلى الطلب الجديد", false)}
-          />
-        </Sheet>
+        <ShippingReassign
+          key={o.id}
+          order={o}
+          orders={shippingOrders}
+          currency={currency}
+          hidden={prefs.hideBalance}
+          readonly={model.readonly}
+          company={shippingCompanies[o.shipping_company_id ?? ""]?.name ?? "شركة الشحن"}
+          place={areaOf(o, shippingContext).province}
+          days={shippingDue.map[o.id]?.days}
+          onClose={() => setOverlay(null)}
+          onConfirm={(source, target, note) => model.mutate(() => api.shippingReassign(source, target, note))}
+          onCheck={async (id) => { const fresh = await api.order(id, data.captain.id); await model.refresh(); return fresh ?? null; }}
+          onDone={(id) => { const now = data.orders.find((x) => x.id === id); setOverlay(now ? { kind: "shipping", order: now, taken: true } : null); }}
+        />
       );
     }
     if (overlay.kind === "wait") {
@@ -2396,9 +2417,8 @@ function AppContent() {
     </PageTool>;
     const hub = <PageTool key="hub" testID="open-hub" icon="grid" label="كل الأقسام" onPress={() => navigate("hub")} />;
     const settings = <PageTool key="settings" testID="account-preferences" icon="sliders" label="تفضيلات الكابتن" onPress={() => navigate("preferences")} />;
-    if (screen === "orders" ? ordersMode === "delivery" : drawsItself(screen)) return <HouseToolsProvider key={pageId} value={{ bell, hub, settings }}>{page}</HouseToolsProvider>;
-    return <OldPage key={pageId} bare={["telecom", "sale"].includes(screen)} title={pageNames[screen]} tools={screen === "account" ? [settings, bell, hub] : place ? [bell, hub] : undefined}
-      strip={showSwitcher ? orderSwitcher : undefined}>{page}</OldPage>;
+    if (drawsItself(screen)) return <HouseToolsProvider key={pageId} value={{ bell, hub, settings }}>{page}</HouseToolsProvider>;
+    return <OldPage key={pageId} bare={["telecom", "sale"].includes(screen)} title={pageNames[screen]} tools={screen === "account" ? [settings, bell, hub] : place ? [bell, hub] : undefined}>{page}</OldPage>;
   };
   return (
     <UiContext.Provider value={{ prefs: sunny ? { ...prefs, theme: "sun" } : prefs, motion, blurTarget, narrow }}>
@@ -2461,6 +2481,8 @@ function AppContent() {
                 onEnd={() => setFlight(null)}
               />
             )}
+            {shipStock && data && <ShippingStock readonly={model.readonly} images={productImages} asleep={!!overlay || !!confirmation} onClose={() => setShipStock(false)}
+              onOpenOrder={(id) => { const o = shippingOrders.find((x) => x.id === id); if (o) setOverlay({ kind: "shipping", order: o }); else void openOrder(id); }} />}
             {!!stop && (
               <BesidePage.Provider value={wide ? <SideBar {...bar} active={active ?? from} insets={insets} onTab={(id) => { if (day.sending) show("انتظر حتى تظهر نتيجة التسليم"); else navigate(id as Screen); }} /> : null}>{day.stop()}</BesidePage.Provider>
             )}
@@ -2555,7 +2577,7 @@ export default function CaptainApp({
 
 // Per-account list positions. Scroll events update the buffer without rerendering the entire captain tree.
 function newScrollMemory(owner:ShippingListMemory["owner"]) {
-  let list:ShippingListMemory={owner,query:"",toggled:{},filters:{},limits:{},offset:0};
+  let list:ShippingListMemory={owner,query:"",searching:false,tab:"yours",filter:{},limits:{},offset:0};
   let y=0;
   return {
     shipping:()=>list,

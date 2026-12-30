@@ -13,7 +13,7 @@ const stands = {
   "apps/captain/src/services/pickupAttempts.ts": { outstandingPickups: async () => [], rememberPickup: async () => {} },
 };
 const later = new WeakMap<Phone, () => void>();
-const order = { id: "o", order_no: 12, customer_name: "زبون", fulfillment_type: "shipping", shipping_stage: "awaiting_handoff", status: "assigned", items_total: 100, delivery_fee: 10, total: 110, collection_fee: 0, payment_method: "cash", items: [] };
+const order = { id: "o", order_no: 12, customer_name: "زبون", fulfillment_type: "shipping", shipping_stage: "awaiting_handoff", shipping_company_id: "c", status: "assigned", items_total: 100, delivery_fee: 10, total: 110, collection_fee: 0, payment_method: "cash", items: [] };
 const rect = { x: 0, y: 0, width: 40, height: 40 };
 
 endsDone([
@@ -23,9 +23,11 @@ endsDone([
       p.layout(48); p.press("withdrawal-7"); await answered(p);
       p.press("withdrawal-hold-7");
     } },
-  { name: "a move of the shipment chosen: its form (ShippingSheet)", reads: ["shipping-mini-header"],
-    starts: (p, h) => p.show(h(p.use<Kit>(ui + "ShippingSheet").ShippingSheet as never, { order, currency: "ل.س", readonly: false, onRun: async () => {}, onClose: nothing, company: { id: "c", name: "شركة" } } as never)),
-    acts: (p) => p.press(p.seen().find((one) => one.kind === "press" && /^shipping-(op|main|next)/.test(one.text))!.text) },
+  { name: "what happened to the parcel chosen: its own page after the window of choices has left (ShippingSheet)", reads: ["shipping-handover", "shipping-waybill"], gone: ["ماذا حدث مع الزبون؟"],
+    starts: (p, h) => p.show(h(p.use<Kit>(ui + "ShippingSheet").ShippingSheet as never, { order, orders: [order], currency: "ل.س", hidden: false, readonly: false, country: "963", template: "", images: {}, start: "events",
+      context: { due: {}, reminded: new Set(), matches: new Set(), areas: [], provinces: [] }, companies: { c: { id: "c", name: "شركة" } }, onRun: async () => {}, onCheck: async () => null, onClose: nothing, onReassign: nothing, onReceiptUpdated: nothing, onRemind: nothing,
+      onDetails: nothing, onAccounts: nothing, onOpen: nothing, onSay: nothing } as never)),
+    acts: (p) => p.press("shipping-op-handoff") },
   { name: "a sheet closed (Sheet)", gone: ["نص النافذة"],
     starts: (p, h) => { const Page = () => { const [open, setOpen] = p.React.useState(true); return open ? h(p.use<Kit>(ui + "primitives").Sheet as never, { title: "نافذة", onClose: () => setOpen(false) } as never, text(p, "نص النافذة")) : null; }; p.show(h(Page)); },
     acts: (p) => p.press("إغلاق النافذة") },

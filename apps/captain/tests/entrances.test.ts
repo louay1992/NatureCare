@@ -16,11 +16,7 @@ const reviewed: Reviewed[] = [
   [captain + "AnimatedLogo.tsx", "DeliveryTrail", "x", 1, "decoration: the short gold trail in a loop under the waiting logo, out of reach of touch"],
   [captain + "OrderLens.tsx", "Choice", "check", 1, "a mark that follows a state; the row's own colour and words say it too"],
   [captain + "SettingBlocks.tsx", "Motion", "at", 1, "a trial he asks for: the bag crosses the row and comes back; lost, it stands where it was, beside «جرّبها»"],
-  [captain + "ShippingBadge.tsx", "JourneyBar", "v", 1, "bars that fill by width; the stage is written beside them"],
   [captain + "ShippingCamera.tsx", "ShippingCamera", "flash", 1, "decoration: the white flash of a photo"],
-  [captain + "ShippingMotion.tsx", "ShippingGlyph", "t", 4, "decoration: the drawing of a state whose title and buttons stand under it"],
-  [captain + "ShippingSheet.tsx", "WaybillField", "accept", 1, "a mark in the field, driven from JavaScript, which always reports"],
-  [captain + "ShippingSwitcher.tsx", "Segment", "dot", 1, "a mark that follows a state: the urgent dot on a tab, which its label also says"],
   [captain + "ShippingSwitcher.tsx", "DirectionalSwap", "v", 1, "read from its first frame: it starts at 0.88"],
   [captain + "Sheet.tsx", "stepBack", "steppedBack", 1, "the page behind a window, a little smaller: lost, it only stays where it was"],
   [captain + "Sheet.tsx", "Sheet", "a", 1, "a drag: the window the finger let go of comes back to its place, from where it is seen"],
@@ -37,10 +33,9 @@ test("an entrance written by hand lands through the kit's landRun", () => {
   assert.deepEqual(unreviewed(all, reviewed), [], "hand it to landRun; only what carries no result, error, instruction or button may join the reviewed list, with its reason");
   assert.deepEqual(stale(all, reviewed), [], "the reviewed list says what is really there");
   assert.ok(all.filter((one) => one.landed).length >= 15, "and the scan really sees them");
-  // Two reasons above rest on the code itself.
+  // One reason above rests on the code itself.
   const read = (file: string) => readFileSync(path.join(import.meta.dirname, "../src/ui", file), "utf8");
   assert.match(read("primitives.tsx"), /const deadline = setTimeout\(settle, duration \+ 120\);/);
-  assert.match(read("ShippingSheet.tsx"), /Animated\.timing\(accept, \{[^}]*useNativeDriver: false/);
 });
 
 /** Reviewed: file, the function, what tells the end, how many callbacks, and why it may stay plain. */
