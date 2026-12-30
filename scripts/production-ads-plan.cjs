@@ -379,6 +379,8 @@ laterConsoleFiles.push('20261231090500_rounds_oldest_first.sql');
 laterConsoleFiles.push('20261231091000_console_push.sql');
 // A captain closes his own round: it writes the captains' statement again and patches the notices of the two files above.
 laterConsoleFiles.push('20261231105000_captain_closes_his_round.sql');
+// The ring of a fast order patches Express (20261216190000) and asks for a captain's phones as the console's notices do.
+laterConsoleFiles.push('20261231110000_express_ring.sql');
 
 function productionMigrationPlan(files) {
   assert.equal(new Set(files.map(file => file.slice(0, 14))).size, files.length, 'Duplicate source migration version');

@@ -56,6 +56,7 @@ async function unfoldQuick(page, id) {
   const errors = [],
     calls = [];
   const exchange = process.env.CAPTAIN_EXCHANGE_ONLY ? require("./exchange-journey.cjs")() : null;
+  const ringing = process.env.CAPTAIN_RING_ONLY === "1" ? require("./ring-journey.cjs").fixture() : null;
   const invoices=[{
     id:"from-office",invoice_no:81,reference:"ADM-81",warehouse_name:"المزة",source:"مورد الإدارة",
     received_on:"2026-11-29",status:"approved",lines:1,decision_note:"",submitted_by_admin:true,
@@ -415,7 +416,11 @@ async function unfoldQuick(page, id) {
     else if (p.endsWith("/inventory_invoice_details"))
       result = invoices.find(row=>row.id===body.p_id);
     else if (p === "/rest/v1/rpc/express_captain") {
-      if (!confirmationOnly) {
+      if (ringing) {
+        result = ringing.express(body);
+        if (!result) return route.fulfill({ status: 400, contentType: "application/json", headers: { "access-control-allow-origin": "*" },
+          body: JSON.stringify({ code: "P0001", message: "انتهى وقت القبول" }) });
+      } else if (!confirmationOnly) {
         assert.equal(body.p_action, "read");
         result = { now: now(), jobs: [], areas: [], shift: null, earned: 0 };
       } else {
@@ -437,7 +442,7 @@ async function unfoldQuick(page, id) {
     }
     else if (p === "/rest/v1/rpc/express_replies") {
       assert.deepEqual(body, { p_captain: true });
-      result = confirmationOnly ? { [id]: {
+      result = ringing ? ringing.replies() : confirmationOnly ? { [id]: {
         approval:"pending",first_opened:null,last_opened:null,decision_at:null,issue:null,
         review:false,can_share:true,required:true,consent:false,revision:3,timeline:[{event:"registered",at:base.created_at}],
       }} : {};
@@ -835,6 +840,7 @@ async function unfoldQuick(page, id) {
     });
   });
   const page = await context.newPage();
+  if (ringing) await page.addInitScript(require("./ring-phone.cjs"));
   page.on("pageerror", (e) => errors.push(e.message));
   page.on("console", (m) => {
     if (
@@ -999,6 +1005,10 @@ async function unfoldQuick(page, id) {
     await home.waitFor();
     await page.waitForFunction(() => window.__snapshotWriteAttempts > 0);
     await page.evaluate(() => window.__restoreSnapshotStorage());
+    if (ringing) {
+      await require("./ring-journey.cjs")({ page, id, out, calls, errors, fixture: ringing });
+      return;
+    }
     if (exchange) {
       await exchange.run(page, out);
       assert.deepEqual(errors, []);

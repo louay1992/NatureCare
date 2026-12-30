@@ -7,6 +7,7 @@ import { deliverWebPush } from "../_shared/web-push-delivery.ts";
 import { sendMarketerWebPush, vapidSubject } from "../_shared/marketer-web-push.ts";
 import { deliverAccessSignal } from "../_shared/access-signal.ts";
 import { deliverConsoleNotice, generalConsoleNotice } from "../_shared/console-push.ts";
+import { endOffer, ringOffer, validOffer, validOfferEnd } from "../_shared/express-ring.ts";
 
 // تتحقق الدالة من كلمة سرّ مشتركة محفوظة في جدول push_config (لا يصل إليه أي تطبيق).
 // مفاتيح VAPID تُولَّد مرة واحدة هنا وتُحفظ في نفس الجدول.
@@ -22,6 +23,10 @@ const db = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SE
 const fcmConfig = parseFcmAccount(Deno.env.get("FCM_SERVICE_ACCOUNT_JSON"));
 const appOrigin = runtimeSettings(Deno.env).appOrigin;
 const sendFcm = fcmConfig ? createFcmSender(fcmConfig, fetch, appOrigin, runtimeSettings(Deno.env).preview) : null;
+
+/** The registration of a phone ended. Not one whose token or account changed while the message was on its way. */
+const removePhone = async (device: { installation_id: string; fcm_token: string; binding_id: string }) => await db.from("native_push_devices").delete()
+  .eq("installation_id", device.installation_id).eq("fcm_token", device.fcm_token).eq("binding_id", device.binding_id);
 
 async function readCfg() {
   const { data } = await db.from("push_config").select("key,value");
@@ -88,6 +93,14 @@ serveWithDiagnostics("send-push", async (req) => {
     if (result.web_error || result.native_error || result.web_failed || result.fcm_failed) console.warn("console notice delivery", result);
     return json(result, result.web_error ? 503 : 200);
   }
+  // A fast order's offer ended before its time (20261231110000_express_ring.sql): his other phones stop ringing.
+  if (payload.kind === "express_offer_end") {
+    if (!validOfferEnd(payload)) return json({ error: "invalid message" }, 400);
+    const result = await endOffer(payload, { send: sendFcm, remove: removePhone,
+      devices: async (p_captain, p_except) => await db.rpc("express_ring_devices", { p_captain, p_except }) });
+    if (result.native_error || result.ring_failed) console.warn("fast order end delivery", result);
+    return json(result);
+  }
   if (typeof title !== "string" || typeof body !== "string") return json({ error: "invalid message" }, 400);
   if (marketer_user !== undefined || supervisor_user !== undefined) {
     // Both sales roles share a storefront, never a delivery list. Browser
@@ -144,6 +157,15 @@ serveWithDiagnostics("send-push", async (req) => {
     if (native_error === "NATIVE_MIGRATION_REQUIRED" || webError) console.warn("storefront push delivery", { scope, native_error, web_error: !!webError });
     return json({ fcm_sent, fcm_removed, fcm_failed, native_error, ...web, web_error: webError ? "WEB_TARGETING_UNAVAILABLE" : null });
   }
+  // The offer itself: his phones that ring first, each with a message of its own. The ordinary notice goes on below to his
+  // other phones and his browsers, for as long as the offer lives; to nobody when it is not open any more.
+  let offer: Awaited<ReturnType<typeof ringOffer>> | null = null;
+  if (payload.kind === "express_offer") {
+    if (!validOffer(payload)) return json({ error: "invalid message" }, 400);
+    offer = await ringOffer(order_id, captain_id, { send: sendFcm, remove: removePhone,
+      reach: async (p_order, p_captain) => await db.rpc("express_ring_reach", { p_order, p_captain }) });
+    if (offer.closed) return json({ closed: true, ring_sent: 0, sent: 0, fcm_sent: 0 });
+  }
   const ownerOnly = payload.kind === "telecom_owner";
   const general = admins && !ownerOnly ? generalConsoleNotice : null;
   const { data: subs, error: webTargetError } = ownerOnly
@@ -155,7 +177,7 @@ serveWithDiagnostics("send-push", async (req) => {
     const result = await deliverWebPush(s.endpoint, endpoint => webpush.generateRequestDetails(
       { endpoint, keys: { p256dh: s.p256dh, auth: s.auth } },
       JSON.stringify(general ?? { title, body, tag, url: url || "/captain.html", icon: icon || "/icons/captain-192.png" }),
-      { TTL: 86400, urgency: "high", vapidDetails },
+      { TTL: offer?.ttl ?? 86400, urgency: "high", vapidDetails },
     ));
     if (result === "sent") sent++;
     else if (result === "unsupported") web_unsupported++;
@@ -178,11 +200,12 @@ serveWithDiagnostics("send-push", async (req) => {
   if (ownerOnly) return json({ sent, removed, web_unsupported, web_failed }, webTargetError ? 503 : 200);
   let fcm_sent = 0, fcm_removed = 0, fcm_failed = 0;
   const fcm_errors: Record<string, number> = {};
-  const { data: devices, error: deviceError } = await db.rpc("native_push_targets", { p_admins: !!admins, p_captain: captain_id || null });
+  const { data: phones, error: deviceError } = await db.rpc("native_push_targets", { p_admins: !!admins, p_captain: captain_id || null });
+  const devices = offer ? (phones || []).filter((phone: any) => !offer.told.includes(phone.installation_id)) : phones;
   const native_error = deviceError ? "NATIVE_MIGRATION_REQUIRED" : devices?.length && !sendFcm ? "FCM_NOT_CONFIGURED" : null;
   if (sendFcm) await Promise.all((devices || []).map(async (device: any) => {
     try {
-      const result = await sendFcm(device, general ?? { title, body, tag, url, order_id });
+      const result = await sendFcm(device, general ?? { title, body, tag, url, order_id, ttl: offer?.ttl });
       if (result.ok) fcm_sent++;
       else if (result.unregistered) {
         // Do not delete a device if its token or account changed while sending.
@@ -201,7 +224,8 @@ serveWithDiagnostics("send-push", async (req) => {
       fcm_errors[code] = (fcm_errors[code] || 0) + 1;
     }
   }));
-  if (native_error || fcm_failed) console.warn("native push delivery", { native_error, fcm_failed, fcm_errors });
-  return json({ sent, removed, web_unsupported, web_failed, fcm_sent, fcm_removed, fcm_failed, fcm_errors, native_error,
+  const rang = offer ? { ring_sent: offer.ring_sent, ring_removed: offer.ring_removed, ring_failed: offer.ring_failed } : {};
+  if (native_error || fcm_failed || offer?.ring_failed) console.warn("native push delivery", { native_error, fcm_failed, fcm_errors, ...rang });
+  return json({ sent, removed, web_unsupported, web_failed, fcm_sent, fcm_removed, fcm_failed, fcm_errors, native_error, ...rang,
     web_error: webTargetError ? "WEB_TARGETING_UNAVAILABLE" : null });
 });

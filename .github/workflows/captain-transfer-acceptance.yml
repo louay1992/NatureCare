@@ -11,15 +11,18 @@ on:
       - 'supabase/migrations/**'
       - 'tests/captain-transfer-android.py'
       - 'tests/acceptance/captain_incentives_android.py'
+      - 'tests/acceptance/captain_ring_android.py'
+      - 'tests/acceptance/ui_hierarchy.py'
+      # The ring's phone answers the server's own function, and its messages are made by the code that sends them.
+      - 'supabase/functions/native-device/**'
+      - 'supabase/functions/_shared/**'
       - '.github/workflows/captain-transfer-acceptance.yml'
       - 'packages/naturecare-ui/**'
       - 'live-core.*'
       - 'apps/marketer/assets/telecom/**'
-      - 'supabase/functions/_shared/syrian-mobile.ts'
       - 'apps/marketer/assets/sounds/zumurrud/**'
       - 'config/shared-preview.public.json'
       - 'scripts/shared-preview-config.cjs'
-      - 'supabase/functions/_shared/diagnostics-core.js'
       - 'tests/database-fixture.cjs'
       - 'tests/goals-fixture.cjs'
       - 'diagnostics-core.*'
@@ -111,15 +114,23 @@ jobs:
           set -euo pipefail
           node <<'JS'
           const fs = require('node:fs');
-          const path = 'app.config.js';
-          const file = fs.readFileSync(path, 'utf8');
           if (process.env.CAPTAIN_PREVIEW !== '1' || !process.env.PUBLISHABLE_KEY?.startsWith('sb_publishable_')) {
             throw Error('An isolated preview and a publishable key are required');
           }
-          const marker = /const delivery = sharedPreview \|\| quickPreview\s*\? require\("\.\.\/\.\.\/scripts\/shared-preview-config\.cjs"\)\.loadPreview\(\)\s*:\s*scope\.DELIVERY_CONFIG;/;
-          if (!marker.test(file)) throw Error('Shared configuration entry changed');
-          const delivery = 'const delivery = { ...scope.DELIVERY_CONFIG, supabaseUrl: "http://10.0.2.2:54321", supabaseAnonKey: ' + JSON.stringify(process.env.PUBLISHABLE_KEY) + ' };';
-          fs.writeFileSync(path, file.replace(marker, delivery).replace('startsWith("https://")', 'startsWith("http://10.0.2.2:")'));
+          // Both halves of the app read this file: app.config.js, and the native module, which answers a ringing offer
+          // without the rest of the app (its build.gradle). Changed here, neither of them knows the real server.
+          const shared = '../../app-config.js';
+          let config = fs.readFileSync(shared, 'utf8');
+          for (const [name, value] of [['supabaseUrl', 'http://10.0.2.2:54321'], ['supabaseAnonKey', process.env.PUBLISHABLE_KEY]]) {
+            const line = new RegExp(`(${name}:\\s*)"[^"]+"`);
+            if (!line.test(config)) throw Error(`Shared configuration changed: ${name}`);
+            config = config.replace(line, '$1' + JSON.stringify(value));
+          }
+          fs.writeFileSync(shared, config);
+          const path = 'app.config.js';
+          const file = fs.readFileSync(path, 'utf8');
+          if (!file.includes(': scope.DELIVERY_CONFIG;') || !file.includes('startsWith("https://")')) throw Error('Shared configuration entry changed');
+          fs.writeFileSync(path, file.replace('startsWith("https://")', 'startsWith("http://10.0.2.2:")'));
           JS
           npm ci
           npm run prebuild:android
@@ -355,4 +366,100 @@ jobs:
         with:
           name: captain-incentives-android-video
           path: incentives-report/
+          retention-days: 14
+
+  # The ring of a fast order's offer (owner's rule, 29 December 2026): with the app closed and the phone locked and silent it
+  # rings a whole minute, and only the captain's answer ends it sooner. The phone, its rules, the app and the server are real;
+  # Google's delivery alone is played, from the message the server's own code makes.
+  ring:
+    needs: [changes, apk]
+    if: needs.changes.outputs.run == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        # Short parts of a few cases each (tests/acceptance/captain_ring_android.py, PARTS).
+        part: [minute, answers, open]
+    name: ring (${{ matrix.part }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    env:
+      CI: '1'
+      SUPABASE_CLI: supabase@2.122.1
+      ACCEPTANCE_PUBLISHABLE_KEY: sb_publishable_ACJWlzQHlZjBrEguHvfOxg_3BJgxAaH
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: captain-transfer-apk
+          path: captain-android-report
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: android-actions/setup-android@v4
+        with:
+          packages: 'platform-tools'
+          log-accepted-android-sdk-licenses: 'false'
+      - name: Start Android 15 (it boots while the server starts)
+        run: |
+          set -euo pipefail
+          sudo setfacl -m "u:$(id -un):rw" /dev/kvm
+          export PATH="$ANDROID_HOME/platform-tools:$PATH"
+          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
+          export ANDROID_USER_HOME="$RUNNER_TEMP/captain-android-user" ANDROID_AVD_HOME="$RUNNER_TEMP/captain-android-user/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          manager="$ANDROID_HOME/cmdline-tools/latest/bin"
+          bash "$GITHUB_WORKSPACE/scripts/ci/runner-tools.sh" android 35
+          echo no | "$manager/avdmanager" create avd --name captain-ring --package 'system-images;android-35;google_apis;x86_64' --device pixel_6
+          nohup "$ANDROID_HOME/emulator/emulator" -avd captain-ring -no-window -noaudio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 4096 > "$RUNNER_TEMP/captain-emulator.log" 2>&1 &
+      - name: Start a disposable Supabase stack from the same source
+        # A stalled package mirror once held this step for 37 minutes; fail fast instead.
+        timeout-minutes: 12
+        run: |
+          set -euo pipefail
+          printf '\n[db]\nmajor_version = 17\n' >> supabase/config.toml
+          npx -y "$SUPABASE_CLI" start -x studio,imgproxy,realtime,storage-api,logflare,vector,supavisor,mailpit,postgres-meta
+          timeout 120 npx -y "$SUPABASE_CLI" status -o env > "$RUNNER_TEMP/captain-stack.env"
+          . "$RUNNER_TEMP/captain-stack.env"
+          if [[ "$PUBLISHABLE_KEY" != "$ACCEPTANCE_PUBLISHABLE_KEY" ]]; then
+            echo "::error::The local server's publishable key differs from the one the acceptance APK is built with; update ACCEPTANCE_PUBLISHABLE_KEY in this workflow."
+            exit 1
+          fi
+          {
+            echo "API_URL=$API_URL"
+            echo "PUBLISHABLE_KEY=$PUBLISHABLE_KEY"
+            echo "SERVICE_KEY=$SERVICE_ROLE_KEY"
+            echo "DB_URL=$DB_URL"
+          } >> "$GITHUB_ENV"
+          sudo apt-get install -y postgresql-client >/dev/null
+      - name: Wait for Android 15 to boot
+        run: |
+          set -euo pipefail
+          timeout 180 adb wait-for-device
+          for attempt in $(seq 1 80); do
+            if [[ "$(adb shell getprop sys.boot_completed | tr -d '\r')" = 1 ]]; then break; fi
+            sleep 3
+          done
+          test "$(adb shell getprop sys.boot_completed | tr -d '\r')" = 1
+          adb shell input keyevent 82
+          adb shell settings put secure anr_show_background 0
+      - name: The ring from the offer to his answer (${{ matrix.part }})
+        run: python3 tests/acceptance/captain_ring_android.py captain-android-report/NatureCare-Captain-acceptance.apk ring-report ${{ matrix.part }}
+      - name: Collect device evidence
+        if: always()
+        run: |
+          mkdir -p ring-report
+          cat ring-report/report.md >> "$GITHUB_STEP_SUMMARY" || true
+          timeout 30 adb logcat -d > ring-report/logcat.txt 2>/dev/null || true
+          cp "$RUNNER_TEMP/captain-emulator.log" ring-report/emulator.txt 2>/dev/null || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: captain-ring-android-${{ matrix.part }}
+          path: ring-report/
           retention-days: 14

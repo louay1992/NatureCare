@@ -8,7 +8,13 @@ type Services = {
   authenticate: (jwt: string, scope: string) => Promise<Account | null>;
   action: (params: Record<string, unknown>) => Promise<{ data: any; error: any }>;
   send: (device: NativeTarget, payload: PushPayload) => Promise<{ ok: boolean; message_id: string | null }>;
+  /** What a captain says to a fast order from the phone that rings (express_ring_answer, 20261231110000_express_ring.sql). */
+  answer?: (params: Record<string, unknown>) => Promise<{ data: any; error: any }>;
 };
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+/** The phone may ring with the app closed, so there is no session of the app here: the secret of the installation, which this
+ *  phone alone holds, speaks for the account it was bound to. The database asks whether that session still lives. */
+const OFFER = new Map([["offer_ring", "ring"], ["offer_accept", "accept"], ["offer_decline", "decline"]]);
 export function nativeDeviceHandler(services: Services) {
   return async (request: Request) => {
     const allowedOrigin = marketerRequestOrigin(request.headers.get("origin"), services.allowedOrigin);
@@ -24,9 +30,9 @@ export function nativeDeviceHandler(services: Services) {
       if (text === null) return json({ error: "request too large" }, 413);
       const body = JSON.parse(text);
       if (!body || typeof body !== "object" ||
-        !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(body.installation_id || "") ||
+        !UUID.test(body.installation_id || "") ||
         !/^[0-9a-f]{64}$/.test(body.secret || "") || !["admin", "captain", "marketer", "supervisor"].includes(body.app_scope) ||
-        !["bind", "sync", "unbind", "test"].includes(body.action)) return json({ error: "invalid device" }, 400);
+        !["bind", "sync", "unbind", "test", ...OFFER.keys()].includes(body.action)) return json({ error: "invalid device" }, 400);
       // The marketer web may register only marketer devices, never the admin or captain scopes.
       if (isMarketerWebOrigin(allowedOrigin) && body.app_scope !== "marketer") return json({ error: "forbidden origin" }, 403);
       if (["bind", "sync"].includes(body.action) && (typeof body.fcm_token !== "string" || body.fcm_token.length < 20 || body.fcm_token.length > 4096)) return json({ error: "invalid token" }, 400);
@@ -38,6 +44,18 @@ export function nativeDeviceHandler(services: Services) {
         if (!account) return json({ error: "غير مسموح لهذا الحساب" }, 403);
       }
       const secretHash = [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(body.secret)))].map(n => n.toString(16).padStart(2, "0")).join("");
+      const said = OFFER.get(body.action);
+      if (said) {
+        if (body.app_scope !== "captain" || !services.answer || !UUID.test(body.binding_id || "") || !UUID.test(body.order_id || "") ||
+          !Number.isSafeInteger(body.until) || body.until <= 0) return json({ error: "invalid offer" }, 400);
+        const { data, error } = await services.answer({ p_installation: body.installation_id, p_secret_hash: secretHash,
+          p_binding: body.binding_id, p_order: body.order_id, p_until: body.until, p_action: said });
+        // The database answered with an error: it took back all of it. Without a code nobody knows whether it was recorded.
+        if (error?.code) return json({ state: "failed", error: "لم يُسجّل الجواب" }, 409);
+        if (error) throw error;
+        if (data?.state === "refused") return json({ state: "refused", error: "غير مسموح لهذا الجهاز" }, 403);
+        return json({ ok: true, ...data });
+      }
       const { data, error } = await services.action({ p_id: body.installation_id, p_scope: body.app_scope,
         p_secret_hash: secretHash, p_action: body.action, p_token: body.fcm_token || null,
         p_user: account?.userId || null, p_captain: account?.captainId || null, p_email: account?.email || null });

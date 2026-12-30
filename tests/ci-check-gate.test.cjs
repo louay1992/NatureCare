@@ -314,7 +314,8 @@ const gated={
   // job per device (Chromium and WebKit), and the Apple pass's journeys, one job per journey and device.
   'marketer-web':['pwa','apple'],
   'captain-native':['preview','production-candidate','web-fixtures','exchange-journey'],
-  'captain-transfer-acceptance':['apk','android','incentives'],
+  // Transfers, incentives and the ring of a fast order on the captain's own phone, each on its own emulator and server.
+  'captain-transfer-acceptance':['apk','android','incentives','ring'],
   'captain-peer-validation':['database','captain'],
   // The console's main journeys on a phone, one job per engine (WebKit and Chromium).
   'console-engines':['journeys'],
@@ -443,7 +444,7 @@ test('every file a gated check names or imports is inside its own filter', () =>
 // Split checks (owner's decision, 6 December 2026): the APK is built once in its own job behind the gate, and the device
 // job waits on it and installs that APK, so «Re-run failed jobs» repeats the device part alone and never the build.
 test('each Android device journey installs an APK built once in its own job', () => {
-  for (const [file,job] of [['.github/workflows/marketer-acceptance.yml','acceptance'],['.github/workflows/marketer-acceptance.yml','catalogue'],['.github/workflows/captain-transfer-acceptance.yml','android'],['.github/workflows/captain-transfer-acceptance.yml','incentives']]) {
+  for (const [file,job] of [['.github/workflows/marketer-acceptance.yml','acceptance'],['.github/workflows/marketer-acceptance.yml','catalogue'],['.github/workflows/captain-transfer-acceptance.yml','android'],['.github/workflows/captain-transfer-acceptance.yml','incentives'],['.github/workflows/captain-transfer-acceptance.yml','ring']]) {
     const yml=read(file);
     const condition="needs.changes.outputs.run == 'true'"+(file.includes('marketer-acceptance')?" && needs.changes.outputs.android == 'true'":"");
     const night=job==='catalogue'?" && github.event_name != 'schedule'":"";

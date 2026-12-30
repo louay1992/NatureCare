@@ -234,6 +234,7 @@ export function Dashboard({
   onFollowups,
   roundClosedAt,
   onRound,
+  onRing,
   refresh,
   top,
 }: {
@@ -266,6 +267,8 @@ export function Dashboard({
   /** When his last round ended (null: none known; undefined: not read yet), and the way to closing this one. */
   roundClosedAt?: string | null;
   onRound?: () => void;
+  /** The page that checks whether this phone rings for a fast order. */
+  onRing?: () => void;
   refresh?: Refresh;
   top?: React.ReactNode;
 }) {
@@ -465,7 +468,7 @@ export function Dashboard({
             </Pressable>)}
         </View>
       </>}
-      <Express onRapidChange={onRapidChange} onReadyChange={setReady} onRouteClose={()=>setExpress(false)} routeOpen={fieldMode?express:undefined} mode="home" disabled={readonly} orders={data.orders} hideBalance={hideBalance} refresh={refresh?.onRefresh} open={id=>{const order=data.orders.find(o=>o.id===id);if(order)onOrder(order);else refresh?.onRefresh();}}/>
+      <Express onRing={onRing} onRapidChange={onRapidChange} onReadyChange={setReady} onRouteClose={()=>setExpress(false)} routeOpen={fieldMode?express:undefined} mode="home" disabled={readonly} orders={data.orders} hideBalance={hideBalance} refresh={refresh?.onRefresh} open={id=>{const order=data.orders.find(o=>o.id===id);if(order)onOrder(order);else refresh?.onRefresh();}}/>
 
       {fieldMode?<View style={{gap:8}}>
         {chooser&&<Modal visible transparent onRequestClose={()=>choose(false)}>

@@ -3,7 +3,7 @@ import { Band, LineTab, SaleIntro, Tool } from "./FieldKit";
 import { WorkSections } from "./WorkSections";
 import { useOrderReplies } from "@naturecare/ui/src/useOrderConfirmation";
 import { suggestion, repeatCart, previewCart, refreshCart } from "../domain/salePreset";
-import { watchReading, useLiveExpress } from "../services/liveBus";
+import { liveBus, watchReading, useLiveExpress } from "../services/liveBus";
 import { Express } from "./Express";
 import { pickupAttempt } from "../domain/pickupReceipt";
 import { rememberPickup } from "../services/pickupAttempts";
@@ -156,6 +156,9 @@ import { orderLink } from "../domain/orderNotice";
 import { useExchangeNotice } from "../services/useExchangeNotice";
 import type { ExchangeNotice } from "../domain/exchangeNotice";
 import { push } from "../services/push";
+import { ring } from "../services/ring";
+import { RingLayer, useRingOffer } from "./RingLayer";
+import { RingScreen } from "./RingScreen";
 import { appVersion } from "../services/updates";
 import { useUpdates } from "../services/useUpdates";
 import { config } from "../services/config";
@@ -184,7 +187,7 @@ const permissionText = (p: string) =>
   p === "granted" ? "مسموح" : p === "denied" ? "مرفوض: اسمح بها من إعدادات الجهاز" : p === "undetermined" ? "لم يُطلب بعد" : p;
 /** The header's way back, named after where it leads. */
 const backLabelTo = (screen: string) =>
-  ({ settings: "رجوع إلى الأمان والتحديثات", hub: "رجوع إلى الأقسام", account: "رجوع إلى حسابي", orders: "رجوع إلى الطلبات", round: "رجوع إلى كشف الجولة" } as Record<string, string>)[screen] || "رجوع إلى اليوم";
+  ({ settings: "رجوع إلى الأمان والتحديثات", diagnostics: "رجوع إلى فحص الاتصال", hub: "رجوع إلى الأقسام", account: "رجوع إلى حسابي", orders: "رجوع إلى الطلبات", round: "رجوع إلى كشف الجولة" } as Record<string, string>)[screen] || "رجوع إلى اليوم";
 type Screen =
   | "telecom"
   | "finance-log"
@@ -203,6 +206,7 @@ type Screen =
   | "settings"
   | "preferences"
   | "diagnostics"
+  | "ring"
   | "updates"
   | "sale"
   | "withdrawals"
@@ -299,6 +303,7 @@ function AppContent() {
       "settings",
       "preferences",
       "diagnostics",
+      "ring",
       "updates",
       "sale",
       "withdrawals",
@@ -656,6 +661,7 @@ function AppContent() {
   const [prefTab,setPrefTab]=useState<"look"|"nav"|"sale"|"orders"|undefined>(undefined);
   const [preferencesBack, setPreferencesBack] = useState<Screen>("account");
   const [updatesBack, setUpdatesBack] = useState<Screen>("settings");
+  const [ringBack, setRingBack] = useState<Screen>("settings");
   const [peerBack, setPeerBack] = useState<Screen>("hub");
   // Stock holds: where the supply screen returns to, and a transfer to open on arrival («استلام المناقلة»).
   const [supplyBack, setSupplyBack] = useState<Screen>("orders");
@@ -725,6 +731,7 @@ function AppContent() {
       setUpdatesBack(screen);
       dismissUpdate();
     }
+    if (to === "ring" && screen !== "ring") setRingBack(screen);
     if (to === "exchanges" && screen !== "exchanges")
       setExchangeBack(screen === "orders" || screen === "home" || screen === "account" ? screen : "hub");
     if (to === "invest-deposits" && screen !== "invest-deposits")
@@ -907,6 +914,10 @@ function AppContent() {
         setScreen(updatesBack, "back");
         return true;
       }
+      if (screen === "ring") {
+        setScreen(ringBack, "back");
+        return true;
+      }
       if (screen === "invest-deposits") {
         setScreen(investBack, "back");
         return true;
@@ -953,6 +964,7 @@ function AppContent() {
     preferencesBack,
     peerBack,
     updatesBack,
+    ringBack,
     saleBack,
     supplyBack,
     investBack,
@@ -998,6 +1010,19 @@ function AppContent() {
       return false;
     }
   };
+  // The ring of a fast order: its card stands over every page he can work on. Over the sign-in, the fingerprint lock and a closed
+  // app the phone shows its own.
+  const ringOffer = useRingOffer();
+  /** The order's own page fills the screen and has its buttons at the foot, as high as the bottom bar: the card of an offer stands over them. */
+  const orderPage = overlay?.kind === "details" && !!customerReplies?.[overlay.order.id] && overlay.order.fulfillment_type !== "shipping" && openStatuses.includes(overlay.order.status);
+  const ringHere = !!data && !model.gate && !model.stopped && !bioLocked;
+  const openRinging = (id: string) => {
+    if (confirmFlight.current) return;
+    setConfirmation(null);
+    void openOrder(id);
+  };
+  const plainRing = prefs.theme === "sun", ringLetters = prefs.font === "large" ? 1.15 : 1;
+  useEffect(() => { ring.look(ringLetters, !motion, plainRing); }, [ringLetters, motion, plainRing]);
   const [notice, setNotice] = useState<{ id: string; owner?: string; epoch: number }>();
   const pushOrder = useEffectEvent((id: string) => {
     setNotice({ id, owner: data?.owner, epoch: model.accountEpoch });
@@ -1016,6 +1041,8 @@ function AppContent() {
   useEffect(() => {
     if (!owner || model.readonly) return;
     void push.enable(false).catch(() => {});
+    const back = AppState.addEventListener("change", (state) => { if (state === "active") void push.again().catch(() => {}); });
+    return () => back.remove();
   }, [owner, model.readonly]);
   // Subscribe before session restoration, once per app mount. Never replay a
   // launch intent on account changes or let a late cold URL win over a new tap.
@@ -1810,7 +1837,7 @@ function AppContent() {
     );
     if (screen === "home") {
       page = (
-        <Dashboard onRapidChange={setRapid} roundClosedAt={roundClosed.at} onRound={() => navigate("round")}
+        <Dashboard onRapidChange={setRapid} onRing={() => navigate("ring")} roundClosedAt={roundClosed.at} onRound={() => navigate("round")}
           dueCall={o=>isDue(byOrder.get(o.id)?.call,now)}
           postponed={o=>!!byOrder.get(o.id)?.postpone}
           hasCall={o=>!!byOrder.get(o.id)?.call||isDue(byOrder.get(o.id)?.postpone,now)}
@@ -2035,7 +2062,7 @@ function AppContent() {
               deliveryHeaderHeight.current = e.nativeEvent.layout.height;
               setDeep(scrollMemory.offset() > Math.max(320, deliveryHeaderHeight.current));
             }}>
-              <Express mode="jobs" hideBalance={prefs.hideBalance} onRapidChange={setRapid} orders={data.orders} disabled={model.readonly} open={id=>void openOrder(id)} refresh={refreshControl.onRefresh}/>
+              <Express mode="jobs" onRing={() => navigate("ring")} hideBalance={prefs.hideBalance} onRapidChange={setRapid} orders={data.orders} disabled={model.readonly} open={id=>void openOrder(id)} refresh={refreshControl.onRefresh}/>
               <PrivateSection
                 orders={privateOrders}
                 currency={currency}
@@ -2740,6 +2767,8 @@ function AppContent() {
             <PrefAction icon={<Icon name="sliders" size={18} color={colors.primary} />} title="تفضيلات الكابتن" detail="المظهر والتنقل والبطاقات والطلبات والتسليم" onPress={() => navigate("preferences")} />
             <PrefAction icon={<Icon name="bell" size={18} color={colors.primary} />} title="الإشعارات وفحص الاتصال" detail="تأكد أن الإشعارات تصل إلى هذا الهاتف"
               onPress={() => { navigate("diagnostics"); setDiagnostic(null); }} />
+            {ring.supported && <PrefAction testID="settings-ring" icon={<Icon name="motorcycle" size={18} color={colors.primary} />} title="رنين الطلب السريع" detail="يرن دقيقة كاملة حتى تقبل أو تعتذر"
+              onPress={() => navigate("ring")} />}
             <PrefAction icon={<Icon name="refresh" size={18} color={colors.primary} />} title="تحديث التطبيق" detail={release ? "إصدار أحدث متاح للتثبيت" : "أنت على آخر إصدار متاح"}
               value={appVersion} badge={release ? 1 : 0} onPress={() => navigate("updates")} />
           </PrefGroup>
@@ -2757,6 +2786,8 @@ function AppContent() {
           </PrefGroup>
         </ScrollView>
       );
+    else if (screen === "ring")
+      page = <RingScreen backLabel={backLabelTo(ringBack)} onBack={() => navigateBack(ringBack)} enable={() => enablePush(false)} />;
     else if (screen === "diagnostics")
       // Two groups: what the captain can do for notifications on this phone, then a check that lists each link
       // (permission, Firebase in this build, the account binding) as a row with its own state.
@@ -2771,6 +2802,8 @@ function AppContent() {
               disabled={model.busy || model.readonly} onPress={() => void run(() => push.test(), "تم إرسال الاختبار لهذا الجهاز", false).catch(() => {})} />
             <PrefAction icon={<Icon name="sliders" size={18} color={colors.primary} />} title="فتح إعدادات الجهاز" detail="للسماح بالإشعارات إن رفضتها سابقاً"
               onPress={() => void Linking.openSettings()} />
+            {ring.supported && <PrefAction testID="diag-ring" icon={<Icon name="motorcycle" size={18} color={colors.primary} />} title="رنين الطلب السريع" detail="هل يرن هاتفك وهو مقفل؟ افحصه وجرّبه"
+              onPress={() => navigate("ring")} />}
           </PrefGroup>
           <PrefGroup order={1} title="فحص الاتصال">
             {diagnostic && "error" in diagnostic && (
@@ -3776,7 +3809,8 @@ function AppContent() {
               // On «طلبات القبض» the custody counter and its falling amount sit at the bottom: the notice goes to the top there,
               // so the captain sees the old amount, the drop and the new custody (owner, 2 December 2026).
               // «الشحن والتسوية» too: its sheets keep their main button at the bottom.
-              ...(overlay || screen === "withdrawals" || screen === "invest-deposits" || screen === "shipping-accounts" || screen === "payment-requests"
+              // Always across from the card of a fast order that rings.
+              ...((ringOffer ? !overlay : overlay) || screen === "withdrawals" || screen === "invest-deposits" || screen === "shipping-accounts" || screen === "payment-requests"
                 ? { top: insets.top + 10 }
                 : { bottom: insets.bottom + 90 }),
               left: 20,
@@ -3829,7 +3863,13 @@ function AppContent() {
         {!config.quickPreview && <LaunchIntro app="captain" client={introClient}
           waiting={model.loading || model.opening || model.gate === "checking"}
           blocked={!!(introTouched || model.stopped || (model.gate && model.gate !== "checking") || bioLocked ||
-            overlay || confirmation || updatePrompt || updates.downloading || updates.installing || work.some(o=>o.status==="in_delivery"))} />}
+            overlay || confirmation || updatePrompt || ringOffer || updates.downloading || updates.installing || work.some(o=>o.status==="in_delivery"))} />}
+        {ringHere && (
+          <RingLayer {...((overlay && !orderPage) || confirmation || updatePrompt || areaOrderOpen || densityOpen || lensOpen ? { edge: "top", inset: insets.top + 10 } : { edge: "bottom", inset: insets.bottom + 92 })}
+            top={insets.top + 10}
+            aside={!!confirmation?.delivery || (!!overlay && ["door", "call-result", "payment", "payment-method"].includes(overlay.kind))}
+            onOpen={openRinging} onEnd={(id) => { liveBus.emit("express", id); void model.refresh(); }} />
+        )}
         {bioLocked && data && (
           <View style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0, zIndex: 100, elevation: 100 }}>
             <BiometricGate
@@ -3851,7 +3891,7 @@ const screenDepth: Record<string, number> = {
   home: 0, orders: 0, stock: 0, account: 0, withdrawals: 0, "stock-transfers": 0, "stock-invoices": 0, profits: 0, sale: 0,
   telecom: 1, hub: 1, ledger: 1, "finance-log": 1, statement: 1, round: 1, "peer-transfers": 1, arrange: 1,
   settings: 2, preferences: 2, exchanges: 2, "club-rewards": 2, "invest-deposits": 2, "payment-requests": 2, incentives: 2, "incentive-orders": 3,
-  updates: 3, diagnostics: 3,
+  updates: 3, diagnostics: 3, ring: 4,
 };
 export default function CaptainApp({
   children,
