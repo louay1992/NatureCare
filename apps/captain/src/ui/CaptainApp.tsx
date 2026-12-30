@@ -2676,7 +2676,7 @@ function AppContent() {
           onBack={() => go(preferencesBack, "back")}
           onGuard={setPrefsGuard}
           followups={ops ? (order) => <FollowupPreferences order={order} settings={ops.settings || {}} captain={data.captain.name} onSaved={(st) => patchOps((x) => ({ ...x, settings: st }))} /> : undefined}
-          shipping={showShip ? <ShippingSettings prefs={prefs} readonly={model.readonly} onSave={(c) => model.savePreferences(c)} /> : undefined}
+          shipping={showShip ? <ShippingSettings prefs={prefs} readonly={model.readonly} orders={data.orders} onSave={(c) => model.savePreferences(c)} onNotice={show} /> : undefined}
           backLabel={
             preferencesBack === "sale" ? "رجوع إلى البيع" : preferencesBack === "home"
               ? "رجوع إلى اليوم"

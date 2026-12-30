@@ -102,8 +102,12 @@ export function BackSteps({ backRef, children }: { backRef?: React.MutableRefObj
 }
 /** Over a place of the bottom bar a window needs a layer of its own; over a page without the bar it stands on the page. */
 function Layer({ children }: { children: React.ReactNode }) {
-  const { bar } = usePageFrame(), inside = useContext(BackStack), [stack] = useState<Backs>(() => []);
-  if (!bar || inside) return children;
+  const { bar } = usePageFrame(), inside = useContext(BackStack);
+  return !bar || inside ? children : <Above>{children}</Above>;
+}
+/** A layer of its own over the whole phone, for pages and windows opened from a part of somebody else's page. */
+export function Above({ children }: { children: React.ReactNode }) {
+  const [stack] = useState<Backs>(() => []);
   return <Modal visible transparent onRequestClose={() => stack[stack.length - 1]?.()}><BackStack.Provider value={stack}>{children}</BackStack.Provider></Modal>;
 }
 
@@ -195,11 +199,14 @@ export function ProductRow({ name, note, image, qty, mark, on, onPress, chevron,
   return <Row title={name} note={note} image={image ? { uri: image } : artOf(name)} end={<L weight={700} style={{ writingDirection: "rtl" }}>{"×" + qty}</L>} mark={mark} on={on} onPress={onPress} chevron={chevron} expanded={expanded} testID={testID} label={label} />;
 }
 
-/** An amount he types: figures only, and the thousands stand apart once he leaves the field. What is typed stays as he typed it. */
-export function MoneyField({ value, onFocus, onBlur, ...props }: FieldProps & { value: string }) {
-  const [on, setOn] = useState(false), n = on || !value ? null : parseAmount(value);
-  return <Field figures keyboardType="decimal-pad" inputMode="decimal" maxLength={15} selectTextOnFocus {...props} value={n == null ? value : n.toLocaleString("en-US", { maximumFractionDigits: 2 })}
-    onFocus={(e) => { setOn(true); onFocus?.(e); }} onBlur={(e) => { setOn(false); onBlur?.(e); }} />;
+const bare = (text: string) => text.replace(/[\s,٬،]/g, "");
+const spaced = (text: string) => { const n = parseAmount(text); return n == null ? text : n.toLocaleString("en-US", { maximumFractionDigits: 2 }); };
+/** An amount he types: figures only, and the thousands stand apart once he leaves the field. The text never changes when he comes back to it,
+ *  so what the phone selected for him stays selected. */
+export function MoneyField({ value, onChangeText, onFocus, onBlur, ...props }: FieldProps & { value: string }) {
+  const [on, setOn] = useState(false), [text, setText] = useState(() => spaced(value)), shown = bare(text) === bare(value) ? text : on ? value : spaced(value);
+  return <Field figures keyboardType="decimal-pad" inputMode="decimal" maxLength={15} selectTextOnFocus {...props} value={shown}
+    onChangeText={(next) => { setText(next); onChangeText?.(bare(next)); }} onFocus={(e) => { setOn(true); setText(shown); onFocus?.(e); }} onBlur={(e) => { setOn(false); setText(spaced(value)); onBlur?.(e); }} />;
 }
 /** What matters about a line, said first and strongly, then the rest of it. */
 export function Said({ strong, rest, color }: { strong?: string | null; rest: string; color: string }) {

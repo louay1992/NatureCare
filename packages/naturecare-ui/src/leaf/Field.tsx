@@ -12,13 +12,13 @@ import { L, LeafIcon } from "./text";
 type Written = React.Ref<React.ElementRef<typeof TextInput>>;
 export type FieldProps = Omit<TextInputProps, "style"> & {
   label?: string; /** Said by a screen reader when nothing is written over the field. */ name?: string; help?: string; error?: string;
-  /** Figures: large, in the middle, from the left. */ figures?: boolean; /** Latin letters and numbers in one word (a waybill): written from the left. */ ltr?: boolean; optional?: boolean; unit?: string;
+  /** Figures: large, in the middle, from the left. */ figures?: boolean; /** Latin letters and numbers in one word (a waybill): written from the left. */ ltr?: boolean; optional?: boolean; unit?: string; /** Something under it says in words what is wrong here. */ wrong?: boolean;
   /** Inside the field, at its far end. */ end?: React.ReactNode; icon?: string; style?: StyleProp<ViewStyle>; ref?: Written;
 };
-export function Field({ label, name, help, error, figures, ltr, optional, unit, end, icon, style, multiline, onFocus, onBlur, editable = true, ref, ...input }: FieldProps) {
+export function Field({ label, name, help, error, figures, ltr, optional, unit, wrong, end, icon, style, multiline, onFocus, onBlur, editable = true, ref, ...input }: FieldProps) {
   const c = useLeaf(), theme = useUITheme(), scale = theme.textScale ?? 1, [on, setOn] = useState(false);
   const latin = ltr && !!input.value;
-  const edge = error ? c.red : on ? c.action : c.field, size = (figures ? 24 : 16) * scale;
+  const edge = error || wrong ? c.red : on ? c.action : c.field, size = (figures ? 24 : 16) * scale;
   return (
     <View style={style}>
       {!!label && <L weight={700} style={{ marginBottom: 6 }}>{label}{optional ? <L color={c.muted} size={13}>{"، اختياري"}</L> : null}</L>}
