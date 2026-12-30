@@ -11,7 +11,7 @@
 ```json
 {
   "protocol": "NC-CI/1",
-  "revision": 87,
+  "revision": 88,
   "frozen": false,
   "handshake": {
     "round": "NC-20261230-01",
@@ -543,7 +543,7 @@
     "head": "7fc96dd4e48bb252daca68b09f3b3cbe30143a16",
     "round": "NC-20261230-01",
     "action": "push",
-    "state": "running",
+    "state": "merged",
     "title": "إعادة تحميل الكوبون وإبعاد التنبيهات عن أزرار الإيداع والتأجيل",
     "migration": "20261231105700",
     "approvals": {
@@ -614,7 +614,16 @@
       "Reviewed preview APKs and Expo OTA": "https://github.com/louay1992/NatureCare/actions/runs/52766685211",
       "Supervisor acceptance (isolated server and Android)": "https://github.com/louay1992/NatureCare/actions/runs/52766685851",
       "Marketer web navigation": "https://github.com/louay1992/NatureCare/actions/runs/52766685469"
-    }
+    },
+    "merge": "2fb40f22c03be718c750ee89c947b6a5e6506bd4",
+    "mergedAt": "2026-12-30T17:55:25+03:00",
+    "mainRuns": [
+      52774909035,
+      52774909040,
+      52774909058,
+      52774909061,
+      52774909119
+    ]
   },
   "history": [
     {
