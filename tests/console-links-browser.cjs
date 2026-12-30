@@ -42,6 +42,7 @@ const lists=async(page,section,message='')=>{await page.waitForFunction(()=>!doc
 const press=(page,row)=>page.locator(row).locator('visible=true').first().click();
 const said=(page,text)=>page.locator('.nc-message',{hasText:text});
 const copy=page=>page.locator('#sheet').getByRole('button',{name:'نسخ الرابط'});
+const copyRoom=async page=>(await page.waitForFunction(()=>{const b=document.querySelector('#sheet [data-action="link-copy"]');return b&&Math.min(b.offsetWidth,b.offsetHeight);})).jsonValue();
 
 describe('links to records',{concurrency:3},()=>{
 for(const size of [DESK,PHONE])for(const kind of KINDS)test(`${kind.kind} has an address, ${size.width}`,async t=>{
@@ -50,7 +51,9 @@ for(const size of [DESK,PHONE])for(const kind of KINDS)test(`${kind.kind} has an
  await press(page,kind.row);await shows(page,kind);
  // Its section and its own number, nothing about a person.
  assert.match(kind.at,/^[a-z-]+(\/[a-z]+)?\/[0-9a-f-]{36}$/);
- const room=await copy(page).evaluate(b=>Math.min(b.offsetWidth,b.offsetHeight));assert.ok(room>=(size===PHONE?44:32),'room for a finger: '+room);
+ // The details of a team or an account draw the head again when they come: the button is found and measured in one step, or the
+ // one just taken away is measured, which has no size.
+ const room=await copyRoom(page);assert.ok(room>=(size===PHONE?44:32),'room for a finger: '+room);
  await copy(page).click();await said(page,'نُسخ رابط '+kind.kind).waitFor();
  assert.equal(await page.evaluate(()=>window.copied),await page.evaluate(()=>location.origin+'/console#')+kind.at);
  // A reload: the same record over the same list, and no step more in the history.
