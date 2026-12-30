@@ -1650,13 +1650,9 @@ const prefSteps = require("./pref-steps.cjs");
       .click();
     await page.getByRole("heading", { name: "الطلبات", exact: true }).waitFor();
     await page.getByTestId("tab-account").click();
-    await page
-      .getByRole("button", { name: "تفضيلات الكابتن", exact: true })
-      .click();
+    await page.getByTestId("account-preferences").click();
     await backFromPrefs();
-    await page
-      .getByRole("button", { name: "تفضيلات الكابتن", exact: true })
-      .click();
+    await page.getByTestId("account-preferences").click();
     // One draft for every setting: choosing colours changes only what is tried on the page; the bar at the foot says what
     // waits, and its section carries a golden leaf. Leaving with it asks first, and «اخرج دون حفظها» drops it.
     await page.getByTestId("pref-sections").waitFor();
@@ -1726,7 +1722,7 @@ const prefSteps = require("./pref-steps.cjs");
     await page.getByTestId("prefs-leave-discard").waitFor();
     await page.screenshot({ path: path.join(out, "preferences-leave.png") });
     await page.getByTestId("prefs-leave-discard").click();
-    await page.getByRole("button", { name: "تفضيلات الكابتن", exact: true }).waitFor();
+    await page.getByTestId("account-preferences").waitFor();
     assert.equal(await page.getByTestId("captain-theme-cedar").count(), 1, "leaving without saving keeps the colours he had");
     await openPrefs("look");
     await page.waitForFunction(() => {
@@ -2399,7 +2395,7 @@ const prefSteps = require("./pref-steps.cjs");
     await applyPrefs();
     await leavePrefs();
     await page.getByTestId("tab-account").click();
-    await page.getByRole("button", { name: "أرباحي الخاصة", exact: true }).click();
+    await page.getByRole("button", { name: "أرباحي", exact: true }).click();
     await page.waitForFunction(() => document.querySelector('[data-testid="private-profit"]')?.textContent.includes("5,000"));
     await page.screenshot({ path: path.join(out, "private-profits.png") });
     // ---- Captain 3.1.0 motions ----
@@ -2790,7 +2786,7 @@ const prefSteps = require("./pref-steps.cjs");
     await page.getByTestId("round-open").click();
     await page.getByTestId("round-list-open").locator('[data-testid^="round-item-"]').first().click();
     await page.getByTestId("round-list-open").waitFor({ state: "detached" });
-    await page.getByRole("button", { name: "إغلاق", exact: true }).last().click();
+    await page.getByRole("button", { name: "رجوع إلى القائمة", exact: true }).click();
     await page.getByTestId("round-list-open").waitFor();
     await page.getByRole("button", { name: "حسناً", exact: true }).click();
     await page.getByTestId("round-list-open").waitFor({ state: "detached" });
@@ -2969,7 +2965,7 @@ const prefSteps = require("./pref-steps.cjs");
         ops34.round = { ...ops34.round, last_seq: seq, cash: heldNow(d.custody_after), money: { ...ops34.round.money, invest_deposits: ops34.round.money.invest_deposits + d.received, closing: d.custody_after } };
       },
     };
-    await page.getByRole("button", { name: "تحديث البيانات", exact: true }).click();
+    await page.getByTestId("hub-refresh").click();
     // References and signed amounts are wrapped in direction isolates on screen; the comparisons read the plain text.
     const inorm = (v) => norm(v).replace(/[\u2066-\u2069\u202a-\u202e]/g, "");
     const invCalls = (fn, dep) => calls.filter((c) => c.path.endsWith("/" + fn) && (!dep || c.body.p_id === dep));
@@ -3297,7 +3293,7 @@ const prefSteps = require("./pref-steps.cjs");
     Object.assign(ops34, opsBeforeInvest);
     await page.getByTestId("tab-account").click();
     await page.getByTestId("open-hub").click();
-    await page.getByRole("button", { name: "تحديث البيانات", exact: true }).click();
+    await page.getByTestId("hub-refresh").click();
     await page.getByTestId("tab-account").click();
     await page.getByTestId("custody-card").getByLabel(/350,000/).first().waitFor();
     await page.getByTestId("quick-invest-deposits").waitFor({ state: "detached" });
@@ -3312,7 +3308,7 @@ const prefSteps = require("./pref-steps.cjs");
     orders = [...orders, personal];
     const ops34Saved = ops34;
     ops34 = null;
-    await page.getByRole("button", { name: "تحديث البيانات", exact: true }).click();
+    await page.getByTestId("hub-refresh").click();
     await page.getByTestId("tab-orders").click();
     await page.getByRole("button", { name: "حالة قيد التوصيل", exact: true }).click();
     await page.getByTestId("basket-button").waitFor();
@@ -3409,7 +3405,7 @@ const prefSteps = require("./pref-steps.cjs");
     // «حسابي»: the period by payment method (cash in hand, Sham Cash received, door fees within the wages).
     ops34 = ops34Saved;
     await page.getByTestId("tab-account").click(); await page.getByTestId("open-hub").click();
-    await page.getByRole("button", { name: "تحديث البيانات", exact: true }).click();
+    await page.getByTestId("hub-refresh").click();
     await page.getByTestId("tab-account").click();
     await page.getByTestId("payment-breakdown").click();
     await page.getByTestId("payment-breakdown-window").waitFor();
@@ -3424,9 +3420,8 @@ const prefSteps = require("./pref-steps.cjs");
     await page.getByTestId("payment-breakdown-window").waitFor({ state: "detached" });
     ops34 = null;
     networkDown = true;
-    await page
-      .getByRole("button", { name: "تحديث البيانات", exact: true })
-      .click();
+    await page.getByTestId("open-hub").click();
+    await page.getByTestId("hub-refresh").click();
     await page.getByText(/تُعرض آخر نسخة محفوظة/).waitFor();
     assert.ok(
       !(await page.evaluate(() => JSON.stringify(localStorage))).includes(

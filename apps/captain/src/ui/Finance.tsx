@@ -44,12 +44,12 @@ export function Ways({ ways, pickupsOpen, investOpen, records }: { ways: Account
         {!!ways.onTelecom && <Row testID="quick-telecom" icon="phone" title="خدمات الاتصالات" note="سيرياتيل وMTN: شحن، فاتورة، كاش" onPress={ways.onTelecom} />}
         <Row testID="quick-gifts" icon="gift" title="هدايا المسوّقات" note="تسليم هدايا دون تحصيل" onPress={ways.onGifts} />
         {!!ways.onSale && <Row icon="cart" title="بيع خاص" label="بيع خاص" note="طلب لصالحك من مخزونك" onPress={ways.onSale} />}
-        {!!ways.onProfits && <Row icon="chart" title="أرباحي الخاصة" onPress={ways.onProfits} />}
+        {!!ways.onProfits && <Row icon="chart" title="أرباحي" onPress={ways.onProfits} />}
       </Rows>
       <Section title="التطبيق" />
       <Rows>
         <Row testID="open-hub" icon="grid" title="كل الأقسام" note="البحث في الأقسام والتحديثات والأمان" onPress={ways.onHub} />
-        <Row testID="account-preferences" icon="sliders" title="تفضيلات الكابتن" label="تفضيلات الكابتن" note="المظهر والتوصيل والتنبيهات" onPress={ways.onPreferences} />
+        <Row testID="account-preferences" icon="sliders" title="الإعدادات" note="المظهر والتوصيل والتنبيهات" onPress={ways.onPreferences} />
       </Rows>
     </>
   );

@@ -166,7 +166,7 @@ const variants = {
     const hold = async () => { await one.getByTestId("invest-confirm").click({ delay: 3250 }); };
     const leaveReceipt = async () => { await page.getByTestId("invest-done").click(); await receipt.waitFor({ state: "detached" }); };
     const backToList = async () => { await page.getByRole("button", { name: "رجوع إلى إيداعات المحفظة", exact: true }).last().click(); await one.waitFor({ state: "detached" }); };
-    const refreshApp = async () => { await page.getByTestId("open-hub").click(); await page.getByRole("button", { name: "تحديث البيانات", exact: true }).click(); await page.waitForTimeout(700); await page.getByTestId("tab-account").click(); };
+    const refreshApp = async () => { await page.getByTestId("open-hub").click(); await page.getByTestId("hub-refresh").click(); await page.waitForTimeout(700); await page.getByTestId("tab-account").click(); };
     const deposits = async () => { await page.getByTestId("tab-account").click(); await page.getByTestId("quick-invest-deposits").click(); };
     // No horizontal overflow and no clipped label at this width: the page never scrolls sideways.
     const fits = async (label) => {
@@ -248,7 +248,7 @@ const variants = {
         await page.getByTestId("hub-invest-deposits").scrollIntoViewIfNeeded();
         await shot("03-hub-entry");
         await page.getByTestId("hub-notifications").click();
-        await page.getByTestId("notifications-screen").getByRole("tab", { name: "المال", exact: true }).click();
+        await page.getByTestId("notifications-screen").waitFor();
         await shot("04-notification");
         await page.getByTestId("notifications-screen").getByRole("button", { name: /^طلب إيداع محفظة NC-DEP-31/ }).click();
       } else await page.getByTestId("quick-invest-deposits").click();
