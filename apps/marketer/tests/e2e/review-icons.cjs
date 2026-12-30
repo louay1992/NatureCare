@@ -150,7 +150,7 @@ async function runIconsReview({ page, shot, out, fixture }) {
   const cartButton = () => page.getByRole("button", { name: /^السلة/ }).first();
   const bellBadge = () => testId("brand-badge-bell");
   const bagBadge = () => testId("brand-badge-bag");
-  const toastGone = () => page.getByText("اعتُمدت التغييرات", { exact: true }).waitFor({ state: "hidden", timeout: 8000 }).catch(() => {});
+  const toastGone = () => page.getByText("اعتُمدت التغييرات", { exact: true }).waitFor({ state: "hidden", timeout: 8000 });
   const sharp = require("sharp");
   const ink = night ? "#e8f0ea" : "#14301f";
   const ground = night ? "#0f1611" : "#ffffff";
