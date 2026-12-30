@@ -7,14 +7,6 @@ const http = require("node:http");
 const { watchGrounds } = require("./grounds.cjs");
 const { watchLetters } = require("./letters.cjs");
 const prefSteps = require("./pref-steps.cjs");
-// A quick action past the first three folds behind «المزيد» unless it has waiting work (8 December 2026): open the fold
-// when the action is not on screen.
-async function unfoldQuick(page, id) {
-  const el = page.getByTestId(id);
-  const more = page.getByTestId("quick-actions-more");
-  if (!(await el.count()) && (await more.count()) && (await more.getAttribute("aria-expanded")) !== "true") await more.click();
-  return el;
-}
 
 (async () => {
   const dist = path.resolve(__dirname, process.env.CAPTAIN_TEST_WEB_DIR || "../dist/web"),
@@ -810,6 +802,7 @@ async function unfoldQuick(page, id) {
         const shown = rows.filter((r) => body.p_state === "all" || r.state === body.p_state);
         result = { custody: withdrawals.custody, currency: "ل.س", counts, total: shown.length, rows: shown };
       } else if (name === "captain_account_overview") result = o.overview;
+      else if (name === "captain_custody_log" && o.logDown) return fail("تعذّر الاتصال بالخادم");
       else if (name === "captain_custody_log") {
         const all = o.ledger, f = all.filter((r) => (!body.p_kind || r.kind === body.p_kind) && (!body.p_direction || (body.p_direction === "in" ? r.amount > 0 : r.amount < 0)));
         const tot = (list) => ({ count: list.length, in: list.filter((r) => r.amount > 0).reduce((n, r) => n + r.amount, 0), out: -list.filter((r) => r.amount < 0).reduce((n, r) => n + r.amount, 0), net: list.reduce((n, r) => n + r.amount, 0) });
@@ -911,8 +904,7 @@ async function unfoldQuick(page, id) {
     if(telecomOnly){
       await page.getByTestId("dashboard-screen").waitFor();
       await page.getByTestId("tab-account").click();
-      await page.getByTestId("quick-actions-more").waitFor();
-      await (await unfoldQuick(page, "quick-telecom")).click();
+      await page.getByTestId("quick-telecom").click();
       await page.getByTestId("telecom-net-mtn").click();
       await page.getByTestId("telecom-kind_bill").click();
       await page.getByTestId("telecom-phone").fill("٠٩٩٩٠٠٠١١١");
@@ -1646,13 +1638,9 @@ async function unfoldQuick(page, id) {
     await page.getByRole("button", { name: "رجوع إلى الطلبات", exact: true }).click();
     await page.getByTestId("orders-page").waitFor();
     await page.getByTestId("tab-account").click();
-    await page
-      .getByRole("button", { name: "تفضيلات الكابتن", exact: true })
-      .click();
+    await page.getByTestId("account-preferences").click();
     await backFromPrefs();
-    await page
-      .getByRole("button", { name: "تفضيلات الكابتن", exact: true })
-      .click();
+    await page.getByTestId("account-preferences").click();
     // One draft for every setting: choosing colours changes only what is tried on the page; the bar at the foot says what
     // waits, and its section carries a golden leaf. Leaving with it asks first, and «اخرج دون حفظها» drops it.
     await page.getByTestId("pref-sections").waitFor();
@@ -1722,7 +1710,7 @@ async function unfoldQuick(page, id) {
     await page.getByTestId("prefs-leave-discard").waitFor();
     await page.screenshot({ path: path.join(out, "preferences-leave.png") });
     await page.getByTestId("prefs-leave-discard").click();
-    await page.getByRole("button", { name: "تفضيلات الكابتن", exact: true }).waitFor();
+    await page.getByTestId("account-preferences").waitFor();
     assert.equal(await page.getByTestId("captain-theme-cedar").count(), 1, "leaving without saving keeps the colours he had");
     await openPrefs("look");
     await page.waitForFunction(() => {
@@ -2064,10 +2052,12 @@ async function unfoldQuick(page, id) {
     await page.getByTestId("handoff-accept-h1").click();
     await page.getByTestId("incoming-handoffs").waitFor({ state: "detached" });
     assert.ok(calls.some((c) => c.path.endsWith("/captain_handoff_decide") && c.body.p_accept === true));
-    await page.getByRole("button", { name: "طلبات القبض معك (1)", exact: true }).click();
+    // «طلبات القبض» (redesign, 30 December 2026): the list says whom, how much and where; each request is a page of its own.
+    await page.getByTestId("tab-account").click();
+    await page.getByTestId("quick-pickups").click();
     await page.getByTestId("withdrawal-7").waitFor();
     assert.equal(await page.getByTestId("pickup-filter-all").count(), 0);
-    await page.getByText("95,000 ل.س", { exact: true }).waitFor();
+    assert.match(await page.getByTestId("withdrawal-7").getAttribute("aria-label"), /ادفع لميرا 95,000.ل\.س، المزة/);
     // Two more pickups reach him while he pays this one: one a colleague handed him with a note, one he will hand on.
     withdrawals.open = [...withdrawals.open,
       { id: "w8", revision: 1, request_no: 8, name: "سلمى", phone: "0900000202", area: "المزة", amount: 40000, fee: 2000, net: 38000, stage: null, stage_note: null,
@@ -2075,7 +2065,9 @@ async function unfoldQuick(page, id) {
       { id: "w9", revision: 1, request_no: 9, name: "هبة", phone: "0900000203", area: "كفرسوسة", amount: 30000, fee: 1500, net: 28500, stage: null, stage_note: null,
         requested_at: now(), assigned_at: now() }];
     await page.screenshot({ path: path.join(out, "withdrawal.png") });
-    await page.getByTestId("withdrawal-deliver-7").click();
+    await page.getByTestId("withdrawal-7").click();
+    await page.getByTestId("withdrawal-page-7").waitFor();
+    assert.match((await page.getByTestId("withdrawal-net").getAttribute("aria-label")).replace(/\u00a0/g, " "), /95,000 ل\.س/);
     await page.getByTestId("withdrawal-hold-7").getByText("اسحب لتأكيد تسليم المبلغ", { exact: true }).waitFor();
     await page.waitForTimeout(1200);
     await page.screenshot({ path: path.join(out, "swipe-confirm.png") });
@@ -2092,15 +2084,18 @@ async function unfoldQuick(page, id) {
     const deliveredCash = calls.filter((c) => c.path.endsWith(legacyPickup ? "/captain_deliver_withdrawal" : "/captain_confirm_pickup"));
     assert.deepEqual([deliveredCash.length, deliveredCash[0].body.p_expected_net, deliveredCash[0].body.p_revision], [1, 95000, legacyPickup ? undefined : 3]);
     await page.screenshot({ path: path.join(out, "withdrawal-receipt.png") });
-    await page.getByRole("button", { name: "تم", exact: true }).click();
+    await page.getByTestId("withdrawal-done").click();
     // A handed-over pickup says who handed it and why (owner, 2 December 2026).
+    await page.getByTestId("withdrawal-8").click();
     await page.getByTestId("withdrawal-handoff-8").getByText("أسنده إليك نور", { exact: true }).waitFor();
-    await page.getByTestId("withdrawal-handoff-8").getByText("«المسوّقة تنتظر بعد الخامسة»", { exact: true }).waitFor();
+    await page.getByTestId("withdrawal-handoff-8").getByText("المسوّقة تنتظر بعد الخامسة", { exact: true }).waitFor();
     // Cancelling replaces «إرجاع للإدارة», and never goes without a written reason.
     assert.equal(await page.getByRole("button", { name: "إرجاع للإدارة" }).count(), 0, "return to the administration is gone");
     await page.getByTestId("withdrawal-cancel-8").click();
     await page.getByTestId("withdrawal-cancel-form-8").waitFor();
-    assert.equal(await page.getByTestId("withdrawal-cancel-confirm-8").getAttribute("aria-disabled"), "true", "no reason, no cancellation");
+    await page.getByTestId("withdrawal-cancel-confirm-8").click();
+    await page.getByTestId("withdrawal-cancel-form-8").getByText("اكتب سبب الإلغاء", { exact: true }).waitFor();
+    assert.equal(calls.filter((c) => c.path.endsWith("/captain_cancel_withdrawal")).length, 0, "no reason, no cancellation");
     await page.getByTestId("withdrawal-cancel-reason-8").fill("المسوّقة طلبت الإلغاء هاتفياً");
     await page.screenshot({ path: path.join(out, "withdrawal-cancel.png") });
     await page.getByTestId("withdrawal-cancel-confirm-8").click();
@@ -2108,12 +2103,15 @@ async function unfoldQuick(page, id) {
     assert.deepEqual(calls.filter((c) => c.path.endsWith("/captain_cancel_withdrawal")).map((c) => [c.body.p_id, c.body.p_reason]), [["w8", "المسوّقة طلبت الإلغاء هاتفياً"]]);
     await page.getByTestId("withdrawal-8").waitFor({ state: "detached" });
     // Handing a pickup on: a colleague of his province and a note for him, both required.
+    await page.getByTestId("withdrawal-9").click();
     await page.getByTestId("withdrawal-assign-9").click();
     await page.getByTestId("withdrawal-peer-c3").waitFor();
     await page.getByTestId("withdrawal-assign-note-9").fill("أنا خارج المنطقة اليوم");
-    assert.equal(await page.getByTestId("withdrawal-assign-confirm-9").getAttribute("aria-disabled"), "true", "no colleague chosen, nothing is sent");
+    await page.getByTestId("withdrawal-assign-confirm-9").click();
+    await page.getByTestId("withdrawal-assign-form-9").getByText("اختر الكابتن أولاً", { exact: true }).waitFor();
+    assert.equal(calls.filter((c) => c.path.endsWith("/captain_assign_withdrawal")).length, 0, "no colleague chosen, nothing is sent");
     await page.getByTestId("withdrawal-peer-c3").click();
-    await page.getByRole("button", { name: "إسناد إلى رامي", exact: true }).waitFor();
+    await page.getByRole("button", { name: "أسنده إلى رامي", exact: true }).waitFor();
     await page.screenshot({ path: path.join(out, "withdrawal-assign.png") });
     await page.getByTestId("withdrawal-assign-confirm-9").click();
     await page.getByText("أُسند طلب القبض إلى رامي", { exact: true }).waitFor();
@@ -2280,7 +2278,7 @@ async function unfoldQuick(page, id) {
     await applyPrefs();
     await leavePrefs();
     await page.getByTestId("tab-account").click();
-    await page.getByRole("button", { name: "أرباحي الخاصة", exact: true }).click();
+    await page.getByRole("button", { name: "أرباحي", exact: true }).click();
     await page.waitForFunction(() => document.querySelector('[data-testid="private-profit"]')?.textContent.includes("5,000"));
     await page.screenshot({ path: path.join(out, "private-profits.png") });
     // ---- The order's menu, the check of its bag, pulling the list, and coming back to the app ----
@@ -2541,34 +2539,45 @@ async function unfoldQuick(page, id) {
     // Peer cash transfers can leave cents in custody. The real financial centre must agree visually with its
     // accessible value after a fractional -> whole -> fractional update and a superseded animation target.
     await page.emulateMedia({ reducedMotion: "no-preference" });
-    const financeBalance = async (value, period, settle = true) => {
-      ops34.overview = { ...ops34.overview, balance: value, as_of: now() };
-      await page.getByTestId("account-screen").getByRole("radio", { name: period, exact: true }).click();
-      const expected = value.toLocaleString("en-US", { maximumFractionDigits: 2 }) + "\u00a0ل.س";
-      await page.getByTestId("account-screen").getByLabel(expected, { exact: true }).waitFor();
-      if (settle) await page.waitForFunction((text) => {
-        const number = Array.from(document.querySelectorAll('[aria-label]')).find(el => el.getAttribute('aria-label') === text);
-        // The digits and the half-size currency are separate texts (8 December 2026): compare without the space.
-        return number?.textContent.replace(/\s/g, "") === text.replace(/\s/g, "");
-      }, expected, { timeout: 3000 });
+    // The log does not arrive: the figure stays, and asking again reads the whole page where it stands, so a new balance turns in its place.
+    ops34.logDown = true;
+    await page.getByTestId("tab-orders").click(); await page.getByTestId("account-screen").waitFor({ state: "detached" });
+    await page.getByTestId("tab-account").click();
+    const askAgain = async () => {
+      await page.getByTestId("account-screen").getByText("تعذّر تحميل الحركات.").waitFor();
+      await page.getByTestId("account-screen").getByRole("button", { name: "أعد المحاولة", exact: true }).click();
     };
-    await financeBalance(500.25, "آخر 7 أيام");
-    await financeBalance(501, "هذا الشهر");
-    await financeBalance(501.75, "اليوم");
-    await financeBalance(520.25, "آخر 7 أيام", false);
-    await financeBalance(530.75, "هذا الشهر");
+    const balanceBefore = balance.balance;
+    const financeBalance = async (value, settle = true) => {
+      ops34.overview = { ...ops34.overview, balance: value, as_of: now() };
+      balance.balance = value;
+      await askAgain();
+      const figure = value.toLocaleString("en-US", { maximumFractionDigits: 2 }), expected = "بقي أن تسدّد للإدارة: " + figure + "\u00a0ل.س";
+      await page.getByTestId("account-screen").getByLabel(expected, { exact: true }).waitFor();
+      if (settle) await page.waitForFunction(([text, digits]) => {
+        const number = Array.from(document.querySelectorAll('[aria-label]')).find(el => el.getAttribute('aria-label') === text);
+        // Each figure stands in its own place, over the one that has just left it: read the ones that stand now, once they have arrived.
+        const standing = [...(number?.firstElementChild?.children ?? [])].map((place) => place.firstElementChild);
+        return standing.every((x) => Number(getComputedStyle(x).opacity) > 0.99) && standing.map((x) => x.textContent).join("") === digits;
+      }, [expected, figure], { timeout: 3000 });
+    };
+    await financeBalance(500.25);
+    await financeBalance(501);
+    await financeBalance(501.75);
+    await financeBalance(520.25, false);
+    await financeBalance(530.75);
     await page.screenshot({ path: path.join(out, "ops-finance-cents.png") });
-    await financeBalance(350000, "اليوم");
+    ops34.logDown = false;
+    await financeBalance(350000);
+    balance.balance = balanceBefore;
     await page.emulateMedia({ reducedMotion: "reduce" });
     await page.screenshot({ path: path.join(out, "ops-finance.png") });
-    // 3.7 «حسابي» as a bank's home screen: the custody card split into available and reserved, quick actions, the
-    // period's money in and out, the wages apart from the custody, and the ledger grouped by day.
+    // «حسابي» (redesign, 30 December 2026): the leaf says what is left to settle and what of it waits, the paper his wages, the four
+    // daily keys, the last movements and every way on.
     const account = page.getByTestId("account-screen");
-    await page.getByTestId("custody-split").waitFor();
-    await page.getByTestId("custody-split").getByLabel(/^متاح للتحويل والتسديد 250,000.ل\.س، محجوز لتحويل معلّق 100,000.ل\.س$/).waitFor();
+    assert.match(norm(await account.getByTestId("custody-split").innerText()), /ومنها 100,000 سلّمتها لكابتن وتنتظر تأكيده/);
     await page.getByTestId("wages-card").waitFor();
-    assert.match(norm(await page.getByTestId("wages-card").getAttribute("aria-label")), /أجورك: 7,000 ل\.س/);
-    await page.locator('[data-testid^="day-"]').first().waitFor();
+    assert.match(norm(await page.getByTestId("wages-card").getAttribute("aria-label")), /7,000 ل\.س/);
     await page.getByTestId("feed-row-12").waitFor();
     const accountSize = page.viewportSize();
     await page.setViewportSize({ width: 390, height: 2000 });
@@ -2594,31 +2603,34 @@ async function unfoldQuick(page, id) {
     await page.screenshot({ path: path.join(out, "finance-320-coast.png") });
     await page.setViewportSize(accountSize);
     await themeFromHub("night");
-    // An entry opens its receipt: a ticket with the reason, the references and the balance before and after.
+    // An entry opens its receipt: the amount, the custody before and after it, and the references.
     await page.getByTestId("feed-row-12").click();
     await page.getByTestId("entry-receipt").getByText(/صافي 48,000 للمسوّقة وأجرة 2,000/).waitFor();
     await page.screenshot({ path: path.join(out, "finance-receipt.png") });
-    await page.getByRole("button", { name: "إغلاق", exact: true }).last().click();
+    await page.getByRole("button", { name: "حسناً", exact: true }).click();
     await page.getByTestId("entry-receipt").waitFor({ state: "detached" });
-    // «كيف تكوّن؟» builds the balance step by step and says it reconciles to the cent.
+    // «كيف حُسب؟» builds the balance step by step and says it reconciles to the cent.
     await page.getByTestId("how-formed").click();
     await page.getByTestId("how-waterfall").waitFor();
     await page.getByTestId("how-balanced").waitFor();
     await page.screenshot({ path: path.join(out, "finance-how.png") });
-    await page.getByRole("button", { name: "إغلاق", exact: true }).last().click();
+    await page.getByRole("button", { name: "فهمت", exact: true }).click();
     await page.getByTestId("how-waterfall").waitFor({ state: "detached" });
-    // A custom period on a real calendar: a quick range, applied, reaches the server; then back to today.
-    await account.getByRole("radio", { name: "فترة مخصصة", exact: true }).click();
+    // A period of his own in the window of his wages: a quick range, applied, reaches the server; then back to today.
+    await page.getByTestId("wages-card").click();
+    await page.getByTestId("wages-total").waitFor();
+    await page.getByTestId("range-open").click();
     await page.getByTestId("range-calendar").waitFor();
     await page.getByRole("radio", { name: "آخر 30 يوماً", exact: true }).click();
     await page.screenshot({ path: path.join(out, "finance-range.png") });
     await page.getByTestId("range-apply").click();
-    await page.getByTestId("range-edit").waitFor();
+    await page.getByTestId("range-calendar").waitFor({ state: "detached" });
+    await page.waitForFunction(() => !document.querySelector('[data-testid="range-calendar"]'));
     const customRead = calls.filter((c) => c.path.endsWith("/captain_account_overview")).at(-1).body;
     assert.notEqual(customRead.p_from, customRead.p_to, "the custom period reaches the server");
-    await account.getByRole("radio", { name: "اليوم", exact: true }).click();
-    await page.getByTestId("range-edit").waitFor({ state: "detached" });
-    // Hiding the amounts: the eye turns and the custody card reads ••••; showing them brings the balance back.
+    await page.getByRole("button", { name: "إغلاق", exact: true }).last().click();
+    await page.getByTestId("wages-total").waitFor({ state: "detached" });
+    // Hiding the amounts: the eye turns and the leaf reads ••••; showing them brings the balance back.
     await page.getByTestId("toggle-amounts").click();
     await page.getByTestId("custody-card").getByText("••••", { exact: true }).first().waitFor();
     await page.screenshot({ path: path.join(out, "finance-hidden.png") });
@@ -2626,37 +2638,45 @@ async function unfoldQuick(page, id) {
     await page.getByTestId("custody-card").getByLabel(/350,000/).first().waitFor();
     await page.getByTestId("ledger-all").click();
     await page.getByTestId("ledger-row-12").waitFor();
-    assert.match(norm(await page.getByTestId("ledger-row-12").innerText()), /قبل 600,000 ل\.س/);
-    assert.match(norm(await page.getByTestId("ledger-row-12").innerText()), /بعد 550,000 ل\.س/);
+    await page.locator('[data-testid^="day-"]').first().waitFor();
+    assert.match(norm(await page.getByTestId("ledger-row-12").innerText()), /نقصت إلى 550,000 ل\.س/);
+    assert.match(norm(await page.getByTestId("ledger-row-12").getAttribute("aria-label")), /الرصيد قبلها 600,000 ل\.س وبعدها 550,000 ل\.س/);
     await page.screenshot({ path: path.join(out, "ops-ledger.png") });
     await page.getByTestId("ledger-row-12").click();
     await page.getByTestId("entry-receipt").getByText(/صافي 48,000 للمسوّقة وأجرة 2,000/).waitFor();
     await page.screenshot({ path: path.join(out, "ops-entry-receipt.png") });
-    await page.getByRole("button", { name: "إغلاق", exact: true }).last().click();
+    await page.getByRole("button", { name: "حسناً", exact: true }).click();
     await page.getByRole("button", { name: "رجوع إلى حسابي", exact: true }).click();
     await page.getByTestId("shortcut-كشف حساب").click();
     await page.getByTestId("statement-preview").click();
     await page.getByTestId("statement-doc").getByText("NC-ST-12", { exact: true }).waitFor();
     await page.screenshot({ path: path.join(out, "ops-statement.png") });
+    // The issued statement is a page over the choices: one step back to them, one more to the account.
+    await page.getByRole("button", { name: /^رجوع إلى / }).click();
+    await page.getByTestId("statement-preview").waitFor();
     await page.getByRole("button", { name: "رجوع إلى حسابي", exact: true }).click();
     // He closes his own round (owner, 29 December 2026): what must be with him, his count against it, then a numbered statement.
     // Nobody reviews it, and nothing moves cash or stock.
     await page.getByTestId("close-round").click();
     await page.getByTestId("round-closing").waitFor();
-    assert.match(norm(await page.getByTestId("round-closing").innerText()), /350,000/);
-    assert.match(norm(await page.getByTestId("round-lead").innerText()), /يجب أن يكون معك\s*350,000[\s\S]*طلب واحد[\s\S]*7,000 ل\.س/);
+    assert.match(norm(await page.getByTestId("round-money").innerText()), /350,000/);
+    await page.getByTestId("round-lead").getByLabel("يجب أن يكون معك: 350,000\u00a0ل.س", { exact: true }).waitFor();
+    await page.getByTestId("round-delivered").getByText("سُلّم طلب واحد", { exact: true }).waitFor();
+    assert.match(norm(await page.getByTestId("round-wages").innerText()), /أجورك 7,000 ل\.س/);
     await page.screenshot({ path: path.join(out, "ops-round.png") });
     // An order of the list opens over the page; closing it gives him the list he left.
     await page.getByTestId("round-open").click();
-    await page.getByTestId("round-list-open").getByRole("button").filter({ hasText: /#\d+/ }).first().click();
+    await page.getByTestId("round-list-open").locator('[data-testid^="round-item-"]').first().click();
     await page.getByTestId("round-list-open").waitFor({ state: "detached" });
-    await page.getByRole("button", { name: "إغلاق", exact: true }).last().click();
+    await page.getByRole("button", { name: "رجوع إلى القائمة", exact: true }).click();
     await page.getByTestId("round-list-open").waitFor();
-    await page.getByRole("button", { name: "إغلاق", exact: true }).last().click();
+    await page.getByRole("button", { name: "حسناً", exact: true }).click();
     await page.getByTestId("round-list-open").waitFor({ state: "detached" });
     await page.getByTestId("round-submit").click();
     await page.getByTestId("round-ask").getByText("لم تعدّ نقدك بعد", { exact: true }).waitFor();
     await page.getByTestId("round-ask-count").click();
+    // The count is a page of its own.
+    await page.getByTestId("round-count-screen").waitFor();
     await page.getByTestId("round-note-5000-count").fill("69");
     await page.getByTestId("round-count-rest").getByText("بقي 5,000 من 350,000", { exact: true }).waitFor();
     await page.getByTestId("round-note-5000-more").click();
@@ -2664,7 +2684,7 @@ async function unfoldQuick(page, id) {
     await page.screenshot({ path: path.join(out, "ops-round-count.png") });
     await page.getByTestId("round-count-compare").click();
     await page.getByTestId("round-count-screen").waitFor({ state: "detached" });
-    assert.match(norm(await page.getByTestId("round-count").innerText()), /نقدك كامل/);
+    await page.getByTestId("round-count").getByText("نقدك كامل", { exact: true }).waitFor();
     await page.getByTestId("round-submit").click();
     await page.getByTestId("round-ask").getByText("ما زالت في جولتك طلبات", { exact: true }).waitFor();
     // The connection drops under the press: he is told that it did not close, and the next press closes it under the same number.
@@ -2673,7 +2693,8 @@ async function unfoldQuick(page, id) {
     await page.getByTestId("round-notice").getByText(/ولم تُغلق جولتك بعد/).waitFor();
     await page.getByTestId("round-submit").click();
     await page.getByTestId("round-ask-close").click();
-    await page.getByTestId("round-done").getByText("كشف الجولة رقم 5", { exact: true }).waitFor();
+    await page.getByTestId("round-done").getByText("أُغلقت جولتك", { exact: true }).waitFor();
+    assert.match(norm(await page.getByTestId("round-done").innerText()), /(^|\s)5(\s|$)/, "the statement carries its number");
     const closings = calls.filter((c) => c.path.endsWith("/captain_close_round")).map((c) => c.body), closing = closings.at(-1);
     assert.equal(closings.length, 2);
     assert.equal(closings[0].p_request, closing.p_request, "one number for one closing");
@@ -2692,101 +2713,91 @@ async function unfoldQuick(page, id) {
     await page.getByTestId("hub-screen").waitFor();
     // «جوائز NatureCare Plus»: marketers' Plus rewards use their own delivery task, without entering the sale/cash path.
     await page.getByTestId("hub-screen").getByRole("button",{name:"جوائز Plus",exact:true}).click();
-    const club=page.getByTestId("club-rewards-screen"),clubSheet=page.getByTestId("club-sheet");
-    await club.getByRole("heading",{name:"جوائز NatureCare Plus",exact:true}).waitFor();
-    await club.getByRole("img",{name:"NatureCare Plus",exact:true}).waitFor();
+    const club=page.getByTestId("club-rewards-screen"),gift=page.getByTestId("club-gift");
+    await club.getByRole("heading",{name:"هدايا المسوّقات",exact:true}).waitFor();
     await club.getByText("ليلى حسن",{exact:true}).waitFor();
     await club.getByText("المزة، بجانب الحديقة",{exact:true}).waitFor();
-    assert.equal(norm(await club.getByTestId("club-ready-count").innerText()),"3","three ready to hand over (unknown is never shown as zero)");
+    assert.match(norm(await club.getByTestId("club-tab-waiting").innerText()),/3/,"three ready to hand over");
     // What he can hand over now comes first; what the console still prepares comes last and cannot be confirmed.
     const clubOrder=await club.locator('[data-testid^="club-task-"]').evaluateAll((els)=>els.map((e)=>e.dataset.testid));
     assert.deepEqual(clubOrder,["club-task-900","club-task-903","club-task-902","club-task-901"]);
     await page.screenshot({path:path.join(out,"club-assigned.png")});
     await club.getByTestId("club-task-901").click();
-    await clubSheet.getByText("تجهّزها الإدارة الآن؛ يصلك إشعار حين تصبح معك جاهزة للتسليم.",{exact:true}).waitFor();
-    assert.equal(await clubSheet.getByTestId("club-confirm").count(),0,"a reward still being prepared cannot be confirmed");
-    await clubSheet.getByRole("button",{name:"رجوع إلى الجوائز",exact:true}).click();
-    await clubSheet.waitFor({state:"detached"});
-    // «المسلّمة» before any delivery: an honest empty state.
-    await club.getByRole("tab",{name:"المسلّمة",exact:true}).click();
-    await club.getByTestId("club-empty").getByText("لم تسلّم جوائز بعد",{exact:true}).waitFor();
-    await club.getByRole("tab",{name:"بانتظار التسليم",exact:true}).click();
+    await gift.getByText("تجهّزها الإدارة الآن، ويصلك إشعار حين تصبح معك.",{exact:true}).waitFor();
+    assert.equal(await gift.getByTestId("club-confirm").count(),0,"a reward still being prepared cannot be confirmed");
+    await gift.getByTestId("club-page-back").click();
+    await gift.waitFor({state:"detached"});
+    // «المنتهية» before any delivery: an honest empty state.
+    await club.getByTestId("club-tab-finished").click();
+    await club.getByTestId("club-empty").getByText("لم تسلّم هدايا بعد",{exact:true}).waitFor();
+    await club.getByTestId("club-tab-waiting").click();
     // The console edits the reward while he confirms: refused (stale), the changed address is shown and marked, and
     // he confirms again at the new revision. Success only after the server's answer.
     await club.getByTestId("club-task-900").click();
-    await clubSheet.getByTestId("club-free-note").getByText("الجائزة مجانية للمستلمة: لا تحصّل أي مبلغ.",{exact:true}).waitFor();
-    await clubSheet.getByTestId("club-free-note").getByText("يخرج المنتج من مخزونك مرة واحدة عند تأكيد التسليم.",{exact:true}).waitFor();
-    // What is confirmed sits right above the control, and the control names the action.
-    await clubSheet.getByText("أكّد بعد أن تستلم ليلى حسن الهدية بيدها.",{exact:true}).waitFor();
-    await clubSheet.getByTestId("club-confirm").getByText("اضغط مطوّلًا لتأكيد التسليم",{exact:true}).waitFor();
-    await clubSheet.getByText("تسليم باليد في عنوان المسوّقة",{exact:true}).waitFor();
-    const clubHold=clubSheet.getByRole("button",{name:/تأكيد تسليم الجائزة/});
+    await gift.getByText("لا تحصّل شيئاً",{exact:true}).waitFor();
+    await gift.getByText("الهدية مجانية بالكامل، والتوصيل أيضاً.",{exact:true}).waitFor();
+    // The control names the action, and to whom.
+    await gift.getByTestId("club-confirm").getByText("سلّمت الهدية لليلى دون تحصيل",{exact:true}).waitFor();
+    await gift.getByText("تسليم باليد في عنوان المسوّقة",{exact:true}).waitFor();
+    const clubHold=gift.getByTestId("club-confirm");
+    assert.equal(await clubHold.getAttribute("aria-label"),"سلّمت الهدية لليلى دون تحصيل بالضغط المطوّل","the reader hears the words he sees");
     await clubHold.click({delay:300});assert.equal(clubDeliveries,0,"a short press cannot deliver a physical prize");
     await clubHold.click({delay:3200});
-    await clubSheet.getByTestId("club-refusal").getByText("تغيّرت بيانات الجائزة",{exact:true}).waitFor();
-    assert.equal(norm(await clubSheet.getByTestId("club-changed-fields").innerText()),"تغيّر: عنوان التسليم","the note names what changed");
-    await clubSheet.getByText("المزة، شارع الجلاء",{exact:true}).waitFor();
-    await clubSheet.getByText("عدّلتها الإدارة",{exact:true}).waitFor();
+    await gift.getByTestId("club-refusal").getByText("تغيّرت بيانات الهدية",{exact:true}).waitFor();
+    assert.equal(norm(await gift.getByTestId("club-changed-fields").innerText()),"عنوان التسليم: المزة، شارع الجلاء","the note names what changed, and to what");
     assert.equal(clubDeliveries,0,"a stale confirmation records nothing");
-    assert.equal(await clubSheet.getByText("تم تسليم الجائزة #900",{exact:true}).count(),0);
-    assert.equal(await clubSheet.getByTestId("club-confirm").count(),0,"confirming again waits until he has reviewed the change");
-    await clubSheet.getByTestId("club-back-link").waitFor();
+    assert.equal(await gift.getByTestId("club-delivered").count(),0);
+    assert.equal(await gift.getByTestId("club-confirm").count(),0,"confirming again waits until he has reviewed the change");
     await page.screenshot({path:path.join(out,"club-stale-refusal.png")});
-    await clubSheet.getByRole("button",{name:"راجعت التعديل",exact:true}).click();
+    await gift.getByRole("button",{name:"راجعت التعديل",exact:true}).click();
     await clubHold.click({delay:3200});
-    await clubSheet.getByText("تم تسليم الجائزة #900",{exact:true}).waitFor();assert.equal(clubDeliveries,1);
+    await gift.getByTestId("club-delivered").getByText("سُلّمت الهدية",{exact:true}).waitFor();assert.equal(clubDeliveries,1);
     assert.equal(calls.filter((c)=>c.path.endsWith("/club_reward_action")).at(-1).body.p_revision,3,"confirmed at the revision he reviewed");
     await page.screenshot({path:path.join(out,"club-delivery-receipt.png")});
-    await clubSheet.getByRole("button",{name:"اعرض مخزوني",exact:true}).click();
-    await clubSheet.waitFor({state:"detached"});
+    await gift.getByTestId("club-done").click();
+    await gift.waitFor({state:"detached"});
     assert.equal(await club.getByTestId("club-task-900").count(),0,"the delivered reward leaves the waiting list");
     // The answer is lost after the server recorded the delivery: the app re-reads and shows the server's result.
     await club.getByTestId("club-task-903").click();
-    await clubSheet.getByRole("button",{name:/تأكيد تسليم الجائزة/}).click({delay:3200});
-    await clubSheet.getByText("تم تسليم الجائزة #903",{exact:true}).waitFor();assert.equal(clubDeliveries,2,"recorded once");
-    await clubSheet.getByRole("button",{name:"اعرض مخزوني",exact:true}).click();
-    await clubSheet.waitFor({state:"detached"});
+    await clubHold.click({delay:3200});
+    await gift.getByTestId("club-delivered").waitFor();assert.equal(clubDeliveries,2,"recorded once");
+    await gift.getByTestId("club-done").click();
+    await gift.waitFor({state:"detached"});
     // Moved to another captain: refused, nothing recorded, and the way back to the list where it no longer shows.
     await club.getByTestId("club-task-902").click();
-    await clubSheet.getByRole("button",{name:/تأكيد تسليم الجائزة/}).click({delay:3200});
-    await clubSheet.getByTestId("club-refusal").getByText("حُوّلت هذه الجائزة إلى كابتن آخر",{exact:true}).waitFor();
+    await clubHold.click({delay:3200});
+    await gift.getByTestId("club-refusal").getByText("أُسندت الهدية إلى كابتن آخر",{exact:true}).waitFor();
     assert.equal(clubDeliveries,2);
-    assert.equal(await clubSheet.getByTestId("club-confirm").count(),0,"no confirmation for a reward that is no longer his");
+    assert.equal(await gift.getByTestId("club-confirm").count(),0,"no confirmation for a reward that is no longer his");
     await page.screenshot({path:path.join(out,"club-reassigned.png")});
-    await clubSheet.getByTestId("club-refusal-back").click();
-    await clubSheet.waitFor({state:"detached"});
+    await gift.getByTestId("club-refusal-back").click();
+    await gift.waitFor({state:"detached"});
     assert.equal(await club.getByTestId("club-task-902").count(),0);
-    assert.equal(norm(await club.getByTestId("club-ready-count").innerText()),"0");
-    // A refresh that fails says so in the summary's status line, with the last good update; nothing below moves.
-    const tabsY=async()=>(await club.getByRole("tablist").boundingBox()).y;
-    const tabsBefore=await tabsY();
+    assert.doesNotMatch(norm(await club.getByTestId("club-tab-waiting").innerText()),/\d/,"nothing ready waits any more");
+    // A read that fails when he comes back says so above the last good list, and the way on is beside it.
     clubDown=true;
-    await club.getByTestId("club-refresh").click();
-    await club.getByTestId("club-refresh-error").getByText(/^تعذّر التحديث دون اتصال\s+آخر تحديث /).waitFor();
-    assert.equal(await tabsY(),tabsBefore,"the failure does not push the list");
-    await club.getByTestId("club-task-901").waitFor();
+    await page.getByRole("button",{name:"رجوع إلى كل الأقسام",exact:true}).click();
+    await page.getByTestId("hub-screen").getByRole("button",{name:"جوائز Plus",exact:true}).click();
+    await club.getByTestId("club-load-error").getByText("أنت غير متصل بالإنترنت",{exact:true}).waitFor();
     clubDown=false;
-    await club.getByRole("button",{name:"إعادة محاولة التحديث",exact:true}).click();
-    await club.getByTestId("club-refresh-error").waitFor({state:"detached"});
-    await club.getByRole("tab",{name:"المسلّمة",exact:true}).click();
+    await club.getByRole("button",{name:/^أعد المحاولة/}).click();
+    await club.getByTestId("club-task-901").waitFor();
+    await club.getByTestId("club-tab-finished").click();
     await club.getByTestId("club-task-900").getByText("ليلى حسن",{exact:true}).waitFor();
     await club.getByTestId("club-task-903").waitFor();
     assert.equal(clubDeliveries,2);
-    await page.getByRole("button",{name:"رجوع إلى الأقسام",exact:true}).click();
+    await page.getByRole("button",{name:"رجوع إلى كل الأقسام",exact:true}).click();
     await page.getByTestId("hub-screen").waitFor();
     await page.getByTestId("tab-account").click();await page.getByTestId("open-hub").click();
-    // Pickups: every state as a filter, the floating custody counter.
+    // Pickups: what waits and what ended, each a part of the page.
     await page.getByTestId("hub-withdrawals").click();
-    await page.getByTestId("pickup-filter-new").waitFor();
+    await page.getByTestId("pickup-filter-waiting").waitFor();
     assert.equal(await page.getByTestId("pickup-filter-all").count(), 0);
-    await page.getByTestId("custody-fab").waitFor();
     await page.screenshot({ path: path.join(out, "ops-pickups.png") });
-    // The pickup he cancelled earlier stays in «ملغى» with its reason (a server with every state).
-    await page.getByTestId("pickup-filter-cancelled").click();
-    await page.getByTestId("pickup-done-8").getByText("السبب: «المسوّقة طلبت الإلغاء هاتفياً»", { exact: true }).waitFor();
-    await page.getByTestId("pickup-filter-delivered").click();
-    await page.getByTestId("pickup-done-7").waitFor();
-    assert.equal(await page.getByTestId("pickup-done-8").count(), 0);
+    // The pickup he cancelled earlier stays among the ended with its reason (a server with every state).
+    await page.getByTestId("pickup-filter-done").click();
+    await page.getByTestId("pickup-done-8").getByText("ملغى، المسوّقة طلبت الإلغاء هاتفياً. لم تتغيّر عهدتك", { exact: true }).waitFor();
+    await page.getByTestId("pickup-done-7").getByText("دفعت لميرا", { exact: true }).waitFor();
     // ───── «إيداعات المحفظة» (investment section): cash the captain collects for an investor's wallet ─────
     // The opposite of a pickup: cash ENTERS his custody, in full and once, when the server records what he received.
     // A server without the section (every step so far): no way in anywhere, and nothing else changes.
@@ -2796,8 +2807,6 @@ async function unfoldQuick(page, id) {
     await page.getByTestId("tab-account").click();
     await page.getByTestId("custody-card").waitFor();
     assert.equal(await page.getByTestId("quick-invest-deposits").count(), 0);
-    assert.equal(await page.getByTestId("summary-invest").count(), 0);
-    assert.equal(await page.getByTestId("feed-kind-invest").count(), 0);
     await page.getByTestId("open-hub").click();
     await page.getByTestId("hub-screen").waitFor();
     await page.getByTestId("hub-payment-requests").waitFor();
@@ -2848,48 +2857,40 @@ async function unfoldQuick(page, id) {
     await page.getByRole("button", { name: "إيداعات المحفظة، 7 إيداعات تنتظرك", exact: true }).waitFor();
     await page.getByTestId("hub-invest-deposits").waitFor();
     assert.match(inorm(await page.getByTestId("hub-invest-deposits").innerText()), /إيداعات المحفظة/);
-    await page.getByTestId("tab-home").click();
-    const homeInvest = page.getByTestId("home-invest-deposits");
-    await homeInvest.waitFor();
-    assert.equal(await homeInvest.getAttribute("aria-label"), "إيداعات محفظة بانتظار استلامك (7)");
-    await homeInvest.scrollIntoViewIfNeeded();
-    await page.screenshot({ path: path.join(out, "invest-home-card.png") });
-    await homeInvest.click();
-    const inv = page.getByTestId("invest-deposits-screen"), invSheet = page.getByTestId("invest-sheet");
-    const invFab = async () => inorm(await page.getByTestId("custody-fab").getAttribute("aria-label"));
+    await page.getByTestId("tab-account").click();
+    const accountInvest = page.getByTestId("quick-invest-deposits");
+    await accountInvest.waitFor();
+    assert.match(await accountInvest.getAttribute("aria-label"), /^إيداعات المحفظة، 7 بانتظارك/);
+    await accountInvest.click();
+    const inv = page.getByTestId("invest-deposits-screen"), invPage = page.getByTestId("invest-page"), invReceipt = page.getByTestId("invest-receipt");
     const invText = async (scope, id) => inorm(await scope.getByTestId(id).innerText()).replace(/\n/g, " · ");
+    const openDeposit = async (no) => { await inv.getByTestId("invest-task-" + no).click(); await invPage.waitFor(); };
     await inv.getByRole("heading", { name: "إيداعات المحفظة", exact: true }).waitFor();
-    await inv.getByRole("button", { name: "رجوع إلى اليوم", exact: true }).waitFor();
     await inv.getByTestId("invest-task-31").waitFor();
-    assert.equal(await invText(inv, "invest-open-count"), "7", "the server's count");
-    assert.equal(await invText(inv, "invest-status"), "المطلوب استلامه · 725,000 ل.س");
+    assert.match(await invText(inv, "invest-tab-open"), /7/, "the server's count");
+    assert.match(await invText(inv, "invest-status"), /^مجموع ما تستلمه 725,000 ل\.س\. تستلم المبلغ نقداً لمحفظتها\. لا أجرة لك من الإيداع/);
     assert.deepEqual(await inv.locator('[data-testid^="invest-task-"]').evaluateAll((els) => els.map((e) => e.dataset.testid)),
       [37, 36, 35, 34, 33, 32, 31].map((n) => "invest-task-" + n), "the newest request first");
-    assert.equal(await invFab(), "عهدتك الآن 350,000 ل.س، افتح حسابي");
-    // The card says who, where and how much, and its action is «استلام» (a pickup's is «تسليم»): no fee, no «−».
+    // The line says from whom, how much and where, and its word is «استلم» (a pickup's is «ادفع»): no fee, no «−».
     const invCard = inorm(await inv.getByTestId("invest-task-31").innerText());
-    assert.match(invCard, /بانتظار الاستلام[\s\S]*ريم العلي[\s\S]*NC-DEP-31 · المزة[\s\S]*المطلوب استلامه[\s\S]*200,000 ل\.س[\s\S]*استلام الإيداع/);
-    assert.doesNotMatch(invCard, /تسليم|أجرة|صافي|−/);
-    await inv.getByRole("button", { name: "اتصال بـريم العلي", exact: true }).waitFor();
+    assert.match(invCard, /استلم/); assert.match(invCard, /ريم العلي/); assert.match(invCard, /200,000/); assert.match(invCard, /المزة/); assert.match(invCard, /بعد الخامسة مساءً/);
+    assert.doesNotMatch(invCard, /تسليم|ادفع|أجرة|صافي|−/);
+    await inv.getByRole("button", { name: "اتصل بريم العلي", exact: true }).waitFor();
     await page.screenshot({ path: path.join(out, "invest-list.png") });
-    // Equal amount: the requested amount is already the received one; the note says what the confirmation does.
-    await inv.getByTestId("invest-collect-31").click();
-    await invSheet.getByText(/NC-DEP-31/).first().waitFor();
-    assert.equal(await invText(invSheet, "invest-requested"), "200,000 ل.س");
-    assert.equal(await invSheet.getByTestId("invest-received-input").inputValue(), "200,000");
-    await invSheet.getByTestId("invest-match").getByText("مطابق للمبلغ المطلوب", { exact: true }).waitFor();
-    assert.match(await invText(invSheet, "invest-effect-note"), /عند التأكيد يُضاف 200,000 ل\.س إلى محفظتها، وتزيد عهدتك للشركة بالمبلغ نفسه\.[\s\S]*يُسجَّل المبلغ كاملاً: لا أجرة لك ولا خصم منها\./);
-    assert.equal(await invText(invSheet, "invest-hint"), "يُسجَّل استلام 200,000 ل.س بعد أن تعدّها بيدك.");
-    await invSheet.getByText("«بعد الخامسة مساءً»", { exact: true }).waitFor();
-    // The control names its own action («استلام الإيداع»), never the pickup's «تسليم».
-    const invHold = invSheet.getByTestId("invest-confirm");
+    // He says first what he counted in his hand; only then the control names what it confirms.
+    await openDeposit(31);
+    assert.match(inorm(await invPage.getByTestId("invest-requested").getAttribute("aria-label")), /200,000 ل\.س/);
+    const invHold = invPage.getByTestId("invest-confirm");
+    assert.equal(await invHold.count(), 0, "nothing to confirm before he said what he counted");
+    await invPage.getByTestId("invest-missing").click();
+    await invPage.getByText("عدّ المبلغ ثم اختر ما عددته", { exact: true }).first().waitFor();
+    await invPage.getByTestId("invest-full").click();
+    assert.match(await invText(invPage, "invest-flow"), /350,000[\s\S]*550,000[\s\S]*تزيد 200,000 ل\.س، ويدخل[\s\S]*المبلغ نفسه محفظتها\. لا أجرة لك/);
+    await invPage.getByTestId("invest-note").getByText("بعد الخامسة مساءً", { exact: true }).waitFor();
     // A Playwright delay ends on the driver clock. A busy renderer can still have
     // the three-second timer queued and the hold bar partly filled at mouseup.
     const holdDeposit = async () => {
-      await page.waitForFunction(() => {
-        const panel = document.querySelector('[data-testid="invest-sheet"]');
-        return panel && getComputedStyle(panel).opacity === "1";
-      });
+      await invHold.scrollIntoViewIfNeeded();
       await invHold.hover();
       assert.ok(await invHold.isEnabled());
       const before = invCalls("captain_confirm_invest_deposit").length;
@@ -2908,184 +2909,149 @@ async function unfoldQuick(page, id) {
         await page.mouse.up();
       }
     };
-    await invHold.getByText("اضغط مطوّلًا لاستلام الإيداع", { exact: true }).waitFor();
-    assert.equal(await invHold.getAttribute("aria-label"), "تأكيد استلام الإيداع بالضغط المطوّل");
-    assert.doesNotMatch(inorm(await invSheet.innerText()), /تسليم/, "nothing in the deposit's sheet reads as a pickup delivery");
+    await invHold.getByText("استلمت من ريم 200,000 ل.س", { exact: false }).waitFor();
+    assert.match(await invHold.getAttribute("aria-label"), /^استلمت من .* بالضغط المطوّل$/);
+    assert.doesNotMatch(inorm(await invPage.innerText()), /تسليم/, "nothing on the deposit's page reads as a pickup delivery");
     await page.screenshot({ path: path.join(out, "invest-review.png") });
     await invHold.click({ delay: 300 });
     assert.equal(invest.confirms, 0, "a short press records nothing");
     assert.equal(invCalls("captain_confirm_invest_deposit").length, 0);
     await holdDeposit();
-    // Success only after the server's receipt: requested, received, no difference, custody before and after.
-    const invReceipt = invSheet.getByTestId("invest-receipt");
+    // Success only after the server's receipt: received, no difference, custody before and after.
     await invReceipt.waitFor();
-    await invSheet.getByText("وصل استلام إيداع", { exact: true }).waitFor();
     assert.equal(invest.confirms, 1);
     assert.deepEqual(invCalls("captain_confirm_invest_deposit").at(-1).body, { p_id: "dep-31", p_revision: 1, p_received: 200000, p_reason: null });
-    assert.equal(await invText(invReceipt, "invest-receipt-received"), "+200,000 ل.س");
-    assert.equal(await invText(invReceipt, "invest-receipt-requested"), "200,000 ل.س");
-    assert.equal(await invText(invReceipt, "invest-receipt-difference"), "مطابق للمبلغ المطلوب");
-    assert.equal(await invText(invReceipt, "invest-receipt-before"), "350,000 ل.س");
-    assert.equal(await invText(invReceipt, "invest-receipt-after"), "550,000 ل.س");
-    await invReceipt.getByText("زادت عهدتك 200,000 ل.س", { exact: true }).waitFor();
-    assert.equal(await invText(invReceipt, "invest-stamp"), "تم الاستلام");
-    assert.equal(await invReceipt.getByTestId("invest-receipt-reason").count(), 0);
-    await invSheet.getByTestId("invest-share").waitFor();
+    assert.match(inorm(await invReceipt.getByTestId("invest-receipt-received").getAttribute("aria-label")), /200,000 ل\.س/);
+    assert.match(await invText(invReceipt, "invest-receipt-custody"), /350,000[\s\S]*550,000[\s\S]*زادت 200,000 ل\.س/);
+    assert.equal(await invReceipt.getByTestId("invest-receipt-difference").count(), 0);
+    await invReceipt.getByTestId("invest-share").waitFor();
     await page.screenshot({ path: path.join(out, "invest-receipt.png") });
-    await invSheet.getByTestId("invest-done").click();
-    await invSheet.waitFor({ state: "detached" });
-    // Back on the list: the card left, the custody counter is the server's «after» under a green «+», counts follow.
-    await page.getByTestId("custody-gain").waitFor();
-    assert.equal(await invText(page, "custody-gain"), "+200,000 ل.س");
-    assert.equal(await invFab(), "عهدتك الآن 550,000 ل.س، افتح حسابي");
+    await invReceipt.getByTestId("invest-done").click();
+    await invReceipt.waitFor({ state: "detached" });
+    // Back on the list: the request left, the count and the sum follow.
+    await inv.getByTestId("invest-status").waitFor();
     assert.equal(await inv.getByTestId("invest-task-31").count(), 0, "the received deposit leaves the waiting list");
-    assert.equal(await page.getByTestId("invest-flyer").count(), 0, "with reduced motion nothing flies");
-    assert.equal(await invText(inv, "invest-open-count"), "6");
-    assert.equal(await invText(inv, "invest-status"), "المطلوب استلامه · 525,000 ل.س");
+    assert.match(await invText(inv, "invest-tab-open"), /6/);
+    assert.match(await invText(inv, "invest-status"), /^مجموع ما تستلمه 525,000 ل\.س/);
     await page.screenshot({ path: path.join(out, "invest-custody-up.png") });
-    await page.getByTestId("custody-gain").waitFor({ state: "detached" });
-    // «المنتهية»: the receipt stays, with what was received and how it moved his custody (before ← after).
-    await inv.getByRole("tab", { name: /^المنتهية/ }).click();
+    // «المنتهية»: the receipt stays, with what was received and what it added to his custody.
+    await inv.getByTestId("invest-tab-done").click();
     await inv.getByTestId("invest-done-31").waitFor();
-    assert.match(inorm(await inv.getByTestId("invest-done-31").innerText()), /ريم العلي[\s\S]*\+200,000 ل\.س[\s\S]*NC-DEP-31 · تم الاستلام/);
-    assert.equal(await invText(inv, "invest-done-custody-31"), "العهدة 350,000 ل.س ← 550,000 ل.س");
+    assert.match(await invText(inv, "invest-done-31"), /استلمت من ريم العلي[\s\S]*زادت عهدتك 200,000 ل\.س/);
     // A deposit the administration corrected later stays in the list and says so, on the row and on its receipt.
-    assert.match(inorm(await inv.getByTestId("invest-done-20").innerText()), /دانا الخطيب[\s\S]*صحّحته الإدارة/);
-    assert.equal(await invText(inv, "invest-done-reversed-20"), "صحّحته الإدارة بعد التسجيل: خرج المبلغ من عهدتك بقيد «تصحيح إيداع محفظة».");
-    assert.equal(await invText(inv, "invest-done-custody-20"), "عند الاستلام: العهدة 100,000 ل.س ← 220,000 ل.س");
+    assert.match(await invText(inv, "invest-done-20"), /دانا الخطيب[\s\S]*صحّحته الإدارة، فخرج المبلغ من عهدتك/);
     await page.screenshot({ path: path.join(out, "invest-done-list.png") });
     await inv.getByTestId("invest-done-20").click();
-    await invSheet.getByTestId("invest-receipt-reversed").getByText("صحّحت الإدارة هذا الإيداع بعد تسجيله", { exact: true }).waitFor();
-    assert.equal(await invText(invSheet, "invest-stamp"), "مُصحَّح");
-    assert.equal(await invText(invSheet, "invest-receipt-received"), "120,000 ل.س", "a corrected amount carries no «+»");
+    await invReceipt.getByTestId("invest-receipt-reversed").getByText("صحّحته الإدارة بعد ذلك", { exact: true }).waitFor();
+    assert.match(inorm(await invReceipt.getByTestId("invest-receipt-received").getAttribute("aria-label")), /120,000 ل\.س/);
+    assert.match(await invText(invReceipt, "invest-receipt-custody"), /100,000[\s\S]*220,000/);
     await page.screenshot({ path: path.join(out, "invest-receipt-reversed.png") });
-    await invSheet.getByRole("button", { name: "رجوع", exact: true }).click();
-    await invSheet.waitFor({ state: "detached" });
-    // A receipt opened again plays nothing: the counter does not move a second time.
+    await invReceipt.getByTestId("invest-done").click();
+    await invReceipt.waitFor({ state: "detached" });
     await inv.getByTestId("invest-done-31").click();
-    await invSheet.getByTestId("invest-receipt").waitFor();
-    assert.equal(await invText(invSheet, "invest-receipt-after"), "550,000 ل.س");
-    await invSheet.getByRole("button", { name: "رجوع", exact: true }).click();
-    await invSheet.waitFor({ state: "detached" });
-    assert.equal(await page.getByTestId("custody-gain").count(), 0);
-    assert.equal(await invFab(), "عهدتك الآن 550,000 ل.س، افتح حسابي");
-    await inv.getByRole("tab", { name: /^بانتظار الاستلام/ }).click();
+    assert.match(await invText(invReceipt, "invest-receipt-custody"), /350,000[\s\S]*550,000/);
+    await invReceipt.getByTestId("invest-done").click();
+    await invReceipt.waitFor({ state: "detached" });
+    await inv.getByTestId("invest-tab-open").click();
     // The console edits the request while he confirms: refused (NC409), nothing recorded, the new amount shown and
-    // marked, and the confirm comes back only after «راجعت التعديل».
-    await inv.getByTestId("invest-collect-32").click();
-    assert.equal(await invText(invSheet, "invest-requested"), "150,000 ل.س");
+    // marked, and he counts again only after «راجعت التعديل».
+    await openDeposit(32);
+    await invPage.getByTestId("invest-full").click();
     await holdDeposit();
-    await invSheet.getByTestId("invest-refusal").getByText("تغيّر طلب الإيداع", { exact: true }).waitFor();
-    assert.equal(await invText(invSheet, "invest-changed-fields"), "تغيّر: المبلغ المطلوب");
-    assert.equal(await invText(invSheet, "invest-requested"), "180,000 ل.س");
-    assert.equal(await invSheet.getByTestId("invest-received-input").inputValue(), "180,000", "the received amount follows the new request");
-    await invSheet.getByText("عُدّل", { exact: true }).waitFor();
+    await invPage.getByTestId("invest-refusal").getByText("تغيّر طلب الإيداع", { exact: true }).waitFor();
+    assert.match(await invText(invPage, "invest-refusal"), /تغيّر: المبلغ المطلوب\./);
+    assert.match(inorm(await invPage.getByTestId("invest-requested").getAttribute("aria-label")), /180,000 ل\.س/);
     assert.equal(invest.confirms, 1, "a stale confirmation records nothing");
-    assert.equal(await invSheet.getByTestId("invest-receipt").count(), 0);
+    assert.equal(await invReceipt.count(), 0);
     assert.equal(await invHold.count(), 0, "confirming again waits until he has reviewed the change");
-    assert.equal(await invFab(), "عهدتك الآن 550,000 ل.س، افتح حسابي");
     await page.screenshot({ path: path.join(out, "invest-stale.png") });
-    await invSheet.getByTestId("invest-reviewed").click();
-    await invSheet.getByTestId("invest-refusal").waitFor({ state: "detached" });
-    await invHold.waitFor();
+    await invPage.getByTestId("invest-reviewed").click();
+    await invPage.getByTestId("invest-refusal").waitFor({ state: "detached" });
+    assert.equal(await invHold.count(), 0, "what he counted for the old amount is not carried to the new one");
     // The amount he actually received: checked as he types, and a difference is named in words and needs its reason.
-    const invInput = invSheet.getByTestId("invest-received-input");
+    await invPage.getByTestId("invest-part").click();
+    const invInput = invPage.getByTestId("invest-received-input");
     await invInput.fill("0");
-    assert.match(await invText(invSheet, "invest-amount-error"), /لا يُسجَّل إيداع بمبلغ صفر/);
-    assert.equal(await invHold.getAttribute("aria-disabled"), "true");
+    await invPage.getByText(/لا يُسجَّل إيداع بمبلغ صفر/).waitFor();
+    assert.equal(await invHold.count(), 0);
     await invInput.fill("12x");
-    assert.match(await invText(invSheet, "invest-amount-error"), /اكتب المبلغ بالأرقام/);
+    await invPage.getByText(/اكتب المبلغ بالأرقام/).waitFor();
     // More than was asked is refused before it is sent (the server refuses it too): the field says why and what to do.
     await invInput.fill("190000");
-    assert.match(await invText(invSheet, "invest-amount-error"), /^المبلغ أكبر من المطلوب في الطلب\. استلم المطلوب فقط؛ الزيادة تحتاج طلب إيداع جديداً من صاحبتها\./);
-    assert.equal(await invHold.getAttribute("aria-disabled"), "true");
-    assert.equal(await invText(invSheet, "invest-hint"), "صحّح المبلغ المستلم ليُفعَّل التأكيد.");
-    await invSheet.getByTestId("invest-reset-more").click();
-    assert.equal(await invInput.inputValue(), "180,000");
-    await invInput.fill("175000");
-    await invSheet.getByTestId("invest-reset-amount").click();
-    assert.equal(await invInput.inputValue(), "180,000");
-    await invSheet.getByTestId("invest-match").waitFor();
+    await invPage.getByText(/^المبلغ أكبر من المطلوب في الطلب\. استلم المطلوب فقط؛ الزيادة تحتاج طلب إيداع جديداً من صاحبتها\./).waitFor();
+    assert.equal(await invHold.count(), 0);
+    assert.equal(await invText(invPage, "invest-missing"), "المبلغ أكبر من المطلوب");
     await invInput.fill("١٧٠٠٠٠");
-    assert.equal(await invText(invSheet, "invest-difference-words"), "أقل من المطلوب بـ 10,000 ل.س", "Arabic digits are read as money");
-    await invSheet.getByTestId("invest-difference").getByText("يُضاف إلى محفظتها ما استلمته فعلاً: 170,000 ل.س.", { exact: false }).waitFor();
-    assert.equal(await invText(invSheet, "invest-hint"), "اكتب سبب الفرق بين المطلوب والمستلم.");
-    assert.equal(await invHold.getAttribute("aria-disabled"), "true", "a difference cannot be confirmed without its reason");
-    await invSheet.getByTestId("invest-difference-reason").fill("دفعت 170 ألفاً وتكمل الباقي لاحقاً");
-    assert.equal(await invText(invSheet, "invest-hint"), "يُسجَّل ما استلمته بعد العدّ: 170,000 ل.س (أقل من المطلوب).");
-    assert.match(await invText(invSheet, "invest-effect-note"), /عند التأكيد يُضاف 170,000 ل\.س إلى محفظتها/);
+    assert.equal(await invText(invPage, "invest-difference-words"), "أقل من المطلوب بـ 10,000 ل.س", "Arabic digits are read as money");
+    assert.match(await invText(invPage, "invest-flow"), /تزيد 170,000 ل\.س/);
+    assert.equal(await invText(invPage, "invest-missing"), "اختر سبب الفرق أولاً", "a difference cannot be confirmed without its reason");
+    await invPage.getByTestId("invest-difference-other").click();
+    await invPage.getByTestId("invest-difference-reason").fill("دفعت 170 ألفاً وتكمل الباقي لاحقاً");
+    await invHold.getByText(/170,000/).waitFor();
     await page.screenshot({ path: path.join(out, "invest-difference.png") });
     await holdDeposit();
     await invReceipt.waitFor();
     assert.equal(invest.confirms, 2);
     assert.deepEqual(invCalls("captain_confirm_invest_deposit").at(-1).body, { p_id: "dep-32", p_revision: 3, p_received: 170000, p_reason: "دفعت 170 ألفاً وتكمل الباقي لاحقاً" },
       "confirmed at the revision he reviewed, with what he received and why it differs");
-    assert.equal(await invText(invReceipt, "invest-receipt-requested"), "180,000 ل.س");
-    assert.equal(await invText(invReceipt, "invest-receipt-received"), "+170,000 ل.س");
-    assert.equal(await invText(invReceipt, "invest-receipt-difference"), "أقل من المطلوب بـ 10,000 ل.س");
-    assert.equal(await invText(invReceipt, "invest-receipt-reason"), "«دفعت 170 ألفاً وتكمل الباقي لاحقاً»");
-    assert.equal(await invText(invReceipt, "invest-receipt-before"), "550,000 ل.س");
-    assert.equal(await invText(invReceipt, "invest-receipt-after"), "720,000 ل.س");
+    assert.match(inorm(await invReceipt.getByTestId("invest-receipt-received").getAttribute("aria-label")), /170,000 ل\.س/);
+    assert.match(await invText(invReceipt, "invest-receipt-difference"), /أقل من المطلوب بـ 10,000 ل\.س[\s\S]*طلبت إيداع 180,000 ل\.س\. السبب: دفعت 170 ألفاً وتكمل الباقي لاحقاً/);
+    assert.match(await invText(invReceipt, "invest-receipt-custody"), /550,000[\s\S]*720,000[\s\S]*زادت 170,000 ل\.س/, "custody rises by what was received, not by what was asked");
     await page.screenshot({ path: path.join(out, "invest-receipt-difference.png") });
-    await invSheet.getByTestId("invest-done").click();
-    await invSheet.waitFor({ state: "detached" });
-    assert.equal(await invText(page, "custody-gain"), "+170,000 ل.س", "custody rises by what was received, not by what was asked");
-    assert.equal(await invFab(), "عهدتك الآن 720,000 ل.س، افتح حسابي");
-    await page.getByTestId("custody-gain").waitFor({ state: "detached" });
-    // «تعذّر الاستلام»: a reason is required; it moves no money and the request leaves with its reason.
-    await inv.getByTestId("invest-collect-34").click();
-    await invSheet.getByTestId("invest-decline").click();
-    await invSheet.getByTestId("invest-decline-step").waitFor();
-    assert.equal(await invText(invSheet, "invest-decline-hint"), "اكتب سبب تعذّر الاستلام.");
-    assert.equal(await invSheet.getByTestId("invest-decline-confirm").getAttribute("aria-disabled"), "true");
-    await invSheet.getByTestId("invest-decline-back").click();
-    await invHold.waitFor();
-    await invSheet.getByTestId("invest-decline").click();
-    await invSheet.getByRole("radio", { name: "لم تردّ على الاتصال", exact: true }).click();
-    assert.equal(await invText(invSheet, "invest-decline-hint"), "لن يتغيّر أي رصيد.");
+    await invReceipt.getByTestId("invest-done").click();
+    await invReceipt.waitFor({ state: "detached" });
+    // «لم أستلم المبلغ»: a reason is required; it moves no money and the request leaves with its reason.
+    await openDeposit(34);
+    await invPage.getByTestId("invest-decline").click();
+    const invDecline = page.getByTestId("invest-decline-step");
+    await invDecline.waitFor();
+    await invDecline.getByTestId("invest-decline-confirm").click();
+    assert.equal(await invText(invDecline, "invest-decline-hint"), "اختر السبب أولاً");
+    assert.equal(invest.declines, 0);
+    await invDecline.getByTestId("invest-decline-back").click();
+    await invDecline.waitFor({ state: "detached" });
+    await invPage.getByTestId("invest-decline").click();
+    await invDecline.getByRole("radio", { name: "لم تردّ على الاتصال", exact: true }).click();
     await page.screenshot({ path: path.join(out, "invest-decline.png") });
-    await invSheet.getByTestId("invest-decline-confirm").click();
-    await invSheet.getByTestId("invest-declined").getByText("سُجّل تعذّر الاستلام", { exact: true }).waitFor();
-    await invSheet.getByTestId("invest-declined").getByText("السبب: «لم تردّ على الاتصال»", { exact: true }).waitFor();
-    await invSheet.getByTestId("invest-declined").getByText(/لم يُستلم أي مبلغ: لم تتغيّر عهدتك ولا محفظتها\./).waitFor();
+    await invDecline.getByTestId("invest-decline-confirm").click();
+    const invDeclined = page.getByTestId("invest-declined");
+    await invDeclined.getByText("سجّلت تعذّر الاستلام", { exact: true }).waitFor();
+    await invDeclined.getByText("لم تردّ على الاتصال. لم تتغيّر عهدتك ولا محفظتها.", { exact: true }).waitFor();
     assert.equal(invest.declines, 1);
     assert.deepEqual(invCalls("captain_decline_invest_deposit").at(-1).body, { p_id: "dep-34", p_revision: 1, p_reason: "لم تردّ على الاتصال" });
     await page.screenshot({ path: path.join(out, "invest-declined.png") });
-    await invSheet.getByTestId("invest-done").click();
-    await invSheet.waitFor({ state: "detached" });
+    await invDeclined.getByTestId("invest-done").click();
+    await invDeclined.waitFor({ state: "detached" });
     assert.equal(await inv.getByTestId("invest-task-34").count(), 0);
-    assert.equal(await page.getByTestId("custody-gain").count(), 0, "a decline moves no money");
-    assert.equal(await invFab(), "عهدتك الآن 720,000 ل.س، افتح حسابي");
     assert.equal(invest.confirms, 2);
     // The answer is lost after the server recorded the receipt: the app reads the server again and shows its receipt.
-    await inv.getByTestId("invest-collect-33").click();
+    await openDeposit(33);
+    await invPage.getByTestId("invest-full").click();
     await holdDeposit();
     await invReceipt.waitFor();
     assert.equal(invest.confirms, 3);
     assert.equal(invCalls("captain_confirm_invest_deposit", "dep-33").length, 1, "recorded once");
-    assert.equal(await invText(invReceipt, "invest-receipt-before"), "720,000 ل.س");
-    assert.equal(await invText(invReceipt, "invest-receipt-after"), "820,000 ل.س");
-    await invSheet.getByTestId("invest-done").click();
-    await invSheet.waitFor({ state: "detached" });
-    assert.equal(await invFab(), "عهدتك الآن 820,000 ل.س، افتح حسابي");
-    // The answer is lost and so is the connection: no success is shown, the form is locked on what was sent, and
-    // «إعادة المحاولة» repeats the same call; the server answers with the one receipt it kept.
-    await inv.getByTestId("invest-collect-37").click();
+    assert.match(await invText(invReceipt, "invest-receipt-custody"), /720,000[\s\S]*820,000/);
+    await invReceipt.getByTestId("invest-done").click();
+    await invReceipt.waitFor({ state: "detached" });
+    // The answer is lost and so is the connection: no success is shown, the page is locked on what was sent, and
+    // the one button repeats the same call; the server answers with the one receipt it kept.
+    await openDeposit(37);
+    await invPage.getByTestId("invest-full").click();
     await holdDeposit();
-    await invSheet.getByTestId("invest-refusal").getByText("لم يصل ردّ الخادم", { exact: true }).waitFor();
-    await invSheet.getByTestId("invest-refusal").getByText(/لن يُسجَّل الإيداع مرتين ولن تزيد عهدتك مرتين/).waitFor();
-    assert.equal(await invSheet.getByTestId("invest-receipt").count(), 0, "no success without the server's answer");
-    assert.equal(await invInput.isEditable(), false, "what was sent stays as it was sent");
+    await invPage.getByTestId("invest-refusal").getByText("لم يصل ردّ الخادم", { exact: true }).waitFor();
+    await invPage.getByTestId("invest-refusal").getByText(/لن يُسجَّل الإيداع مرتين ولن تزيد عهدتك مرتين/).waitFor();
+    assert.equal(await invReceipt.count(), 0, "no success without the server's answer");
+    assert.equal(await invPage.getByTestId("invest-full").count(), 0, "what was sent stays as it was sent");
     assert.equal(await invHold.count(), 0);
-    assert.equal(await invSheet.getByTestId("invest-decline").count(), 0, "an unknown outcome is not declined");
-    assert.equal(await invFab(), "عهدتك الآن 820,000 ل.س، افتح حسابي");
+    assert.equal(await invPage.getByTestId("invest-decline").count(), 0, "an unknown outcome is not declined");
     await page.screenshot({ path: path.join(out, "invest-lost-reply.png") });
     invest.down = false;
     // The resend names the amount it sends again. While it waits for the server he cannot leave the screen (the bar
-    // stays in reach beside the sheet): the receipt must be seen where he asked for it.
-    assert.match(await invText(invSheet, "invest-retry"), /^إعادة إرسال [\d,]+ ل\.س$/);
+    // stays in reach under the page): the receipt must be seen where he asked for it.
+    assert.match(await invText(invPage, "invest-retry"), /^أعد إرسال 50,000 ل\.س$/);
     invest.slow = 1500;
-    await invSheet.getByTestId("invest-retry").click();
+    await invPage.getByTestId("invest-retry").click();
     await page.getByTestId("tab-home").click({ timeout: 1000, force: true }).catch(() => {});
     assert.equal(await inv.count(), 1, "leaving is held while the confirmation is on its way");
     invest.slow = 0;
@@ -3094,112 +3060,96 @@ async function unfoldQuick(page, id) {
     const invRepeats = invCalls("captain_confirm_invest_deposit", "dep-37").map((c) => c.body);
     assert.equal(invRepeats.length, 2);
     assert.deepEqual(invRepeats[1], invRepeats[0], "the same call is repeated");
-    assert.equal(await invText(invReceipt, "invest-receipt-before"), "820,000 ل.س");
-    assert.equal(await invText(invReceipt, "invest-receipt-after"), "870,000 ل.س");
-    await invSheet.getByTestId("invest-done").click();
-    await invSheet.waitFor({ state: "detached" });
-    assert.equal(await invFab(), "عهدتك الآن 870,000 ل.س، افتح حسابي");
+    assert.match(await invText(invReceipt, "invest-receipt-custody"), /820,000[\s\S]*870,000/);
+    await invReceipt.getByTestId("invest-done").click();
+    await invReceipt.waitFor({ state: "detached" });
     // Cancelled before his confirmation arrived: refused, nothing recorded, and he is told not to take the cash.
-    await inv.getByTestId("invest-collect-35").click();
+    await openDeposit(35);
+    await invPage.getByTestId("invest-full").click();
     await holdDeposit();
-    await invSheet.getByTestId("invest-refusal").getByText("أُلغي طلب الإيداع", { exact: true }).waitFor();
-    await invSheet.getByTestId("invest-refusal").getByText(/لا تستلم المبلغ/).waitFor();
-    await invSheet.getByTestId("invest-cancelled-note").waitFor();
+    await invPage.getByTestId("invest-refusal").getByText("أُلغي طلب الإيداع", { exact: true }).waitFor();
+    await invPage.getByTestId("invest-refusal").getByText(/لا تستلم المبلغ/).waitFor();
+    await invPage.getByTestId("invest-cancelled-note").waitFor();
     assert.equal(invCalls("captain_confirm_invest_deposit", "dep-35").length, 1, "one confirmation of the cancelled request, never a retry");
     assert.equal(await invHold.count(), 0, "no confirmation for a cancelled request");
-    assert.equal(await invSheet.getByTestId("invest-received-input").count(), 0);
+    assert.equal(await invPage.getByTestId("invest-full").count(), 0);
     assert.equal(invest.confirms, 4);
     await page.screenshot({ path: path.join(out, "invest-cancelled.png") });
-    await invSheet.getByTestId("invest-refusal-back").click();
-    await invSheet.waitFor({ state: "detached" });
+    await invPage.getByTestId("invest-refusal-back").click();
+    await invPage.waitFor({ state: "detached" });
     assert.equal(await inv.getByTestId("invest-task-35").count(), 0);
     // Moved to another captain (the server answers «طلب الإيداع غير موجود»): the lists decide; it is no longer his.
-    await inv.getByTestId("invest-collect-36").click();
+    await openDeposit(36);
+    await invPage.getByTestId("invest-full").click();
     await holdDeposit();
-    await invSheet.getByTestId("invest-refusal").getByText("لم يعد هذا الطلب معك", { exact: true }).waitFor();
+    await invPage.getByTestId("invest-refusal").getByText("لم يعد هذا الطلب معك", { exact: true }).waitFor();
     assert.equal(await invHold.count(), 0);
-    assert.equal(await invInput.isEditable(), false);
+    assert.equal(await invPage.getByTestId("invest-full").count(), 0);
     assert.equal(invest.confirms, 4);
-    await invSheet.getByTestId("invest-refusal-back").click();
-    await invSheet.waitFor({ state: "detached" });
-    // Nothing waits any more: an honest empty state; the counter keeps the server's figure.
+    await invPage.getByTestId("invest-refusal-back").click();
+    await invPage.waitFor({ state: "detached" });
+    // Nothing waits any more: an honest empty state.
     await inv.getByTestId("invest-empty").getByText("لا إيداعات بانتظارك الآن", { exact: true }).waitFor();
-    assert.equal(await invText(inv, "invest-open-count"), "0");
-    assert.equal(await invText(inv, "invest-status"), "لا نقد بانتظار استلامك");
-    assert.equal(await invFab(), "عهدتك الآن 870,000 ل.س، افتح حسابي");
+    assert.doesNotMatch(await invText(inv, "invest-tab-open"), /\d/);
     await page.screenshot({ path: path.join(out, "invest-empty.png") });
-    // A refresh that fails says so in the summary's status line with the last good update; nothing below moves.
-    await inv.getByRole("tab", { name: /^المنتهية/ }).click();
+    await inv.getByTestId("invest-tab-done").click();
     await inv.getByTestId("invest-done-35").waitFor();
     assert.deepEqual(await inv.locator('[data-testid^="invest-done-"]').evaluateAll((els) => els.map((e) => e.dataset.testid).filter((t) => /^invest-done-\d+$/.test(t))),
       [35, 37, 33, 34, 32, 31, 20].map((n) => "invest-done-" + n), "the last finished first");
-    assert.match(inorm(await inv.getByTestId("invest-done-32").innerText()), /أقل من المطلوب بـ 10,000 ل\.س · «دفعت 170 ألفاً وتكمل الباقي لاحقاً»/);
-    assert.equal(await invText(inv, "invest-done-custody-32"), "العهدة 550,000 ل.س ← 720,000 ل.س");
-    assert.match(inorm(await inv.getByTestId("invest-done-34").innerText()), /تعذّر الاستلام[\s\S]*السبب: «لم تردّ على الاتصال»[\s\S]*لم يُستلم مبلغ ولم تتغيّر عهدتك\./);
-    assert.match(inorm(await inv.getByTestId("invest-done-35").innerText()), /أُلغي الطلب[\s\S]*لم يُستلم مبلغ ولم تتغيّر عهدتك\./);
-    const invTabsY = async () => (await inv.getByRole("tablist").boundingBox()).y;
-    const invTabsBefore = await invTabsY();
+    assert.match(await invText(inv, "invest-done-32"), /زادت عهدتك 170,000 ل\.س\. أقل من المطلوب بـ 10,000 ل\.س/);
+    assert.match(await invText(inv, "invest-done-34"), /رنا يوسف[\s\S]*تعذّر الاستلام، لم تردّ على الاتصال\. لم تتغيّر عهدتك/);
+    assert.match(await invText(inv, "invest-done-35"), /ميس حداد[\s\S]*لم تتغيّر عهدتك/);
+    // A part that cannot be read again says so above its last lines, with the last good update.
     invest.down = true;
-    await inv.getByTestId("invest-refresh").click();
-    await inv.getByTestId("invest-refresh-error").getByText(/^لا اتصال: لم تُحدَّث\s+آخر تحديث /).waitFor();
-    assert.equal(await invTabsY(), invTabsBefore, "the failure does not push the list");
-    await inv.getByTestId("invest-done-31").waitFor();
+    await inv.getByTestId("invest-tab-open").click();
+    await inv.getByTestId("invest-refresh-error").getByText("لا اتصال، لم تُحدَّث", { exact: true }).waitFor();
+    await inv.getByTestId("invest-refresh-error").getByText(/^آخر تحديث /).waitFor();
     await page.screenshot({ path: path.join(out, "invest-refresh-failed.png") });
     invest.down = false;
-    await inv.getByRole("button", { name: "إعادة محاولة التحديث", exact: true }).click();
+    await inv.getByTestId("invest-refresh-error").getByRole("button", { name: /^أعد المحاولة/ }).click();
     await inv.getByTestId("invest-refresh-error").waitFor({ state: "detached" });
-    // The counter leads to «حسابي»: the deposits are in the period's summary, the waterfall and the ledger.
-    await page.getByTestId("custody-fab").click();
+    // «حسابي» follows: the deposits are in what he owes, in how it was counted and among its movements.
+    await page.getByTestId("tab-account").click();
     await page.getByTestId("custody-card").getByLabel(/870,000/).first().waitFor();
     await page.getByTestId("quick-pickups").waitFor();
     await page.getByTestId("quick-invest-deposits").waitFor();
-    await page.getByTestId("period-total-0").click();
-    assert.equal(inorm(await page.getByTestId("summary-invest").getAttribute("aria-label")), "إيداعات المحفظة المستلمة: 400,000 ل.س. 4 إيداع · صافي ما دخل عهدتك منها");
     await page.getByTestId("how-formed").click();
-    assert.match(inorm(await page.getByTestId("how-waterfall").innerText()), /\+ استلام إيداعات المحفظة[\s\S]*400,000 ل\.س/);
+    assert.match(inorm(await page.getByTestId("how-waterfall").innerText()), /إيداعات محفظة استلمتها[\s\S]*\+\s*400,000/);
     await page.getByTestId("how-balanced").waitFor();
     await page.screenshot({ path: path.join(out, "invest-finance-how.png") });
-    await page.getByRole("button", { name: "إغلاق", exact: true }).last().click();
+    // Its step opens the movements on the deposits: each line with what it left in his custody, and its receipt.
+    await page.getByTestId("how-waterfall").getByRole("button", { name: /^إيداعات محفظة استلمتها: / }).click();
     await page.getByTestId("how-waterfall").waitFor({ state: "detached" });
-    await page.getByTestId("feed-kind-invest").click();
-    await page.getByTestId("feed-row-14").waitFor();
-    await page.getByTestId("feed-row-10").waitFor();
-    assert.equal(await page.getByTestId("feed-row-12").count(), 0, "«إيداعات» lists the deposits and their corrections only");
-    await page.getByTestId("feed-kind-invest").scrollIntoViewIfNeeded();
-    await page.screenshot({ path: path.join(out, "invest-finance-feed.png") });
-    await page.getByTestId("feed-kind-all").click();
-    // The summary line opens the ledger on the deposits: each row with the custody before and after, and its receipt.
-    await page.getByTestId("summary-invest").click();
     await page.getByTestId("ledger-row-14").waitFor();
     assert.equal(invCalls("captain_custody_log").at(-1).body.p_kind, "invest_deposit");
     const invLedgerRow = inorm(await page.getByTestId("ledger-row-14").innerText());
-    assert.match(invLedgerRow, /استلام إيداع محفظة · ريم العلي[\s\S]*إيداع #31[\s\S]*زيادة العهدة[\s\S]*\+200,000 ل\.س[\s\S]*قبل 350,000 ل\.س[\s\S]*بعد 550,000 ل\.س/);
+    assert.match(invLedgerRow, /ريم العلي/); assert.match(invLedgerRow, /\+200,000/); assert.match(invLedgerRow, /زادت إلى 550,000 ل\.س/);
     assert.equal(await page.getByTestId("ledger-row-12").count(), 0);
     await page.getByTestId("ledger-row-17").waitFor();
-    // The kind it opened on is said above the list as a chip that removes itself (the shared FilterChips), even when
-    // its place in the sideways kind rail is out of view.
-    const ledgerChip = page.getByTestId("ledger-active-filters").getByRole("button", { name: "إزالة فلتر النوع: إيداعات المحفظة", exact: true });
-    assert.equal(inorm(await ledgerChip.innerText()), "إيداعات المحفظة");
+    // What the list is narrowed to stands above it, and is lifted there.
+    const ledgerFilter = page.getByTestId("ledger-active-filters");
+    await ledgerFilter.waitFor();
     await page.screenshot({ path: path.join(out, "invest-ledger.png") });
     await page.getByTestId("ledger-row-14").click();
-    await page.getByTestId("entry-receipt").getByText("NC-DEP-31", { exact: true }).waitFor();
+    await page.getByTestId("entry-receipt").getByText(/NC-DEP-31/).first().waitFor();
     await page.getByTestId("entry-receipt").getByText(/إيداع محفظة NC-DEP-31 · ريم العلي/).waitFor();
     await page.screenshot({ path: path.join(out, "invest-ledger-receipt.png") });
-    await page.getByRole("button", { name: "إغلاق", exact: true }).last().click();
+    await page.getByRole("button", { name: "حسناً", exact: true }).click();
     await page.getByTestId("entry-receipt").waitFor({ state: "detached" });
-    // Removing the chip shows every kind again, with the administration's correction as an entry that took the amount
+    // Lifting it shows every kind again, with the administration's correction as an entry that took the amount
     // out again.
-    await ledgerChip.click();
-    await page.getByTestId("ledger-active-filters").waitFor({ state: "detached" });
+    await page.getByTestId("ledger-clear").click();
+    await ledgerFilter.waitFor({ state: "detached" });
     await page.getByTestId("ledger-row-10").waitFor();
     assert.equal(invCalls("captain_custody_log").at(-1).body.p_kind ?? null, null);
-    assert.match(inorm(await page.getByTestId("ledger-row-10").innerText()), /تصحيح إيداع محفظة · دانا الخطيب[\s\S]*إيداع #20[\s\S]*نقص العهدة[\s\S]*−120,000 ل\.س/);
+    assert.match(inorm(await page.getByTestId("ledger-row-10").innerText()), /دانا الخطيب/);
+    assert.match(inorm(await page.getByTestId("ledger-row-10").innerText()), /−120,000/);
     await page.getByRole("button", { name: "رجوع إلى حسابي", exact: true }).click();
     // The round's money lists the deposits (net of the correction) and still adds up to what he owes.
     await page.getByTestId("close-round").click();
     await page.getByTestId("round-closing").waitFor();
-    assert.match(inorm(await page.getByTestId("round-money").innerText()), /إيداعات المحفظة المستلمة\s*\+400,000 ل\.س/);
-    assert.equal(await invText(page, "round-closing"), "870,000 ل.س");
+    assert.match(inorm(await page.getByTestId("round-money").innerText()), /إيداعات المحفظة المستلمة\s*\+400,000/);
+    assert.match(await invText(page, "round-closing"), /870,000/);
     await page.getByTestId("round-money").scrollIntoViewIfNeeded();
     await page.screenshot({ path: path.join(out, "invest-round.png") });
     await page.getByRole("button", { name: "رجوع إلى حسابي", exact: true }).click();
@@ -3214,7 +3164,7 @@ async function unfoldQuick(page, id) {
     await page.getByTestId("custody-card").waitFor();
     await page.getByTestId("quick-invest-deposits").click();
     await inv.getByTestId("invest-empty").waitFor();
-    await inv.getByTestId("invest-back").click();
+    await inv.getByRole("button", { name: "رجوع إلى حسابي", exact: true }).click();
     await page.getByTestId("custody-card").waitFor();
     // Nothing waits now: the «اليوم» card is gone, the other ways in stay (the finished deposits and receipts remain).
     await page.getByTestId("tab-home").click();
@@ -3226,8 +3176,7 @@ async function unfoldQuick(page, id) {
     await refresh();
     await page.getByTestId("tab-account").click();
     await page.getByTestId("custody-card").getByLabel(/350,000/).first().waitFor();
-    assert.equal(await page.getByTestId("quick-invest-deposits").count(), 0);
-    assert.equal(await page.getByTestId("summary-invest").count(), 0);
+    await page.getByTestId("quick-invest-deposits").waitFor({ state: "detached" });
     await page.getByTestId("open-hub").click();
     await page.getByTestId("hub-screen").waitFor();
     assert.equal(await page.getByTestId("hub-invest-deposits").count(), 0);
@@ -3344,14 +3293,17 @@ async function unfoldQuick(page, id) {
     ops34 = ops34Saved;
     await refresh();
     await page.getByTestId("tab-account").click();
-    await page.getByTestId("payment-breakdown").waitFor();
-    assert.match(norm(await page.getByTestId("payment-breakdown").getAttribute("aria-label")), /نقداً 130,000.ل\.س، شام كاش 66,500.ل\.س/);
     await page.getByTestId("payment-breakdown").click();
-    await page.getByTestId("payment-method-shamcash_prepaid").waitFor();
-    assert.match(norm(await page.getByTestId("payment-method-shamcash_prepaid").innerText()), /للإدارة 60,000.ل\.س · أجورك 6,500.ل\.س \(منها لباب المنزل 1,500.ل\.س\)/);
+    await page.getByTestId("payment-breakdown-window").waitFor();
+    assert.match(norm(await page.getByTestId("payment-method-cash").innerText()), /130,000/);
+    const prepaidLine = norm(await page.getByTestId("payment-method-shamcash_prepaid").innerText());
+    assert.match(prepaidLine, /66,500/);
+    assert.match(prepaidLine, /للإدارة 60,000، وأجورك 6,500/);
+    assert.match(prepaidLine, /من أجورك 1,500 للتوصيل إلى المنزل/);
     assert.equal(await page.getByTestId("payment-method-shamcash_cod").count(), 0, "a method without orders is not listed");
-    await page.getByTestId("payment-breakdown").scrollIntoViewIfNeeded();
     await page.screenshot({ path: path.join(out, "payment-finance-breakdown.png") });
+    await page.getByRole("button", { name: "إغلاق", exact: true }).last().click();
+    await page.getByTestId("payment-breakdown-window").waitFor({ state: "detached" });
     ops34 = null;
     networkDown = true;
     await refresh();

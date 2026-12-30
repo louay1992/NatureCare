@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { LEAF, leaf, gutter, isBig } from "../../../packages/naturecare-ui/src/leaf/shape.ts";
 import { barOutline, litLeaves, railPlan } from "../../../packages/naturecare-ui/src/leaf/bar.ts";
 import { SPRING, settled, springOf } from "../../../packages/naturecare-ui/src/leaf/spring.ts";
-import { amountParts } from "../../../packages/naturecare-ui/src/leaf/figures.ts";
+import { amountParts, tied } from "../../../packages/naturecare-ui/src/leaf/figures.ts";
 
 test("a leaf has three round corners and a sharp one at the bottom left", () => {
   for (const size of Object.keys(LEAF) as (keyof typeof LEAF)[]) {
@@ -93,6 +93,11 @@ test("the margin of the page and the point where letters are large", () => {
   assert.equal(isBig(1.3), true);
 });
 
+test("a figure is never left alone at the head of the next line", () => {
+  assert.equal(tied("جادة الشطا، بناء 9، الطابق 2"), "جادة الشطا، بناء\u00a09، الطابق\u00a02");
+  assert.equal(tied("بعد 9 دقائق"), "بعد\u00a09\u00a0دقائق");
+  assert.equal(tied("المزة، بجانب الحديقة"), "المزة، بجانب الحديقة");
+});
 test("the currency is cut from its figures, and from nothing else", () => {
   assert.deepEqual(amountParts("87,500\u00a0ل.س"), ["87,500", "\u00a0ل.س"]);
   assert.deepEqual(amountParts("كان 250,000\u00a0ل.س وصار 215,000\u00a0ل.س الآن"), ["كان 250,000", "\u00a0ل.س", " وصار 215,000", "\u00a0ل.س", " الآن"]);

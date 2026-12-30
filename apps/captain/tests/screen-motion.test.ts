@@ -39,7 +39,8 @@ test("the head's arrow and the phone's button are the same step, and it always s
   assert.match(app, /const headBack = useCallback\(\(\) => \{ stepBackNow\.current\(\); \}, \[\]\);/);
   assert.match(app, /back=\{headBack\} backLabel=\{backLabelTo\(before\)\}/);
   // Nothing he sent is left behind: these pages keep him until the answer is there, and open parts close before the page does.
-  for (const guard of ["exchangeBusy", "payBusy", "investBusy", "shipBusy", "shipScreenBack", "telecomBack", "roundBusy", "roundInnerBack", "prefsGuard"]) assert.ok(step.includes(guard + ".current"), guard);
+  for (const guard of ["exchangeBusy", "payBusy", "investBusy", "shipBusy", "shipScreenBack", "telecomBack", "roundBusy", "prefsGuard"]) assert.ok(step.includes(guard + ".current"), guard);
+  assert.match(step, /innerBack\(\)/, "a page inside a screen closes before the screen does");
 });
 
 test("every way back that a page draws itself says back", () => {

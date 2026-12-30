@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { clubBucket, clubChanges, clubCounts, clubFieldNames, clubRefusal, clubRows, clubStages, clubTimeline, deliveryOutcome, rewardKind, type ClubRewardTask } from "../src/domain/club.ts";
+import { clubBucket, clubChanged, clubChanges, clubCounts, clubFieldNames, clubRefusal, clubRows, clubStages, clubStory, clubTimeline, deliveryOutcome, rewardKind, type ClubRewardTask } from "../src/domain/club.ts";
 
 const task = (no: number, stage: ClubRewardTask["stage"], updated: string, extra: Partial<ClubRewardTask> = {}): ClubRewardTask => ({
   claim_id: "c" + no, request_no: no, revision: 1, stage, reward_name: "هدية " + no, recipient_name: "ليلى", phone: "0933", address: "المزة",
@@ -15,6 +15,8 @@ test("NatureCare Plus rewards: waiting lists what he can hand over now first, th
   assert.deepEqual(clubRows(all, "waiting").map((t) => t.request_no), [3, 2, 1]);
   assert.deepEqual(clubRows(all, "delivered").map((t) => t.request_no), [5, 4]);
   assert.deepEqual(clubRows(all, "cancelled").map((t) => t.request_no), [6]);
+  // «المنتهية»: what he delivered and what the administration cancelled, newest first.
+  assert.deepEqual(clubRows([...all, task(7, "rejected", "2026-12-02T20:00:00Z")], "finished").map((t) => t.request_no), [5, 7, 4, 6]);
   assert.deepEqual(clubCounts(all), { ready: 2, preparing: 1, waiting: 3, delivered: 2, cancelled: 1 });
   assert.equal(clubBucket({ stage: "pending" }), "pending");
   // Every stage the server sends has a label (the database suite checks the same against captain_club_rewards).
@@ -38,6 +40,23 @@ test("NatureCare Plus rewards: the timeline uses the server's events and marks t
   assert.ok(clubTimeline(task(9, "rejected", "2026-12-03T12:00:00Z")).every((s) => !s.done));
 });
 
+test("NatureCare Plus gifts: what happened to one is told newest first, and nothing that has not happened", () => {
+  const events = [{ stage: "pending", at: "2026-12-01T08:00:00Z" }, { stage: "preparing", at: "2026-12-02T08:00:00Z" }, { stage: "with_captain", at: "2026-12-02T12:00:00Z" }];
+  const now = clubStory(task(9, "with_captain", "2026-12-03T12:00:00Z", { events }));
+  assert.deepEqual(now, [{ title: "صارت معك للتوصيل", at: "2026-12-02T12:00:00Z" }, { title: "جهّزتها الإدارة", at: "2026-12-02T08:00:00Z" }, { title: "طلبتها بنقاطها", at: "2026-12-01T08:00:00Z" }]);
+  assert.equal(clubStory(task(9, "preparing", "2026-12-03T12:00:00Z", { events: events.slice(0, 2) }))[0].title, "بدأت الإدارة تجهيزها", "still being prepared is not said as prepared");
+  assert.equal(clubStory(task(9, "fulfilled", "2026-12-03T12:00:00Z", { events }))[0].title, "استلمتها المسوّقة");
+  assert.deepEqual(clubStory(task(9, "rejected", "2026-12-03T12:00:00Z", { events: events.slice(0, 1) })), [{ title: "ألغتها الإدارة", at: "2026-12-03T12:00:00Z" }, { title: "طلبتها بنقاطها", at: "2026-12-01T08:00:00Z" }]);
+});
+
+test("NatureCare Plus gifts: a change is shown with its new value, and money is said whole", () => {
+  const now = task(9, "with_captain", "2026-12-03T12:00:00Z", { address: "المزة، شارع الجلاء", delivery_fee: 12000, recipient_note: "" });
+  assert.deepEqual(clubChanged(now, ["address"], "ل.س"), ["عنوان التسليم: المزة، شارع الجلاء"]);
+  assert.deepEqual(clubChanged(now, ["delivery_fee"], "ل.س"), ["أجرة التوصيل: 12,000\u00a0ل.س"]);
+  assert.deepEqual(clubChanged(now, ["recipient_note"], "ل.س"), ["ملاحظة طلب الاستلام: أُزيلت"]);
+  assert.deepEqual(clubChanged(now, ["phone"], "ل.س"), ["رقم المستلمة: \u20680933\u2069"]);
+});
+
 test("NatureCare Plus rewards: refusals are explained in the captain's words with the retry that fits", () => {
   // The server's own messages (20261201002000_club_review_fixes.sql), written for the console.
   assert.deepEqual([clubRefusal("طلب الجائزة ليس معك").kind, clubRefusal("طلب الجائزة ليس معك").retry], ["reassigned", "refresh"]);
@@ -50,7 +69,7 @@ test("NatureCare Plus rewards: refusals are explained in the captain's words wit
   assert.deepEqual([lost.kind, lost.retry], ["network", "resend"]);
   assert.match(lost.detail, /مرتين/, "a resend is safe: the server never records it twice");
   for (const r of [clubRefusal("طلب الجائزة ليس معك"), clubRefusal("تغير طلب الجائزة")])
-    assert.doesNotMatch(r.title + r.detail, /حدّثي|راجعي/, "never the console's feminine imperative");
+    assert.doesNotMatch(r.title + r.detail, /حدّثي|راجعي|جائزة/, "never the console's feminine imperative, and a gift is called one");
   assert.equal(clubRefusal("خطأ غير معروف").detail, "خطأ غير معروف");
 });
 

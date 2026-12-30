@@ -17,10 +17,10 @@ const order = { id: "o", order_no: 12, customer_name: "زبون", fulfillment_ty
 const rect = { x: 0, y: 0, width: 40, height: 40 };
 
 endsDone([
-  { name: "cash handed over: the receipt, with what he holds after it (WithdrawalsScreen)", reads: ["withdrawal-receipt", "عهدتك بعد"], ms: 6000,
+  { name: "cash handed over: the receipt, with what he holds after it (WithdrawalsScreen)", reads: ["withdrawal-receipt", "withdrawal-custody"], ms: 6000,
     starts: (p, h) => { p.show(h(p.use<Kit>(ui + "Withdrawals").WithdrawalsScreen as never, { scope: "s", book: { custody: 500, open: rows, done: [] }, currency: "ل.س", prefs: { hold: 0, holdSeconds: 0, haptics: false }, readonly: false, busy: false, onStage: async () => {}, onCancel: async () => {}, onAssign: async () => {}, onDeliver: async () => posted, hideBalance: false } as never)); },
     acts: async (p) => {
-      p.layout(48); p.press("withdrawal-deliver-7"); await answered(p);
+      p.layout(48); p.press("withdrawal-7"); await answered(p);
       p.press("withdrawal-hold-7");
     } },
   { name: "a move of the shipment chosen: its form (ShippingSheet)", reads: ["shipping-mini-header"],
@@ -35,8 +35,9 @@ endsDone([
   { name: "a product that flew to the sale's cart (Flight)", told: ["landed"],
     starts: (p, h, _, tell) => { const Cart = () => { const [flying, setFlying] = p.React.useState(false); later.set(p, () => p.act(() => setFlying(true))); return flying ? h(p.use<Kit>(ui + "sale/Flight").Flight as never, { from: rect, to: rect, label: "زيت", onEnd: () => { tell("landed"); setFlying(false); } } as never) : null; }; p.show(h(Cart)); },
     acts: (p) => later.get(p)!() },
-  { name: "cash that entered his custody: the passing «+» leaves (CustodyFab)", gone: ["custody-gain"],
-    starts: (p, h) => { const gain = { id: 1, amount: 50 }; changing(p, false, true, (on) => h(p.use<Kit>(ui + "Odometer").CustodyFab as never, { value: 100, currency: "ل.س", hidden: false, drop: null, gain: on ? gain : null, onPress: nothing } as never)) },
+  { name: "a new tier told over the page, once he answers it (IncentiveCelebrationNote)", told: ["hidden"],
+    starts: (p, h, _, tell) => { const celebration = { cycle_id: "c", tier: { key: "gold", name: "الذهبية", rank: 3, min: 0.9, min_percent: 90, per_order: 1500, bonus: 0 }, first: false, ratio_display: 90, delivered: 54, denominator: 60, per_order: 1500, bonus: 0, previous_per_order: 1000, expected: 81000, currency: "ل.س", ends_at: "2027-01-15T10:00:00Z" };
+      changing(p, true, false, (on) => h(p.use<Kit>(ui + "IncentiveCelebration").IncentiveCelebrationNote as never, { celebration, hiddenAmounts: false, visible: on, calm: true, inset: 90, onShown: nothing, onHidden: () => tell("hidden"), onClose: nothing, onOpen: nothing } as never)); },
     acts: turn },
   { name: "a group folded away (Collapsible)", gone: ["تفاصيل المجموعة"],
     starts: (p, h) => { changing(p, true, false, (open) => h(p.use<Kit>(ui + "ShippingSwitcher").Collapsible as never, { open } as never, text(p, "تفاصيل المجموعة"))) },

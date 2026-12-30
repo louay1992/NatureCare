@@ -2,7 +2,7 @@
 // claude/captain-redesign holds the approved pictures and the rules. Read the head of each file for what it is for.
 export { LEAF, PANEL, NOTE, SHEET, PAPER, FIELD, leaf, isBig, gutter, type LeafSize } from "./shape";
 export { SPRING, spring, springOf, type SpringName } from "./spring";
-export { POUNDS, QUIET, amountParts, sizeWithin, widthOf } from "./figures";
+export { POUNDS, QUIET, amountParts, sizeWithin, tied, widthOf } from "./figures";
 export { alpha, float, glow, lift, mix, toneOf, useLeaf, type LeafColors, type LeafTone } from "./colors";
 export { L, LeafIcon, quietAmounts, useLetters, type LeafWeight } from "./text";
 export { Lit, Squeeze, useSqueeze } from "./press";
@@ -26,6 +26,7 @@ export { CodeField, Field, Quantity, SearchField, type FieldProps } from "./Fiel
 export { HoldButton } from "./Hold";
 export { Amount } from "./Amount";
 export { Beside, GoodsBits, GoodsBlock, GoodsCount, GoodsDivide, GoodsKind, GoodsLegend, GoodsMove, GoodsRow, GoodsStrip, LeafSay, Road, Happenings, onFill, unbroken, useKindWidth, type GoodsBit, type GoodsBlockProps, type GoodsPart, type GoodsRowProps, type GoodsTone, type Happened, type RoadEnd } from "./Goods";
+export { CashTask, Flow, Hands, MoneyLead, MoneyRow, MoneySteps, NoteLine, OptionCard, Pocket, Pockets, Reaches, Story, NumberLead, SumPanel, ThreeParts, WordLink, usePageWidth, type MoneyStep, type Reach, type TaskMark } from "./Cash";
 export { LeadAct, LeadBags, LeadBranch, LeadKeys, LeadMoney, LeadPlace, LeadSay, LeadTitle, LeadWho, SumRow, useLeadSizes, type BagLook, type BranchLeaf } from "./Lead";
 export { InPlace } from "./InPlace";
 export { LeafDial } from "./Dial";

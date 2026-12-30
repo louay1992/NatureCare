@@ -2,7 +2,7 @@
 // stand in <OldPage>. The list ends when it holds every page: then it goes, and OldPage with it.
 
 const day: string[] = ["home"];
-const money: string[] = [];
+const money: string[] = ["account", "finance-log", "statement", "ledger", "round", "payment-requests", "withdrawals", "invest-deposits", "incentives", "incentive-orders", "club-rewards"];
 const goods: string[] = [
   "stock", "stock-invoices", "stock-transfers", "supply", "peer-transfers",
   "sale", "exchanges", "profits", "telecom",
