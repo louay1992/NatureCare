@@ -70,9 +70,9 @@ export function Segments<K extends string>({ items, value, onChange, label, role
   );
 }
 
-export function Strip<K extends string>({ items, value, onChange, onLeaf, end, label, edge, inset = 18, style, testID }: {
+export function Strip<K extends string>({ items, value, onChange, onLeaf, end, label, edge, inset = 18, fit, style, testID }: {
   items: Segment<K>[]; value: K; onChange: (key: K) => void; /** Stands on the green leaf. */ onLeaf?: boolean; end?: React.ReactNode; label?: string;
-  /** What stands behind it, for the edges where more is hidden. */ edge?: string; /** The page's margin, which it runs through. */ inset?: number; style?: StyleProp<ViewStyle>; testID?: string;
+  /** What stands behind it, for the edges where more is hidden. */ edge?: string; /** The page's margin, which it runs through. */ inset?: number; /** Each name as wide as it is, from the right: beside a page's tools. */ fit?: boolean; style?: StyleProp<ViewStyle>; testID?: string;
 }) {
   const c = useLeaf(), dew = useDew(), scroll = useRef<React.ElementRef<typeof ScrollView>>(null), view = useRef(0), full = useRef(0), offset = useRef(0);
   const [boxes, setBoxes] = useState<Record<string, LayoutRectangle>>({});
@@ -104,7 +104,7 @@ export function Strip<K extends string>({ items, value, onChange, onLeaf, end, l
               <Pressable key={item.key} testID={item.testID} disabled={item.disabled} accessibilityRole="tab" accessibilityLabel={item.name ?? (item.count != null ? `${item.label}، ${item.count}` : item.label)} aria-selected={on} accessibilityState={{ selected: on }}
                 onLayout={(event) => { const box = event.nativeEvent.layout; setBoxes((was) => (was[item.key]?.x === box.x && was[item.key]?.width === box.width ? was : { ...was, [item.key]: box })); }}
                 onPress={() => { if (!on) onChange(item.key); }}
-                style={({ pressed }) => [rtlRow, { flexGrow: 1, minHeight: 48, minWidth: 48, paddingHorizontal: many ? (tight ? 8 : 10) : tight ? 11 : 14, justifyContent: "center", gap: 6, backgroundColor: pressed && !on ? (onLeaf ? dew.lit : c.pressed) : "transparent" }, leaf("key")]}>
+                style={({ pressed }) => [rtlRow, { flexGrow: fit ? 0 : 1, minHeight: 48, minWidth: 48, paddingHorizontal: many ? (tight ? 8 : 10) : tight ? 11 : 14, justifyContent: "center", gap: 6, backgroundColor: pressed && !on ? (onLeaf ? dew.lit : c.pressed) : "transparent" }, leaf("key")]}>
                 <L selectable={false} numberOfLines={1} size={many ? 15 : 16} weight={on ? 700 : 400} color={onLeaf ? (on ? dew.wellInk : "rgba(255,255,255,0.98)") : on ? c.primary : c.muted} style={{ flexShrink: 0 }}>{item.label}</L>
                 {item.count != null && <CountAfter n={item.count} color={onLeaf ? (on ? dew.wellCount : dew.gold) : c.primary} />}
               </Pressable>
