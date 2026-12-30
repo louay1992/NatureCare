@@ -2090,7 +2090,6 @@ async function unfoldQuick(page, id) {
     await openPrefs("delivery");
     for (const [label, mode] of [
       ["بطاقات", "tiles"],
-      ["حسب ما بقي", "progress"],
     ]) {
       await page.getByRole("radio", { name: label, exact: true }).click();
       await applyPrefs();
@@ -3578,26 +3577,37 @@ async function unfoldQuick(page, id) {
     stockServer = true;
     await page.getByTestId("tab-account").click();
     await page.getByTestId("open-hub").click();
-    await page.getByTestId("hub-settings").click();
-    // Settings' two inner screens: the notification check lists each link with its state; the update screen
-    // leads with the version. Both name their way back.
-    await page.getByTestId("settings-screen").waitFor();
-    await page.getByRole("button", { name: "الإشعارات وفحص الاتصال", exact: true }).click();
+    await page.getByTestId("hub-preferences").click();
+    // The pages of the phone in the settings: a browser has no notices of its own, so the page says so first and shows no chain to mend;
+    // the page of the update leads with the version. Each names its way back.
+    await page.getByTestId("settings-diagnostics").click();
     await page.getByTestId("diag-check").click();
-    await page.getByText("إذن الإشعارات", { exact: true }).waitFor();
-    await page.getByText("ربط الهاتف بحسابك", { exact: true }).waitFor();
-    await page.getByRole("button", { name: "إعادة الفحص", exact: true }).waitFor();
+    await page.getByRole("button", { name: "افحص من جديد", exact: true }).waitFor();
+    await page.getByTestId("diag-answer").getByText("الإشعارات تصل إلى هاتف أندرويد", { exact: true }).waitFor();
     await page.screenshot({ path: path.join(out, "settings-diagnostics.png") });
-    await page.getByRole("button", { name: "رجوع إلى الأمان والتحديثات", exact: true }).click();
-    await page.getByRole("button", { name: /^تحديث التطبيق/ }).click();
-    await page.getByTestId("updates-screen").getByText("الإصدار الحالي", { exact: true }).waitFor();
+    await page.getByTestId("diag-permissions").click();
+    await page.getByTestId("permissions-screen").getByText("الكاميرا", { exact: true }).waitFor();
+    await page.getByRole("button", { name: "رجوع إلى وصول الإشعارات", exact: true }).click();
+    await page.getByTestId("permissions-screen").waitFor({ state: "detached" });
+    await page.getByRole("button", { name: "رجوع إلى الإعدادات", exact: true }).click();
+    await page.getByTestId("settings-updates").click();
+    await page.getByTestId("update-state").getByText(/^الإصدار \d/).waitFor();
     await page.screenshot({ path: path.join(out, "settings-updates.png") });
-    await page.getByRole("button", { name: "رجوع إلى الأمان والتحديثات", exact: true }).click();
-    await page.getByTestId("settings-screen").waitFor();
-    await page
-      .getByRole("button", { name: "تسجيل الخروج", exact: true })
-      .click();
-    await page.getByRole("button", { name: "نعم، خروج", exact: true }).click();
+    await page.getByRole("button", { name: "رجوع إلى الإعدادات", exact: true }).click();
+    // Leaving the account says what goes from this phone, and is held, not touched.
+    const holdOut = async () => {
+      await page.getByTestId("sign-out-sheet").waitFor();
+      await page.waitForTimeout(500);
+      const at = await page.getByTestId("sign-out-hold").boundingBox();
+      await page.mouse.move(at.x + at.width / 2, at.y + at.height / 2);
+      await page.mouse.down();
+      // Held on the browser's own clock; it is done on letting go.
+      await page.evaluate(() => new Promise((resolve) => setTimeout(resolve, 3200)));
+      await page.mouse.up();
+      await page.getByTestId("login-phone").waitFor({ timeout: 10000 });
+    };
+    await page.getByTestId("sign-out").click();
+    await holdOut();
     await page.getByTestId("login-phone").waitFor({ timeout: 10000 });
     await page.reload();
     await page.getByTestId("login-phone").waitFor({ timeout: 10000 });
@@ -3623,6 +3633,9 @@ async function unfoldQuick(page, id) {
       .click();
     await page.getByText("انتهى اشتراك الشركة", { exact: true }).waitFor();
     assert.equal(await page.getByTestId("tab-orders").count(), 0);
+    // The stop itself leads out of the account.
+    await page.getByTestId("stop-leave").click();
+    await holdOut();
     assert.deepEqual(errors, []);
     // No outlines (approved design of 29 December 2026): a control in the colour of its surface would be invisible.
     assert.deepEqual(grounds.lost(), [], "every control has a ground of its own");

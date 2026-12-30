@@ -9,10 +9,9 @@ import * as Haptics from "expo-haptics";
 import { LinearGradient } from "expo-linear-gradient";
 import { SwipeActions } from "@naturecare/ui/src/SwipeActions";
 import { Amount, Bill, BillTotal, Chip, Ground, IconTile, L, Landing, LeafButton, LeafIcon, Lit, Note, OrderRow, Petal, Row, Rows, RoundButton, Segments, Stub, Facts, alpha, landRun, leaf, springOf, useGutter, useLeaf, type OrderLine } from "@naturecare/ui";
-import { countAr, PIECES, type CountForms } from "../domain/arabic";
 import { defaultLenses, lensKeys, lensLabels, orderLayout, parseLenses, serializeLenses, sortChoices, withLayout, type LensKey, type OrderLayout } from "../domain/lens";
 import { money } from "../domain/model";
-import { choiceNames } from "../domain/prefChanges";
+import { choiceNames, packedAs } from "../domain/prefChanges";
 import { suggestion } from "../domain/salePreset";
 import { scanKeysAvailable } from "../services/scanKeys";
 import { playDelivered } from "../services/soundSample";
@@ -25,7 +24,6 @@ import { Dressed, LiveLine, ThemeTiles } from "./ThemeStudio";
 
 const native = Platform.OS !== "web";
 const NOTHING = "لم يحدث شيء الآن";
-const KINDS: CountForms = { one: "صنف واحد", two: "صنفان", few: "أصناف", many: "صنفاً" };
 
 /* ───────── شاشتك ───────── */
 function Theme() {
@@ -278,33 +276,29 @@ function Hold() {
 }
 const packed: { name: string; bags: number[]; done?: boolean }[] = [{ name: "معجون النعناع", bags: [45, 52] }, { name: "زيت الورد", bags: [45, 48], done: true }];
 function Basket() {
-  const { draft } = useDesk(), c = useLeaf(), tiles = draft.basketView === "tiles";
-  const one = (item: (typeof packed)[number], alone = true) => (
-    <Ground key={item.name} style={[{ padding: 14, gap: 10 }, tiles && { flexGrow: 1, flexBasis: 140 }, !alone && { padding: 0, paddingVertical: 4 }]}>
+  const { draft, set } = useDesk(), c = useLeaf(), way = packedAs(draft), tiles = way === "tiles";
+  const one = (item: (typeof packed)[number]) => (
+    <Ground key={item.name} style={[{ padding: 14, gap: 10 }, tiles && { flexGrow: 1, flexBasis: 140 }]}>
+      <L size={13} color={c.muted}>{item.done ? "وُزّع" : "بقي توزيعه"}</L>
       <View style={[line, { gap: 12 }]}><IconTile icon="box" /><L weight={700} style={{ flex: 1 }}>{item.name}</L></View>
       <View style={{ flexDirection: "row-reverse", flexWrap: "wrap", gap: 8 }}>
-        {item.bags.map((no) => <View key={no} style={[line, { minHeight: 40, paddingHorizontal: 14, gap: 6, backgroundColor: item.done ? c.greenFill : c.paper }, leaf("chip")]}>{item.done && <LeafIcon name="check" size={16} color={c.green} />}<L weight={700} color={item.done ? c.green : c.text}>{no}</L></View>)}
+        {item.bags.map((no) => <View key={no} style={[line, { minHeight: 40, paddingHorizontal: 14, gap: 6, backgroundColor: item.done ? c.greenFill : c.paper }, leaf("chip")]}>{item.done && <LeafIcon name="check" size={16} color={c.green} />}<L weight={700} color={item.done ? c.green : undefined}>{no}</L></View>)}
       </View>
     </Ground>
   );
   return (
-    <Block title="شكل «حسب الصنف» في التجهيز" keys={["basketView", "basketSide"]}>
-      <Pick k="basketView" label="شكل حسب الصنف في التجهيز" items={(["list", "tiles", "progress"] as const).map((key) => ({ key, label: choiceNames.basketView[key] }))} />
-      <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" pointerEvents="none" style={{ marginTop: 12, gap: 10, ...(tiles ? { flexDirection: "row-reverse", flexWrap: "wrap" } : null) }}>
-        {draft.basketView === "progress" ? <><L size={13} color={c.muted}>بقي توزيعه</L>{one(packed[0])}<L size={13} color={c.muted}>وُزّع</L>{one(packed[1])}</> : tiles ? packed.map((item) => one(item))
-          : <Ground style={{ padding: 14, gap: 14 }}>{packed.map((item) => one(item, false))}</Ground>}
-      </View>
-      <L size={13} color={c.muted} style={{ marginTop: 16, marginBottom: 6 }}>جهة زر التجهيز العائم. تستطيع سحبه إلى أي مكان.</L>
-      <Pick k="basketSide" label="جهة زر التجهيز" items={[{ key: "right", label: "اليمين", name: "زر التجهيز على اليمين" }, { key: "left", label: "اليسار", name: "زر التجهيز على اليسار" }]} />
+    <Block title="شكل «حسب الصنف» في التجهيز" keys={["basketView"]}>
+      <Segments role="radio" label="شكل حسب الصنف في التجهيز" value={way} onChange={(basketView) => set({ basketView })} items={(["list", "tiles"] as const).map((key) => ({ key, label: choiceNames.basketView[key] }))} />
+      <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" pointerEvents="none" style={{ marginTop: 12, gap: 10, ...(tiles ? { flexDirection: "row-reverse", flexWrap: "wrap" } : null) }}>{packed.map(one)}</View>
     </Block>
   );
 }
 function Counted() {
-  const { draft, packing } = useDesk(), n = packing(draft.basketCount), kinds = draft.basketCount === "kinds";
-  const said = countAr(n, kinds ? KINDS : PIECES);
+  const { draft } = useDesk(), kinds = draft.basketCount === "kinds";
   return (
-    <Block title="ماذا يعدّ رقم التجهيز" keys={["basketCount"]} end={<RoundButton icon="pack" label="زر التجهيز" count={n || undefined} onPress={() => {}} disabled />} note={`الرقم على زر التجهيز الآن: ${n ? "بقي " + said : "كل الأكياس جاهزة"}.`}>
-      <Pick k="basketCount" label="ماذا يعدّ رقم التجهيز" items={[{ key: "kinds", label: "الأصناف" }, { key: "units", label: "القطع" }]} />
+    <Block title="ماذا يعدّ رقم كل كيس" keys={["basketCount"]} note={kinds ? "أمام الكيس عدد الأصناف التي اكتملت فيه من كل أصنافه." : "أمام الكيس عدد القطع التي وضعتها فيه من كل قطعه."}>
+      <Pick k="basketCount" label="ماذا يعدّ رقم كل كيس" items={[{ key: "kinds", label: "الأصناف" }, { key: "units", label: "القطع" }]} />
+      <Ground style={{ marginTop: 12 }}><Row title="الكيس 45" note="ضع زيت الورد ×2" end={kinds ? "2 من 3" : "4 من 6"} /></Ground>
     </Block>
   );
 }
@@ -406,7 +400,7 @@ export function PhoneKeeps() {
       <Block title="ما يحفظه هذا الهاتف" note="تُمحى كلها عند الخروج.">
         <Facts items={[{ label: "نسخة الطلبات للقراءة دون اتصال", value: "4 ساعات", words: true }, { label: "علامات التجهيز وملاحظات لم تُحفظ", value: "حتى تنتهي", words: true }, { label: "كلمة المرور", value: "لا تُحفظ", words: true }]} />
       </Block>
-      <Rows><Row icon="shield" title="أذونات الهاتف" note="الإشعارات والكاميرا والموقع" onPress={onPermissions} /></Rows>
+      <Rows><Row icon="shield" title="أذونات الهاتف" note="الإشعارات والكاميرا وتثبيت التحديثات" onPress={onPermissions} /></Rows>
     </>
   );
 }

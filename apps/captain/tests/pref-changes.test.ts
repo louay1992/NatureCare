@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { draftChanges, undoChange } from "../../../packages/naturecare-ui/src/draft.ts";
 import { prefFields, sectionOf } from "../src/domain/prefChanges.ts";
-import { defaults } from "../src/domain/preferences.ts";
+import { defaults, normalizePreferences } from "../src/domain/preferences.ts";
 import { defaultLenses, parseLenses, serializeLenses } from "../src/domain/lens.ts";
 
 test("captain preferences: nothing changed counts nothing", () => {
@@ -52,4 +52,19 @@ test("the volume key as the scan trigger is on by default, and turning it off re
   const changes = draftChanges(defaults, { ...defaults, scanVolumeKey: false }, prefFields);
   assert.deepEqual(changes.map((c) => `${c.label}: ${c.before} ← ${c.after}`), ["زر الصوت يمسح الباركود: نعم ← لا"]);
   assert.equal(sectionOf("scanVolumeKey"), "delivery");
+});
+
+test("the packing bubble is gone: its side is no setting any more, and an older saved file still opens", () => {
+  assert.equal(normalizePreferences({ basketSide: "right", basketView: "progress" }).basketSide, "right");
+  assert.equal(sectionOf("basketSide"), undefined);
+  assert.deepEqual(draftChanges(defaults, { ...defaults, basketSide: "right" as const }, prefFields), []);
+});
+
+test("the packing by product has two shapes; the third one of older files is the list", () => {
+  const older = { ...defaults, basketView: "progress" as const };
+  assert.deepEqual(draftChanges(older, { ...older, basketView: "list" as const }, prefFields), []);
+  const changes = draftChanges(older, { ...older, basketView: "tiles" as const }, prefFields);
+  assert.deepEqual(changes.map((c) => `${c.label}: ${c.before} ← ${c.after}`), ["شكل «حسب الصنف» في التجهيز: قائمة ← بطاقات"]);
+  assert.equal(undoChange({ ...older, basketView: "tiles" as const }, older, prefFields, "basketView").basketView, "progress");
+  assert.deepEqual(draftChanges(defaults, { ...defaults, basketCount: "units" as const }, prefFields).map((c) => c.label), ["ماذا يعدّ رقم كل كيس"]);
 });

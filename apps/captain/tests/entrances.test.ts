@@ -34,7 +34,6 @@ const reviewed: Reviewed[] = [
   [captain + "StockScreen.tsx", "SearchBar", "clear", 1, "a mark that follows what is typed: the cross that empties the search"],
   [captain + "StockScreen.tsx", "Hint", "v", 1, "decoration: the picture of an empty state; its words and button are outside"],
   [captain + "Supply.tsx", "Check", "v", 1, "a mark that follows a state: the row's tick"],
-  [captain + "motion.tsx", "UpdateBanner", "pulse", 1, "decoration: a halo in a loop behind the banner"],
   [captain + "primitives.tsx", "Motion", "a", 1, "has its own deadline (duration + 120 ms) and settles when the app comes back"],
 ];
 const folders = ["apps/captain/src"];

@@ -17,6 +17,9 @@ export function useUpdates(canAutoDownload: boolean, autoDownload: boolean) {
   const [progress, setProgress] = useState(0);
   const [ready, setReady] = useState<{ key: string; file: string }>();
   const [problem, setProblem] = useState("");
+  const [failed, setFailed] = useState<"" | "download" | "install">("");
+  // The last search did not reach the list of releases: what he has may not be the newest.
+  const [unread, setUnread] = useState(false);
   const checks = useRef<Promise<Release | null> | null>(null);
   const downloadFlight = useRef<Promise<void> | null>(null);
   const installFlight = useRef(false);
@@ -34,7 +37,11 @@ export function useUpdates(canAutoDownload: boolean, autoDownload: boolean) {
     try {
       const result = await task;
       setRelease(result);
+      setUnread(false);
       return result;
+    } catch (error) {
+      setUnread(true);
+      throw error;
     } finally {
       checks.current = null;
       setChecking(false);
@@ -45,7 +52,7 @@ export function useUpdates(canAutoDownload: boolean, autoDownload: boolean) {
     const checkQuietly = () => {
       if (AppState.currentState === "active") void check().catch(() => {});
     };
-    void check().catch(() => {});
+    void Promise.resolve().then(check).catch(() => {});
     const timer = setInterval(checkQuietly, interval);
     const subscription = AppState.addEventListener("change", checkQuietly);
     return () => {
@@ -63,8 +70,9 @@ export function useUpdates(canAutoDownload: boolean, autoDownload: boolean) {
       const task = prepareApk(target, setProgress, signal)
         .then((file) => setReady({ key: identify(target), file }))
         .catch((error: Error) => {
-          if (!signal?.aborted)
-            setProblem(error.message || "تعذّر تنزيل التحديث");
+          if (signal?.aborted) return;
+          setFailed("download");
+          setProblem(error.message || "تعذّر تنزيل التحديث");
         })
         .finally(() => {
           downloadFlight.current = null;
@@ -140,6 +148,7 @@ export function useUpdates(canAutoDownload: boolean, autoDownload: boolean) {
     try {
       await installPreparedApk(ready.file, release);
     } catch (error) {
+      setFailed("install");
       setProblem((error as Error).message);
       setReady(undefined);
     } finally {
@@ -156,6 +165,8 @@ export function useUpdates(canAutoDownload: boolean, autoDownload: boolean) {
     progress,
     isReady,
     problem,
+    failed,
+    unread,
     check,
     download,
     install,

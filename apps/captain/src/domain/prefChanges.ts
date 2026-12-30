@@ -22,9 +22,8 @@ export const choiceNames = {
   cards: { compact: "مطوية", detailed: "مفتوحة" },
   reorder: { drag: "بالسحب", arrows: "بالأسهم" },
   deliveryHold: { "2": "ثانيتان", "3": "3 ثوانٍ", "5": "5 ثوانٍ", swipe: "سحب المقبض", tap: "لمسة واحدة" },
-  basketView: { list: "قائمة", tiles: "بطاقات", progress: "حسب ما بقي" },
+  basketView: { list: "قائمة", tiles: "بطاقات" },
   basketCount: { kinds: "الأصناف", units: "القطع" },
-  basketSide: { left: "اليسار", right: "اليمين" },
   hand: { right: "اليمنى", left: "اليسرى" },
   quickAction: { log: "سجّل رد الزبون", whatsapp: "رسالة واتساب", page: "أرسل رابط الطلب" },
   saleLayout: { list: "قائمة", grid: "شبكة" },
@@ -53,6 +52,8 @@ const lensFields: Field[] = lensKeys.map((state: LensKey) => {
   };
 });
 
+/** The packing by product is a list or two columns. An older file may still say «progress»: what is left stands first in both now. */
+export const packedAs = (v: Pick<Preferences, "basketView">): "list" | "tiles" => (v.basketView === "tiles" ? "tiles" : "list");
 const yes = (key: keyof Preferences) => (v: Preferences) => onOff(v[key] as boolean);
 
 export const prefFields: Field[] = [
@@ -82,9 +83,8 @@ export const prefFields: Field[] = [
   field("orders", "areaOrder", "ترتيب المناطق", (v) => (v.areaOrder ? "ترتيبك" : "الأصلي")),
   field("orders", "statusOrder", "ترتيب الحالات", (v) => (v.statusOrder ? "ترتيبك" : "الأصلي")),
   field("delivery", "deliveryHold", "تأكيد التسليم", named("deliveryHold")),
-  field("delivery", "basketView", "شكل «حسب الصنف» في التجهيز", named("basketView")),
-  field("delivery", "basketCount", "ماذا يعدّ رقم التجهيز", named("basketCount")),
-  field("delivery", "basketSide", "جهة زر التجهيز", named("basketSide")),
+  { section: "delivery", key: "basketView", label: "شكل «حسب الصنف» في التجهيز", get: packedAs, show: (v) => choiceNames.basketView[packedAs(v)] },
+  field("delivery", "basketCount", "ماذا يعدّ رقم كل كيس", named("basketCount")),
   field("delivery", "scanVolumeKey", "زر الصوت يمسح الباركود", yes("scanVolumeKey")),
   field("sale", "privateProfit", "إضافة ربحي", yes("privateProfit")),
   field("sale", "saleMargin", "اقتراح الربح", named("saleMargin")),

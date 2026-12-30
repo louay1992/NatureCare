@@ -20,10 +20,10 @@ export function NotificationsPage({ data, changes = [], hideAmounts = true, now,
   /** This phone does not let the app notify him. */ off: boolean;
   can: { exchanges: boolean; peers: boolean; stock: boolean; deposits: boolean; incentives: boolean };
   onRead: (ids: string[]) => Promise<void>; onOpen: (way: NoticeWay, notice?: Notice) => void;
-  /** «وصول الإشعارات»: why they do not come. */ onReach: () => void; onTurnOn: () => Promise<void>;
+  /** «وصول الإشعارات»: why they do not come. */ onReach: () => void; onTurnOn: () => void;
   refresh?: PageRefresh;
 }) {
-  const [part, setPart] = useState<"all" | NoticeGroup>("all"), [limit, setLimit] = useState(PAGE), [error, setError] = useState(""), [turning, setTurning] = useState(false);
+  const [part, setPart] = useState<"all" | NoticeGroup>("all"), [limit, setLimit] = useState(PAGE), [error, setError] = useState("");
   const me = data.captain.email, all = data.notifications, parts = noticeGroups(all), chosen = parts.some((p) => p.key === part) ? part : "all";
   const shown = all.filter((n) => chosen === "all" || noticeGroup(n.kind) === chosen), page = shown.slice(0, limit);
   const fresh = page.filter((n) => noticeUnread(n, me)), seen = page.filter((n) => !noticeUnread(n, me)), unread = all.filter((n) => noticeUnread(n, me));
@@ -46,7 +46,7 @@ export function NotificationsPage({ data, changes = [], hideAmounts = true, now,
       <PageScroll>
         {off && (
           <Note testID="notices-off" icon="bell" tone="warn" title="الطلبات الجديدة لا تصلك والتطبيق مغلق" style={{ marginBottom: 8 }}
-            action={<LeafButton size="small" kind="second" label="فعّل الإشعارات" busy={turning} onPress={() => { setTurning(true); setError(""); void onTurnOn().catch((e: Error) => setError(e.message)).finally(() => setTurning(false)); }} />}>الإشعارات متوقفة على هذا الهاتف.</Note>
+            action={<LeafButton size="small" kind="second" label="فعّل الإشعارات" onPress={onTurnOn} />}>الإشعارات متوقفة على هذا الهاتف.</Note>
         )}
         {!!error && <Note icon="unavailable" tone="bad" alert style={{ marginBottom: 8 }}>{error}</Note>}
         {!!changes.length && chosen === "all" && <>

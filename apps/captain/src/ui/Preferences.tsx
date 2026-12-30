@@ -35,14 +35,14 @@ export type PreferencesProps = {
   /** The settings kept in his account; undefined until the server gives them. */ account?: CaptainSettings; saveAccount: (patch: Record<string, unknown>) => Promise<void>;
   /** The server can be asked now. */ online: boolean;
   /** The shipping officer's own settings; their section shows only when given. */ shipping?: React.ReactNode;
-  captain: string; currency: string; cart: CartLine[]; packing: Desk["packing"]; lock: Desk["lock"]; say: Say;
+  captain: string; currency: string; cart: CartLine[]; lock: Desk["lock"]; say: Say;
   /** The phone: whether his notices arrive, whether it can ring, the version, and who he is. */ phone: { off: boolean; ring: boolean; version: string; found?: string; me: string };
   onTurnOn: () => void; onWay: (way: Exclude<Way, "shipping" | "sign-out">) => void; onSignOut: (unsaved: number) => void;
   /** The app asks this before it leaves the screen another way (the phone's back, a tab): true when it held the way out. */ onGuard: (guard: ((proceed: () => void) => boolean) | null) => void;
   /** One of its own words goes when he leaves the screen. */ onGone: () => void;
 };
 
-export function PreferencesScreen({ value, start, light, was, onSection, save, account: kept, saveAccount, online, shipping, captain, currency, cart, packing, lock, say, phone, onTurnOn, onWay, onSignOut, onGuard, onGone }: PreferencesProps) {
+export function PreferencesScreen({ value, start, light, was, onSection, save, account: kept, saveAccount, online, shipping, captain, currency, cart, lock, say, phone, onTurnOn, onWay, onSignOut, onGuard, onGone }: PreferencesProps) {
   const motion = useMotion(), cards = usePendingRegistry();
   const [draft, setDraft] = useState(value), [mine, setMine] = useState<AccountSettings | null>(() => (kept ? accountOf(kept) : null));
   const [section, openSection] = useState<SettingSection | null>(start ?? was.section), [lit, setLit] = useState<{ id: string; at: number } | null>(light ? { id: light, at: 0 } : null);
@@ -157,7 +157,7 @@ export function PreferencesScreen({ value, start, light, was, onSection, save, a
   );
 
   const desk: Desk = {
-    value, draft, changed, currency, packing, lock, message, openMessage, onPermissions: () => onWay("permissions"),
+    value, draft, changed, currency, lock, message, openMessage, onPermissions: () => onWay("permissions"),
     // While the bar stands at the foot, what is said comes from above.
     say: (text, more) => say(text, { high: changes > 0, ...more }),
     set: (patch) => { touch(); setDraft((d) => ({ ...d, ...patch })); },

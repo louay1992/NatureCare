@@ -1,5 +1,6 @@
 // The captain's own bottom bar: four known tabs once each, «حسابي» always kept, «أرباحي» only with private profit,
 // swaps instead of repeats, and the right tab lit for every screen.
+import { readdirSync, readFileSync } from "node:fs";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { hiddenDestinations, tabPresets as presets34, tabIds as ids34, parseTabs as parse34, activeTab, backLabel, defaultTabs, isPlace, moveTab, pageNames, parseTabs, placeOf, placeOrder, placeTab, tabCatalog } from "../src/domain/navigation.ts";
@@ -76,7 +77,7 @@ test("every destination stays reachable for every preset (bar or «المزيد�
 test("the phone's back button follows each screen's header", async () => {
   const { backTarget } = await import("../src/domain/navigation.ts");
   assert.equal(backTarget("settings"), "hub", "settings open from «متجرك» and return there");
-  for (const s of ["diagnostics", "ring", "updates", "profile"]) assert.equal(backTarget(s), "preferences", s + " stands in «الإعدادات»");
+  for (const s of ["diagnostics", "permissions", "ring", "updates", "profile"]) assert.equal(backTarget(s), "preferences", s + " stands in «الإعدادات»");
   assert.equal(backTarget("notifications"), "home", "«الإشعارات» opened by a notice itself");
   assert.equal(backTarget("club-rewards"), "hub");
   assert.equal(backTarget("invest-deposits"), "account", "«إيداعات المحفظة» is a money task: it falls back to «حسابي»");
@@ -99,4 +100,12 @@ test("«إيداعات المحفظة» and «الشحن والتسوية» go b
   assert.equal(openedFrom("notifications"), "notifications", "a notice opened it, and he reads the next one");
   assert.equal(openedFrom("round"), "round", "his payments opened from the statement of his round, back to it");
   for (const s of ["settings", "statement", "shipping-accounts", "invest-deposits", "sale", ""]) assert.equal(openedFrom(s), "account", s || "(none)");
+});
+
+test("every page that has a route opens itself, not the home", () => {
+  const app = readFileSync(new URL("../src/ui/CaptainApp.tsx", import.meta.url), "utf8"), at = app.indexOf("const screen: Screen = route");
+  const known = app.slice(at, app.indexOf(': "home"', at));
+  const routes = readdirSync(new URL("../src/app/", import.meta.url)).filter((f) => /^[a-z-]+\.tsx$/.test(f)).map((f) => f.replace(".tsx", ""));
+  // «index» is the home; «captain» is the page the server's own links open.
+  for (const route of routes.filter((r) => !["index", "captain"].includes(r))) assert.ok(known.includes(`"${route}"`), route + " opens itself");
 });

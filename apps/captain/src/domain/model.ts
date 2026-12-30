@@ -340,16 +340,6 @@ export function leaseAge(
 ) {
   return Math.max(0, monotonic - clock.start) + clock.elapsed;
 }
-export function subscriptionTitle(reason?: string) {
-  return reason === "maintenance"
-    ? "توقف مؤقت لصيانة البيانات"
-    : reason === "session_refresh"
-      ? "يلزم تسجيل دخول جديد"
-      : reason === "upcoming"
-        ? "لم يبدأ اشتراك الشركة بعد"
-        : "انتهى اشتراك الشركة";
-}
-
 const stageWord: Partial<Record<Status, string>> = {
   new: "أُسند", assigned: "أُسند", in_delivery: "بدأ التوصيل", no_answer: "لم يتم الرد", closed: "الهاتف مغلق",
   other: "حالة أخرى", delivered: "سُلّم", cancelled: "أُلغي", returned: "أُرجع",

@@ -93,7 +93,7 @@ export function hiddenDestinations(tabs: TabId[], privateProfit: boolean): TabId
 export function backTarget(screen: string): string | null {
   if (screen === "home") return null;
   if (screen === "stock-invoices" || screen === "stock-transfers") return "stock";
-  if (["diagnostics", "ring", "updates", "profile"].includes(screen)) return "preferences";
+  if (["diagnostics", "permissions", "ring", "updates", "profile"].includes(screen)) return "preferences";
   // «الإعدادات» and the team destinations open from «كل الأقسام».
   if (screen === "settings" || screen === "club-rewards" || screen === "incentives") return "hub";
   if (screen === "incentive-orders") return "incentives";
@@ -116,7 +116,7 @@ export const pageNames: Record<string, string> = {
   "peer-transfers": "عمليات بين الكباتن", supply: "طلب بضاعة", exchanges: "التبديل والإرجاع", "club-rewards": "جوائز Plus", "invest-deposits": "إيداعات المحفظة",
   "payment-requests": "تسجيل دفعة", incentives: "حوافز التوصيل", "incentive-orders": "الطلبات المؤثرة", "shipping-accounts": "حسابات الشحن", withdrawals: "طلبات القبض",
   profits: "أرباحي", "stock-invoices": "الفواتير", "stock-transfers": "المناقلات", stock: "المخزون", orders: "الطلبات", account: "حسابي", home: "الجولة",
-  settings: "الإعدادات", preferences: "الإعدادات", diagnostics: "وصول الإشعارات", notifications: "الإشعارات", profile: "بطاقتي", ring: "رنين الطلب السريع", updates: "تحديث التطبيق", sale: "بيع خاص", arrange: "رتّب طلباتك",
+  settings: "الإعدادات", preferences: "الإعدادات", diagnostics: "وصول الإشعارات", permissions: "أذونات الهاتف", notifications: "الإشعارات", profile: "بطاقتي", ring: "رنين الطلب السريع", updates: "تحديث التطبيق", sale: "بيع خاص", arrange: "رتّب طلباتك",
 };
 /** The way back, named after where it leads. */
 export const backLabel = (to: string | null | undefined): string => (to ? `رجوع إلى ${pageNames[to] ?? "الجولة"}` : "رجوع");

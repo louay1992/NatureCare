@@ -18,8 +18,6 @@ export type Desk = {
   /** The changes that are not kept yet, by their key in prefChanges and accountSettings. */
   changed: ReadonlySet<string>;
   currency: string; say: Say;
-  /** What the packing button would count now. */
-  packing: (by: "kinds" | "units") => number;
   /** The app's own lock; null where the phone has none to offer. */
   lock: { on: boolean; turn: (on: boolean) => Promise<void>; now: () => void } | null;
   /** The message that stands open for writing. */
