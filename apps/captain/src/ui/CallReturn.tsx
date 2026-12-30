@@ -12,11 +12,11 @@ import { useShut, who } from "./WindowParts";
 
 const rows: Record<CallAnswer, { id: string; icon: string; tone: "good" | "warn"; title: string; note?: string }> = {
   settle: { id: "call-settle", icon: "check", tone: "good", title: "اتفقنا، سجّل كيف حُلّ الاعتراض", note: "يرفع التوقف عن الطلب" },
-  ack: { id: "call-ack", icon: "check", tone: "good", title: "اتصلت به كما طلب", note: "يعرف الزبون أنك قرأت طلبه" },
+  ack: { id: "call-ack", icon: "check", tone: "good", title: "اتصلت به كما طلب", note: "يقرأ في صفحته أنك سجّلت الاتصال" },
   start: { id: "call-start", icon: "motorcycle", tone: "good", title: "ردّ، سأبدأ توصيله" },
   plan: { id: "call-agreed", icon: "clock", tone: "good", title: "ردّ، واتفقنا على وقت", note: "يظهر الوقت على بطاقة الطلب" },
   kept: { id: "call-kept", icon: "check", tone: "good", title: "ردّ، والموعد كما هو", note: "يصير مؤكداً" },
-  resume: { id: "call-resume", icon: "motorcycle", tone: "good", title: "يريد التسليم الآن", note: "يعود إلى الجولة" },
+  resume: { id: "call-resume", icon: "motorcycle", tone: "good", title: "يريد التسليم الآن" },
   missed: { id: "call-missed", icon: "phoneoff", tone: "warn", title: "لم يرد", note: "نذكّرك مرة أخرى" },
   no_answer: { id: "call-no-answer", icon: "phoneoff", tone: "warn", title: "لم يرد" },
   closed: { id: "call-closed", icon: "lock", tone: "warn", title: "هاتفه مغلق" },
@@ -31,13 +31,15 @@ export function CallReturn({ order, reply, postpone, onClose, canPlan, locked, b
   onAnswer: (answer: CallAnswer) => void;
 }) {
   const c = useLeaf(), { ref, shut } = useShut(), answers = callAnswers(order, { reply, postpone, canPlan });
+  // Taking a postponement back ends it and nothing more: an order that had not started still waits for him to start it.
+  const note: Partial<Record<CallAnswer, string>> = { resume: order.status === "in_delivery" ? "يعود إلى الجولة" : "ينتهي التأجيل، ثم تبدأ توصيله", ...(postpone?.confirmed && { kept: "الموعد مؤكد من قبل" }) };
   return (
     <Sheet title="كيف كانت المكالمة؟" detail={who(order)} onClose={onClose} closeRef={ref} footer={<LeafButton kind="second" label="رجوع دون تسجيل" onPress={shut} testID="call-back" />}>
       <L testID="call-review" color={c.muted}>الاتصال وحده لم يغيّر شيئاً. اختر ما حدث، أو ارجع دون تسجيل.</L>
       {locked && <Note icon="unavailable" tone="warn">لا يمكن التسجيل الآن. تنتظر النتيجة عودة الاتصال أو اكتمال ما يُحفظ.</Note>}
       {blocked && <Note icon="info" tone="warn">التوصيل متوقف حتى تراجع الطلب. تستطيع تسجيل ما حدث في المكالمة.</Note>}
       <Rows label="كيف كانت المكالمة؟">
-        {answers.map((key) => { const it = rows[key]; return <Row key={key} testID={it.id} icon={it.icon} tone={it.tone} title={it.title} note={key === "kept" && postpone?.confirmed ? "الموعد مؤكد من قبل" : it.note} disabled={locked || (blocked && starts.includes(key))} onPress={() => onAnswer(key)} />; })}
+        {answers.map((key) => { const it = rows[key]; return <Row key={key} testID={it.id} icon={it.icon} tone={it.tone} title={it.title} note={note[key] ?? it.note} disabled={locked || (blocked && starts.includes(key))} onPress={() => onAnswer(key)} />; })}
       </Rows>
     </Sheet>
   );
