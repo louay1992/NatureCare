@@ -11,7 +11,7 @@
 ```json
 {
   "protocol": "NC-CI/1",
-  "revision": 33,
+  "revision": 34,
   "frozen": false,
   "handshake": {
     "round": "NC-20261230-01",
@@ -255,7 +255,7 @@
     "session": "session_01FZihCW6zqtu57DsZEcMpNT",
     "id": "NC-664-FIX-03",
     "orderId": "NC-ORDER-20261230-01",
-    "state": "reserved",
+    "state": "running",
     "action": "push",
     "branch": "claude/jasmine-fixes",
     "pr": 664,
@@ -264,7 +264,24 @@
     "previousHead": "d163aa46f640a5cb08cdb7086419ec777b1c30f0",
     "migration": null,
     "round": "NC-20261230-01",
-    "reservedAt": "2026-12-30T06:33:28+03:00"
+    "reservedAt": "2026-12-30T06:33:28+03:00",
+    "pushedAt": "2026-12-30T06:33:36+03:00",
+    "runs": [
+      52671933617,
+      52671933622,
+      52671933643,
+      52671933646,
+      52671933648,
+      52671933658,
+      52671933661,
+      52671933666,
+      52671933670,
+      52671933672,
+      52671933677,
+      52671933726,
+      52671933747,
+      52671933797
+    ]
   },
   "history": [
     {
