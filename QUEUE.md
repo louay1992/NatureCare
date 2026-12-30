@@ -11,7 +11,7 @@
 ```json
 {
   "protocol": "NC-CI/1",
-  "revision": 75,
+  "revision": 76,
   "frozen": false,
   "handshake": {
     "round": "NC-20261230-01",
@@ -488,7 +488,46 @@
       "chatgpt": null
     }
   ],
-  "plan": [],
+  "plan": [
+    {
+      "id": "NC-663-ROUND-01",
+      "session": "nc-663-chatgpt-7527f4dbe2ad",
+      "orderId": "NC-ORDER-20261230-03",
+      "owner": "chatgpt",
+      "pr": 663,
+      "branch": "codex/plus-ticket-tear-29",
+      "base": "d778f89b4a8a0ebc3ad3783128184028a88136f8",
+      "previousHead": "ccfdda28c83415a4884dd8dbd34c9c1727fc69e4",
+      "previous": "ccfdda28c83415a4884dd8dbd34c9c1727fc69e4",
+      "head": "7527f4dbe2ad13b3da36d7fb6222a6c2ff0de21f",
+      "round": "NC-20261230-01",
+      "action": "push",
+      "state": "proposed",
+      "title": "كوبون القرعة وإرجاء إيداعه مع إظهار التنبيهات وتصحيح ترتيب الترحيل بعد #654",
+      "migration": "20261231105700",
+      "approvals": {
+        "chatgpt": "NC-663-ROUND-01",
+        "claude": "NC-663-ROUND-01"
+      },
+      "metadata": {
+        "dependencies": [
+          654
+        ],
+        "next": 665,
+        "tree": "f68cfd0e59fd0b8db6d61be6b1675055e0cbb99f",
+        "shared": [
+          "apps/marketer/src/live/Shell.tsx",
+          "apps/marketer/build/plus-surface.cjs",
+          "scripts/production-ads-plan.cjs"
+        ],
+        "migrations": [
+          "20261231105700_plus_ticket_tear.sql"
+        ],
+        "tests": "نجح فحص الترحيلات على الرأس 7527f4db وفحص المشروع والأنواع وESLint بلا أخطاء مع 3 تحذيرات سابقة خارج التعديل. نجحت 2294 من 2294 من اختبارات تطبيق المسوّقة، بينها 22 للتنبيهات والكوبون والروابط، و35 للترحيلات والخطة والسجل، و5 للكوبون على قاعدة معزولة و13 للقرعة وصفحات بلاس و24 لضوابط المعاينة. نجح بناء معاينة الويب واختبار أدواتها محلياً على Chromium، واختبار لوحة القرعة بمقاسين ورحلات الكوبون الأربع واختبار طبقة التنبيهات بالثيمين وأربعة مقاسات. لم تُشغّل حزمة المستودع الكاملة أو اختبارات أجهزة Android محلياً. تبقى فحوص GitHub والمراجعة قبل الدمج.",
+        "notes": "نص الترحيل مطابق للنسخة السابقة. رُتّب بعد 20261231105500 وقبل 20261231110000. لا ملف رجوع يشير إلى الرقم القديم. ToastLayer داخل نافذة الكوبون لكل حالاتها دون تعديل الاختبار. التحقق من main مباشرة عبر مرجع الفرع ومن وجوده والنسخة السابقة كوالدَين للرأس المرشح. اشتُقت الموافقتان من القائمة المعتمدة نفسها."
+      }
+    }
+  ],
   "active": null,
   "history": [
     {
