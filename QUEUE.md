@@ -11,7 +11,7 @@
 ```json
 {
   "protocol": "NC-CI/1",
-  "revision": 61,
+  "revision": 62,
   "frozen": false,
   "handshake": {
     "round": "NC-20261230-01",
@@ -390,7 +390,7 @@
     "session": "session_01FZihCUP3gMLSzRSt8VZAGo",
     "id": "NC-651-FIX-01",
     "orderId": "NC-ORDER-20261230-02",
-    "state": "reserved",
+    "state": "running",
     "action": "push",
     "branch": "claude/apps-gwp-asan",
     "pr": 651,
@@ -399,7 +399,29 @@
     "previousHead": "b7c83f671526b7525c90eb86e21900f77053030b",
     "migration": null,
     "round": "NC-20261230-01",
-    "reservedAt": "2026-12-30T13:41:38+03:00"
+    "reservedAt": "2026-12-30T13:41:38+03:00",
+    "pushedAt": "2026-12-30T13:41:41+03:00",
+    "runs": [
+      52733079411,
+      52733079417,
+      52733079419,
+      52733079422,
+      52733079436,
+      52733079442,
+      52733079447,
+      52733079463,
+      52733079464,
+      52733079466,
+      52733079473,
+      52733079476,
+      52733079485,
+      52733079486,
+      52733079502,
+      52733079505,
+      52733079533,
+      52733079551,
+      52733079615
+    ]
   },
   "history": [
     {
