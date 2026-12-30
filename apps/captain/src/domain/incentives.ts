@@ -112,18 +112,6 @@ export interface IncentiveCelebration {
   ends_at: string;
 }
 
-const states: Record<IncentiveState, { label: string; tone: "info" | "warning" | "success" | "neutral"; text: string }> = {
-  inactive: { label: "غير مفعّلة", tone: "neutral", text: "تبدأ دورة الحوافز حين تفعّلها الإدارة لحسابك، وتمتد شهراً من لحظة التفعيل." },
-  open: { label: "تقدير الدورة الجارية", tone: "info", text: "الأرقام تتحدث مع كل تسليم ومتابعة، وتثبت بعد نهاية الدورة ومراجعة الإدارة." },
-  ready: { label: "بانتظار المراجعة", tone: "neutral", text: "انتهت الدورة وتنتظر الأرقام مراجعة الإدارة." },
-  review: { label: "قيد المراجعة", tone: "warning", text: "تراجع الإدارة كشف الدورة قبل اعتماده." },
-  approved: { label: "معتمد", tone: "success", text: "اعتمدت الإدارة الحافز وسُجّل قيداً مستقلاً في رصيدك، ويُصرف بخصمه من عهدتك." },
-  paid: { label: "مدفوع", tone: "success", text: "صُرف الحافز كاملاً بخصمه من عهدتك." },
-};
-export function incentiveState(state: string) {
-  return states[state as IncentiveState] ?? { label: "حالة أخرى", tone: "neutral" as const, text: "" };
-}
-
 const classes: Record<ItemClass, { label: string; short: string }> = {
   delivered: { label: "مسلَّم", short: "مسلَّمة" },
   cancel_counted: { label: "إلغاء مؤثر", short: "إلغاءات مؤثرة" },
@@ -133,13 +121,6 @@ const classes: Record<ItemClass, { label: string; short: string }> = {
   needs_review: { label: "يحتاج تصنيفاً", short: "تحتاج تصنيفاً" },
 };
 export const classLabel = (c: string) => classes[c as ItemClass]?.label ?? c;
-export const groupTitle = (g: OrdersGroup) => (g === "affecting" ? "الطلبات المؤثرة" : "طلبات " + (classes[g]?.short ?? g));
-
-export const sectionTitles: Record<ItemSection, { title: string; hint: string }> = {
-  act: { title: "تحتاج إجراءك", hint: "الأكثر تأخراً أولاً" },
-  today: { title: "تستحق اليوم", hint: "مواعيد ومتابعات مجدولة لليوم" },
-  waiting: { title: "بانتظار الإدارة", hint: "لا إجراء مطلوب منك الآن" },
-};
 
 const monthNames = ["كانون الثاني", "شباط", "آذار", "نيسان", "أيار", "حزيران", "تموز", "آب", "أيلول", "تشرين الأول", "تشرين الثاني", "كانون الأول"];
 /** The day and month of a moment in Damascus time (UTC+3 all year), as «13 كانون الأول». */
@@ -234,9 +215,6 @@ export function calmMoment(c: {
   return c.loaded && !c.readonly && !c.gated && !c.locked && !c.busy && !c.overlay && !c.confirmation && !c.updatePrompt && !c.arranging &&
     !["preferences", "round", "sale", "payment-requests", "shipping-accounts", "invest-deposits"].includes(c.screen);
 }
-
-/** A celebration this device already acknowledged is not asked again before the server hears about it. */
-export const celebrationKey = (owner: string, cycle: string, tier: string) => `incentive:${owner}:${cycle}:${tier}`;
 
 /** The order's last recorded step in words («لم يرد» and the rest come from the order statuses). */
 export function lastResult(item: Pick<IncentiveItem, "last_status" | "last_note">, labels: Record<string, { label: string }>) {

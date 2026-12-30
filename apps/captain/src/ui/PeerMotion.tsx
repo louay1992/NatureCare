@@ -1,7 +1,7 @@
 // The step that takes another's place on a page between captains, and the mark of a person that the cash windows still use.
 import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { Animated, AppState, Easing, Platform, View, type StyleProp, type ViewStyle } from "react-native";
-import { L, LeafIcon, landRun, ease, leaf, useLeaf } from "@naturecare/ui";
+import { Animated, AppState, Easing, Platform, type StyleProp, type ViewStyle } from "react-native";
+import { landRun, ease } from "@naturecare/ui";
 import { useAnimatedValue } from "./animation";
 import { useMotion } from "./primitives";
 
@@ -71,12 +71,3 @@ export function PeerStage({ stageKey, direction = "forward", children, style, te
   </Animated.View>;
 }
 
-/** Initials beside the full name; the chosen one shows a check in their place. */
-export function PeerRecipientMark({ name, selected = false, size = 48 }: { name: string; selected?: boolean; size?: number }) {
-  const c = useLeaf(), letters = name.trim().split(/\s+/).slice(0, 2).map((word) => Array.from(word)[0] || "").join(" ");
-  return (
-    <View accessible={false} accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={[{ width: size, height: size, backgroundColor: selected ? c.tint : c.wash, alignItems: "center", justifyContent: "center" }, leaf("tile")]}>
-      {selected ? <LeafIcon name="check" size={size * 0.44} color={c.primary} /> : <L size={size * 0.3} weight={700} color={c.primary} numberOfLines={1} allowFontScaling={false}>{letters || "—"}</L>}
-    </View>
-  );
-}

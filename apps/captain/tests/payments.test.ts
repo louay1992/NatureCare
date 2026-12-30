@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { awaitingPayment, canChangePayment, cashDue, collectLabel, doorLine, orderShareText, paymentPills, whatsapp } from "../src/domain/model.ts";
+import { awaitingPayment, canChangePayment, cashDue, doorLine, orderShareText, whatsapp } from "../src/domain/model.ts";
 import type { Order } from "../src/domain/types.ts";
 
 const base = { id: "o1", order_no: 812, captain_id: "c", status: "in_delivery", customer_name: "سلمى", customer_phone: "0933111222", items_total: 240, delivery_fee: 1507,
@@ -23,10 +23,6 @@ test("a waiting prepaid order asks for the confirmation; the method changes only
 });
 
 test("card words, tags, door address, share text and the customer message follow the method", () => {
-  assert.equal(collectLabel({ ...base, payment_method: "shamcash_prepaid", payment_status: "paid" }, true), "مدفوع مسبقاً · لا تحصيل");
-  assert.equal(collectLabel({ ...base, payment_method: "shamcash_cod", payment_status: "due" }, true), "للتحصيل بشام كاش");
-  assert.deepEqual(paymentPills({ delivery_mode: "door", payment_method: "shamcash_prepaid", payment_status: "awaiting" }).map((p) => p.key), ["door", "awaiting"]);
-  assert.deepEqual(paymentPills({ delivery_mode: "street", payment_method: "cash", payment_status: "due" }), []);
   assert.equal(doorLine({ street: "المزة", building: "12", floor: "3", landmark: "قرب الفرن" }), "المزة، بناء 12، الطابق 3 — قرب الفرن");
   assert.equal(doorLine({ street: "شارع الجلاء", building: "بناء الياسمين 14", floor: "الطابق الأرضي", apartment: "شقة 2" }), "شارع الجلاء، بناء الياسمين 14، الطابق الأرضي، شقة 2", "a word he wrote himself is not said twice");
   const paid = { ...base, payment_method: "shamcash_prepaid" as const, payment_status: "paid" as const };

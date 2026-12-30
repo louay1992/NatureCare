@@ -69,11 +69,6 @@ export function normalizeBarcode(raw: string) {
 export function validBarcode(raw: string) {
   return BARCODE.test(normalizeBarcode(raw));
 }
-/** True when a search box holds a code rather than a name: digits and code symbols only. */
-export function looksLikeBarcode(raw: string) {
-  const code = normalizeBarcode(raw);
-  return code.length >= 4 && /^[0-9._/+-]+$/.test(code);
-}
 
 // ───────── The snapshot as a page ─────────
 const rank: Record<StockState, number> = { out: 0, low: 1, ok: 2 };

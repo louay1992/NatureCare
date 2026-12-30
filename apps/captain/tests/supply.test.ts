@@ -1,8 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  etaLabel, holdSummary, holdsByOrder, lineReason, requestItems, suggestedPicks, supplyFileName, supplyParts, supplyHtml, supplyText,
-  type HoldLine, type SupplyRequestRecord, type SupplyRow,
+etaLabel, holdsByOrder, lineReason, requestItems, suggestedPicks, supplyFileName, supplyParts, supplyHtml, supplyText,
+type HoldLine, type SupplyRequestRecord, type SupplyRow
 } from "../src/domain/supply.ts";
 
 const line = (over: Partial<HoldLine> = {}): HoldLine => ({
@@ -27,9 +27,7 @@ test("expected availability reads in Damascus days and never promises the past",
   assert.equal(etaLabel("2026-12-02T22:30:00Z", now), "متوقع غداً");
 });
 
-test("the card summary names the first lines and counts the rest; reasons distinguish out from not enough", () => {
-  const hold = { lines: [line(), line({ product_id: "p2", name: "ورد", short: 1, state: "out" }), line({ product_id: "p3", name: "نعناع" })] };
-  assert.equal(holdSummary(hold), "ينقص زيت ×2، ورد ×1 و1 غيرها");
+test("the reason of a line distinguishes out from not enough", () => {
   assert.equal(lineReason(line({ state: "out", short: 4 })), "نفد من مستودعك، يلزم 4");
   assert.match(lineReason(line()), /ينقص 2 من 3/);
   const map = holdsByOrder([{ order_id: "o1", order_no: 1, status: "assigned", since: "", eta: "", lines: [line()] }]);

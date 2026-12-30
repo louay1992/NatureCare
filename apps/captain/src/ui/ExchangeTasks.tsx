@@ -9,6 +9,7 @@ import { api, NetworkError } from "../services/api";
 import { money, phone } from "../domain/model";
 import { clock, damascusDay } from "../domain/operations34";
 import { dayWords } from "../domain/sales";
+import { cleanAddress } from "../domain/location";
 import { cashForTask, confirmedExchange, exchangeCommand, exchangeDone, exchangeFace, exchangeLine, exchangeStage, exchangeStep, type ExchangeCommand, type ExchangeSide, type ExchangeTask } from "../domain/exchanges";
 import { resolveExchangeNotice, type ExchangeNotice } from "../domain/exchangeNotice";
 import type { Preferences } from "../domain/preferences";
@@ -129,7 +130,7 @@ function TaskRow({ task: t, hidden, onPress }: { task: ExchangeTask; hidden: boo
   const open = t.status === "assigned", cash = open ? cashForTask(t) : 0, face = exchangeFace(t), name = t.customer_name || "زبون", figure = cash ? (hidden ? "••••" : money(Math.abs(cash), "")) : undefined, word = cash && cash > 0 ? "حصّل" : "أعطه";
   const line = open ? exchangeLine(t) : `${exchangeStage(t)}، ${when(t.updated_at)}`;
   return (
-    <OrderRow testID={"exchange-open-" + t.request_no} no={t.order_no} name={name} place={t.customer_address || undefined} amount={figure} amountWord={word} done={!open} tone={open ? "" : t.status === "failed" ? "wait" : face.tone === "done" ? "done" : "off"}
+    <OrderRow testID={"exchange-open-" + t.request_no} no={t.order_no} name={name} place={cleanAddress(t.customer_address) || undefined} amount={figure} amountWord={word} done={!open} tone={open ? "" : t.status === "failed" ? "wait" : face.tone === "done" ? "done" : "off"}
       lines={[{ icon: MARK[t.leg], text: line, tone: open || t.status !== "failed" ? "quiet" : "warn" }]}
       label={[face.title, `الطلب ${t.order_no}`, name, t.customer_address, figure && `${word} ${hidden ? "مبلغاً مخفياً" : figure}`, line].filter(Boolean).join("، ")} onPress={onPress} />
   );
@@ -216,7 +217,7 @@ function TaskPage({ initial, prefs, currency, readonly, busyRef, innerBack, say,
   return (
     <OverPage testID="exchange-sheet" onLeaf closeRef={close} locked={busy} onLocked={() => say("انتظر حتى يصلك تأكيد المهمة", "replyWait", 152)} onClose={() => onDismiss(changed || !!issue)}>
       <LeafPage ground tone={face.tone} title={face.title} sub={active ? face.sub : `${face.sub}، ${when(t.updated_at)}`} foot={foot} lead={<View testID={changed ? "exchange-receipt" : undefined}>
-        <Who no={t.order_no} name={t.customer_name || "زبون"} address={t.customer_address} call={active && !!number ? call : undefined} />
+        <Who no={t.order_no} name={t.customer_name || "زبون"} address={cleanAddress(t.customer_address)} call={active && !!number ? call : undefined} />
         <Sides sides={face.sides} qty={t.qty} label={t.leg === "exchange" ? "خذ من الزبون ثم أعطه" : face.title} />
       </View>}>
         <View style={{ gap: 12 }}>

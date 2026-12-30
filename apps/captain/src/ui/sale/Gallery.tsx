@@ -15,7 +15,7 @@ import { recentSales } from "../../domain/salePreset";
 import { SALES, SORTS, dealLeft } from "../../domain/sales";
 import type { CatalogProduct, Order } from "../../domain/types";
 import { BarcodeScanner } from "../BarcodeScanner";
-import { familyPicture } from "../FieldKit";
+import { familyPicture } from "../familyPicture";
 import { Motion, UiContext } from "../primitives";
 import { ProductRow, ProductTile, ProductsLoading, TilesLoading, type Rect } from "./Products";
 import { ProductWindow } from "./ProductWindow";

@@ -1,6 +1,7 @@
 // «من الكيس»: which order the bag in his hand belongs to. He touches its number, or types how it begins. Pure.
 import type { NameParts, NumberTone } from "../../../../packages/naturecare-ui/src/leaf/Numbers";
 import { adminPayment, awaitingPayment, cashDue, doorLine } from "./model.ts";
+import { cleanAddress } from "./location.ts";
 import type { Order } from "./types.ts";
 
 /** What else is known about an order that decides how its number stands. */
@@ -31,7 +32,7 @@ export const meant = (hits: Order[], typed: string) => hits.find((order) => Stri
 
 /** Where it goes, in one line. The home's own address when he climbs, else what the customer wrote, else the area. */
 export function placeOf(order: Order, area?: string | null) {
-  return doorLine(order.door_address) || (order.customer_address || "").trim() || area || order.governorate || "";
+  return doorLine(order.door_address) || cleanAddress(order.customer_address) || area || order.governorate || "";
 }
 /** What he takes there, in his words. */
 export function takes(order: Order, money: (n: number) => string) {

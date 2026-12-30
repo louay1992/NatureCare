@@ -158,13 +158,6 @@ export function pendingCount(p: NonNullable<RoundSummary["pendingPeer"]>[number]
 export function closedToday(round: Pick<RoundSummary, "delivered" | "money" | "operations_count" | "previous">, now: number = Date.now()) {
   return !!round.previous && !round.delivered.length && !moved(round) && damascusDay(round.previous.at) === damascusDay(now);
 }
-/** The day's end on «اليوم»: how many orders he delivered today, once none is left to deliver and one of them came after his last
- *  closing; 0 while there is nothing to offer. */
-export function dayToClose(orders: Order[], closedAt: string | null, now: number = Date.now()) {
-  if (orders.some((o) => o.status === "assigned" || o.status === "in_delivery")) return 0;
-  const today = orders.filter((o) => o.status === "delivered" && o.delivered_at && damascusDay(o.delivered_at) === damascusDay(now));
-  return !closedAt || today.some((o) => Date.parse(o.delivered_at!) > Date.parse(closedAt)) ? today.length : 0;
-}
 /** Nothing happened in it and nothing must be with him: there is no statement to keep yet. */
 export function nothingToClose(round: Pick<RoundSummary, "delivered" | "money" | "operations_count" | "cash">) {
   return !round.delivered.length && !moved(round) && moneyWith(round).kind === "none";

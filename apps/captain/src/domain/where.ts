@@ -1,5 +1,6 @@
 // Where an order goes, in the pieces a captain needs one after the other: the building he drives to, then the floor he climbs to. Most orders
 // carry one written address; a home delivery has its parts. Pure.
+import { cleanAddress } from "./location.ts";
 import type { Order } from "./types.ts";
 
 type Placed = Pick<Order, "door_address" | "customer_address" | "governorate" | "area_id">;
@@ -9,7 +10,7 @@ export const titled = (word: string, text: string) => (!text ? "" : text.startsW
 export type Where = { /** What he looks for in the street. */ head: string; /** Up to the customer. */ up: string; street: string; landmark: string; written: string };
 
 export function whereOf(order: Placed, area?: string | null): Where {
-  const at = order.door_address, building = titled("بناء", clean(at?.building)), floor = clean(at?.floor) && titled("الطابق", clean(at?.floor)), flat = titled("شقة", clean(at?.apartment)), street = clean(at?.street), written = clean(order.customer_address);
+  const at = order.door_address, building = titled("بناء", clean(at?.building)), floor = clean(at?.floor) && titled("الطابق", clean(at?.floor)), flat = titled("شقة", clean(at?.apartment)), street = clean(at?.street), written = cleanAddress(order.customer_address);
   return { head: building || clean(area) || clean(order.governorate) || street || "عنوان الزبون", up: [floor, flat].filter(Boolean).join("، "), street, landmark: clean(at?.landmark), written };
 }
 /** Under his name in a list: up to him first, then the building; the address as it was written when it has no parts. */

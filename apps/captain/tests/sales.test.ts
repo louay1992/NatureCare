@@ -2,7 +2,7 @@
 // under, his profit day by day, and what a failed sending means.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { cartNotes, othersText, profitDays, saleDays, saleFigures, saleFind, saleFirst, saleOutcome, saleState, salesOf, SALES, settleCart } from "../src/domain/sales.ts";
+import { cartNotes, othersText, profitDays, saleDays, saleFigures, saleFind, saleFirst, saleState, salesOf, SALES, settleCart } from "../src/domain/sales.ts";
 import { countAr } from "../src/domain/arabic.ts";
 import type { CatalogProduct, Order } from "../src/domain/types.ts";
 
@@ -63,12 +63,6 @@ test("the days of profit end today, keep the empty ones, and never go past what 
   assert.deepEqual(month.slice(-2), [{ day: "2026-12-29", number: "29", title: "أمس", profit: 500 }, { day: "2026-12-30", number: "30", title: "اليوم", profit: 0 }]);
   assert.equal(profitDays(by, 7, now).length, 7);
   assert.equal(profitDays([], 7, now).every((d) => d.profit === 0), true);
-});
-
-test("a lost line leaves the sale unknown; a word from the server is a refusal", () => {
-  class NetworkError extends Error {}
-  assert.equal(saleOutcome(new NetworkError("تعذّر الاتصال بالخادم"), (e) => e instanceof NetworkError), "lost");
-  assert.equal(saleOutcome(new Error("المتاح لا يكفي"), (e) => e instanceof NetworkError), "refused");
 });
 
 const product = (over: Partial<CatalogProduct> = {}): CatalogProduct => ({ id: "p", name: "كريم", available: 10, admin_price: 100, profit_cap: null, ...over }) as CatalogProduct;

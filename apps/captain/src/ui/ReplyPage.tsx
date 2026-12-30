@@ -2,7 +2,7 @@
 // page is read only. Over it, or alone from the order (`start`): the link that is sent to him, and how an objection was settled. No link and no
 // session of his is kept: they live while the page is open.
 import React, { useEffect, useRef, useState } from "react";
-import { Image, Modal, ScrollView, View } from "react-native";
+import { Image, ScrollView, View } from "react-native";
 import { Bill, BillTotal, Field, Ground, L, LeafButton, LeafIcon, Note, PageScroll, PaperPage, Row, Rows, Section, SkeletonBlock, leaf, useLeaf } from "@naturecare/ui";
 import { cooldown, readyText, resolutionReasons, type OrderReply } from "@naturecare/ui/src/orderConfirmation";
 import { useOrderLink } from "@naturecare/ui/src/useOrderConfirmation";
@@ -185,5 +185,3 @@ function SettleSheet({ order, reply, info, disabled, hidden, onClose, onDone }: 
   );
 }
 
-/** The page over whatever list shows the line of the answer (`CustomerReply`), where no overlay of the shell carries it. */
-export const ReplyOver = (props: React.ComponentProps<typeof ReplyPage>) => <Modal transparent visible animationType="none" onRequestClose={props.onClose}><ReplyPage {...props} /></Modal>;

@@ -6,7 +6,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { DewButton, Field, L, LeafIcon, Lit, Name, PageFrameProvider, RoundButton, Row, SkeletonBlock, SkeletonRegion, Stub, leaf, useGutter, useLeaf, useLetters, usePageFrame, widthOf, type FieldProps, type Frame } from "@naturecare/ui";
 import { parseAmount } from "../domain/invest-deposits";
 import { figureParts, type RowTone, type RowWords } from "../domain/shipping-desk";
-import { familyPicture } from "./FieldKit";
+import { familyPicture } from "./familyPicture";
 import { Sheet } from "./primitives";
 
 const row = { flexDirection: "row-reverse", alignItems: "center" } as const;

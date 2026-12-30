@@ -3,10 +3,9 @@
 // the server's own words, and describe each state.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { foundAmong, keepForPickups, lostReply,
-  draftErrors, firstDraftError, noteNeed, parseAmount, proofFileName, proofNeed, requestRefusal, requestRoom, requestState,
-  requestTitle, showScope, submitPayload, submittedText, validRequestsPage, visibleRows,
-  type PaymentRequestRow, type RequestDraft,
+import {
+foundAmong, keepForPickups, lostReply,
+draftErrors, firstDraftError, noteNeed, parseAmount, proofFileName, proofNeed, requestRefusal, requestRoom, requestState, showScope, submitPayload, submittedText, validRequestsPage, type PaymentRequestRow, type RequestDraft
 } from "../src/domain/payment-requests.ts";
 
 const row = (no: number, extra: Partial<PaymentRequestRow> = {}): PaymentRequestRow => ({
@@ -81,9 +80,6 @@ test("payment requests: states, titles, tabs and refusals read as he would say t
   assert.match(requestState("pending").text, /لم يُخصم/);
   assert.equal(requestState("approved").tone, "success");
   assert.equal(requestState("later").label, "حالة أخرى");
-  assert.equal(requestTitle(row(7)), "#7 · دفعة نقدية");
-  assert.deepEqual(visibleRows([row(1), row(2, { status: "rejected" })], "pending").map((r) => r.id), ["r1"]);
-  assert.equal(visibleRows([row(1), row(2, { status: "rejected" })], "all").length, 2);
   assert.match(submittedText({ kind: "expense", amount: 15000 }), /سُجّل المصروف 15,000.*لن يُخصم/);
   assert.equal(requestRefusal(new Error("المبلغ غير صالح")), "المبلغ غير صالح");
   assert.match(requestRefusal(new Error("TypeError: Failed to fetch")), /تعذّر الاتصال/);

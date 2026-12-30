@@ -60,15 +60,6 @@ export function activeTab(screen: string, tabs: readonly TabId[]): TabId | undef
   return tabs.find((id) => id === place);
 }
 
-/** Moves a slot one place towards the start (-1) or the end (+1). */
-export function moveTab(tabs: TabId[], index: number, by: -1 | 1): TabId[] {
-  const to = index + by;
-  if (to < 0 || to >= tabs.length) return tabs;
-  const next = tabs.slice();
-  [next[index], next[to]] = [next[to], next[index]];
-  return next;
-}
-
 /** Puts a tab in a slot; if it is already in another slot, the two swap so nothing repeats. «حسابي» cannot leave. */
 export function placeTab(tabs: TabId[], index: number, id: TabId): TabId[] {
   if (tabs[index] === "account" && id !== "account") return tabs;

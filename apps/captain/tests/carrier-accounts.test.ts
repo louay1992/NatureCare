@@ -3,10 +3,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  alreadyVoided, appendById, balanceSplit, calendarDay, carrierAmount, carrierPaymentPageSize, carrierSearch,
-  carrierStateLook, carrierTabs, checkDraft, defaultCompany, draftItems, lineFee, morePayments, payable,
-  validCarrierOrders, validCarrierOverview, validCarrierPayments, type CarrierOrder, type CarrierOverview,
-  type CarrierPayment,
+alreadyVoided, appendById, balanceSplit, calendarDay, carrierAmount, carrierPaymentPageSize, carrierSearch,
+carrierStateLook, carrierTabs, checkDraft, draftItems, lineFee, morePayments, payable,
+validCarrierOrders, validCarrierOverview, validCarrierPayments, type CarrierOrder, type CarrierOverview,
+type CarrierPayment
 } from "../src/domain/carrier-accounts.ts";
 import { money } from "../src/domain/model.ts";
 
@@ -137,10 +137,6 @@ test("carrier accounts: only unpaid delivered orders of the chosen company go in
   const rows = [order(1), order(2, { state: "received" }), order(3, { company_id: "c2" }), order(4, { state: "in_flight" })];
   assert.deepEqual(payable(rows, "c1").map((r) => r.order_no), [1]);
   assert.deepEqual(payable(rows, null).map((r) => r.order_no), [1, 3]);
-  assert.equal(defaultCompany(overview([company("c1"), company("c2", 3)])), "c2");
-  assert.equal(defaultCompany(overview([company("c1")])), "c1", "the only company");
-  assert.equal(defaultCompany(overview([company("c1"), company("c2")])), null);
-  assert.equal(defaultCompany(null), null);
 });
 
 test("carrier accounts: search and counts", () => {

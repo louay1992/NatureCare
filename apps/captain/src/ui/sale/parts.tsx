@@ -1,7 +1,7 @@
 // What the pages of the captain's own sale are made of: a page that lies over the gallery, a window from anywhere in it, a product's picture
 // with its count, the count he adds with, and the part of a sale that is for him alone.
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { Animated, BackHandler, Image, Modal, Pressable, TextInput, View, type ImageSourcePropType } from "react-native";
+import { Animated, Image, Modal, Pressable, TextInput, View, type ImageSourcePropType } from "react-native";
 import { StatusBar } from "expo-status-bar";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Amount, Bill, Facts, L, LeafIcon, PageFrameProvider, Row, Rows, landRun, leaf, useDew, useGutter, useLeaf, useLetters, useOnGround, useRoom, type Fact } from "@naturecare/ui";
@@ -9,7 +9,7 @@ import { useUITheme } from "@naturecare/ui/src/theme";
 import { settled } from "@naturecare/ui/src/leaf/spring";
 import { ascii } from "../../domain/model";
 import type { Preferences } from "../../domain/preferences";
-import { familyPicture } from "../FieldKit";
+import { familyPicture } from "../familyPicture";
 import { useAnimatedValue } from "../animation";
 import { Sheet, useMotion, useTheme } from "../primitives";
 import { native } from "@naturecare/ui/src/motion";
@@ -17,16 +17,6 @@ import { native } from "@naturecare/ui/src/motion";
 /** A product's own picture, or the one of its kind. */
 export const pictureOf = (image: string | null | undefined, ...names: (string | null | undefined)[]): ImageSourcePropType =>
   image ? { uri: image } : familyPicture(names.filter(Boolean).join(" "));
-
-/** Android's back key while this stands: the last one to come answers first. */
-export function useBackKey(onBack: () => void) {
-  const latest = useRef(onBack);
-  useEffect(() => { latest.current = onBack; });
-  useEffect(() => {
-    const sub = BackHandler.addEventListener("hardwareBackPress", () => { latest.current(); return true; });
-    return () => sub.remove();
-  }, []);
-}
 
 type CloseRef = React.MutableRefObject<(() => void) | null>;
 /** A whole page of the design over the one he came from: in from the side, with the phone's edges its own. What it covers stays as he left it. */

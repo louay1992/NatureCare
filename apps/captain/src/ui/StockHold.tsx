@@ -1,22 +1,16 @@
 // Stock holds on the captain's side: the line under a held order («بحاجة إجراء توفر») and the window it opens: what is missing and when it is
 // expected, the transfer that brings it, asking the company, and checking his stock again once it is settled.
-import React, { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { AccessibilityInfo, Platform, View } from "react-native";
 import * as Haptics from "expo-haptics";
 import { GoodsRow, Ground, L, LeafButton, Note, Row, Rows, useLeaf } from "@naturecare/ui";
 import { piecesOf } from "../domain/goods";
-import { etaLabel, holdSummary, holdTag, lineReason, type ConfirmResult, type HoldLine, type StockHold } from "../domain/supply";
+import { etaLabel, lineReason, type ConfirmResult, type HoldLine, type StockHold } from "../domain/supply";
 import { pictureById, said } from "./goodsParts";
 import { Empty } from "./primitives";
 import { Sheet } from "./Sheet";
-import { StatusLine } from "./StatusLine";
 
 const native = Platform.OS !== "web";
-
-export function HoldStrip({ hold, onPress, dense }: { hold: StockHold; onPress: () => void; dense?: boolean }) {
-  const summary = holdSummary(hold), eta = etaLabel(hold.eta);
-  return <StatusLine testID={"hold-" + hold.order_id} icon="box" tone="warn" title={holdTag} lines={dense ? [`${summary}، ${eta}`] : [summary, eta]} says={hold.order_id + hold.lines.length} label={`${holdTag}: ${summary}، ${eta}`} hint="يفتح إجراءات توفر المخزون" onPress={onPress} />;
-}
 
 type Phase = "idle" | "checking" | "cleared" | "short" | "error";
 /** The transfers that bring what is missing, each once, with what it brings of it. */

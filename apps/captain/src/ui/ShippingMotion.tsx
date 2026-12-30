@@ -47,7 +47,7 @@ export function useDelayedFlag(on: boolean, delay: number = shippingMotion.saveD
   return shown;
 }
 
-/** The failure shake of StateButton as a hook: translateX -6, 6, -4, 4, 0 at 55ms a step. A no-op with reduced motion. */
+/** The shake of a refusal, as a hook: translateX -6, 6, -4, 4, 0 at 55ms a step. A no-op with reduced motion. */
 export function useShake(): { x: Animated.Value; run: () => void } {
   const x = useAnimatedValue(0);
   const still = useStill();

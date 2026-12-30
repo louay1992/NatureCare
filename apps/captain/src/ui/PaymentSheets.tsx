@@ -1,10 +1,10 @@
 // The customer's payment on the order: how it stands, that a transfer reached the captain's own account, and another way to pay. A transfer to
 // the administration has its own page (./ManagedPaymentSheet). How an amount is reached, and whether a method is allowed, is the server's.
-import React, { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { View } from "react-native";
 import { randomUUID } from "expo-crypto";
-import { Field, Ground, L, LeafButton, Note, Row, SkeletonBlock, StateWord, useLeaf } from "@naturecare/ui";
-import { adminPayment, doorLine, money, paymentAction, paymentPills } from "../domain/model";
+import { Field, Ground, L, LeafButton, Note, Row, SkeletonBlock, useLeaf } from "@naturecare/ui";
+import { doorLine, money } from "../domain/model";
 import { methodChange, type MethodQuote } from "../domain/shipping";
 import { HIDDEN } from "../domain/stand";
 import { methodRows, methodSays } from "../domain/transfer";
@@ -22,19 +22,6 @@ function useAccount() {
     return () => { live = false; };
   }, []);
   return account;
-}
-
-const tones = { info: "info", warning: "warn", success: "good" } as const;
-/** Where it is delivered and how it is paid, in a word each (nothing for a cash order in the street), and the act on the payment. */
-export function PaymentPills({ order, onConfirm, testID }: { order: Order; onConfirm?: () => void; testID?: string }) {
-  const words = paymentPills(order);
-  if (!words.length) return null;
-  return (
-    <View style={{ flexDirection: "row-reverse", flexWrap: "wrap", alignItems: "center", columnGap: 14, rowGap: 4 }}>
-      {words.map((w) => <StateWord key={w.key} testID={(testID || "pay-" + order.id) + "-" + w.key} icon={w.icon} label={w.label} tone={tones[w.tone]} />)}
-      {onConfirm && (adminPayment(order) || words.some((w) => w.key === "awaiting")) && <LeafButton testID={"confirm-payment-" + order.id} size="small" kind="second" icon={adminPayment(order) ? "wallet" : "checkc"} label={paymentAction(order)} name={paymentAction(order) + " للطلب " + order.order_no} onPress={onConfirm} />}
-    </View>
-  );
 }
 
 function AccountBox({ account }: { account: Account | undefined }) {

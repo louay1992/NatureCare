@@ -3,7 +3,7 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { hiddenDestinations, tabPresets as presets34, tabIds as ids34, parseTabs as parse34, activeTab, backLabel, defaultTabs, isPlace, moveTab, pageNames, parseTabs, placeOf, placeOrder, placeTab, tabCatalog } from "../src/domain/navigation.ts";
+import { hiddenDestinations, tabPresets as presets34, tabIds as ids34, parseTabs as parse34, activeTab, backLabel, defaultTabs, isPlace, pageNames, parseTabs, placeOf, placeOrder, placeTab, tabCatalog } from "../src/domain/navigation.ts";
 import { normalizePreferences } from "../src/domain/preferences.ts";
 
 test("parseTabs keeps known tabs once, keeps حسابي and fills to four", () => {
@@ -42,8 +42,6 @@ test("placeTab swaps instead of repeating and never removes حسابي", () => {
   assert.deepEqual(placeTab([...t], 2, "withdrawals"), ["home", "orders", "withdrawals", "account"]);
   assert.deepEqual(placeTab([...t], 0, "orders"), ["orders", "home", "stock", "account"]);
   assert.deepEqual(placeTab([...t], 3, "home"), [...t], "the حسابي slot keeps حسابي");
-  assert.deepEqual(moveTab([...t], 3, -1), ["home", "orders", "account", "stock"]);
-  assert.deepEqual(moveTab([...t], 0, -1), [...t]);
 });
 
 test("activeTab lights the place he is in, and nothing under a page that lies over the places", () => {
@@ -71,7 +69,6 @@ test("every destination stays reachable for every preset (bar or «المزيد�
       for (const id of ids34) if (id !== "profits" || privateProfit) assert.ok(reachable.has(id), `${p.id}: ${id}`);
     }
   }
-  assert.ok(hiddenDestinations(["home", "orders", "withdrawals", "account"], false).includes("stock"), "the stock stays reachable when «القبض» replaces it");
 });
 
 test("the phone's back button follows each screen's header", async () => {

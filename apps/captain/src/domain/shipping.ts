@@ -355,10 +355,6 @@ export function collectionLine(o: Pick<Order, "collection_fee" | "payment_method
   return { amount: Number(o.collection_fee), note: "على قيمة المنتجات وأجرة الشحن معاً" };
 }
 
-/** A shipping order's methods in the officer's words, each with its lit note on the collection fee. */
-export const shippingMethodTitles: Record<"cash" | "shamcash_cod" | "shamcash_prepaid", string> = {
-  cash: "نقداً لشركة الشحن", shamcash_cod: "شام كاش عند الاستلام", shamcash_prepaid: "شام كاش مسبقاً",
-};
 export const shippingMethodGlow = {
   cash: { text: "تُضاف رسوم تحصيل للطلب", tone: "gold" as const },
   shamcash_prepaid: { text: "لا تُحسب رسوم تحصيل للطلب", tone: "success" as const },

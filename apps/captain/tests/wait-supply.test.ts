@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  clearedOrders, firstName, moreText, routeShort, pickupCount, pickupEmpty, pickupList, pickupText, routeText, validWaitGroups, waitByOrder, waitSummary,
+clearedOrders, firstName, moreText, routeShort, pickupCount, pickupEmpty, pickupList, pickupText, routeText, validWaitGroups, waitByOrder
 } from "../src/domain/wait-supply.ts";
 
 const raw = [
@@ -41,9 +41,6 @@ test("each order lists its products with the route, in owner's wording", () => {
   assert.equal(o1[0].qty, 1);
   assert.equal(routeText(byOrder.get("o3")![0]), "خذ صابون من كابتن آخر");
   assert.equal(routeText(byOrder.get("o4")![0]), "الشامبو يصلك بمناقلة شحن");
-  assert.equal(waitSummary(o1), "استلم الشامبو من المستودع الرئيسي ومنتج آخر");
-  assert.equal(waitSummary(o1, 2), "استلم الشامبو من المستودع الرئيسي، خذ زيت الأرغان من الكابتن سامر");
-  assert.equal(waitSummary([]), "");
   assert.equal(waitByOrder(undefined).size, 0);
 });
 

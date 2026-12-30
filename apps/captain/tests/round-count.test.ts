@@ -3,7 +3,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
-  beforeClosing, closedToday, comparison, dayToClose, countPayload, countProgress, countState, gapReasons, heldLines, moneyWith, newCount, nothingToClose, pendingCount, restoreCount, roundChange, roundFacts, ownMoney, roundPeriod, shamUnseen, stillInRound, sumTyped, wageLines,
+beforeClosing, closedToday, comparison, countPayload, countProgress, countState, gapReasons, heldLines, moneyWith, newCount, nothingToClose, pendingCount, restoreCount, roundChange, roundFacts, ownMoney, roundPeriod, shamUnseen, stillInRound, sumTyped, wageLines
 } from "../src/domain/round-count.ts";
 import { roundMoneyRows, type Round, type RoundSummary } from "../src/domain/operations34.ts";
 import type { Order } from "../src/domain/types.ts";
@@ -286,19 +286,6 @@ test("a round in which nothing happened, and with nothing to hand over, has noth
   assert.equal(nothingToClose(round()), false);
   assert.equal(nothingToClose(round({ delivered: [], operations_count: 0 })), false, "yesterday's cash is still with him: he may count it");
   assert.equal(nothingToClose({ ...nothing, operations_count: undefined, cash: undefined }), true);
-});
-
-test("the day's end offers the closing: everything delivered, and something of it after his last closing", () => {
-  const now = Date.parse("2026-12-29T16:00:00Z");
-  const o = (id: string, status: string, delivered_at?: string) => ({ id, status, delivered_at }) as Order;
-  const done = [o("1", "delivered", "2026-12-29T08:00:00Z"), o("2", "delivered", "2026-12-29T14:00:00Z"), o("3", "delivered", "2026-12-28T14:00:00Z")];
-  assert.equal(dayToClose(done, null, now), 2, "what he delivered today, by Damascus days");
-  assert.equal(dayToClose([...done, o("4", "in_delivery")], null, now), 0, "an order is still with him");
-  assert.equal(dayToClose([...done, o("4", "assigned")], null, now), 0);
-  assert.equal(dayToClose([...done, o("4", "no_answer")], null, now), 2, "it waits for its customer, not for him");
-  assert.equal(dayToClose(done, "2026-12-29T15:00:00Z", now), 0, "closed after the last of them");
-  assert.equal(dayToClose(done, "2026-12-29T10:00:00Z", now), 2, "one more came after he closed");
-  assert.equal(dayToClose([o("3", "delivered", "2026-12-28T14:00:00Z")], null, now), 0, "nothing was delivered today");
 });
 
 test("his own money beside the administration's: his wages, his profit on a private sale, and what he was owed when the round began", () => {

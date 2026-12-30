@@ -4,8 +4,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  amount, calmMoment, celebrationText, count, cycleSpan, dayName, groupTitle, headline, incentiveState, itemActions, percent, progress,
-  type IncentiveCelebration, type IncentiveItem, type IncentiveSummary, type Tier,
+amount, calmMoment, celebrationText, count, cycleSpan, dayName, headline, itemActions, percent, progress,
+type IncentiveCelebration, type IncentiveItem, type IncentiveSummary, type Tier
 } from "../src/domain/incentives.ts";
 
 const tiers: Tier[] = [
@@ -22,10 +22,6 @@ const base: IncentiveSummary = {
 };
 
 test("the cycle states, the percentage floored as sent, the cycle's days and the money mask", () => {
-  assert.equal(incentiveState("paid").label, "مدفوع");
-  assert.equal(incentiveState("approved").label, "معتمد");
-  assert.equal(incentiveState("open").label, "تقدير الدورة الجارية");
-  assert.equal(incentiveState("inactive").label, "غير مفعّلة");
   assert.equal(percent(89.9), "89.9%");
   assert.equal(percent(90), "90%");
   assert.equal(percent(null), "—");
@@ -36,7 +32,6 @@ test("the cycle states, the percentage floored as sent, the cycle's days and the
   assert.equal(cycleSpan(base), "13 كانون الأول – 13 كانون الثاني");
   assert.equal(count(5, "تسليمات", "تسليماً"), "5 تسليمات");
   assert.equal(count(12, "تسليمات", "تسليماً"), "12 تسليماً");
-  assert.equal(groupTitle("affecting"), "الطلبات المؤثرة");
 });
 
 test("the headline names the tier and the next real step, and never shows 0% or 100% without orders", () => {

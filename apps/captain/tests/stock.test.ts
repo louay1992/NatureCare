@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  localStockPage, looksLikeBarcode, productRow, narrowRows, movementReference, movementTitle, normalizeBarcode, shortOf, signedQty, validBarcode, validStockPage,
+localStockPage, productRow, narrowRows, movementReference, movementTitle, normalizeBarcode, shortOf, signedQty, validBarcode, validStockPage
 } from "../src/domain/stock.ts";
 import type { Stock } from "../src/domain/types.ts";
 
@@ -59,8 +59,6 @@ test("barcodes are normalised and validated like the server", () => {
   assert.ok(validBarcode("ARG-0042"));
   assert.ok(!validBarcode("12"));
   assert.ok(!validBarcode("<script>"));
-  assert.ok(looksLikeBarcode("٦٢٩١٠٤"));
-  assert.ok(!looksLikeBarcode("زيت"));
 });
 
 test("server pages are trusted only with the expected shape", () => {

@@ -249,16 +249,6 @@ export function filterOrders(
 export function statusNoteRequired(status: Status): boolean {
   return status === "other" || status === "cancelled";
 }
-export function primaryAction(status: Status): Status | null {
-  return status === "assigned" ||
-    ["no_answer", "closed", "other"].includes(status)
-    ? "in_delivery"
-    : status === "in_delivery"
-      ? "delivered"
-      : status === "cancelled"
-        ? "assigned"
-        : null;
-}
 export function validatePriceRequest(
   order: Order,
   text: string,
@@ -341,10 +331,6 @@ export function leaseAge(
 ) {
   return Math.max(0, monotonic - clock.start) + clock.elapsed;
 }
-const stageWord: Partial<Record<Status, string>> = {
-  new: "أُسند", assigned: "أُسند", in_delivery: "بدأ التوصيل", no_answer: "لم يتم الرد", closed: "الهاتف مغلق",
-  other: "حالة أخرى", delivered: "سُلّم", cancelled: "أُلغي", returned: "أُرجع",
-};
 /** A time on a card: the time alone today, the short date and time before. */
 export function cardTime(value: string | undefined, now = Date.now()) {
   if (!value) return "";
@@ -353,18 +339,6 @@ export function cardTime(value: string | undefined, now = Date.now()) {
   return d.toDateString() === new Date(now).toDateString()
     ? d.toLocaleTimeString("ar-SY-u-nu-latn", { hour: "numeric", minute: "2-digit" })
     : date(value);
-}
-/** The card's times, each named (owner's review, 8 December 2026: «أُنشئ 12:28 · 12:28» said nothing about the second).
- *  A status set within two minutes of the creation is said once. */
-export function cardTimes(o: Pick<Order, "created_at" | "status_at" | "status">, now = Date.now()) {
-  const created = new Date(o.created_at).getTime(), changed = new Date(o.status_at || "").getTime();
-  const word = stageWord[o.status] || "آخر تغيير";
-  if (!Number.isFinite(changed) || Math.abs(changed - created) < 120_000)
-    return [{ label: word === "أُسند" ? "أُنشئ وأُسند" : "أُنشئ", text: cardTime(o.created_at, now) }];
-  return [
-    { label: "أُنشئ", text: cardTime(o.created_at, now) },
-    { label: word, text: cardTime(o.status_at, now) },
-  ];
 }
 /** How old an order is on its card: «الآن», «منذ 14 د» within the hour, then its time (and date before today). */
 export function cardAge(value: string | undefined, now = Date.now()) {

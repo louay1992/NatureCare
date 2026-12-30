@@ -61,11 +61,6 @@ export interface InvestDepositReceipt {
   reversed?: boolean;
 }
 
-export const depositTabs: { key: InvestDepositState; label: string }[] = [
-  { key: "open", label: "بانتظار الاستلام" },
-  { key: "done", label: "المنتهية" },
-];
-
 const cents = (n: unknown) => Math.round(Number(n) * 100);
 const finite = (n: unknown) => n !== null && n !== undefined && n !== "" && typeof n !== "boolean" && Number.isFinite(Number(n));
 
@@ -79,10 +74,6 @@ export function validDepositPage(value: unknown): InvestDepositPage | undefined 
     custody: Number(p.custody), currency: String(p.currency ?? ""), counts: { open: Number(p.counts.open), done: Number(p.counts.done) },
     total: finite(p.total) ? Number(p.total) : p.rows.length, offset: finite(p.offset) ? Number(p.offset) : 0, rows: p.rows,
   };
-}
-/** Tab counts from the server; unknown (not loaded, not available) is never shown as zero. */
-export function depositCounts(page: InvestDepositPage | null | undefined) {
-  return page ? { open: page.counts.open, done: page.counts.done } : null;
 }
 export const depositWaiting = (row: Pick<InvestDepositRow, "status">) => row.status === "pending";
 /** What is still to collect: the waiting requests' amounts, only when every one of them is on this page. */

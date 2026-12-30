@@ -4,7 +4,7 @@
 import React, { createContext, useContext, useEffect, useState } from "react";
 import { AccessibilityInfo, PixelRatio, Platform, StyleSheet, Text as NativeText, View, useWindowDimensions, type TextProps } from "react-native";
 import { SvgXml } from "react-native-svg";
-import { FIELD, LEAF, NOTE, PANEL, SHEET, alpha, quietAmounts } from "@naturecare/ui";
+import { PANEL, SHEET, alpha, quietAmounts } from "@naturecare/ui";
 import { roomStyle } from "@naturecare/ui/src/textRoom";
 import { defaults, type Preferences } from "../domain/preferences";
 import { palettes, type Palette } from "./palettes";
@@ -127,18 +127,12 @@ export function toneColors(colors: Palette, tone: Tone) {
           ? { ink: colors.red, fill: colors.dangerFill }
           : { ink: colors.muted, fill: colors.soft };
 }
-/** [round, sharp] of the kit's leaf as a style. */
-const cornered = (size: keyof typeof LEAF) => ({ borderRadius: LEAF[size][0], borderBottomLeftRadius: LEAF[size][1] });
 // Letters: 15 to read, 17 a part of the page, 22 its name. A page stands 18 from the phone's edges, 14 on a narrow one.
 const createStyles = (colors: Palette, side: number) =>
   StyleSheet.create({
     text: { fontSize: 15, lineHeight: 24, color: colors.text, textAlign: "right", writingDirection: "rtl", flexShrink: 1, minWidth: 0 },
     row: { flexDirection: "row-reverse", alignItems: "center", gap: 8 },
     card: { backgroundColor: colors.card, borderRadius: PANEL, paddingVertical: 14, paddingHorizontal: 16 },
-    button: { minHeight: 56, paddingHorizontal: 18, paddingVertical: 10, ...cornered("body"), flexDirection: "row-reverse", alignItems: "center", justifyContent: "center", gap: 10 },
-    buttonText: { fontSize: 17, lineHeight: 25, fontWeight: "700", textAlign: "center", flexShrink: 1 },
-    hero: { padding: 22, ...cornered("body"), flexDirection: "row-reverse", alignItems: "center", gap: 12 },
-    input: { backgroundColor: colors.bg, borderColor: colors.field, borderWidth: 1.5, borderRadius: FIELD, minHeight: 54, paddingHorizontal: 16, paddingVertical: 8, fontSize: 16, fontFamily: family("Arabic"), textAlign: "right", color: colors.text },
     muted: { color: colors.muted, fontSize: 13, lineHeight: 21 },
     heading: { fontSize: 17, lineHeight: 26, fontWeight: "700" },
     pageTitle: { fontSize: 22, lineHeight: 31, fontWeight: "700" },
@@ -146,11 +140,7 @@ const createStyles = (colors: Palette, side: number) =>
     sheetFooter: { paddingHorizontal: side, paddingTop: 4, paddingBottom: 14, gap: 8, backgroundColor: colors.bg },
     sheetHeading: { minHeight: 72, paddingTop: 20, paddingBottom: 10, paddingHorizontal: side, flexDirection: "row-reverse", alignItems: "center", gap: 10 },
     iconButton: { width: 48, height: 48, alignItems: "center", justifyContent: "center", borderRadius: 24, backgroundColor: colors.card },
-    chip: { minHeight: 48, paddingVertical: 4, paddingHorizontal: 16, ...cornered("chip"), backgroundColor: colors.card, flexDirection: "row-reverse", alignItems: "center", gap: 8 },
     content: { paddingHorizontal: side, paddingTop: 6, gap: 12, paddingBottom: 32 },
-    notice: { borderRadius: NOTE, paddingVertical: 13, paddingHorizontal: 16, gap: 4, backgroundColor: colors.warningFill },
-    // Nothing is ruled off: air parts what a line used to.
-    hr: { height: 0, marginVertical: 6 },
   });
 const themesAt = (side: number) => ({
   cedar: { colors: palettes.cedar, s: createStyles(palettes.cedar, side), side },

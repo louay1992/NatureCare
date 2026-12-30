@@ -2,33 +2,18 @@
 // it opens «ما الذي ينقص؟» (collect it from the main warehouse, take it from a captain with a call or by giving him the order, or wait for a
 // shipping transfer); «قائمة الاستلام» gathers every product to fetch, shared as WhatsApp text. Once the pieces reach his warehouse the line
 // under the order says so.
-import React, { useEffect } from "react";
-import { AccessibilityInfo, Linking, Platform, Share, View } from "react-native";
+import { Linking, Platform, Share, View } from "react-native";
 import * as Haptics from "expo-haptics";
 import { GoodsRow, Ground, L, LeafButton, PageScroll, PaperPage, Row, Rows, StateWord, useLeaf, useToast } from "@naturecare/ui";
 import { countAr, ORDERS, PRODUCTS } from "../domain/arabic";
-import { MAIN_WAREHOUSE, moreText, pickupCount, pickupEmpty, pickupText, readyTitle, routeShort, routeText, waitTitle, type OrderWaitLine, type PickupList, type PickupProduct, type WaitCaptain } from "../domain/wait-supply";
+import { MAIN_WAREHOUSE, pickupCount, pickupEmpty, pickupText, readyTitle, routeText, waitTitle, type OrderWaitLine, type PickupList, type PickupProduct, type WaitCaptain } from "../domain/wait-supply";
 import { Part, pictureById } from "./goodsParts";
 import { InnerPage } from "./InnerPage";
 import { Empty } from "./primitives";
 import { Sheet } from "./Sheet";
-import { StatusLine } from "./StatusLine";
 
 const native = Platform.OS !== "web";
 const call = (phone: string | null) => { if (phone) void Linking.openURL("tel:" + phone.replace(/[^\d+]/g, "")).catch(() => {}); };
-
-export function WaitStrip({ lines, onPress, dense, testID }: { lines: OrderWaitLine[]; onPress: () => void; dense?: boolean; testID?: string }) {
-  // Up to two products, source first; a third and more are counted. Dense orders keep one line.
-  const shown = dense ? 1 : 2, first = lines.length <= shown ? lines : lines.slice(0, shown - 1 || 1), more = lines.length - first.length;
-  return <StatusLine testID={testID} icon={lines.every((x) => x.route === "shipping") ? "truck" : "store"} tone="info" title={waitTitle} says={lines.map((x) => x.product_id + x.route).join()}
-    lines={dense ? [routeShort(lines[0]) + (more ? " " + moreText(more) : "")] : [...first.map(routeShort), ...(more ? [moreText(more)] : [])]} label={`${waitTitle}: ${lines.map(routeText).join("، ")}`} hint="يفتح طرق توفير المنتجات" onPress={onPress} />;
-}
-
-/** The products reached his warehouse. A press puts the line away. */
-export function ReadyStrip({ onDismiss, testID }: { onDismiss: () => void; testID?: string }) {
-  useEffect(() => { AccessibilityInfo.announceForAccessibility?.(readyTitle); }, []);
-  return <StatusLine testID={testID} icon="checkc" tone="good" title={readyTitle} lines={["وصلت إلى مستودعك، والطلب جاهز للتوصيل"]} end="x" says="ready" label={`${readyTitle}، الطلب جاهز للتوصيل. إخفاء`} onPress={onDismiss} />;
-}
 
 const HOW = { shipping: "يصلك بمناقلة شحن، ويصبح جاهزاً عند استلامها", direct_peer: "ويصبح جاهزاً عند استلام مناقلته", direct_main: `من ${MAIN_WAREHOUSE}، ويصبح جاهزاً حين تُنزَّل عليك الفاتورة` } as const;
 const how = (x: OrderWaitLine) => (x.route === "direct_peer" ? `من ${x.source_captain ? `الكابتن ${x.source_captain.name}` : "كابتن آخر"}، ${HOW.direct_peer}` : HOW[x.route]);

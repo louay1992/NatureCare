@@ -253,11 +253,6 @@ export function draftItems(lines: DraftLine[]) {
 export function payable(rows: CarrierOrder[], company: string | null) {
   return rows.filter((r) => r.state === "due" && (!company || r.company_id === company));
 }
-/** The overview's first company with money to collect, else the only company. */
-export function defaultCompany(o: CarrierOverview | undefined | null) {
-  if (!o) return null;
-  return o.companies.find((c) => c.due.count > 0)?.id ?? (o.companies.length === 1 ? o.companies[0].id : null);
-}
 
 // ───────── Lost and disputed parcels ─────────
 export const flagKinds: { key: FlagKind; label: string; hint: string }[] = [

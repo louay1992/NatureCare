@@ -21,6 +21,11 @@ test("an address without parts stands as it was written, under its area", () => 
   assert.equal(rowPlace(written, "المزة"), "جانب الحديقة، مقابل المدرسة");
   assert.deepEqual(leadPlace(written, "المزة"), ["جانب الحديقة، مقابل المدرسة"]);
 });
+test("an address typed over two lines, or with the city twice, is one line that says each part once", () => {
+  const typed = { customer_address: "دبي\nدبي، شارع  النور", area_id: "a" };
+  assert.equal(whereOf(typed, "المزة").written, "دبي، شارع النور");
+  assert.equal(rowPlace(typed, "المزة"), "دبي، شارع النور");
+});
 test("nothing known still says something, once", () => {
   assert.equal(whereOf({}, null).head, "عنوان الزبون");
   assert.equal(rowPlace({ governorate: "دمشق" }, null), "دمشق");

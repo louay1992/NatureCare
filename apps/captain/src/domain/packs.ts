@@ -45,8 +45,6 @@ export function sachetLine(p: { pack_of?: string | null; pack_size?: number | nu
   const size = Number(p?.pack_size);
   return p?.pack_of && Number.isInteger(size) && size >= 2 ? `ظرف، العلبة فيها ${sachetsWord(size)}` : "";
 }
-/** The same in an order's one-line summary: « (ظرف)» after the product's name. */
-export const sachetMark = (p: Parameters<typeof sachetLine>[0]) => (sachetLine(p) ? " (ظرف)" : "");
 
 /** What will be on hand after the action. */
 export function packAfter(p: PackState, action: PackAction, boxes: number) {

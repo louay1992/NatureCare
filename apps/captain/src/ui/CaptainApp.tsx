@@ -29,7 +29,6 @@ import {
   BackHandler,
   Linking,
   Platform,
-  Pressable,
   Dimensions,
   Keyboard,
   useWindowDimensions,
@@ -47,22 +46,18 @@ import * as Updates from "expo-updates";
 import * as SplashScreen from "expo-splash-screen";
 import { useFonts } from "expo-font";
 import {
-  Text,
   Icon,
-  Sheet,
   UiContext,
-
   useSystemReducedMotion,
   themes,
   type ScreenMotionKind,
 } from "./primitives";
 import { Login } from "./Login";
-import { activeTab, backLabel as backLabelTo, backTarget, isPlace, openedFrom, pageNames, parseTabs, placeOf, placeOrder, tabCatalog, type TabId } from "../domain/navigation";
+import { activeTab, backLabel as backLabelTo, backTarget, isPlace, openedFrom, parseTabs, placeOf, placeOrder, tabCatalog, type TabId } from "../domain/navigation";
 import { dayCount } from "../domain/day";
 import { Pocket } from "./Pocket";
 import { BesidePage } from "./Sheet";
-import { HouseToolsProvider, NEWS_ASIDE, NEWS_OVER_BAR, NEWS_OVER_EDGE, OldPage, Shell, SideBar } from "./Shell";
-import { drawsItself } from "./ownPages";
+import { HouseToolsProvider, NEWS_ASIDE, NEWS_OVER_BAR, NEWS_OVER_EDGE, Shell, SideBar } from "./Shell";
 import { FinanceCenter, type AccountWays } from "./Finance";
 import { AccountScreen, LedgerScreen } from "./FinanceBefore";
 import { LedgerScreen as CustodyLedger } from "./FinanceLog";
@@ -96,7 +91,7 @@ import { CallReturn } from "./CallReturn";
 import { ConfirmSheet } from "./Confirm";
 import { GoneSheet, who } from "./WindowParts";
 import { reminderMoment, statusSaved, type Reminder } from "../domain/order-windows";
-import { StockScreen } from "./screens";
+import { StockScreen } from "./StockScreen";
 import { PreferencesScreen } from "./Preferences";
 import { basketChosen, basketGift, RefreshStrip, readBasket, readBasketTiers, readOrderTiers, LeafToast, NetStrip, PageTool, litLeaves, type BasketTier, type Kept, type OrderTier, WIDE, type BarStyle } from "@naturecare/ui";
 import { NotificationsPage } from "./Notifications";
@@ -293,7 +288,7 @@ function AppContent() {
     insets = useSafeAreaInsets(),
     root = useRef<React.ElementRef<typeof View> | null>(null),
     blurTarget = useRef<React.ElementRef<typeof View> | null>(null);
-  const { colors, s } = themes[prefs.theme];
+  const { colors } = themes[prefs.theme];
   const { width } = useWindowDimensions(), narrow = width <= 345, wide = width >= WIDE;
   const systemReducedMotion = useSystemReducedMotion();
   const motion = prefs.motion === "full" && !systemReducedMotion;
@@ -2410,15 +2405,14 @@ function AppContent() {
   };
   // The quiet note of a new tier stands over the foot of the page, and over a passing word that is there.
   const momentRoom = insets.bottom + (place ? NEWS_OVER_BAR : NEWS_OVER_EDGE) + (toast || away ? 74 : 0);
-  /** The page in the house of the design. A page that is not rebuilt yet stands in it with its old body. */
+  /** The page in the house of the design, with what stands at the end of its head on more than one of them. */
   const framed = () => {
     const bell = <PageTool key="bell" testID="notifications-button" icon="bell" label="الإشعارات" hint={unread ? unread + " غير مقروء" : undefined} count={unread || undefined} onPress={openBell}>
       <Animated.View testID="bell-indicator" style={{ transform: [{ rotate: shake.interpolate({ inputRange: [-1, 1], outputRange: ["-24deg", "24deg"] }) }] }}><Icon name="bell" size={24} color={place ? "#fff" : colors.primary} /></Animated.View>
     </PageTool>;
     const hub = <PageTool key="hub" testID="open-hub" icon="grid" label="كل الأقسام" onPress={() => navigate("hub")} />;
     const settings = <PageTool key="settings" testID="account-preferences" icon="sliders" label="تفضيلات الكابتن" onPress={() => navigate("preferences")} />;
-    if (drawsItself(screen)) return <HouseToolsProvider key={pageId} value={{ bell, hub, settings }}>{page}</HouseToolsProvider>;
-    return <OldPage key={pageId} bare={["telecom", "sale"].includes(screen)} title={pageNames[screen]} tools={screen === "account" ? [settings, bell, hub] : place ? [bell, hub] : undefined}>{page}</OldPage>;
+    return <HouseToolsProvider key={pageId} value={{ bell, hub, settings }}>{page}</HouseToolsProvider>;
   };
   return (
     <UiContext.Provider value={{ prefs: sunny ? { ...prefs, theme: "sun" } : prefs, motion, blurTarget, narrow }}>

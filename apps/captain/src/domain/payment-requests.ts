@@ -31,16 +31,11 @@ export interface PaymentRequestRow {
 export interface PaymentRequestsBalance { total: number; shipping: number; delivery: number; pending: number; pending_delivery?: number; pending_shipping?: number }
 export interface PaymentRequestsPage { tsa_primary?: string; tsa_link?: string; tsa_enabled?: boolean; tsa_online?: boolean; balance: PaymentRequestsBalance; rows: PaymentRequestRow[] }
 
-export const requestKinds: { key: RequestKind; label: string; hint: string; icon: string }[] = [
-  { key: "transfer", label: "تحويل للشركة", hint: "دفعة سدّدتها مما عليك", icon: "cash" },
-  { key: "expense", label: "مصاريف عمل", hint: "شيء اشتريته أو دفعته لإتمام العمل", icon: "receipt" },
-];
 export const transferMethods: { key: TransferMethod; label: string; hint: string; icon: string }[] = [
   { key: "cash", label: "نقدي", hint: "سلّمتها يداً بيد", icon: "cash" },
   { key: "postal", label: "حوالة بريدية", hint: "مع صورة الإيصال", icon: "receipt" },
   { key: "shamcash", label: "شام كاش", hint: "مع صورة الإشعار", icon: "wallet" },
 ];
-export const scopeLabels: Record<RequestScope, string> = { delivery: "رصيد التوصيل", shipping: "رصيد الشحن" };
 
 const states: Record<RequestStatus, { label: string; tone: RequestTone; text: string }> = {
   pending: { label: "قيد التأكيد", tone: "warning", text: "بانتظار موافقة الإدارة. لم يُخصم من رصيدك بعد." },
@@ -61,10 +56,6 @@ export function rowState(row: PaymentRequestRow) {
   };
   return requestState(row.status);
 }
-export const requestTabs: { key: "pending" | "all"; label: string }[] = [
-  { key: "pending", label: "قيد التأكيد" },
-  { key: "all", label: "كل الطلبات" },
-];
 
 const finite = (n: unknown) => n !== null && n !== undefined && n !== "" && typeof n !== "boolean" && Number.isFinite(Number(n));
 
@@ -174,12 +165,6 @@ export function submitPayload(id: string, d: RequestDraft, proofId: string | nul
     p_id: id, p_kind: d.kind, p_method: method, p_amount: parseAmount(d.amount),
     p_note: d.note.trim() || null, p_proof: proofNeed(d.kind, method) === "none" ? null : proofId, p_scope: d.scope,
   };
-}
-
-export const requestTitle = (r: Pick<PaymentRequestRow, "request_no" | "label">) => "#" + r.request_no + " · " + r.label;
-export const pendingRows = (rows: PaymentRequestRow[]) => rows.filter((r) => r.status === "pending");
-export function visibleRows(rows: PaymentRequestRow[], tab: "pending" | "all") {
-  return tab === "pending" ? pendingRows(rows) : rows;
 }
 
 /** After a submit: what happened, and that nothing moved yet. */

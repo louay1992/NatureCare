@@ -27,7 +27,6 @@ export interface SupplyRequestRecord {
   items: { product_id: string; name: string; qty: number; available: number; pending_qty: number; pending_orders: number; held_orders: number; short: number; incoming: number; urgent: boolean }[];
 }
 
-export const holdTag = "بحاجة إجراء توفر";
 export const requestStatus: Record<SupplyRequestSummary["status"], string> = {
   open: "أُرسل للإدارة", seen: "اطّلعت عليه الإدارة", fulfilled: "جُهّز", cancelled: "أُلغي",
 };
@@ -46,13 +45,6 @@ export function etaLabel(eta: string | null | undefined, now = Date.now()) {
   if (days <= 10) return `متوقع خلال ${days} أيام`;
   const d = new Date(at + 3 * 3_600_000);
   return `متوقع ${d.getUTCDate()}/${d.getUTCMonth() + 1}`;
-}
-
-/** One line for the card: «ينقص زيت ×1، ورد ×2». */
-export function holdSummary(hold: Pick<StockHold, "lines">, max = 2) {
-  const parts = hold.lines.slice(0, max).map((l) => `${l.name} ×${l.short}`);
-  const more = hold.lines.length - max;
-  return "ينقص " + parts.join("، ") + (more > 0 ? ` و${more} غيرها` : "");
 }
 
 /** What a line needs, in words: out of stock, or what is left after earlier orders. */

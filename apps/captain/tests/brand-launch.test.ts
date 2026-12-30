@@ -6,13 +6,6 @@ import { readFileSync } from "node:fs";
 
 const read = (file: string) => readFileSync(new URL(`../${file}`, import.meta.url), "utf8");
 
-test("the wrapper assembles by default and passes intro and once through", () => {
-  const logo = read("src/ui/AnimatedLogo.tsx");
-  assert.match(logo, /mode = "intro"/);
-  assert.doesNotMatch(logo, /ring\?: string/);
-  assert.match(logo, /intro=\{intro\} once=\{once\}/);
-});
-
 test("the opening flower is played once, hides nothing from his finger, and ends at once when something of his own comes", () => {
   const opening = read("src/ui/Opening.tsx");
   assert.match(opening, /useState<"bloom" \| "land" \| "gone">\(\(\) => \(played \? "gone" : "bloom"\)\)/);

@@ -4,7 +4,7 @@
 import React, { useMemo, useState } from "react";
 import { Animated, View, useWindowDimensions } from "react-native";
 import type { EdgeInsets } from "react-native-safe-area-context";
-import { BAR_ROOM, LeafBar, LeafGround, LeafRail, PageStack, PaperPage, RAIL_ROOM, WIDE, gutter, useLetters, usePageFrame, type BarStyle, type BarTab, type Frame, type GroundTone, type Kept } from "@naturecare/ui";
+import { BAR_ROOM, LeafBar, LeafGround, LeafRail, PageStack, RAIL_ROOM, WIDE, gutter, useLetters, type BarStyle, type BarTab, type Frame, type GroundTone, type Kept } from "@naturecare/ui";
 import { steppedBack, useWindowOver } from "./Sheet";
 import { useTheme } from "./base";
 
@@ -63,9 +63,3 @@ export type HouseTools = { bell: React.ReactNode; hub: React.ReactNode; settings
 const Tools = React.createContext<HouseTools>({ bell: null, hub: null, settings: null });
 export const HouseToolsProvider = Tools.Provider;
 export const useHouseTools = () => React.useContext(Tools);
-/** A page whose body is still the old one: it stands in the new house, under the new head. None may be left when the work is done. */
-export function OldPage({ bare, title, tools, strip, children }: { bare?: boolean; title: string; tools?: React.ReactNode; strip?: React.ReactNode; children: React.ReactNode }) {
-  const { colors } = useTheme(), frame = usePageFrame();
-  if (bare) return <View style={{ flex: 1, backgroundColor: colors.bg, paddingTop: frame.top, paddingBottom: frame.bottom }}>{children}</View>;
-  return <PaperPage title={title} titleTestID="page-title" tools={tools} strip={strip}><View style={{ flex: 1, width: "100%", maxWidth: 760, alignSelf: "center", paddingBottom: frame.bar ? 0 : frame.bottom }}>{children}</View></PaperPage>;
-}

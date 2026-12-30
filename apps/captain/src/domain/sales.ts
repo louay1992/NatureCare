@@ -82,9 +82,6 @@ export function profitDays(by: SalesSummary["by_day"], days: number, now = Date.
   });
 }
 
-/** After a failed sending: with no answer the sale may stand on the server, so it is asked again by the same number and nothing in it may change. */
-export const saleOutcome = (error: unknown, noAnswer: (error: unknown) => boolean): "lost" | "refused" => (noAnswer(error) ? "lost" : "refused");
-
 export type CartNote = {
   id: string; title: string;
   /** A price that moved: what it was and what it is now. */ from?: number; to?: number;

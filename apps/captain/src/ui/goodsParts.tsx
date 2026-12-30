@@ -7,7 +7,7 @@ import { GoodsKind, L, LeafButton, LeafIcon, PageScroll, PaperPage, Section, Ske
 import { kinds } from "../domain/goods";
 import { categoryKey, type StockCategory } from "../domain/stock";
 import { useAnimatedValue } from "./animation";
-import { familyPicture } from "./FieldKit";
+import { familyPicture } from "./familyPicture";
 import { Win } from "./InnerPage";
 import type { Refresh } from "./motion";
 import { Empty, UiContext, useMotion } from "./primitives";

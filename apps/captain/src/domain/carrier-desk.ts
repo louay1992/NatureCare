@@ -2,12 +2,11 @@
 // payment stood against what was due, and what is left before one can be recorded. Amounts come from the server's answers; the checks are
 // those of carrier-accounts.ts, and the server checks again.
 import { carrierStateLook, lineFee, type CarrierDue, type CarrierFlagged, type CarrierOrder, type CarrierOverview, type CarrierPayment, type CarrierStatementDoc, type DraftCheck, type DraftLine } from "./carrier-accounts.ts";
-import { countAr, ORDERS, type CountForms } from "./arabic.ts";
+import { countAr, ORDERS } from "./arabic.ts";
 import { damascusDay } from "./operations34.ts";
 import { DAYS, PARCELS, dayWords, stageWord, type Dues } from "./shipping-desk.ts";
 import type { Order } from "./types";
 
-export const PAYMENTS: CountForms = { one: "دفعة واحدة", two: "دفعتان", few: "دفعات", many: "دفعة" };
 /** «الأمل للشحن» → «الأمل»: how he calls it. */
 export const shortCompany = (name: string) => name.trim().split(/\s+/)[0];
 

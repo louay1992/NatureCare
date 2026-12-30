@@ -1,11 +1,11 @@
 // «رنين الطلب السريع»: whether this phone will ring for a fast order, what is wrong when it will not, and the tone he hears. He tries it here
 // with the phone locked, before the first real order.
-import React, { useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { Modal, View } from "react-native";
 import { Chip, Ground, L, Landing, LeafButton, LeafPage, PageScroll, PaperPage, Row, Rows, Section, ToastLayer, useLeaf, useToast } from "@naturecare/ui";
 import { RingLeaf } from "@naturecare/ui/src/RingLeaf";
 import { countAr } from "../domain/arabic";
-import { entry, ringRows, type RingFix, type RingRow } from "../domain/ring";
+import { ringRows, type RingFix, type RingRow } from "../domain/ring";
 import { ago } from "../domain/stand";
 import { ring, useRing, useRingReady, type RingChoices } from "../services/ring";
 import { Empty, Sheet } from "./primitives";
@@ -13,15 +13,6 @@ import { Empty, Sheet } from "./primitives";
 const TONES: { id: RingChoices["tone"]; label: string }[] = [{ id: "bloom", label: "تفتّح" }, { id: "bell", label: "جرس" }, { id: "beat", label: "نبض قوي" }];
 const WAIT = 6000;
 const SECONDS = { one: "ثانية واحدة", two: "ثانيتين", few: "ثوانٍ", many: "ثانية" };
-
-/** Leads to the page from wherever he turns the fast orders on, and says whether the phone rings. */
-export function RingEntry({ onPress, badOnly = false, testID = "ring-entry" }: { onPress: () => void; /** Only when the phone will not ring. */ badOnly?: boolean; testID?: string }) {
-  const { ready } = useRingReady();
-  if (!ready) return null;
-  const e = entry(ready);
-  if (badOnly && e.state !== "stop") return null;
-  return <Landing><Row testID={testID} icon="bell" tone={e.state === "stop" ? "bad" : e.state === "warn" ? "warn" : undefined} title={e.title} note={e.detail} onPress={onPress} /></Landing>;
-}
 
 const mark = { ok: { icon: "check" }, warn: { icon: "unavailable", tone: "warn" }, stop: { icon: "unavailable", tone: "warn" }, look: { icon: "eye", tone: "plain" } } as const;
 

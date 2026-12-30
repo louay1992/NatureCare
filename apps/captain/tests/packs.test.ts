@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  packAfter, packBlock, packDone, packLimit, packPairs, packPreview, pairRow, sachetLine, sachetMark, sachetsWord, saleOpensBox, validPack, type PackState,
+packAfter, packBlock, packDone, packLimit, packPairs, packPreview, pairRow, sachetLine, sachetsWord, saleOpensBox, validPack, type PackState
 } from "../src/domain/packs.ts";
 import { movementNote, movementTitle, type StockMovement, type StockRow } from "../src/domain/stock.ts";
 
@@ -110,5 +110,4 @@ test("an order line names a sachet with the size of its box, and nothing for any
   assert.equal(sachetLine({}), "", "an older read without the fields");
   assert.equal(sachetLine(undefined), "");
   assert.equal(sachetLine({ pack_of: "box", pack_size: 1 }), "", "a box holds two sachets at least");
-  assert.deepEqual([sachetMark({ pack_of: "box", pack_size: 10 }), sachetMark({ pack_of: null })], [" (ظرف)", ""]);
 });

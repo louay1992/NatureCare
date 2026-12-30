@@ -1,7 +1,7 @@
 // Telling the customer about the shipment: a message he chooses and may change, opened in WhatsApp to his number, and the notice IMAGE
 // through the system share sheet (expo-sharing), because a WhatsApp link cannot attach an image. The image is read from the private bucket
 // with a short signed URL and downloaded to a cache file first. A failure is said where it happened, with the way on.
-import React, { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Image, Linking, Platform, View } from "react-native";
 import { Chip, Field, L, LeafButton, Note, SkeletonBlock, SkeletonRegion, leaf, useLeaf } from "@naturecare/ui";
 import * as Sharing from "expo-sharing";
@@ -9,20 +9,9 @@ import * as FileSystem from "expo-file-system/legacy";
 import { buzz } from "./ShippingKit";
 import { ShippingWindow } from "./ShippingParts";
 import { sharedNoticeName } from "../domain/shipping-flow";
-import { whatsappNoticeLink, type ShippingCompany } from "../domain/shipping";
 import type { ParcelMessage } from "../domain/shipping-parcel";
 import type { ShippingReceipt } from "../domain/shipping-stock";
 import type { Order } from "../domain/types";
-
-type NoticeOrder = Pick<Order, "customer_name" | "customer_phone" | "order_no" | "waybill_no">;
-export type ShareContext = { order: NoticeOrder; company?: Pick<ShippingCompany, "name" | "tracking_url"> | null; country?: string };
-
-/** The wa.me link with the shipment details, or null without a usable phone. */
-export const noticeWhatsApp = (c: ShareContext) =>
-  whatsappNoticeLink(c.order, null, { company: c.company?.name, trackingTemplate: c.company?.tracking_url, country: c.country });
-/** The wa.me link of the pickup reminder (the captain's template, default from the domain). */
-export const reminderWhatsApp = (c: ShareContext & { template?: string | null; days?: number }) =>
-  whatsappNoticeLink(c.order, null, { purpose: "pickup_reminder", template: c.template, days: c.days, company: c.company?.name, trackingTemplate: c.company?.tracking_url, country: c.country });
 
 const NO_PHONE = "لا يوجد رقم هاتف صالح للزبون في هذا الطلب.";
 
@@ -66,7 +55,6 @@ export function useShareRun() {
   }
   return { busy, error, run };
 }
-
 
 /** «رسالة واتساب»: he starts from a ready message, may change it, and sends it himself in WhatsApp. */
 export function MessageWindow({ who, phone, messages, first, amountHidden, onShareImage, sharing, shareError, onOpened, onClose, linkOf }: {

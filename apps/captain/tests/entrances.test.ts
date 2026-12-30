@@ -13,8 +13,6 @@ import { endsReadable, nothing, staysAway, text, type Kit, type Scene } from "..
 const captain = "apps/captain/src/ui/";
 /** Reviewed: file, the function, the value, how many plays, and why it may stay plain. */
 const reviewed: Reviewed[] = [
-  [captain + "AnimatedLogo.tsx", "DeliveryTrail", "x", 1, "decoration: the short gold trail in a loop under the waiting logo, out of reach of touch"],
-  [captain + "OrderLens.tsx", "Choice", "check", 1, "a mark that follows a state; the row's own colour and words say it too"],
   [captain + "SettingBlocks.tsx", "Motion", "at", 1, "a trial he asks for: the bag crosses the row and comes back; lost, it stands where it was, beside «جرّبها»"],
   [captain + "ShippingCamera.tsx", "ShippingCamera", "flash", 1, "decoration: the white flash of a photo"],
   [captain + "ShippingSwitcher.tsx", "DirectionalSwap", "v", 1, "read from its first frame: it starts at 0.88"],
@@ -32,7 +30,7 @@ test("nothing enters through Reanimated's `entering`", () => {
 test("an entrance written by hand lands through the kit's landRun", () => {
   assert.deepEqual(unreviewed(all, reviewed), [], "hand it to landRun; only what carries no result, error, instruction or button may join the reviewed list, with its reason");
   assert.deepEqual(stale(all, reviewed), [], "the reviewed list says what is really there");
-  assert.ok(all.filter((one) => one.landed).length >= 15, "and the scan really sees them");
+  assert.ok(all.filter((one) => one.landed).length >= 10, "and the scan really sees them: most of them are the kit's own now");
   // One reason above rests on the code itself.
   const read = (file: string) => readFileSync(path.join(import.meta.dirname, "../src/ui", file), "utf8");
   assert.match(read("primitives.tsx"), /const deadline = setTimeout\(settle, duration \+ 120\);/);
@@ -40,7 +38,6 @@ test("an entrance written by hand lands through the kit's landRun", () => {
 
 /** Reviewed: file, the function, what tells the end, how many callbacks, and why it may stay plain. */
 const ends: Reviewed[] = [
-  [captain + "OrderLens.tsx", "ArrangeRow", "withSpring", 2, "a row let go in the list: awaitDrop delivers the drop at a deadline of its own"],
   [captain + "Reorder.tsx", "OneRow", "withSpring", 2, "a row let go in the list: awaitDrop delivers the drop at a deadline of its own"],
   [captain + "primitives.tsx", "Motion", "start", 1, "has its own deadline (duration + 120 ms) and settles when the app comes back"],
 ];
@@ -50,7 +47,6 @@ test("what waits for an animation's end lands through the kit", () => {
   assert.deepEqual(stale(waiting, ends), [], "the reviewed list says what is really there");
   assert.ok(endsIn(["packages/naturecare-ui/src"]).some((one) => one.landed), "and the scan really sees them: the kit's own are the ones left");
   // The reasons above that rest on the code itself (Motion's deadline is read above).
-  assert.match(code("OrderLens.tsx"), /if \(motion\) scheduleOnRN\(awaitDrop, \{ from, to \}\);\n\s*if \(to === from\) \{/, "every release, before either spring starts");
   assert.match(code("Reorder.tsx"), /if \(motion\) scheduleOnRN\(awaitDrop, \{ from, to \}\);\n\s*if \(to === from\) \{/, "every release, before either spring starts");
 });
 
@@ -67,10 +63,6 @@ const scenes: Scene[] = [
     } },
   { name: "every sheet and its foot (Sheet)", reads: ["نص النافذة", "حفظ"],
     starts: (p, h) => p.show(h(p.use<Kit>(captain + "primitives").Sheet as never, { title: "نافذة", onClose: nothing, footer: text(p, "حفظ") } as never, text(p, "نص النافذة"))) },
-  { name: "an order's menu (LongPressMenu)", beside: ["order", "طلب"], reads: ["context-menu", "اتصال"],
-    starts: (p, h) => { p.show(h(p.use<Kit>(captain + "motion").LongPressMenu as never, { title: "الطلب", actions: [{ label: "اتصال", icon: "phone", onPress: nothing }] } as never, ((open: () => void) => h(p.native.Pressable as never, { testID: "order", onPress: open } as never, "طلب")) as never)); p.press("order"); } },
-  { name: "the stage of a shipment (ShippingBadge)", reads: ["تم التسليم"],
-    starts: (p, h) => { const at = (stage: string) => h(p.use<Kit>(captain + "ShippingBadge").ShippingBadge as never, { stage } as never); p.show(at("in_transit")); p.render(at("delivered_by_carrier")); } },
 ];
 /** Read from the build's environment, which a test has not. */
 const stands = { "apps/captain/src/ui/useShamAccount.ts": { useShamAccount: () => ({ account: null, waiting: false }) }, "apps/captain/src/services/config.ts": { config: {}, isTestApp: false }, "apps/captain/src/services/branding.tsx": { useBranding: () => ({}) } };
