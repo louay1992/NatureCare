@@ -16,9 +16,9 @@ import Animated, { Easing as REasing, cancelAnimation, useAnimatedProps, useAnim
 import { scheduleOnRN } from "react-native-worklets";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import Svg, { Circle } from "react-native-svg";
-import * as Haptics from "expo-haptics";
 import { Button, FlexSwitch, Icon, Sheet, StatusBadge, Text, UiContext, useMotion, useTheme } from "./primitives";
 import { useAnimatedValue } from "./animation";
+import { useTick } from "./tick";
 import {
   applyLens, defaultLenses, lensLabels, planBadge, planTime, sortChoices, toHindi,
   type Lens, type LensContext, type LensKey, type SortKey,
@@ -28,13 +28,6 @@ import type { Order } from "../domain/types";
 const native = Platform.OS !== "web";
 const RingCircle = Animated.createAnimatedComponent(Circle);
 
-function useTick() {
-  const { prefs } = React.useContext(UiContext);
-  return (kind: "select" | "success" = "select") => {
-    if (!prefs.haptics || !native) return;
-    void (kind === "success" ? Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success) : Haptics.selectionAsync()).catch(() => {});
-  };
-}
 
 /** The plan badge on a card in delivery: «المزة · ٤:١٥ م»; late turns it amber with «متأخر ٢٠ د». */
 export function PlanBadge({ order, now, onPress }: { order: Pick<Order, "captain_note" | "captain_eta">; now?: number; onPress?: () => void }) {

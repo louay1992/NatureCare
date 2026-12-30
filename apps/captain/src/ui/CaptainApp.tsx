@@ -84,6 +84,7 @@ import { LayoutOptions } from "./OrderLayout";
 import { OrderCard } from "./OrderCard";
 import { BasketBubble } from "./BasketBubble";
 import { AreaOrderSheet } from "./AreaOrderSheet";
+import { useDay, type DayWindow } from "./useDay";
 import { ArrangeHint, ArrangePanel, HoldToArrange, LensSheet, PlanSheet, type ArrangeItem } from "./OrderLens";
 import {
   applyLens, isDefaultLens, lensKeyOf, lensLabels, orderBy, parseIdList, parseLenses, parseManual, planBadge, serializeLenses, serializeManual,
@@ -102,7 +103,6 @@ import { NotificationsPanel, notificationUnread } from "./Notifications";
 import { StockInvoices } from "./StockInvoices";
 import { StockTransfers } from "./StockTransfers";
 import { PeerTransfers } from "./PeerTransfers";
-import { Dashboard } from "./Dashboard";
 import { Basket } from "./Basket";
 import { DeliveryConfirm } from "./DeliveryConfirm";
 import { ShippingSheet } from "./ShippingSheet";
@@ -121,14 +121,14 @@ import { opTitles } from "../domain/shipping-flow";
 import { findReassignableOrders, markReminded, remindedToday } from "../domain/shipping-match";
 import { ApkUpdate } from "./ApkUpdate";
 import { PreviewTools } from "./PreviewTools";
-import { HandoffForm, IncomingHandoffs } from "./Handoff";
+import { HandoffForm } from "./Handoff";
 import { EditItemsForm } from "./EditItems";
 import { StockHoldPanel } from "./StockHold";
 import { SupplyScreen } from "./Supply";
 import { holdsByOrder, type StockHold } from "../domain/supply";
 import { ExchangeTasks } from "./ExchangeTasks";
 import { clearedOrders, pickupCount, pickupList, waitByOrder } from "../domain/wait-supply";
-import { PickupListView, WaitFollowEntry, WaitPanel } from "./WaitSupply";
+import { PickupListView, WaitPanel } from "./WaitSupply";
 import {ClubRewards} from "./ClubRewards";
 import { InvestDepositsScreen } from "./InvestDeposits";
 import { PaymentRequestsScreen } from "./PaymentRequests";
@@ -181,6 +181,7 @@ import {
   awaitingPayment,
   cashDue,
   cardTime,
+  whatsapp,
 } from "../domain/model";
 import { countAr, ORDERS, PIECES } from "../domain/arabic";
 import { pickingRows, pickingCount, markPrepared } from "../domain/picking";
@@ -219,8 +220,12 @@ type Screen =
   | "incentive-orders"
   | "shipping-accounts"
   | "supply";
+/** The moment of a press. */
+const stamp = () => Date.now();
 type Overlay =
   | { kind: "pocket"; order?: undefined; priceMode?: undefined }
+  // The windows of the captain's day (./useDay): the order's menu, how a sum was made, the bags, the fast delivery.
+  | { kind: "day"; day: DayWindow; order?: undefined; priceMode?: undefined }
   | { kind: "door" | "call-result"; order: Order; priceMode?: undefined; fromDetails?:boolean }
   | { kind: "profile" }
   | { kind: "my-sales" }
@@ -597,7 +602,7 @@ function AppContent() {
       if (isDue(f, now) && !announced.current.has(key)) {
         announced.current.add(key);
         const o = data?.orders.find((x) => x.id === f.order_id);
-        if (o) queueMicrotask(() => setToast({ text: f.kind === "call" ? `حان الاتصال بالطلب #${o.order_no}` : `الطلب المؤجل #${o.order_no} يحتاج إجراءك`, error: false }));
+        if (o) queueMicrotask(() => setToast({ text: f.kind === "call" ? `حان الاتصال: ${o.customer_name}، الطلب ${o.order_no}` : `حان موعد الطلب المؤجل ${o.order_no}، ${o.customer_name}`, error: false }));
       }
     }
   }, [ops?.followups, now, data?.orders]);
@@ -785,7 +790,7 @@ function AppContent() {
   function dialOrder(o:Order){
     const phone=phoneTarget(o.customer_phone);
     if(!phone||!data){show("راجع رقم الزبون قبل الاتصال",true);return;}
-    const ticket={owner:data.owner,epoch:model.accountEpoch,id:o.id,when:Date.now(),left:false,phone};
+    const ticket={owner:data.owner,epoch:model.accountEpoch,id:o.id,when:stamp(),left:false,phone};
     callTicket.current=canReviewCall(o,data.captain.id,0)?ticket:null;
     void Linking.openURL("tel:"+phone).catch(()=>{
       if(callTicket.current===ticket)callTicket.current=null;
@@ -881,7 +886,7 @@ function AppContent() {
   };
   const stepBackNow = useRef(stepBack);
   useEffect(() => { stepBackNow.current = stepBack; });
-  const day = dayCount(work, { closedAt: roundClosed.at, postponed: (o) => isPostponedAway(byOrder.get(o.id), now), now });
+  const count = dayCount(work, { closedAt: roundClosed.at, postponed: (o) => isPostponedAway(byOrder.get(o.id), now), now });
   const headBack = useCallback(() => { stepBackNow.current(); }, []);
   // A place of the bar, and a page he comes back to, stand where he left them. A page he opens begins at its top.
   const [places] = useState(() => new Map<string, number>());
@@ -1721,6 +1726,24 @@ function AppContent() {
           icon="boxes" outline onPress={() => setOverlay({ kind: "pickup" })} />}
     </View>
   );
+  const openDay = (day: DayWindow | null) => setOverlay(day ? { kind: "day", day } : null);
+  const toOrders = (to: OrderFilter) => { setOverlay(null); setQuery(""); setFilter(to); setLimit(100); navigate("orders"); };
+  const day = useDay({
+    data: data ?? undefined, work, prefs, now, readonly: model.readonly, busy: model.busy, changing: changingOrder ?? "", currency, showShip, closedAt: roundClosed.at, live: screen === "home" || overlay?.kind === "day" || deliveryVisible,
+    replies: customerReplies || undefined, followups: byOrder, revisions: revByOrder, holds: holdByOrder, waits: waitOrders, decisions: decByOrder, ready: readyOrders, products: pickupCount(pickup), deposits: invest.open, shipping: showShip ? shippingNeedsYou : 0, areas: areaById,
+    packing: { prepared: model.prepared, save: model.savePrepared, draft: model.packingDraft, setDraft: model.setPackingDraft, draftError: model.draftError, apply: model.applyPackingDraft },
+    open: openDay, savePrefs: (patch) => model.savePreferences(patch).catch((e) => { show((e as Error).message, true); throw e; }), refresh: refreshControl, say: show,
+    go: {
+      details: (order) => setOverlay({ kind: "details", order }), customer: (order) => setOverlay({ kind: "door", order }), status: (order) => setOverlay({ kind: "status", order }), plan: (order) => setOverlay({ kind: "plan", order, start: false }),
+      give: (order) => setOverlay({ kind: "handoff", order }), edit: (order) => setOverlay({ kind: "edit", order }), receipt: (order) => setOverlay({ kind: "receipt", order }), ops: (kind, order) => setOverlay({ kind, order }),
+      payment: (order, kind) => setOverlay(kind === "confirm" ? { kind: "payment", order } : { kind: "payment-method", order }), hold: (order) => setOverlay({ kind: "hold", order, hold: holdByOrder.get(order.id) }), wait: (order) => setOverlay({ kind: "wait", order }),
+      dial: dialOrder, whatsapp: (o) => void Linking.openURL(whatsapp(o, data?.captain.name || "", business, currency, data?.settings.phone_country || "963")).catch(() => show("تعذّر فتح واتساب", true)),
+      resume: (o) => void resume(o), start: (o) => changeStatus(o, "in_delivery"), restore: (o) => changeStatus(o, "assigned"),
+      decide: (h, accept) => quiet(() => api.decideHandoff(h.id, accept), accept ? `الطلب ${h.order_no} صار في طلباتك` : `أعدت الطلب ${h.order_no} إلى ${h.from}`), orders: (to) => toOrders(to as OrderFilter),
+      page: (to) => (to === "supply" ? openSupply("home") : navigate(to)), peers: () => openPeer(), count: () => navigate("round"), past: () => navigate("round"), pickup: () => setOverlay({ kind: "pickup" }), returns: () => toOrders("returned"),
+      shipping: () => { chooseMode("shipping"); navigate("orders"); }, again: () => { void refreshControl.onRefresh?.(); },
+    },
+  });
   let page: React.ReactNode = null;
   if (data) {
     const renderStop=(item:Order,joined?:"last"|"middle",lead=false)=>(
@@ -1766,57 +1789,7 @@ function AppContent() {
             />
     );
     if (screen === "home") {
-      page = (
-        <Dashboard onRapidChange={setRapid} onRing={() => navigate("ring")} roundClosedAt={roundClosed.at} onRound={() => navigate("round")}
-          dueCall={o=>isDue(byOrder.get(o.id)?.call,now)}
-          postponed={o=>!!byOrder.get(o.id)?.postpone}
-          hasCall={o=>!!byOrder.get(o.id)?.call||isDue(byOrder.get(o.id)?.postpone,now)}
-          hasBlock={o=>holdByOrder.has(o.id)||waitOrders.has(o.id)||unseen(revByOrder.get(o.id))}
-          renderStop={renderStop} replies={customerReplies||undefined} readonly={model.readonly} areas={ops?.areas} provinces={ops?.provinces}
-          onSale={()=>navigate("sale")} separateShipping={showShip}
-          followups={followSummary}
-          onFollowups={(f) => { setQuery(""); setFilter(f); setLimit(100); navigate("orders"); }}
-          data={data}
-          remaining={remaining}
-          preparationTotal={preparationTotal}
-          hideBalance={prefs.hideBalance}
-          refresh={refreshControl}
-          onOrders={(status) => {
-            setQuery("");
-            setFilter(status);
-            setLimit(100);
-            navigate("orders");
-          }}
-          onAccount={() => navigate("account")}
-          onStock={(f) => {
-            navigate("stock");
-            setStockFilter(f);
-          }}
-          onBasket={openBasket}
-          onOrder={(order) => setOverlay({ kind: "details", order })}
-          onAction={(order, to) => changeStatus(order, to)}
-          top={
-            <>
-              {!!data.exchangeAttention && <WorkAction label={"مهام تبديل بانتظارك (" + data.exchangeAttention + ")"} icon="swap" onPress={() => navigate("exchanges")} testID="home-exchanges"/>}
-              {!!data.peerAttention && <WorkAction label={`عمليات بانتظارك (${data.peerAttention})`} icon="inbox" onPress={() => openPeer()}/>}
-              <WaitFollowEntry orders={waitOrders.size} products={pickupCount(pickup)} ready={readyOrders.size} onPress={() => setOverlay({ kind: "pickup" })} />
-              <IncomingHandoffs
-                items={data.workbench?.incoming || []}
-                currency={currency}
-                busy={model.busy || model.readonly}
-                onDecide={(h, accept) =>
-                  void quiet(() => api.decideHandoff(h.id, accept), accept ? `قبلت الطلب #${h.order_no}؛ صار في طلباتك` : "رفضت الإسناد")
-                }
-              />
-              {!!data.withdrawals?.open.length &&
-                <WorkAction label={`طلبات القبض معك (${data.withdrawals.open.length})`} icon="cash" onPress={() => navigate("withdrawals")}/>}
-              {/* Cash to collect for a wallet: the opposite direction of a pickup, so its own mark and words. */}
-              {invest.open > 0 &&
-                <WorkAction label={`إيداعات محفظة بانتظار استلامك (${invest.open})`} icon="walletin" onPress={() => navigate("invest-deposits")} testID="home-invest-deposits"/>}
-            </>
-          }
-        />
-      );
+      page = day.home();
     } else if (screen === "orders" && arrange) {
       page = renderArrange();
     } else if (screen === "orders" && ordersMode === "shipping") {
@@ -2824,6 +2797,7 @@ function AppContent() {
   }
   function renderOverlay() {
     if (!data || !overlay) return null;
+    if (overlay.kind === "day") return day.window(overlay.day);
     if (overlay.kind==="profile")return <Sheet title="الملف الشخصي" onClose={()=>setOverlay(null)}>
       <Card style={s.row} testID="profile-identity">
         <KitLogo size={48} once="captain-card" image={brandSource} label={"شعار "+business}/>
@@ -2833,7 +2807,7 @@ function AppContent() {
       <Text style={s.muted}>{appVersion} · توقيت دمشق</Text>
     </Sheet>;
     if (overlay.kind === "pocket") return <Pocket orders={work.filter((o) => !isPrivate(o))} haptics={prefs.haptics} sale={prefs.navPlus ? { count: cart.length } : null}
-      current={undefined} area={(o) => (o.area_id ? areaById.get(o.area_id)?.name : null)} money={(n) => (prefs.hideBalance ? "••••" : money(n, currency))}
+      current={day.route.lead?.id} area={(o) => (o.area_id ? areaById.get(o.area_id)?.name : null)} money={(n) => (prefs.hideBalance ? "••••" : money(n, currency))}
       signals={(o) => ({ stopped: pausedOrder(customerReplies?.[o.id]), held: holdByOrder.has(o.id) || !!waitOrders.get(o.id)?.length, changed: unseen(revByOrder.get(o.id)) })}
       onCustomer={(o) => setOverlay({ kind: "door", order: o })} onOrder={(o) => setOverlay({ kind: "details", order: o })} onReceipt={(o) => setOverlay({ kind: "receipt", order: o })}
       onSale={() => { setOverlay(null); navigate("sale"); }} onSections={() => { setOverlay(null); navigate("hub"); }} onClose={() => setOverlay(null)} />;
@@ -3316,7 +3290,7 @@ function AppContent() {
                 <Shell id={pageId} place={place} kind={arranging || seen.kind === "back" ? (arranging ? "forward" : "back") : seen.kind} order={placeOrder(myTabs)}
                   tabs={myTabs.map((id) => ({ key: id, label: tabCatalog[id].label, icon: tabCatalog[id].icon, count: badgeFor(id) || undefined, testID: "tab-" + id }))}
                   active={active} onTab={(id) => navigate(id as Screen)} bar={prefs.navStyle === "orb" ? "orb" : prefs.navStyle === "compact" ? "compact" : "classic"}
-                  flower={{ lit: litLeaves(day.delivered, day.all), ...day, cart: cart.length, onPress: () => setOverlay({ kind: "pocket" }) }}
+                  flower={{ lit: litLeaves(count.delivered, count.all), ...count, cart: cart.length, onPress: () => setOverlay({ kind: "pocket" }) }}
                   back={headBack} backLabel={backLabelTo(before)} kept={kept} insets={{ ...insets, left: 0, right: 0 }}
                   strip={!model.opening && (model.readonly || model.error) ? (
                     <NetStrip testID="net-strip" title={model.readonly ? "بلا اتصال" : model.error} note={netNote} action="أعد المحاولة" tone={model.readonly ? "wait" : "bad"} icon={model.readonly ? "clock" : "info"} busy={refreshing} onRetry={() => void refreshData()} />

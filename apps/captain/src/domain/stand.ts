@@ -91,14 +91,14 @@ export function etaWord(o: Pick<Order, "captain_eta">, now: number) {
   return !at || at - now > 15 * 60_000 ? "" : `${at < now ? "فات موعده" : "اقترب موعده"} ${clock(at)}`;
 }
 
-export type Line = { key: string; icon: string; text: string; tone?: "warn" | "quiet" | "bad" | "info" };
+export type Line = { key: string; icon: string; text: string; tone?: "warn" | "quiet" | "bad" | "info"; /** The part of the words that no longer holds, to be struck through. */ was?: string };
 /** What changed on the order since he last looked, in one line. */
 export function changeLine(o: Order, known: Known, money: (n: number) => string): Line | null {
   const now = known.now ?? Date.now(), it = known.revision;
   if (!it || !unseen(it)) return null;
   const at = it.latest?.at, since = at ? ago(at, now) : "", total = it.changes.find((c) => c.field === "total"), before = typeof total?.before === "number" ? total.before : null;
   const say = (text: string, sep = " ") => ({ key: "revision", icon: "edit", text: since ? text + sep + since : text });
-  if (before !== null && before !== Number(o.total)) return known.hidden ? say("تغيّر المبلغ") : say("كان " + money(before), "، ");
+  if (before !== null && before !== Number(o.total)) return known.hidden ? say("تغيّر المبلغ") : { ...say("كان " + money(before), "، "), was: money(before) };
   const has = (...fields: string[]) => it.changes.some((c) => fields.includes(c.field));
   return say(has("address", "map_url", "area", "province") ? "تغيّر العنوان" : has("items") ? "تغيّرت المنتجات" : has("delivery_fee") ? "تغيّرت الأجرة" : "تغيّر الطلب");
 }

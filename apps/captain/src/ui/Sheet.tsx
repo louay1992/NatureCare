@@ -1,11 +1,11 @@
 // The window that rises from the foot of the screen (the approved design): one white sheet, edge to edge, that follows the finger when its head
 // is pulled down. The page it covers steps back a little behind it. `edge="details"` is not a window but a page of its own, in from the side.
-import React, { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
+import React, { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { Animated, Easing, Keyboard, KeyboardAvoidingView, PanResponder, Platform, Pressable, StyleSheet, View, useWindowDimensions } from "react-native";
 import Reanimated, { LinearTransition } from "react-native-reanimated";
 import { LinearGradient } from "expo-linear-gradient";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { RoundButton, SHEET, alpha, landRun, springOf } from "@naturecare/ui";
+import { PageFrameProvider, RoundButton, SHEET, alpha, landRun, springOf } from "@naturecare/ui";
 import { claimsSheetDrag, fingerTrail, grabbedOffset, pullSpeed, sheetLeave, sheetLetGo, sheetPull } from "@naturecare/ui/src/sheetDrag";
 import { settled } from "@naturecare/ui/src/leaf/spring";
 import { useAnimatedValue } from "./animation";
@@ -60,8 +60,8 @@ export function Sheet({ title, detail, ownFrame = false, children, onClose, clos
   steady?: boolean;
   /** A full scrolling task supplies its own header, scroller and action bar. */
   ownFrame?: boolean;
-  /** "details": a page of its own, in from the side. */
-  edge?: boolean | "details";
+  /** "details": a page of its own, in from the side. "leaf": the same, and it draws its own head and ground with the kit's LeafPage or PaperPage. */
+  edge?: boolean | "details" | "leaf";
   outlineClose?: boolean;
   headerTools?: React.ReactNode;
   /** The scrolling body, for a sheet that brings a section into view. */
@@ -70,7 +70,7 @@ export function Sheet({ title, detail, ownFrame = false, children, onClose, clos
   footer?: React.ReactNode;
 }) {
   const { s, colors, side } = useTheme();
-  const motion = useMotion(), page = edge === "details";
+  const motion = useMotion(), page = edge === "details" || edge === "leaf";
   const closing = useRef(false), panel = useRef<React.ElementRef<typeof View>>(null);
   const { height, width } = useWindowDimensions(), insets = useSafeAreaInsets();
   /** 1 open, 0 away. */
@@ -160,8 +160,8 @@ export function Sheet({ title, detail, ownFrame = false, children, onClose, clos
     if (holdClose?.()) return;
     closeNow();
   };
-  const latestClose = useRef(closeNow);
-  useEffect(() => { latestClose.current = closeNow; });
+  const latestClose = useRef(closeNow), latestAsk = useRef(close);
+  useEffect(() => { latestClose.current = closeNow; latestAsk.current = close; });
   useEffect(() => {
     if (!closeRef) return;
     closeRef.current = () => latestClose.current();
@@ -219,7 +219,9 @@ export function Sheet({ title, detail, ownFrame = false, children, onClose, clos
       <RoundButton icon="x" label={closeLabel} onPress={close} disabled={closeDisabled} style={{ marginHorizontal: -2 }} />
     </View>
   );
-  const body = ownFrame ? <View style={{ height: panelHeight, paddingTop: page ? insets.top : 0, paddingBottom: insets.bottom }}>{children}</View> : (
+  // A page that draws itself asks the frame for its way back and the phone's edges, as every page of the shell does.
+  const pageFrame = useMemo(() => ({ top: insets.top, bottom: insets.bottom, root: false, bar: false, back: () => latestAsk.current(), backLabel: closeLabel === "إغلاق" ? "رجوع" : closeLabel }), [insets.top, insets.bottom, closeLabel]);
+  const body = edge === "leaf" ? <View style={{ height: panelHeight }}><PageFrameProvider value={pageFrame}>{children}</PageFrameProvider></View> : ownFrame ? <View style={{ height: panelHeight, paddingTop: page ? insets.top : 0, paddingBottom: insets.bottom }}>{children}</View> : (
     <>
       {head}
       {/* The list and the footer carry their own moves over the same 200ms as the frame, so when the sheet changes

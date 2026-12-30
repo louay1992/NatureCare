@@ -1,7 +1,7 @@
 // The pages that are rebuilt in the approved design: each draws its own head with the kit's PaperPage, LeafPage or LeafScreen. The others still
 // stand in <OldPage>. The list ends when it holds every page: then it goes, and OldPage with it.
 
-const day: string[] = [];
+const day: string[] = ["home"];
 const money: string[] = [];
 const goods: string[] = [];
 const shipping: string[] = [];

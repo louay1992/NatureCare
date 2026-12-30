@@ -13,6 +13,7 @@ import { PullDown, type PullProps } from "./Pull";
 import { usePageMove } from "./Stack";
 import { DewButton } from "./Button";
 import { alpha, useLeaf } from "./colors";
+import { sizeWithin, widthOf } from "./figures";
 import { GroundToneProvider, LeafGround, groundOf, useDew, useGroundTone, type GroundTone } from "./Ground";
 import { OnLeafProvider, useOnLeaf } from "./onLeaf";
 import { RoundButton } from "./Rows";
@@ -54,7 +55,9 @@ export type HeadProps = {
 export function PageHead({ title, sub, tools, middle, back, backLabel, titleTestID, testID }: HeadProps) {
   const c = useLeaf(), dew = useDew(), frame = usePageFrame(), onLeaf = useOnLeaf(), { width, height } = useWindowDimensions(), letters = useLetters(), side = gutter(width);
   const go = back === null ? undefined : back ?? frame.back, big = onLeaf && !go;
-  const count = React.Children.toArray(tools).length, size = titleSize(width, letters, big, count) / letters, move = usePageMove();
+  const count = React.Children.toArray(tools).length, most = titleSize(width, letters, big, count), move = usePageMove();
+  // A name that would not stand whole beside its tools is smaller from the start: the web and older phones do not shrink it themselves.
+  const size = (big && title ? sizeWithin(widthOf(title) * 1.12, Math.min(width, 600) - side * 2 - count * 52, most) : most) / letters;
   return (
     <Animated.View testID={testID} style={{ paddingTop: frame.top, opacity: onLeaf && move ? move.words : 1 }}>
       <View style={[rtlRow, { gap: 8, minHeight: big && height <= 700 ? 58 : 60, paddingTop: big ? 8 : 6, paddingBottom: 6, paddingHorizontal: side, alignItems: big ? "flex-start" : "center" }]}>
