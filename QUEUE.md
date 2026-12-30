@@ -11,7 +11,7 @@
 ```json
 {
   "protocol": "NC-CI/1",
-  "revision": 43,
+  "revision": 44,
   "frozen": false,
   "handshake": {
     "round": "NC-20261230-01",
@@ -277,7 +277,7 @@
     "session": "session_01FZihCWiKN2uG4Jsa7rskTz",
     "id": "NC-662-FIX-01",
     "orderId": "NC-ORDER-20261230-01",
-    "state": "running",
+    "state": "merged_verifying_main",
     "action": "push",
     "branch": "claude/tender-carson-t9zlnm",
     "pr": 662,
@@ -310,6 +310,15 @@
       52689149416,
       52689149446,
       52689149483
+    ],
+    "mergedAt": "2026-12-30T09:10:17+03:00",
+    "merge": "4667f53d46c8e7991d4231b593c723ead0051bf1",
+    "mainRuns": [
+      52692440792,
+      52692440810,
+      52692440827,
+      52692440870,
+      52692441706
     ]
   },
   "history": [
