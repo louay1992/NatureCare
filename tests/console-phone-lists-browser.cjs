@@ -48,7 +48,7 @@ EXCHANGES.admin_exchange_queue={total:40,counts:{all:40,pending:0,urgent:0,actio
 const AT='2026-11-29T08:00:00Z',LATER='2026-11-29T11:00:00Z';
 const OPS={'':[{id:'c1',name:'سامي الخطيب',active:true}],admin_followups:{counts:{postponed:9,due:3,overdue:2,repeated:1,calls:0},rows:many(20,i=>({id:'f'+i,order_id:'o'+i,order_no:501+i,kind:'postpone',customer:i?LONG:'زبون مؤجل',captain:'كابتن المزة',area:'المزة',province:'دمشق',reason:'customer',deliver_from:AT,deliver_to:LATER,due_at:AT,postpone_count:3,confirmed:i%2===0,delivery_due:true,escalated:true}))},
  admin_decisions:{counts:{open:9,answered:0,closed:1},rows:many(20,i=>({id:'d'+i,order_id:'o'+i,order_no:501+i,reason:['price','address'][i%2],status:'open',captain:'كابتن المزة',customer:i?LONG:'زبون مؤجل',created_at:AT,note:i?LONG+' '+LONG:'الزبون يطلب خصمًا على المنتج'}))},
- admin_rounds:{open:9,rows:many(20,i=>({id:'r'+i,round_no:12+i,captain_id:'c1',captain:i?LONG:'كابتن المزة',period_from:AT,period_to:LATER,status:'submitted',snapshot:{delivered:[1],postponed:[1],returns:[1],money:{closing:120000},currency:'ل.س'}}))},
+ admin_rounds:{open:0,rows:many(20,i=>({id:'r'+i,round_no:12+i,captain_id:'c1',captain:i?LONG:'كابتن المزة',period_from:AT,period_to:LATER,created_at:LATER,status:'closed',snapshot:{delivered:[1],postponed:[1],returns:[1],money:{closing:120000},wages:{orders:15000,total:15000},currency:'ل.س'}}))},
  admin_captain_app_versions:many(12,i=>({captain_id:'c'+i,name:i?LONG:'كابتن المزة',active:true,devices:i%3===2?[]:[{app_version:'3.6.0',version_code:360,channel:'production',model:'Samsung SM-A155F',platform:'android',os_version:'14',last_seen_at:AT}]})),
  admin_captain_payment_requests:{counts:{pending:20,approved:3,rejected:1,all:24},pending_total:40000,captains:[{id:'c1',name:'سامي الخطيب'}],rows:many(20,i=>({id:'q'+i,request_no:1+i,captain_id:'c1',captain:i?LONG:'سامي الخطيب',kind:i%3===2?'expense':'transfer',method:'postal',amount:25000,note:i?LONG:'إيصال رقم 88',proof:'x.jpg',status:'pending',scope:'delivery',created_at:AT}))},
  admin_incentive_board:{total:20,totals:{expected:{'ل.س':489500},tiers:{gold:1},states:{open:2},needs_review:0,objections:0,near_threshold:1,paid:0},rows:many(20,i=>({captain_id:'c'+i,name:i?LONG:'سامي الخطيب',province_id:'p1',province:'دمشق',state:'open',tier:{key:'gold',name:'الذهبية'},ratio_display:91.5,delivered:43,denominator:47,per_order:2000,bonus:10000,expected:96000,currency:'ل.س',needs_review:i%2,objections:0,cycle:{id:'y'+i,starts_at:AT,ends_at:'2026-12-29T08:00:00Z'}}))}};
@@ -209,12 +209,12 @@ telecom:{answers:TELECOM,record:'.tc-results .record-card',count:50,async more(p
   const text=await page.locator('#exchange-desk .ex-case').first().innerText();
   for(const fact of ['EX-77','#41','ريم أحمد','كريم الترطيب × 2','شحن','وصول منتج خاطئ','المهلة','المتابعة'])assert.ok(text.includes(fact),'a case says '+fact+': '+text);}},
 followups:{answers:OPS,record:'[data-ops-followup]',count:20},
- decisions:{answers:OPS,record:'[data-ops-decision]',count:20,async more(page){
+ decisions:{tabs:320,answers:OPS,record:'[data-ops-decision]',count:20,async more(page){
   const text=await page.locator('[data-ops-decision]').first().innerText();
   for(const fact of ['#501','السعر','بانتظار الرد','كابتن المزة','زبون مؤجل','خصمًا على المنتج','الرد على الطلب'])assert.ok(text.includes(fact),'a request says '+fact+': '+text);}},
- rounds:{tabs:320,answers:OPS,open:reread,record:'[data-ops-round]',count:20,filters:'round-filters',fields:1,async more(page){
+ rounds:{answers:OPS,open:reread,record:'[data-ops-round]',count:20,filters:'round-filters',fields:1,async more(page){
   const text=await page.locator('[data-ops-round]').first().innerText();
-  for(const fact of ['#12','كابتن المزة','المسلّم 1','المؤجل 1','للإرجاع 1','120,000'])assert.ok(text.includes(fact),'a round says '+fact+': '+text);}},
+  for(const fact of ['#12','كابتن المزة','أُغلقت 29 تشرين الثاني','طلب مسلّم واحد','15,000','العهدة عند الإغلاق','120,000'])assert.ok(text.includes(fact),'a statement says '+fact+': '+text);}},
  versions:{answers:OPS,record:'[data-version-captain]',count:12},
  'captain-requests':{answers:OPS,record:'[data-creq-row]',count:20,filters:'creq-filters',fields:3,async more(page){
   const text=await page.locator('[data-creq-row]').first().innerText();

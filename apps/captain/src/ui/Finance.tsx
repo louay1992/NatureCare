@@ -86,7 +86,7 @@ function signedText(sign: string, text: string) {
   // Zero carries no direction: «0 د.أ», never «−0 د.أ».
   return /^0(\D|$)/.test(text) ? "\u200e" + text : "\u200e" + sign + text;
 }
-const signed = (n: number, m: (n: number) => string) => signedText(Number(n) > 0 ? "+" : "−", m(Math.abs(Number(n))));
+export const signed = (n: number, m: (n: number) => string) => signedText(Number(n) > 0 ? "+" : "−", m(Math.abs(Number(n))));
 
 // ───────── One ledger row: kind, amount, time, references, balance before → after ─────────
 export function LedgerRow({ r, currency, m, onPress }: { r: CustodyRow; currency: string; m: (n: number) => string; onPress: () => void }) {
@@ -126,13 +126,13 @@ export function LedgerRow({ r, currency, m, onPress }: { r: CustodyRow; currency
 }
 
 /** A ledger entry in the financial centre: kind, who, when, the amount and the balance after it. */
-function FeedRow({ r, m, onPress }: { r: CustodyRow; m: (n: number) => string; onPress: () => void }) {
+export function FeedRow({ r, m, onPress }: { r: CustodyRow; m: (n: number) => string; onPress: () => void }) {
   const { colors, s } = useTheme();
   const tone = kindTone(r.kind, colors);
   const ref = refOf(r);
   return (
     <Pressable testID={"feed-row-" + r.seq} accessibilityRole="button"
-      accessibilityLabel={`${r.title}${r.party ? "، " + r.party : ""}، ${Number(r.amount) > 0 ? "زيادة" : "نقص"} ${m(Math.abs(r.amount))}، ${clock(r.at)}، الرصيد بعدها ${m(r.after)}`}
+      accessibilityLabel={`${r.title}${ref ? "، " + ref : ""}${r.party ? "، " + r.party : ""}، ${Number(r.amount) > 0 ? "زيادة" : "نقص"} ${m(Math.abs(r.amount))}، ${clock(r.at)}، الرصيد بعدها ${m(r.after)}`}
       onPress={onPress}
       style={({ pressed }) => [s.row, { gap: 12, minHeight: 60, paddingHorizontal: 14, paddingVertical: 10, backgroundColor: pressed ? colors.soft : "transparent" }]}>
       <View style={{ width: 38, height: 38, borderRadius: 19, alignItems: "center", justifyContent: "center", backgroundColor: tone.fill }}>
@@ -144,7 +144,7 @@ function FeedRow({ r, m, onPress }: { r: CustodyRow; m: (n: number) => string; o
           <Text style={{ fontWeight: "700", fontVariant: ["tabular-nums"] }}>{signed(r.amount, m)}</Text>
         </View>
         <View style={[s.row, { gap: 8 }]}>
-          <Text numberOfLines={1} style={[s.muted, { fontSize: 12, flex: 1 }]}>{clock(r.at)}{r.scope === "shipping" ? " · شحن" : ""}{ref ? " · " + ref : ""}{r.party ? " · " + r.party : ""}</Text>
+          <Text numberOfLines={2} style={[s.muted, { fontSize: 12, flex: 1 }]}>{clock(r.at)}{r.scope === "shipping" ? " · شحن" : ""}{ref ? " · " + ref : ""}{r.party ? " · " + r.party : ""}</Text>
           {r.source === "backfill" ? <StatusBadge label="مُرحّل" tone="neutral" /> : <Text style={[s.muted, { fontSize: 11, fontVariant: ["tabular-nums"] }]}>الرصيد {m(r.after)}</Text>}
         </View>
       </View>
@@ -153,7 +153,7 @@ function FeedRow({ r, m, onPress }: { r: CustodyRow; m: (n: number) => string; o
 }
 
 // ───────── Receipt of one entry: a ticket with a drawn approval stamp ─────────
-function EntryReceipt({ seq, currency, m, onClose, onOrder, onPeer }: { seq: number; currency: string; m: (n: number) => string; onClose: () => void; onOrder?: (id: string) => void; onPeer?: (id: string) => void }) {
+export function EntryReceipt({ seq, currency, m, onClose, onOrder, onPeer }: { seq: number; currency: string; m: (n: number) => string; onClose: () => void; onOrder?: (id: string) => void; onPeer?: (id: string) => void }) {
   const { colors, s } = useTheme();
   const [e, setE] = useState<CustodyRow | null>(null), [error, setError] = useState("");
   const [attempt, setAttempt] = useState(0);
@@ -243,8 +243,8 @@ function EntryReceipt({ seq, currency, m, onClose, onOrder, onPeer }: { seq: num
 }
 
 // ───────── Day ledger ─────────
-export function LedgerScreen({ currency, hidden, start, investDeposits = false, onBack, onOrder, onPeer }: {
-  currency: string; hidden: boolean; start?: { from?: string; to?: string; kind?: string | null }; onBack: () => void; onOrder?: (id: string) => void;
+export function LedgerScreen({ currency, hidden, start, investDeposits = false, backLabel, onBack, onOrder, onPeer }: {
+  currency: string; hidden: boolean; start?: { from?: string; to?: string; kind?: string | null }; backLabel?: string; onBack: () => void; onOrder?: (id: string) => void;
   onPeer?: (id: string) => void;
   /** The captain has wallet deposits (investment section): the kind filter offers them. */
   investDeposits?: boolean;
@@ -291,7 +291,7 @@ export function LedgerScreen({ currency, hidden, start, investDeposits = false, 
   const unfilter = (key: LedgerFilterKey | "all") => { const next = clearLedgerFilter({ kind, dir }, key); setKind(next.kind); setDir(next.dir); };
   const go = (by: number) => { const d = shiftDay(day, by); if (d > today) return; setDay(d); setTo(d); };
   return (
-    <FinanceWindow title="الحركات" onBack={onBack} inline testID="ledger-screen">
+    <FinanceWindow title="الحركات" backLabel={backLabel} onBack={onBack} inline testID="ledger-screen">
       <FlatList
         data={rows}
         keyExtractor={(r) => String(r.seq)}
@@ -637,7 +637,7 @@ function Rise({ order = 0, children }: { order?: number; children: React.ReactNo
 }
 
 /** The eye that hides the amounts: it turns and swaps between open and struck as the amounts hide or show. */
-function EyeToggle({ hidden, onPress }: { hidden: boolean; onPress: () => void }) {
+export function EyeToggle({ hidden, onPress }: { hidden: boolean; onPress: () => void }) {
   const { s } = useTheme();
   const motion = useMotion();
   const turn = useAnimatedValue(1);
@@ -854,11 +854,12 @@ export function FinanceCenter({ captain, currency, hidden, refresh, pickupsOpen 
   const truncated = (log?.rows.length || 0) >= FEED_LIMIT;
   // Two balances (owner, 5 December 2026): delivery orders and shipping orders, each owed to the administration.
   const split = balanceSplit(o);
-  const lastRound = round ? (round.status === "acknowledged" ? "رُوجعت" : "بانتظار المراجعة") : undefined;
+  // Closed today: the hour stands under it with the check. Before that the button speaks for itself.
+  const closedAt = round && damascusDay(round.created_at || round.period_to) === damascusDay() ? clock(round.created_at || round.period_to) : "";
   // Four in view (the round, a payment, the statement and «المزيد»), the rest under «المزيد» (owner's review, 9 December
   // 2026). Each destination keeps the name and the icon it has in «الأقسام والإعدادات».
   const actions: QuickActionItem[] = [
-    { key: "round", testID: "close-round", label: "إقفال الجولة", accent: true, caption: lastRound, captionDone: round?.status === "acknowledged", icon: (c) => <Icon name="lock" size={22} color={c} />, onPress: onRound },
+    { key: "round", testID: "close-round", label: "إغلاق الجولة", accent: true, caption: closedAt ? "أُغلقت " + closedAt : undefined, captionDone: !!closedAt, icon: (c) => <Icon name="lock" size={22} color={c} />, onPress: onRound },
     // What he paid towards his balance (cash, postal, Sham Cash) or spent for the work: first, it is what lowers it.
     ...(onPaymentRequest ? [{ key: "pay", testID: "quick-payment-request", label: "تسجيل دفعة", icon: (c: string) => <Icon name="payout" size={22} color={c} />, onPress: onPaymentRequest }] : []),
     { key: "statement", testID: "shortcut-كشف حساب", label: "كشف حساب", icon: (c) => <Icon name="receipt" size={22} color={c} />, onPress: () => onStatement("all") },
@@ -998,7 +999,7 @@ export function FinanceCenter({ captain, currency, hidden, refresh, pickupsOpen 
             <View style={{width:41,height:41,borderRadius:22,borderWidth:3,borderColor:colors.soft,alignItems:"center",justifyContent:"center"}}><Icon name="star" size={18}/></View>
             <View style={{flex:1}}><Text style={{fontWeight:"700",fontSize:14,color:colors.primary}}>حوافز التوصيل</Text><Text style={{fontSize:12,color:colors.muted}}>نسبة التسليم والباقات</Text></View>
           </Pressable>}
-          {o&&!hidden&&!error&&Number(o.balance)>=0&&<CashMatch balance={Number(o.balance)} split={split} currency={currency} ledger={()=>onLedger({})}/>}
+          {o&&!hidden&&!error&&Number(o.balance)>=0&&<CashMatch balance={Number(o.balance)} split={split} currency={currency} ledger={()=>onLedger({})} onRound={onRound}/>}
         </View>
         {!!extras.length&&<View style={[s.card,{paddingVertical:0}]}>
           <Pressable accessibilityRole="button" accessibilityLabel="اختصارات إضافية" testID="quick-actions-more"
