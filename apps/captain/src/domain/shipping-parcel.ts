@@ -1,5 +1,5 @@
 // The page of one parcel, without a screen: what can have happened to it, what a step still waits for, and the words to its customer.
-import { forName } from "./shipping-desk.ts";
+import { changedTotal, forName } from "./shipping-desk.ts";
 import { atCompanyStages, latinDigits, normalizeWaybill, parseLoss, shippingAmounts, shippingOps, waybillOk, whatsappNoticeLink, type ShippingOp, type StepFields } from "./shipping.ts";
 import type { Order } from "./types";
 
@@ -78,13 +78,22 @@ const landsOn: Partial<Record<ShippingOp, (o: Order) => boolean>> = {
   contact_no_answer: (o) => o.status === "no_answer", contact_closed: (o) => o.status === "closed", contact_other: (o) => o.status === "other",
   confirm: (o) => o.shipping_stage !== "awaiting_confirmation", cancel_by_customer: (o) => o.status === "cancelled", reopen: (o) => o.shipping_stage === "awaiting_confirmation",
   handoff: (o) => o.shipping_stage !== "awaiting_handoff" && !!o.waybill_no, in_transit: (o) => o.shipping_stage === "in_transit", arrived: (o) => o.shipping_stage === "arrived",
-  delivery_failed: (o) => o.shipping_stage === "delivery_failed", deliver: (o) => o.shipping_stage === "delivered_by_carrier", start_return: (o) => o.shipping_stage === "return_started", receive_return: (o) => o.shipping_stage === "return_received",
+  reassign: (o) => !!o.waybill_no && o.status === "in_delivery", delivery_failed: (o) => o.shipping_stage === "delivery_failed", deliver: (o) => o.shipping_stage === "delivered_by_carrier", start_return: (o) => o.shipping_stage === "return_started", receive_return: (o) => o.shipping_stage === "return_received",
 };
 /** Its answer never came: whether the order, read again, shows that the step was written. The same outcome twice differs only in its time or its words. */
 export function stepLanded(op: ShippingOp, before: Order, after: Order): boolean {
   const there = landsOn[op];
   if (!there?.(after)) return false;
   return !there(before) || before.status_at !== after.status_at || before.captain_note !== after.captain_note;
+}
+
+export type HandOverBlock = { /** What he does first. */ act: "payment" | "confirm"; title: string; say: string; keep: string; label: string };
+/** Why the server would refuse this hand-over now; null: it can be given. */
+export function handOverBlock(o: Order, money: (n: number) => string): HandOverBlock | null {
+  const a = shippingAmounts(o);
+  if (a.prepaid && !a.paid) return { act: "payment", title: "لم يصل دفع الزبون إلى الإدارة", say: `اختار شام كاش مسبقاً، والمبلغ ${money(a.total)}. إن سلّمت الطرد الآن يصل إليه دون ثمن.`, keep: "يبقى الطلب في «عليك» حتى ينتهي هذا، ثم تسلّمه للشركة.", label: "تابع دفع الزبون" };
+  if (changedTotal(o)) return { act: "confirm", title: "تغيّر المبلغ بعد موافقته", say: `وافق على ${money(Number(o.shipping_confirmed_total))} وصار ${money(a.total)}. تحصّل الشركة الجديد، فأكّده معه أولاً.`, keep: "لا يُسلَّم للشركة قبل أن يوافق الزبون على المبلغ الجديد.", label: "سجّل موافقته على المبلغ الجديد" };
+  return null;
 }
 
 /** The green part of the page right after a step that changes where the parcel is for him; null: the page itself says it already. */
@@ -94,6 +103,7 @@ export function didWords(op: ShippingOp, o: Order, x: { company: string; amount:
     case "handoff": return { icon: "check", title: "استلمته " + x.company, say: `البوليصة ${o.waybill_no ?? ""}، ${x.clock}. لم يدخل رصيد الشحن شيء بعد.` };
     case "deliver": return { icon: "check", title: `استلم ${first} طرده`, say: prepaid ? "دفعه للإدارة، فلم يدخل رصيد الشحن شيء." : "دفع للشركة، وبقي أن تقبض منها." };
     case "receive_return": return { icon: "check", title: "عادت القطع إلى مخزونك", say: "لم يستلمه الزبون، وانتهى طريق هذا الطرد." };
+    case "reassign": return { icon: "tag", title: "الطرد صار للطلب " + o.order_no, say: "بقي عملان عند الشركة، وهما محفوظان في «عليك» حتى تنهيهما." };
     case "confirm": return { icon: "check", title: "سُجّلت موافقته على " + x.amount, say: `الخطوة التالية أن تسلّم الطرد ${forName(x.company)}.` };
   }
   return null;

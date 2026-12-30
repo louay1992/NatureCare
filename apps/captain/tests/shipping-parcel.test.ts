@@ -1,7 +1,7 @@
 // The page of one parcel: what can have happened to it, what he still has to give before a step is saved, and the words to its customer.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { billOf, didWords, eventsOf, feeText, messagesOf, saidOf, stepLanded, stepLeft, waybillTaken } from "../src/domain/shipping-parcel.ts";
+import { billOf, didWords, eventsOf, handOverBlock, feeText, messagesOf, saidOf, stepLanded, stepLeft, waybillTaken } from "../src/domain/shipping-parcel.ts";
 import { shippingOps, type ShippingOp } from "../src/domain/shipping.ts";
 import type { Order } from "../src/domain/types.ts";
 
@@ -126,4 +126,25 @@ test("a waybill that another parcel of the same company already carries", () => 
   assert.equal(waybillTaken("AM88", o, [{ ...other, shipping_company_id: "c2" }]), "");
   assert.equal(waybillTaken("AM88", o, [{ ...other, shipping_stage: "reassigned" }]), "");
   assert.equal(waybillTaken("AM89", o, [other]), "");
+});
+
+test("the hand-over the server would refuse is not begun: an unconfirmed payment, an amount the customer has not agreed to", () => {
+  const m = (n: number) => String(n), b = (over: Partial<Order>) => handOverBlock(order("awaiting_handoff", over), m);
+  assert.equal(b({}), null);
+  assert.equal(b({ payment_method: "shamcash_prepaid", payment_status: "paid" }), null);
+  const unpaid = b({ payment_method: "shamcash_prepaid", payment_status: "awaiting" })!;
+  assert.deepEqual([unpaid.act, unpaid.title, unpaid.label], ["payment", "لم يصل دفع الزبون إلى الإدارة", "تابع دفع الزبون"]);
+  assert.match(unpaid.say, /اختار شام كاش مسبقاً، والمبلغ 100000/);
+  const changed = b({ shipping_confirmed_total: 90000 })!;
+  assert.deepEqual([changed.act, changed.label], ["confirm", "سجّل موافقته على المبلغ الجديد"]);
+  assert.match(changed.say, /وافق على 90000 وصار 100000/);
+});
+
+test("a parcel given to another customer: its order says so, and what is left at the company", () => {
+  const before = order("awaiting_handoff"), after = order("arrived", { waybill_no: "AM1", receipt_update_pending: true });
+  assert.equal(stepLanded("reassign", before, after), true);
+  assert.equal(stepLanded("reassign", before, before), false);
+  const did = didWords("reassign", after, { company: "الأمل", amount: "", clock: "" })!;
+  assert.deepEqual([did.icon, did.title], ["tag", "الطرد صار للطلب 2206"]);
+  assert.match(did.say, /بقي عملان عند الشركة/);
 });

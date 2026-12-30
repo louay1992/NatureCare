@@ -2,13 +2,13 @@
 // page he turns to the company's employee. A step runs once: while its answer is lost nothing else can be recorded, and he asks the server
 // what became of it. What he typed and photographed stays until the step is saved, also when he leaves the page and comes back.
 import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { AccessibilityInfo, View } from "react-native";
-import { Bill, Chip, Field, HoldButton, L, LeafButton, LeafIcon, LeafPage, Note, Row, Rows, Section, Segments, useLeaf } from "@naturecare/ui";
+import { AccessibilityInfo, View, useWindowDimensions } from "react-native";
+import { Amount, Bill, Chip, Field, HoldButton, L, LeafButton, LeafIcon, LeafPage, Note, Row, Rows, Section, Segments, useGutter, useLeaf } from "@naturecare/ui";
 import { NetworkError } from "../services/api";
 import { failureReasons, defaultBearer, normalizeWaybill, parseLoss, shippingAmounts, waybillOk, type ShippingCompany, type ShippingOp } from "../domain/shipping";
 import { PIECES, countAr } from "../domain/arabic";
 import { cancelReasons } from "../domain/shipping-flow";
-import { eventsOf, feeText, stepLanded, stepLeft, waybillTaken, type ParcelEvent } from "../domain/shipping-parcel";
+import { eventsOf, feeText, stepLanded, stepLeft, type HandOverBlock, waybillTaken, type ParcelEvent } from "../domain/shipping-parcel";
 import { wasCancelled } from "../domain/shipping-desk";
 import type { Order } from "../domain/types";
 import { buzz } from "./ShippingKit";
@@ -96,7 +96,7 @@ export function StepNote({ step }: { step: Step }) {
 }
 
 /** The button of a step: pale while something is missing, and pressing it then says what. */
-function StepButton({ step, label, icon, left, always, danger, readonly, onPress, onMissing, testID = "shipping-submit" }: {
+export function StepButton({ step, label, icon, left, always, danger, readonly, onPress, onMissing, testID = "shipping-submit" }: {
   step: Step; label: string; icon: string; left: string | null; /** What is missing is said from the start. */ always?: boolean; danger?: boolean; readonly: boolean; onPress: () => void; onMissing?: () => void; testID?: string;
 }) {
   const c = useLeaf(), [asked, setAsked] = useState(false);
@@ -228,33 +228,40 @@ export function ConfirmWindow({ order: o, phone, place, step, money, readonly, o
 /** What he typed and photographed for a hand-over, by order: it waits for him while the app is open. */
 const drafts = new Map<string, { waybill: string; receipt: ConfirmedReceipt | null }>();
 
-export function HandOverPage({ order: o, all, company, place, step, says, readonly, unpaid, onPayment, onShow, onClose, closeRef }: {
+export function HandOverPage({ order: o, all, company, place, step, says, readonly, block, onBlock, onShow, onClose, closeRef }: {
   order: Order; all: Order[]; company: ShippingCompany | undefined; place: string[]; step: Step; /** What he tells the employee. */ says: string; readonly: boolean;
-  /** He pays the administration in advance, and it has not confirmed it: the amount. */ unpaid?: string; onPayment?: () => void; onShow: () => void; onClose: () => void; closeRef: React.MutableRefObject<(() => void) | null>;
+  /** Why the server would refuse it now, and the way to what comes first. */ block: HandOverBlock | null; onBlock?: () => void; onShow: () => void; onClose: () => void; closeRef: React.MutableRefObject<(() => void) | null>;
 }) {
   const c = useLeaf(), [first] = useState(() => drafts.get(o.id)), [waybill, setWaybill] = useState(first?.waybill ?? ""), [receipt, setReceipt] = useState(first?.receipt ?? null), [uploading, setUploading] = useState(false), [asked, setAsked] = useState(false);
   useEffect(() => { if (waybill || receipt) drafts.set(o.id, { waybill, receipt }); else drafts.delete(o.id); }, [o.id, waybill, receipt]);
   const name = company?.name || "الشركة", short = company ? company.name.split(/\s+/)[0] : "الشركة", taken = waybillTaken(waybill, o, all), wayRef = useRef<{ focus: () => void } | null>(null);
   const code = normalizeWaybill(waybill), left = stepLeft("handoff", { waybill, note: "", loss: "0", receiptId: receipt?.receipt.id ?? null }) ?? (taken ? "راجع رقم البوليصة" : null);
   const save = () => step.run("handoff", { waybill: code, note: "", receiptId: receipt?.receipt.id ?? null });
+  if (block) return (
+    <ShippingPage title={"سلّم الطرد " + o.order_no} testID="shipping-handover" onClose={onClose} closeRef={closeRef}>
+      <LeafPage ground tone="stop" title={"سلّم الطرد " + o.order_no} sub={`${o.customer_name}${place[0] ? "، إلى " + place[0] : ""}`}
+        lead={<><ParcelHead no={o.order_no} name={o.customer_name} place={place} line={piecesOf(o)} /><LeafSay testID="shipping-handover-blocked" icon="unavailable" title={block.title} say={block.say} /></>}
+        foot={onBlock && !readonly ? <LeafButton size="large" icon={block.act === "payment" ? "wallet" : "check"} label={block.label} onPress={onBlock} testID="shipping-handover-first" /> : undefined}>
+        <Note icon="bag" title="أبقِ الطرد معك">{block.keep}</Note>
+      </LeafPage>
+    </ShippingPage>
+  );
   return (
     <ShippingPage title={"سلّم الطرد " + o.order_no} testID="shipping-handover" onClose={onClose} closeRef={closeRef} closeDisabled={step.busy || uploading}>
-      <LeafPage ground tone={unpaid ? "stop" : ""} title={"سلّم الطرد " + o.order_no} sub={`${o.customer_name}${place[0] ? "، إلى " + place[0] : ""}`}
+      <LeafPage ground title={"سلّم الطرد " + o.order_no} sub={`${o.customer_name}${place[0] ? "، إلى " + place[0] : ""}`}
         lead={<>
           <ParcelHead no={o.order_no} name={o.customer_name} place={place} line={piecesOf(o)} />
-          <LeafSay icon={unpaid ? "shield" : "truck"} title={unpaid ? "لم يصل دفع الزبون إلى الإدارة" : "سلّمه لموظف " + short} say={says} />
+          <LeafSay icon="truck" title={"سلّمه لموظف " + short} say={says} />
           <View style={{ marginTop: 16 }}><LeafButton kind="dew" size="large" icon="eye" label="اعرض له البيانات بخط كبير" onPress={onShow} testID="shipping-show-employee" /></View>
         </>}
         foot={<StepButton step={step} always readonly={readonly} icon="truck" label={"استلمه الموظف" + (waybillOk(waybill) ? " ببوليصة " + code : "")} left={uploading ? "تصل صورة الإشعار إلى الخادم" : left} onPress={save}
           onMissing={() => { setAsked(true); if (receipt) wayRef.current?.focus(); }} />}>
         <View style={{ gap: 18 }}>
-          {!!unpaid && <Note testID="shipping-handover-unpaid" alert tone="warn" icon="shield" title="أبقِ الطرد معك" action={onPayment && <LeafButton kind="second" size="small" icon="wallet" label="تابع دفع الزبون" ground={c.paper} onPress={onPayment} />}>
-            {`اختار الزبون الدفع المسبق، ولم تؤكد الإدارة وصول ${unpaid}. إن سلّمته الآن فقد يصل إليه دون ثمن.`}</Note>}
           <ShippingReceiptCapture order={o} kind="handoff" value={receipt} onChange={(v) => { setReceipt(v); step.clear(); }} onBusy={setUploading} readonly={readonly || step.held} error={asked && !receipt && !uploading ? "صوّر إشعار الشركة أولاً" : ""} />
           <Field ref={wayRef as never} testID="shipping-waybill" ltr label="رقم البوليصة" placeholder="كما هو على الوصل" value={waybill} editable={!step.held && !readonly} maxLength={60} autoCapitalize="characters" autoCorrect={false}
             onChangeText={(t) => { setWaybill(normalizeWaybill(t).replace(/\s+/g, "")); step.clear(); }} error={taken || (asked && receipt && !waybillOk(waybill) ? "3 خانات على الأقل، كما هو على الوصل" : undefined)}
             help={waybillOk(waybill) ? "قارنه بالصورة قبل أن تغادر الفرع" : "الأرقام العربية تتحوّل وحدها، والفراغات تُحذف"} />
-          <L size={14} color={c.muted}>{`ما كتبته وصورته يبقى إن خرجت من هنا. ${unpaid ? "" : `لا يدخل رصيد الشحن شيء حتى يستلم الزبون طرده من ${name}.`}`}</L>
+          <L size={14} color={c.muted}>{`ما كتبته وصورته يبقى إن خرجت من هنا. لا يدخل رصيد الشحن شيء حتى يستلم الزبون طرده من ${name}.`}</L>
           <StepNote step={step} />
         </View>
       </LeafPage>
@@ -313,10 +320,10 @@ export function ReturnPage({ order: o, company, place, step, matchNo, readonly, 
 
 // ---- «بيانات الطرد»: he turns the phone to the company's employee ----
 
-export function EmployeePage({ order: o, phone, place, collects, onClose }: {
-  order: Order; phone: string; place: string[]; /** What the company collects, in full; null: paid in advance. */ collects: string | null; onClose: () => void;
+export function EmployeePage({ order: o, phone, place, collects, currency, onClose }: {
+  order: Order; phone: string; place: string[]; /** What the company collects, in full; null: paid in advance. */ collects: number | null; currency: string; onClose: () => void;
 }) {
-  const c = useLeaf(), closeRef = useRef<(() => void) | null>(null), rename = o.receipt_update_pending;
+  const c = useLeaf(), closeRef = useRef<(() => void) | null>(null), rename = o.receipt_update_pending, { width } = useWindowDimensions(), gutter = useGutter();
   const line = (label: string, value: string, ltr?: boolean, size = 30) => (
     <View key={label} accessible accessibilityLabel={`${label}: ${value}`}>
       <L color={c.muted}>{label}</L>
@@ -327,9 +334,9 @@ export function EmployeePage({ order: o, phone, place, collects, onClose }: {
     <ShippingPage title="بيانات الطرد" testID="shipping-employee" onClose={onClose} closeRef={closeRef}>
       <LeafPage ground title={rename ? "تعديل اسم المستلم" : "طرد للشحن"} sub={"الطلب " + o.order_no}
         lead={<View accessible style={{ paddingBottom: 8 }}>
-          <L color="#FFFFFF" style={{ opacity: 0.9 }}>{collects ? "حصّلوا من الزبون" : "التحصيل"}</L>
-          <L weight={800} size={collects ? 44 : 34} color="#FFFFFF" maxFontSizeMultiplier={1.1}>{collects ?? "لا تحصّلوا شيئاً"}</L>
-          {!collects && <L color="#FFFFFF" style={{ opacity: 0.9 }}>مدفوع مسبقاً</L>}
+          <L color="#FFFFFF" style={{ opacity: 0.9 }}>{collects != null ? "حصّلوا من الزبون" : "التحصيل"}</L>
+          {collects != null ? <Amount value={collects} currency={currency} size={48} room={width - gutter * 2} color="#FFFFFF" quick /> : <L weight={800} size={34} color="#FFFFFF" maxFontSizeMultiplier={1.1}>لا تحصّلوا شيئاً</L>}
+          {collects == null && <L color="#FFFFFF" style={{ opacity: 0.9 }}>مدفوع مسبقاً</L>}
         </View>}
         foot={<LeafButton size="large" kind="second" label="انتهيت" onPress={() => closeRef.current?.()} />}>
         <View style={{ gap: 20 }}>

@@ -76,7 +76,8 @@ export function PaleFlower({ icon, size = 148, onLeaf, color }: { icon: string; 
   return (
     <View style={{ width: size, height: size, alignItems: "center", justifyContent: "center" }} importantForAccessibility="no-hide-descendants" accessibilityElementsHidden>
       {!!leafArt && <Image source={leafArt.ghost} fadeDuration={0} accessible={false} style={{ position: "absolute", left: 0, top: 0, width: size, height: size, opacity: c.dark && !onLeaf ? 0.32 : 1 }} />}
-      <LeafIcon name={icon} size={Math.round(size * 0.24)} color={color ?? (c.dark && onLeaf ? c.onIvory : c.primary)} stroke={1.6} />
+      {/* In a box of its own: a browser would draw the flower over a bare drawing. */}
+      <View><LeafIcon name={icon} size={Math.round(size * 0.24)} color={color ?? (c.dark && onLeaf ? c.onIvory : c.primary)} stroke={1.6} /></View>
     </View>
   );
 }

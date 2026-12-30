@@ -14,7 +14,7 @@ import { atCompanyStages, collectionLine, noOpsReason, shippingAmounts, shipping
 import { latestReceipt } from "../domain/shipping-flow";
 import { matchesOf } from "../domain/shipping-match";
 import { areaOf, leadWords, needOf, nextAt, nextStep, rowWords, stageWord, wasCancelled, type DeskContext, type StepAct } from "../domain/shipping-desk";
-import { billOf, didWords, messagesOf, saidOf, type ParcelMessage } from "../domain/shipping-parcel";
+import { billOf, didWords, handOverBlock, messagesOf, saidOf, type ParcelMessage } from "../domain/shipping-parcel";
 import type { ShippingReceipt } from "../domain/shipping-stock";
 import type { Order } from "../domain/types";
 import { waLink } from "../domain/whatsapp";
@@ -41,6 +41,7 @@ export type ShippingSheetProps = {
   onClose: () => void; onReassign: () => void; onReceiptUpdated: () => void | Promise<void>;
   /** «طريقة الدفع»: only until the hand-over, and only where the server allows it. */ onChangeMethod?: () => void;
   onRestore?: () => Promise<void>; onRemind: (o: Order) => void; onDetails: () => void; onHandoff?: () => void; onDecision?: () => void; onPayment?: () => void; onAccounts: () => void;
+  /** Its parcel has just come to it from another order. */ taken?: boolean;
   onOpen: (o: Order) => void; onSay: (message: string, bad?: boolean) => void;
 };
 
@@ -67,14 +68,14 @@ function useOwed(order: Order, enabled: boolean) {
   return enabled && owed;
 }
 
-export function ShippingSheet({ order: o, orders, currency, hidden, readonly, country, template, context, companies, images, start, onRun, onCheck, onClose, onReassign, onReceiptUpdated, onChangeMethod, onRestore, onRemind, onDetails, onHandoff, onDecision, onPayment, onAccounts, onOpen, onSay }: ShippingSheetProps) {
+export function ShippingSheet({ order: o, orders, currency, hidden, readonly, country, template, context, companies, images, start, onRun, onCheck, onClose, onReassign, onReceiptUpdated, onChangeMethod, onRestore, onRemind, onDetails, onHandoff, onDecision, onPayment, onAccounts, taken = false, onOpen, onSay }: ShippingSheetProps) {
   const c = useLeaf(), pageClose = useRef<(() => void) | null>(null), stepClose = useRef<(() => void) | null>(null), scroll = useRef<React.ElementRef<typeof ScrollView>>(null), camera = useRef<(() => void) | null>(null);
   const { company, status, retry } = useCompany(companies[o.shipping_company_id ?? ""], o.shipping_company_id), name = company?.name || "شركة الشحن";
   const ended = o.shipping_stage === "delivered_by_carrier", owed = useOwed(o, ended && !shippingAmounts(o).prepaid && !readonly);
   const [now] = useState(() => Date.now());
   const ctx = useMemo<DeskContext>(() => ({ ...context, now, companies: { ...Object.fromEntries(Object.values(companies).map((x) => [x.id, x.name])), ...(company ? { [company.id]: company.name } : null) }, unpaid: { ids: new Set(owed ? [o.id] : []), companies: {} } }), [context, companies, company, now, owed, o.id]);
   const full = (n: number) => money(n, currency), amount = (n: number) => (hidden ? "•••••" : full(n)), figure = (n: number) => (hidden ? "•••••" : (n < 0 ? "−" : "") + money(Math.abs(n), ""));
-  const a = shippingAmounts(o), need = needOf(o, ctx), next = nextStep(o, ctx), cancelled = wasCancelled(o), { province, area } = areaOf(o, ctx), place = [province, area], before = ["awaiting_confirmation", "awaiting_handoff"].includes(o.shipping_stage!) && !cancelled;
+  const a = shippingAmounts(o), block = handOverBlock(o, amount), need = needOf(o, ctx), next = nextStep(o, ctx), cancelled = wasCancelled(o), { province, area } = areaOf(o, ctx), place = [province, area], before = ["awaiting_confirmation", "awaiting_handoff"].includes(o.shipping_stage!) && !cancelled;
   const can = shippingOps(o).length > 0 && !readonly, match = matchesOf(o, orders)[0], matched = can && shippingOps(o).includes("reassign") ? match : undefined;
   const dial = dialable(o.customer_phone || "", country || "963"), phone = o.customer_phone || "بلا رقم", track = trackingLink(company?.tracking_url, o.waybill_no), pieces = (o.order_items ?? []).reduce((n, i) => n + i.qty, 0);
 
@@ -88,12 +89,12 @@ export function ShippingSheet({ order: o, orders, currency, hidden, readonly, co
 
   // ---- what stands over the page ----
   const opening = (act?: StepAct): Over => (act === "events" && shippingOps(o).length ? { kind: "events" } : !can ? null : act === "confirm" ? { kind: "confirm" } : act === "handoff" ? { kind: "hand" } : act === "receive_return" ? { kind: "return" } : null);
-  const [over, setOver] = useState<Over>(() => opening(start)), [show, setShow] = useState(false), [did, setDid] = useState<{ op: ShippingOp; clock: string; waybill?: string } | null>(null), [copied, setCopied] = useState(false), [landed, setLanded] = useState(0);
+  const [over, setOver] = useState<Over>(() => opening(start)), [show, setShow] = useState(false), [did, setDid] = useState<{ op: ShippingOp; clock: string; waybill?: string } | null>(taken ? { op: "reassign", clock: "" } : null), [copied, setCopied] = useState(false), [landed, setLanded] = useState(0);
   const shut = () => setOver(null);
   const startRef = useRef(start);
   useEffect(() => { if (startRef.current === "receipt") { startRef.current = undefined; const id = setTimeout(() => camera.current?.(), 420); return () => clearTimeout(id); } }, []);
 
-  const typed = useRef(""), askAfter = useRef(false);
+  const typed = useRef(""), askAfter = useRef(false), afterStep = useRef<"confirm" | null>(null);
   const step = useStep({
     order: o, readonly, onCheck,
     onRun: (op, payload) => { if (op === "handoff") typed.current = payload.waybill ?? ""; return onRun(op, payload); },
@@ -127,7 +128,7 @@ export function ShippingSheet({ order: o, orders, currency, hidden, readonly, co
     setOver(opening(what));
   };
   const onGo = (op: ShippingOp) => { if (op === "reassign") onReassign(); else setOver(op === "confirm" ? { kind: "confirm" } : op === "handoff" ? { kind: "hand" } : { kind: "return" }); };
-  const updateDone = (value: ConfirmedReceipt | null) => { setUpdated(value); if (!value) return; loadReceipts(); onSay("وصل الإشعار بالاسم الجديد"); void Promise.resolve(onReceiptUpdated()).catch(() => {}); };
+  const updateDone = (value: ConfirmedReceipt | null) => { setUpdated(value); if (!value) return; setDid(null); loadReceipts(); onSay("وصل الإشعار بالاسم الجديد"); void Promise.resolve(onReceiptUpdated()).catch(() => {}); };
 
   const words = did && didWords(did.op, did.waybill && !o.waybill_no ? { ...o, waybill_no: did.waybill } : o, { company: name, amount: amount(a.total), clock: did.clock });
   const lead = words ? { ...words, tone: did.op === "confirm" ? "" as const : "done" as const } : leadWords(o, ctx, amount), bill = did?.op === "handoff" || !cancelled ? billOf(o, { company: company?.name ?? "الشركة", place: province }) : null;
@@ -136,8 +137,10 @@ export function ShippingSheet({ order: o, orders, currency, hidden, readonly, co
   const reminder = whatsappNoticeLink(o, null, { purpose: "pickup_reminder", template, days: context.due[o.id]?.days, company: company?.name || null, trackingTemplate: company?.tracking_url ?? null, country: country || undefined });
   const closePage = () => pageClose.current?.();
 
-  const main = did && did.op !== "confirm" ? null : readonly && next?.act !== "call" ? null : next;
-  const foot = did && did.op !== "confirm" ? (
+  // A step that leaves something to do shows it at once; the others lead to the next parcel.
+  const goes = did?.op === "confirm" || did?.op === "reassign";
+  const main = did && !goes ? null : readonly && next?.act !== "call" ? null : next;
+  const foot = did && !goes ? (
     <>
       {following && <LeafButton size="large" icon="store" label={following.label} onPress={() => onOpen(following.order)} testID="shipping-next-parcel" />}
       <LeafButton size={following ? "medium" : "large"} kind={following ? "text" : "second"} icon={following ? undefined : "truck"} label={following ? "عد إلى القائمة" : "عد إلى قائمة الشحن"} onPress={closePage} testID="shipping-back-list" />
@@ -157,7 +160,7 @@ export function ShippingSheet({ order: o, orders, currency, hidden, readonly, co
           tools={<PageTool icon="more" label={"بقية ما تفعله بالطلب " + o.order_no} onPress={() => setOver({ kind: "menu" })} testID="shipping-more-open" />}
           lead={<>
             <ParcelHead no={o.order_no} name={o.customer_name} place={place} line={[company?.name, pieces ? countAr(pieces, PIECES) : ""].filter(Boolean).join("، ")} />
-            <LeafSay icon={lead.icon} title={lead.title} say={lead.say} testID={did ? "shipping-success" : "shipping-lead"} />
+            <LeafSay icon={lead.icon} title={lead.title} say={lead.say} testID={did?.op === "reassign" ? "reassign-success" : did ? "shipping-success" : "shipping-lead"} />
             {!cancelled && o.shipping_stage !== "reassigned" && <ShippingJourney order={o} />}
             {!did && !cancelled && !ended && o.shipping_stage !== "return_received" && o.shipping_stage !== "reassigned" && <DewKeys items={[
               !!dial && { icon: "phone", label: "اتصال", name: "اتصل بـ" + o.customer_name, onPress: call, testID: "shipping-call" },
@@ -178,7 +181,7 @@ export function ShippingSheet({ order: o, orders, currency, hidden, readonly, co
             {!did && need === "wait" && <Note icon="shield" tone="warn" title="أبقِ الطرد معك">{`اختار الزبون شام كاش مسبقاً، ولم تؤكد الإدارة وصول ${amount(a.total)}. إن سلّمته الآن فقد يصل إليه دون ثمن.`}</Note>}
             {!did && need === "failed" && <Note icon="unavailable" tone="warn" title={"لم تسلّمه الشركة" + (o.captain_note?.trim() ? ": " + o.captain_note.trim() : "")}>الطرد ما زال عند الشركة. اتصل بالزبون، فإن لم يعد يريده اطلب إرجاعه.</Note>}
             {!did && (need === "recall" || need === "collect") && <Note icon="undo" tone="warn" title={need === "collect" ? "الشركة ترجعه إليك" : "مضت مهلة استلامه"}>{need === "collect" ? "استلمه من فرع الشركة وافحص قطعه، ثم سجّل رجوعه لتعود إلى مخزونك." : "اطلب من الشركة إرجاعه، أو سجّل رجوعه إن كان معك الآن."}</Note>}
-            {!did && (need === "rename" || updated) && (
+            {(!did || did.op === "reassign") && (need === "rename" || updated) && (
               <View testID="shipping-update-banner" style={{ gap: 14 }}>
                 {rename && <Note tone="warn" icon="tag" title="الطرد عند الشركة ما زال بالاسم القديم">
                   <View style={{ gap: 4 }}>
@@ -236,10 +239,10 @@ export function ShippingSheet({ order: o, orders, currency, hidden, readonly, co
 
       {over?.kind === "events" && <EventsWindow order={o} matchNo={matched?.order_no} call={over.call} chosen={over.op} step={step} amount={(n) => (hidden ? null : full(n))} figure={figure} readonly={readonly} none={noOpsReason(o)} closeRef={stepClose} onGo={onGo} onDecision={onDecision} onClose={shut} />}
       {over?.kind === "confirm" && <ConfirmWindow order={o} phone={phone} place={place.filter(Boolean).join("، ")} step={step} money={full} readonly={readonly} closeRef={stepClose} onCall={dial ? () => void open("tel:" + dial, "تعذّر فتح الاتصال") : undefined} onClose={shut} />}
-      {over?.kind === "hand" && <HandOverPage order={o} all={orders} company={company} place={place} step={step} readonly={readonly} closeRef={stepClose} onClose={shut} onShow={() => setShow(true)}
-        says={a.prepaid ? "قل له: مدفوع مسبقاً، لا تحصيل." : `قل له: تحصّلون ${amount(a.total)} من الزبون.`} unpaid={a.prepaid && !a.paid ? amount(a.total) : undefined} onPayment={onPayment} />}
+      {over?.kind === "hand" && <HandOverPage order={o} all={orders} company={company} place={place} step={step} readonly={readonly} closeRef={stepClose} onClose={() => { setOver(afterStep.current ? { kind: afterStep.current } : null); afterStep.current = null; }} onShow={() => setShow(true)}
+        says={a.prepaid ? "قل له: مدفوع مسبقاً، لا تحصيل." : `قل له: تحصّلون ${amount(a.total)} من الزبون.`} block={block} onBlock={block?.act === "confirm" ? () => { afterStep.current = "confirm"; stepClose.current?.(); } : onPayment} />}
       {over?.kind === "return" && <ReturnPage order={o} company={company} place={place} step={step} matchNo={matched?.order_no} readonly={readonly} closeRef={stepClose} onReassign={onReassign} onClose={shut} />}
-      {show && <EmployeePage order={o} phone={phone} place={place} collects={a.prepaid ? null : full(a.total)} onClose={() => setShow(false)} />}
+      {show && <EmployeePage order={o} phone={phone} place={place} collects={a.prepaid ? null : a.total} currency={currency} onClose={() => setShow(false)} />}
       {over?.kind === "message" && <MessageWindow who={`${o.customer_name}، الطلب ${o.order_no}`} phone={phone} messages={messages()} first={over.first} amountHidden={hidden && !o.waybill_no} onShareImage={shareImage} sharing={share.busy === "image"} shareError={share.error}
         linkOf={(text) => (dial ? waLink(dial, text) : null)} onOpened={(key) => { askAfter.current = key === "remind" && context.due[o.id]?.state === "pickup" && !readonly; }} onClose={() => { setOver(askAfter.current ? { kind: "remind", asked: true } : null); askAfter.current = false; }} />}
       {over?.kind === "notice" && receipt && <NoticeWindow who={`${name}، الطلب ${o.order_no}`} receipt={receipt} old={rename} onShare={shareImage!} sharing={share.busy === "image"} shareError={share.error} onClose={shut} />}

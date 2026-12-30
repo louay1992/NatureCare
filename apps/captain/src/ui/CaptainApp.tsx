@@ -109,8 +109,9 @@ import { ShippingSheet } from "./ShippingSheet";
 import { shippingCall } from "./shippingActions";
 import { ShippingSection, shippingUrgent, useShippingCompanies, useShippingDue, type ShippingListMemory } from "./ShippingSection";
 import { ModeStage, ShippingSwitcher } from "./ShippingSwitcher";
-import type { StepAct } from "../domain/shipping-desk";
+import { areaOf, type StepAct } from "../domain/shipping-desk";
 import { ShippingReassign } from "./ShippingReassign";
+import { ShippingStock } from "./ShippingStock";
 import { ShippingSettings } from "./ShippingSettings";
 import { isResting } from "./shippingBadgeCore";
 import { matchesRouteSearch } from "../domain/route-assistant";
@@ -245,7 +246,7 @@ type Overlay =
   // 3.7: the captain's private note and planned time, when a delivery starts or later from the card.
   | { kind: "plan"; order: Order; start: boolean; priceMode?: undefined }
   // Shipping orders: hand-over to the company, its stages, delivery, and the returned parcel.
-  | { kind: "shipping"; order: Order; /** What he pressed on the list: its window stands open at once. */ act?: StepAct; priceMode?: undefined }
+  | { kind: "shipping"; order: Order; /** What he pressed on the list: its window stands open at once. */ act?: StepAct; /** Its parcel has just come to it. */ taken?: boolean; priceMode?: undefined }
   // «استبدال المستلم»: give an uncollected parcel to a new confirmed order (or the reverse).
   | { kind: "reassign"; order: Order; priceMode?: undefined }
   // Sham Cash (20261202150000): confirm a prepaid payment (also when a delivery waits for it), or change the method.
@@ -619,6 +620,9 @@ function AppContent() {
   // «ذكّر الزبائن»: who was reminded today (the mark expires at midnight, Damascus time).
   const remindedIds = useMemo(() => remindedToday(prefs.pickupReminded, damascusDay(now)), [prefs.pickupReminded, now]);
   const shippingContext = useMemo(() => ({ due: shippingDue.map, reminded: remindedIds, matches: shippingMatches, areas: ops?.areas ?? [], provinces: ops?.provinces ?? [] }), [shippingDue.map, remindedIds, shippingMatches, ops?.areas, ops?.provinces]);
+  // His pieces at the companies stand over the shipping list, and an order of theirs over them.
+  const [shipStock, setShipStock] = useState(false);
+  if (shipStock && (screen !== "orders" || ordersMode !== "shipping")) setShipStock(false);
   const productImages = useMemo(() => Object.fromEntries((data?.stock ?? []).filter((s) => s.image).map((s) => [s.product_id, s.image!])), [data?.stock]);
   const markReminder = (o: Order) =>
     void model.savePreferences({ pickupReminded: markReminded(prefs.pickupReminded, damascusDay(), o.id) }).catch(() => {});
@@ -1847,7 +1851,7 @@ function AppContent() {
           onRemind={markReminder}
           onReassign={(o) => setOverlay({ kind: "reassign", order: o })}
           onOpenShipping={(o, act) => setOverlay({ kind: "shipping", order: o, act })}
-          onOpenOrder={(id) => void openOrder(id)}
+          onStock={() => setShipStock(true)}
           onDetails={(o) => setOverlay({ kind: "details", order: o })}
           onHandoff={(o) => setOverlay({ kind: "handoff", order: o })}
           onDecision={ops ? (o) => setOverlay({ kind: "decision", order: o }) : undefined}
@@ -2907,6 +2911,7 @@ function AppContent() {
           companies={shippingCompanies}
           images={productImages}
           start={overlay.kind === "shipping" ? overlay.act : "events"}
+          taken={overlay.kind === "shipping" && overlay.taken}
           onClose={() => setOverlay(null)}
           // The page says itself what was saved, refused or left without an answer, where he pressed.
           onRun={async (op, p) => { await model.mutate(() => shippingCall(o.id, op, p)); }}
@@ -2929,15 +2934,21 @@ function AppContent() {
     if (overlay.kind === "reassign") {
       const o = data.orders.find((x) => x.id === overlay.order.id) || overlay.order;
       return (
-        <Sheet title="استبدال المستلم" onClose={() => setOverlay(null)}>
-          <ShippingReassign
-            key={o.id}
-            order={o}
-            currency={currency}
-            onClose={() => setOverlay(null)}
-            onConfirm={(source, target, note) => run(() => api.shippingReassign(source, target, note), "تم تحويل الشحنة إلى الطلب الجديد", false)}
-          />
-        </Sheet>
+        <ShippingReassign
+          key={o.id}
+          order={o}
+          orders={shippingOrders}
+          currency={currency}
+          hidden={prefs.hideBalance}
+          readonly={model.readonly}
+          company={shippingCompanies[o.shipping_company_id ?? ""]?.name ?? "شركة الشحن"}
+          place={areaOf(o, shippingContext).province}
+          days={shippingDue.map[o.id]?.days}
+          onClose={() => setOverlay(null)}
+          onConfirm={(source, target, note) => model.mutate(() => api.shippingReassign(source, target, note))}
+          onCheck={async (id) => { const fresh = await api.order(id, data.captain.id); await model.refresh(); return fresh ?? null; }}
+          onDone={(id) => { const now = data.orders.find((x) => x.id === id); setOverlay(now ? { kind: "shipping", order: now, taken: true } : null); }}
+        />
       );
     }
     if (overlay.kind === "wait") {
@@ -3377,6 +3388,8 @@ function AppContent() {
                   onHintSeen={markBasketHint}
                 />
               )}
+            {shipStock && data && <ShippingStock readonly={model.readonly} images={productImages} asleep={!!overlay || !!confirmation} onClose={() => setShipStock(false)}
+              onOpenOrder={(id) => { const o = shippingOrders.find((x) => x.id === id); if (o) setOverlay({ kind: "shipping", order: o }); else void openOrder(id); }} />}
             {renderOverlay()}
             {areaOrderOpen && screen === "orders" && ordersMode==="delivery" && data && (
               <AreaOrderSheet key={data.owner} saved={prefs.areaOrder}

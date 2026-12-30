@@ -105,17 +105,18 @@ function Rising({ closeRef, back, ...props }: WindowProps) {
 type PageProps = {
   /** Said to a screen reader; the page draws its own head. */ title: string; children: React.ReactNode; onClose: () => void;
   closeRef?: React.MutableRefObject<(() => void) | null>; holdClose?: () => boolean; closeDisabled?: boolean; testID?: string;
+  /** Something of the app stands over it: the phone's back button is not for it now. */ asleep?: boolean;
   /** Goes one step back inside the page; true when it did, so the page stays. */ back?: () => boolean; backLabel?: string;
 };
 /** A page of its own over the place he came from: it comes in from the side and goes back to it. What is inside draws its own head with the
  *  kit's page parts, and finds the way back there. */
 export const ShippingPage = (props: PageProps) => <Layer><Arriving {...props} /></Layer>;
-function Arriving({ title, children, onClose, closeRef, holdClose, closeDisabled, testID, back, backLabel = "رجوع" }: PageProps) {
+function Arriving({ title, children, onClose, closeRef, holdClose, closeDisabled, testID, asleep, back, backLabel = "رجوع" }: PageProps) {
   const insets = useSafeAreaInsets(), own = useRef<(() => void) | null>(null), close = closeRef ?? own;
   const latest = useRef({ back, holdClose, closeDisabled });
   useLayoutEffect(() => { latest.current = { back, holdClose, closeDisabled }; });
   const leave = useCallback(() => { const now = latest.current; if (now.closeDisabled || now.back?.() || now.holdClose?.()) return; close.current?.(); }, [close]);
-  useBackButton(true, leave);
+  useBackButton(!asleep, leave);
   const frame = useMemo<Frame>(() => ({ top: insets.top, bottom: insets.bottom, root: false, bar: false, back: leave, backLabel }), [insets.top, insets.bottom, leave, backLabel]);
   return (
     <Sheet title={title} edge="details" ownFrame onClose={onClose} closeRef={close} holdClose={holdClose} closeDisabled={closeDisabled} testID={testID}>
@@ -176,6 +177,6 @@ export function DewKeys({ items }: { items: ({ icon: string; label: string; name
 }
 
 /** One product of a parcel: its picture, or the picture of its family. */
-export function ProductRow({ name, note, image, qty, mark, on, onPress, chevron, testID, label }: { name: string; note?: string; image?: string | null; qty: number; mark?: "check"; on?: boolean; onPress?: () => void; chevron?: boolean; testID?: string; label?: string }) {
-  return <Row title={name} note={note} image={image ? { uri: image } : artOf(name)} end={<L weight={700} style={{ writingDirection: "ltr" }}>{"×" + qty}</L>} mark={mark} on={on} onPress={onPress} chevron={chevron} testID={testID} label={label} />;
+export function ProductRow({ name, note, image, qty, mark, on, onPress, chevron, expanded, testID, label }: { name: string; note?: string; image?: string | null; qty: number; mark?: "check"; on?: boolean; onPress?: () => void; chevron?: boolean; expanded?: boolean; testID?: string; label?: string }) {
+  return <Row title={name} note={note} image={image ? { uri: image } : artOf(name)} end={<L weight={700} style={{ writingDirection: "rtl" }}>{"×" + qty}</L>} mark={mark} on={on} onPress={onPress} chevron={chevron} expanded={expanded} testID={testID} label={label} />;
 }

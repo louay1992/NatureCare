@@ -20,7 +20,6 @@ import { api } from "../services/api";
 import type { Refresh } from "./motion";
 import { Empty, UiContext } from "./primitives";
 import { ParcelRow, ParcelsLoading } from "./ShippingParts";
-import { ShippingStock } from "./ShippingStock";
 import type { OrdersMode } from "./ShippingSwitcher";
 import { ParcelMenu, RemindFlow, ShippingLens, type CardDensity } from "./ShippingWindows";
 
@@ -101,7 +100,7 @@ const row = { flexDirection: "row-reverse", alignItems: "center" } as const;
 
 export function ShippingSection({
   orders, due, companies, country, captain, business, template, reminded, matches, readonly, refresh, currency, hidden, areas = [], provinces = [], density, onDensity,
-  deliveryDot, onMode, onRemind, onReassign, onOpenShipping, onOpenOrder, onDetails, onHandoff, onDecision, onPayment, onAccounts, onSettings, onDeliverySearch, onError, initialList, onRememberList,
+  deliveryDot, onMode, onRemind, onReassign, onOpenShipping, onStock, onDetails, onHandoff, onDecision, onPayment, onAccounts, onSettings, onDeliverySearch, onError, initialList, onRememberList,
 }: {
   orders: Order[];
   due: ShippingDueState;
@@ -127,8 +126,7 @@ export function ShippingSection({
   onReassign: (o: Order) => void;
   /** Opens the shipment of an order. `act`: what he pressed, so that its window stands open at once. */
   onOpenShipping: (o: Order, act?: StepAct) => void;
-  /** Opens the order details by id (from the inventory's drill-down). */
-  onOpenOrder: (id: string) => void;
+  /** His pieces at the companies. */ onStock: () => void;
   onDetails: (o: Order) => void;
   onHandoff?: (o: Order) => void; onDecision?: (o: Order) => void; onPayment?: (o: Order) => void;
   onAccounts: () => void; onSettings: () => void;
@@ -141,7 +139,6 @@ export function ShippingSection({
   const c = useLeaf(), frame = usePageFrame(), { prefs } = React.useContext(UiContext);
   const [first] = useState(initialList);
   const [query, setQuery] = useState(first.query), [searching, setSearching] = useState(first.searching), [tab, setTab] = useState(first.tab), [filter, setFilter] = useState(first.filter), [limits, setLimits] = useState(first.limits);
-  const [view, setView] = useState<"list" | "stock">("list");
   const [sheet, setSheet] = useState<null | { kind: "lens" } | { kind: "menu"; order: Order } | { kind: "remind"; queue: Order[] }>(null);
   React.useLayoutEffect(() => { onRememberList({ query, searching, tab, filter, limits }); }, [onRememberList, query, searching, tab, filter, limits]);
   // Each part of the list, and the search, is left and found where it stood.
@@ -250,7 +247,7 @@ export function ShippingSection({
     <>
       <L size={14} color={c.muted}>تمشي وحدها. لا شيء عليك فيها حتى يحين موعدها.</L>
       {desk.away.map((g) => <View key={g.company || "none"} testID={"section-away-" + (g.company || "none")}><Section title={names[g.company] ?? "شركة الشحن"} end={<L size={14} color={c.muted}>{countAr(g.orders.length, PARCELS)}</L>} />{some("away-" + g.company, g.orders)}</View>)}
-      <Row icon="boxes" title="قطعك عند الشركات" note="كل صنف، وعند أي شركة، ولأي طلب" onPress={() => setView("stock")} testID="shipping-stock-row" style={{ marginTop: 14 }} />
+      <Row icon="boxes" title="قطعك عند الشركات" note="كل صنف، وعند أي شركة، ولأي طلب" onPress={onStock} testID="shipping-stock-row" style={{ marginTop: 14 }} />
     </>
   );
   const done = desk.done.map((g, i) => (
@@ -262,7 +259,7 @@ export function ShippingSection({
   ));
   const list = mine.length === 0 ? (
     <Empty testID="shipping-empty" icon="truck" title="لا طلبات شحن بعد" detail="الطلب الذي تتولّى شركة شحن توصيله يصل إلى هنا، بعد أن تسنده الإدارة إليك.">
-      <LeafButton kind="second" size="small" label="قطعك عند الشركات" onPress={() => setView("stock")} />
+      <LeafButton kind="second" size="small" label="قطعك عند الشركات" onPress={onStock} />
     </Empty>
   ) : waitingDue ? (
     <><L size={14} color={c.muted}>نرتّب الشحنات حسب مواعيدها</L><ParcelsLoading label="جارٍ تحميل طلبات الشحن" testID="shipping-loading" /></>
@@ -300,7 +297,7 @@ export function ShippingSection({
         <PageScroll testID="shipping-list" keyboardDismissMode="on-drag">{notes}{searching ? results : list}</PageScroll>
       </PaperPage>
       {sheet?.kind === "lens" && <ShippingLens options={options} filter={filter} onFilter={setFilter} density={density} onDensity={onDensity} onClose={() => setSheet(null)}
-        onStock={() => { setSheet(null); setView("stock"); }} onAccounts={onAccounts} onSettings={onSettings} />}
+        onStock={() => { setSheet(null); onStock(); }} onAccounts={onAccounts} onSettings={onSettings} />}
       {menuOrder && <ParcelMenu order={menuOrder} step={menuStep || null} phone={menuOrder.customer_phone ?? ""} trackUrl={trackOf(menuOrder)} address={menuOrder.customer_address ?? ""} readonly={readonly}
         waUrl={dialOf(menuOrder) ? whatsapp(menuOrder, captain, business, currency, country || "963") : null}
         amount={hidden || shippingAmounts(menuOrder).prepaid ? null : String(shippingAmounts(menuOrder).total)}
@@ -311,7 +308,6 @@ export function ShippingSection({
         onDecision={onDecision && !readonly && openStatuses.includes(menuOrder.status) ? () => onDecision(menuOrder) : undefined}
         onLink={link} onError={onError} onClose={() => setSheet(null)} />}
       {sheet?.kind === "remind" && <RemindFlow queue={sheet.queue} row={(o) => parcel(o, true)} textFor={textFor} linkFor={linkFor} onMark={onRemind} onCall={call} onClose={() => setSheet(null)} onError={onError} />}
-      {view === "stock" && <ShippingStock currency={currency} readonly={readonly} onBack={() => setView("list")} onOpenOrder={onOpenOrder} />}
     </PageFrameProvider>
   );
 }

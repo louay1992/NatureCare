@@ -67,6 +67,8 @@ export type RowProps = {
   disabled?: boolean;
   /** A line that opens a page, on a surface where no icon says so. */
   chevron?: boolean;
+  /** A line that opens what is under it: whether it is open. */
+  expanded?: boolean;
   titleColor?: string; noteColor?: string;
   /** Under the words, inside the line. */
   children?: React.ReactNode;
@@ -75,7 +77,7 @@ export type RowProps = {
 };
 
 /** One line: what it is, one small line about it, and what stands at its end. */
-export function Row({ title, note, icon, tone, image, end, onPress, label, hint, mark, on, disabled, chevron, titleColor, noteColor, children, testID, style, numberOfLines }: RowProps) {
+export function Row({ title, note, icon, tone, image, end, onPress, label, hint, mark, on, disabled, chevron, expanded, titleColor, noteColor, children, testID, style, numberOfLines }: RowProps) {
   const c = useLeaf(), ground = useOnGround(), big = isBig(useLetters()), { width } = useWindowDimensions();
   const under = big && end != null && !!note;
   const small = note ? <L size={13} color={noteColor ?? c.muted} style={{ marginTop: 3, lineHeight: undefined }}>{note}</L> : null;
@@ -93,7 +95,8 @@ export function Row({ title, note, icon, tone, image, end, onPress, label, hint,
       {words}
       {under && width <= 345 ? null : ending(end)}
       {mark && <Mark kind={mark} on={!!on} />}
-      {onPress && !mark && (chevron ?? (ground && !icon && !image)) && <LeafIcon name="leftArrow" size={18} color={c.field} />}
+      {expanded !== undefined && <View style={expanded ? { transform: [{ rotate: "180deg" }] } : null}><LeafIcon name="chev" size={18} color={c.muted} /></View>}
+      {onPress && !mark && expanded === undefined && (chevron ?? (ground && !icon && !image)) && <LeafIcon name="leftArrow" size={18} color={c.field} />}
     </>
   );
   const box: ViewStyle = { ...rtlRow, gap: 13, width: "100%", minHeight: icon || image ? 64 : 62, paddingVertical: 8, paddingHorizontal: ground ? 14 : 0 };
@@ -102,7 +105,7 @@ export function Row({ title, note, icon, tone, image, end, onPress, label, hint,
   return (
     <Lit testID={testID} onPress={onPress} disabled={disabled} past={ground ? -5 : 10} accessibilityLabel={label ?? [title, note, typeof end === "string" ? end : ""].filter(Boolean).join("، ")} accessibilityHint={hint}
       accessibilityRole={mark === "check" ? "checkbox" : mark === "radio" ? "radio" : mark === "switch" ? "switch" : "button"}
-      aria-checked={mark ? !!on : undefined} accessibilityState={{ disabled: !!disabled, ...(mark ? { checked: !!on } : null) }} style={[box, disabled && { opacity: 0.5 }, style]}>
+      aria-checked={mark ? !!on : undefined} aria-expanded={expanded} accessibilityState={{ disabled: !!disabled, ...(mark ? { checked: !!on } : null), ...(expanded === undefined ? null : { expanded }) }} style={[box, disabled && { opacity: 0.5 }, style]}>
       {line}
     </Lit>
   );

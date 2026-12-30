@@ -125,7 +125,8 @@ test("the next step of a parcel, and its own second way", () => {
   const n = (o: Order, over: Partial<DeskContext> = {}) => { const s = nextStep(o, ctx(over)); return s && [s.label, s.act, s.second ?? null]; };
   assert.deepEqual(n(order(1, "awaiting_confirmation")), ["اتصل وأكّد مع الزبون", "call", { label: "وافق؟ سجّل موافقته", act: "confirm" }]);
   assert.deepEqual(n(order(2, "awaiting_handoff")), ["سلّم الطرد للشركة", "handoff", null]);
-  assert.deepEqual(n(order(3, "awaiting_handoff", { payment_method: "shamcash_prepaid", payment_status: "awaiting" })), ["تابع دفع الزبون للإدارة", "payment", { label: "سلّم الطرد للشركة", act: "handoff" }]);
+  // The server refuses the hand-over until the administration has confirmed the payment: it is not offered.
+  assert.deepEqual(n(order(3, "awaiting_handoff", { payment_method: "shamcash_prepaid", payment_status: "awaiting" })), ["تابع دفع الزبون للإدارة", "payment", null]);
   assert.deepEqual(n(order(4, "in_transit", { receipt_update_pending: true })), ["صوّر الإشعار بالاسم الجديد", "receipt", null]);
   assert.deepEqual(n(order(5, "return_started")), ["استلم الطرد الراجع", "receive_return", null]);
   const o = order(6, "arrived");

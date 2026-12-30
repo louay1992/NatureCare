@@ -3,7 +3,9 @@
 import React from "react";
 import { Pressable, View, useWindowDimensions, type StyleProp, type ViewStyle } from "react-native";
 import { rtlRow } from "../internal";
+import { useUITheme } from "../theme";
 import { useLeaf, type LeafColors } from "./colors";
+import { widthOf } from "./figures";
 import { GroundToneProvider, LeafGround, type GroundTone } from "./Ground";
 import { OnLeafProvider } from "./onLeaf";
 import { Lit, Squeeze } from "./press";
@@ -28,7 +30,9 @@ export function Name({ parts, size, weight = 700, color, lines, style }: { parts
 export function Stub({ no, tone = "", dense, onPress, label, testID }: { no: string | number; tone?: NumberTone; dense?: boolean; onPress?: () => void; label?: string; testID?: string }) {
   const c = useLeaf(), { width } = useWindowDimensions(), text = String(no), long = text.length > 3, { ground, ink } = inkOf(c, tone);
   const [w, h] = dense ? [52, 44] : width <= 345 ? [52, 46] : [width <= 374 ? 54 : 58, 50];
-  const size = dense ? (long ? 16.5 : 20) : long ? (text.length > 4 ? 15.5 : 18.5) : width <= 345 ? 21 : 23;
+  // Whole at every letter size of the app and the phone: a number that is cut names no bag.
+  const scale = useUITheme().textScale ?? 1, drawn = scale * Math.min(1.15, useLetters() / scale), most = dense ? (long ? 16.5 : 20) : long ? (text.length > 4 ? 15.5 : 18.5) : width <= 345 ? 21 : 23;
+  const size = Math.min(most, (w - 5) / widthOf(text) / drawn);
   const face: StyleProp<ViewStyle> = [{ width: w, height: h, alignItems: "center", justifyContent: "center", backgroundColor: ground }, leaf(dense ? "chip" : "key")];
   const number = <L selectable={false} weight={700} size={size} color={ink} maxFontSizeMultiplier={1.15} numberOfLines={1} style={{ writingDirection: "ltr", lineHeight: undefined, fontVariant: ["tabular-nums"] }}>{text}</L>;
   return onPress ? <Squeeze testID={testID} accessibilityRole="button" accessibilityLabel={label} onPress={onPress} hitSlop={{ top: 8, bottom: 8, left: 6, right: 6 }} to={0.94} face={face}>{number}</Squeeze> : <View style={face}>{number}</View>;

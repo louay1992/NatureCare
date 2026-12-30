@@ -232,7 +232,7 @@ export function nextStep(o: Order, ctx: Pick<DeskContext, "due" | "reminded">): 
     case "again": return phone ? { label: "اتصل وأكّد المبلغ الجديد", act: "call", second: { label: "وافق على المبلغ الجديد", act: "confirm" } } : { label: "وافق على المبلغ الجديد", act: "confirm" };
     case "hand": return { label: "سلّم الطرد للشركة", act: "handoff" };
     // The server does not stop this hand-over, so it stays possible; it just does not lead.
-    case "wait": return { label: "تابع دفع الزبون للإدارة", act: "payment", second: { label: "سلّم الطرد للشركة", act: "handoff" } };
+    case "wait": return { label: "تابع دفع الزبون للإدارة", act: "payment" };
     case "collect": return { label: "استلم الطرد الراجع", act: "receive_return" };
     case "recall": return { label: "رجع إليّ، أعده إلى مخزوني", act: "receive_return", second: events };
     case "remind": return phone ? { label: "ذكّر الزبون باستلامه", act: "remind", second: events } : events;
