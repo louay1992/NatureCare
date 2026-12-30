@@ -4,7 +4,8 @@ import type { Order } from "./types.ts";
 
 type Placed = Pick<Order, "door_address" | "customer_address" | "governorate" | "area_id">;
 const clean = (text?: string | null) => (text ?? "").replace(/\s+/g, " ").trim();
-const titled = (word: string, text: string) => (!text ? "" : text.startsWith(word) || text.startsWith("ال" + word) ? text : `${word} ${text}`);
+/** «بناء 14», and never «بناء بناء الياسمين»: the word stands once, also when the customer wrote it. */
+export const titled = (word: string, text: string) => (!text ? "" : text.startsWith(word) || text.startsWith("ال" + word) ? text : `${word} ${text}`);
 export type Where = { /** What he looks for in the street. */ head: string; /** Up to the customer. */ up: string; street: string; landmark: string; written: string };
 
 export function whereOf(order: Placed, area?: string | null): Where {

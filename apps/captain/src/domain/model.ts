@@ -1,4 +1,5 @@
 import type { Balance, Order, Payment, PaymentMethod, Status, Snapshot } from "./types";
+import { titled } from "./where.ts";
 export type Tone = "info" | "success" | "warning" | "danger" | "neutral";
 /** Four meanings only (Design Motion): info, success, warning, danger. Colours come from the active theme. */
 export const statuses: Record<Status, { label: string; tone: Tone; icon: string }> = {
@@ -143,7 +144,7 @@ export function paymentPills(o: OrderPayment & Partial<Pick<Order, "delivery_mod
 /** The home address of a door order as one line for the captain. */
 export function doorLine(d: Order["door_address"]) {
   if (!d) return "";
-  return [d.street, d.building && "بناء " + d.building, d.floor && "الطابق " + d.floor, d.apartment && "شقة " + d.apartment].filter(Boolean).join("، ")
+  return [d.street, titled("بناء", d.building ?? ""), titled("الطابق", d.floor ?? ""), titled("شقة", d.apartment ?? "")].filter(Boolean).join("، ")
     + (d.landmark ? " — " + d.landmark : "");
 }
 /** A wallet order's fee recorded against the captain's due: never a cash payment to the administration. */

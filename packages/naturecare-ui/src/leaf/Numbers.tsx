@@ -5,11 +5,11 @@ import { Platform, Pressable, View, useWindowDimensions, type StyleProp, type Vi
 import { rtlRow } from "../internal";
 import { useUITheme } from "../theme";
 import { useLeaf, type LeafColors } from "./colors";
-import { sizeWithin, widthOf } from "./figures";
+import { crowds, sizeWithin, widthOf } from "./figures";
 import { GroundToneProvider, LeafGround, type GroundTone } from "./Ground";
 import { OnLeafProvider } from "./onLeaf";
 import { Lit, Squeeze } from "./press";
-import { leaf, type LeafSize } from "./shape";
+import { gutter, leaf, type LeafSize } from "./shape";
 import { useOnGround } from "./Rows";
 import { L, LeafIcon, useLetters } from "./text";
 
@@ -52,8 +52,9 @@ export type OrderRowProps = {
 /** One order, one line of the page. Pressing it opens the order; its number goes straight to the customer. */
 export function OrderRow({ no, name, place, amount, amountWord, amountColor, tone = "", lines, marks, dense, done, tools, extra, children, onPress, onLongPress, onNumber, label, testID, selected, style }: OrderRowProps) {
   const c = useLeaf(), { width } = useWindowDimensions(), letters = useLetters(), gap = width <= 345 ? 8 : width <= 374 ? 11 : 14;
-  // Large letters on a narrow phone: the amount goes under the name instead of breaking it.
-  const under = !!amount && letters * 345 > width * 1.12;
+  // Large letters on a narrow phone, or an amount of ten figures: it goes under the name instead of breaking it.
+  const stub = dense || width <= 345 ? 52 : width <= 374 ? 54 : 58, room = width - gutter(width) * 2 - stub - gap - (tools ? 52 : 0);
+  const under = !!amount && (letters * 345 > width * 1.12 || (!dense && crowds(amount, 17 * letters, room)));
   const money = !!amount && <L size={17} weight={700} color={amountColor ?? (tone === "stop" ? c.red : tone === "wait" ? c.warn : tone === "free" ? c.info : tone === "done" ? c.green : tone === "off" ? c.muted : c.text)} end={!under} style={{ flexShrink: 0, minWidth: under ? 0 : 74, fontVariant: ["tabular-nums"] }}>{!!amountWord && <L size={13} weight={600} color={c.muted}>{amountWord + "\u00a0"}</L>}{amount}</L>;
   const words = (
     <View style={{ flex: 1, minWidth: 0 }}>
@@ -62,7 +63,8 @@ export function OrderRow({ no, name, place, amount, amountWord, amountColor, ton
         {marks}
         {!under && money}
       </View>
-      {!!place && <L size={14} color={c.muted}>{place}</L>}
+      {/* A ledger stays a line an order: the whole address is in its page. */}
+      {!!place && <L size={14} color={c.muted} numberOfLines={dense ? 1 : undefined}>{place}</L>}
       {under && money}
       {lines?.map((line, i) => {
         const ink = line.tone === "quiet" ? c.muted : line.tone === "bad" ? c.red : line.tone === "info" ? c.info : c.warn;
@@ -87,7 +89,7 @@ export function OrderRow({ no, name, place, amount, amountWord, amountColor, ton
     <View style={style}>
       {selected && <View pointerEvents="none" style={[{ position: "absolute", top: 2, bottom: 2, left: -8, right: -8, backgroundColor: c.wash }, leaf("small")]} />}
       <View style={[rtlRow, { gap: 4 }]}>{main}{tools}</View>
-      {!!children && <View style={{ paddingRight: (dense || width <= 345 ? 52 : width <= 374 ? 54 : 58) + gap, paddingBottom: 6 }}>{children}</View>}
+      {!!children && <View style={{ paddingRight: stub + gap, paddingBottom: 6 }}>{children}</View>}
     </View>
   );
 }
