@@ -1527,10 +1527,24 @@ const server = http.createServer((q, r) => {
   await page.getByText("استُلم طلب القبض وحُجز المبلغ.", { exact: true }).waitFor();
   assert.equal(withdrawalIds.size, 1);
   await page.getByRole("button", { name: "كشف الحركات", exact: true }).click();
+  // react-native-web reads a row's size in a timer. On a slow machine the next filter shortens the statement before the
+  // timers of its rows end, and FlashList threw for the places it no longer has. They are held here until the list is short.
+  await page.evaluate(() => {
+    const start = window.setTimeout, stop = window.clearTimeout, held = new Map();
+    let next = 1e9;
+    window.setTimeout = (run, wait, ...rest) => { if (wait) return start(run, wait, ...rest); held.set(++next, () => run(...rest)); return next; };
+    window.clearTimeout = (id) => { if (!held.delete(id)) stop(id); };
+    window.releaseTimers = () => { window.setTimeout = start; window.clearTimeout = stop; for (const run of held.values()) start(run, 0); return held.size; };
+  });
   await page.getByRole("button", { name: "طلبات القبض", exact: true }).click();
   await page.getByText("تم الصرف", { exact: true }).waitFor();
   await page.getByText("قيد المراجعة", { exact: true }).first().waitFor();
   await page.getByRole("button", { name: "الإيداعات", exact: true }).click();
+  await page.getByRole("button", { name: "إيداع من الإدارة", exact: true }).waitFor();
+  assert.ok(await page.evaluate(() => window.releaseTimers()) > 0, "the rows reported their sizes");
+  await page.waitForTimeout(200);
+  assert.deepEqual(errors, [], "a row's old place never reaches the shorter list");
+  console.log("checked: a row's late size never reaches a shorter list");
   await page.getByRole("button", { name: "إيداع من الإدارة", exact: true }).click();
   await page.getByText("إيداع مسجل", { exact: true }).waitFor();
   await page.getByRole("button", { name: "إغلاق", exact: true }).click();

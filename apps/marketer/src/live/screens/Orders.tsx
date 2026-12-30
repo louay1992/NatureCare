@@ -5,6 +5,7 @@ import { useSound } from "../../sound/SoundProvider";
 import { usePortalInset } from "../plus/portal/PortalHost";
 import { Keyboard, Platform, Pressable, ScrollView, StyleSheet, TextInput, useWindowDimensions, View } from "react-native";
 import { FlashList, type FlashListRef } from "@shopify/flash-list";
+import { listCell } from "../web/ListCell";
 import { createPaneOffset } from "../web/paneOffset";
 import { ArrowDownUp, ArrowLeft, CalendarDays, CheckCircle2, Clock3, Hourglass, RotateCcw, Truck, XCircle } from "lucide-react-native";
 import Animated, { useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
@@ -166,23 +167,6 @@ export function OrderCard({ order, customerReply, hideAmounts, open, more, pinne
 // Where every orders screen starts: the toolbar in place and no hairline. One object for the state and the ref beside it,
 // so the first scroll event that changes nothing is recognised as nothing.
 const initialFlags: ToolbarFlags = { view: 0, tucked: false, raised: false };
-
-// On web a measurement can finish after a search has moved a recycled cell
-// to another index. Forward only measurements for the committed FlashList
-// callback. Keep the list mounted and preserve normal measurements and refs.
-const WebOrderCell = React.forwardRef<React.ComponentRef<typeof View>, React.ComponentPropsWithoutRef<typeof View>>(function WebOrderCell(
-  { onLayout, ...props }, ref,
-) {
-  const committed = useRef(onLayout);
-  React.useLayoutEffect(() => {
-    committed.current = onLayout;
-    return () => { committed.current = undefined; };
-  }, [onLayout]);
-  const measure = useCallback<NonNullable<typeof onLayout>>((event) => {
-    if (committed.current === onLayout) onLayout?.(event);
-  }, [onLayout]);
-  return <View {...props} ref={ref} onLayout={measure} />;
-});
 
 export function OrdersScreen({ orders, exchanges, open, refreshing, onRefresh, updatedAt, error, loading = false, problem, retryLoad, hideAmounts, openCustomers, openWalletOrders, density: selectedDensity, catalog, active = true, setDensity, setHideAmounts, repeatOrder, outbox, offline = false, syncedAt, shipping, owner }: {
   orders: Order[];
@@ -552,7 +536,7 @@ export function OrdersScreen({ orders, exchanges, open, refreshing, onRefresh, u
                   card landed (a reversed sort put it at the end): new results start from the top instead. */}
               <FlashList ref={listRef} data={displayed} extraData={holds}
                 onEndReached={jasmine ? nextPage : undefined} onEndReachedThreshold={0.8} maintainVisibleContentPosition={{ disabled: true }}
-                CellRendererComponent={Platform.OS === "web" ? WebOrderCell : undefined}
+                CellRendererComponent={listCell}
                 // The offset inside the content: iOS bounces past either end, and a bounce back from the bottom is not
                 // a scroll up that should bring the toolbar back.
                 onScroll={({ nativeEvent: { contentOffset, contentSize, layoutMeasurement } }) => {
