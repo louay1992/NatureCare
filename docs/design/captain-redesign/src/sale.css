@@ -1,0 +1,25 @@
+/* ===== Private sale: the price he says aloud, then the amount to add. What is his alone stays closed ===== */
+.px{display:block;font-weight:700;font-size:var(--f16);line-height:1.5}.px .mny i{font-size:.8em}:is(.lst,.rows,.sgd) .px .mny i{display:none}.px s{font-weight:400}.gr .tx>.px+small{line-height:1.45}
+.pk.no>img,.sgr.no>img{filter:grayscale(1);opacity:.6}.pk.no .px,.sgr.no .px{color:var(--muted);font-weight:400}
+.sgd{display:grid;grid-template-columns:repeat(auto-fill,minmax(148px,1fr));gap:24px 14px}.sgr{position:relative;display:flex;flex-direction:column;gap:2px;min-width:0;line-height:1.5}.sgr>img{width:100%;aspect-ratio:1.12;object-fit:cover;border-radius:32px 32px 32px 11px;background:var(--tint);margin-bottom:8px}.sgr>:not(.hit){position:relative;pointer-events:none}.sgr .stq{pointer-events:auto;margin-top:auto;align-self:stretch;justify-content:space-between;position:relative}.sgr .stq[data-q="0"]{clip-path:inset(0 round 20px 20px 20px 6px)}.sgr .stq::before{content:"أضف";position:absolute;inset:0;display:grid;place-items:center;font-weight:700;font-size:var(--f15);opacity:0;transition:opacity 120ms linear}.sgr .stq[data-q="0"]::before{opacity:1}.sgr .stq[data-q="0"] .pl::after{content:"";position:absolute;inset:0}.sgr .stq.none{justify-content:center;min-height:50px;align-items:center}.sgr .stq.none::before{content:none}.sgr small{font-size:var(--f13);color:var(--muted);padding-bottom:8px}.sgr .nm{line-height:1.45;font-weight:600}
+.cl .gr{min-height:80px}
+/* days of profit are leaves of different heights */
+.lay:not(.x) .body .bars{display:flex;align-items:stretch;gap:0;height:164px}.bars button{flex:1;min-width:0;display:flex;flex-direction:column;text-align:center}.bars span{flex:1;display:flex;align-items:flex-end;justify-content:center}.bars i{display:block;width:min(76%,22px);min-height:6px;border-radius:9px 9px 9px 3px;background:color-mix(in srgb,var(--action) 30%,var(--bg));transition:background-color var(--feed) linear}.bars .on i{background:var(--action)}.bars small{font-size:min(var(--f12),3.7cqw,14px);color:var(--muted);line-height:2.2}.bars .on small{color:var(--text);font-weight:700}
+
+.lst>.cl{padding-inline:14px}.rng{margin:-2px -6px 8px}
+
+.app .gr.ctr{display:grid!important;grid-template-columns:50px minmax(0,1fr) auto;gap:3px 12px;align-items:center;padding:13px 0 12px!important;min-height:0}.app .gr.ctr.pk{padding:9px 0 7px!important;row-gap:1px}
+.gr.ctr>img{width:50px;height:50px;object-fit:contain;grid-row:1/span 2;align-self:start}.gr.ctr>.n{grid-column:2/-1;font-weight:600;line-height:1.5}
+.gr.ctr>.px{grid-column:2;min-width:0}.gr.ctr>.px>small{display:block;font-weight:400;color:var(--muted);font-size:min(var(--f13),5.35cqw);line-height:1.45}.gr.ctr>:is(.stq,.stp,.q){grid-column:3;justify-self:end}.gr.ctr>.sb{grid-column:2;font-size:var(--f13);color:var(--muted);line-height:1.55}.gr.ctr>.n small{display:block;font-size:var(--f13);line-height:1.5}
+.gr.ctr>.of{grid-column:2/-1;padding-top:4px;font-size:var(--f14);line-height:1.5}
+@container app (max-width:376px){.cl>.gr.ctr>:is(.stq,.stp){grid-column:2/-1!important;margin-top:4px}.cl>.gr.ctr>.px{grid-column:2/-1!important}}@container app (max-width:345px){.gr.ctr>.sb svg.i{display:none}.app .gr.ctr.pk{grid-template-columns:42px minmax(0,1fr) auto;column-gap:9px}.gr.ctr.pk>img{width:42px;height:42px}}@container app (max-width:400px){.app[data-big=on] .gr.ctr:has(>.px)>:is(.stq,.stp){grid-column:2/-1;margin-top:4px}.app[data-big=on] .gr.ctr>.px{grid-column:2/-1}.app[data-big=on] .gr.ctr.pk>.stq{grid-column:3;margin-top:0}.app[data-big=on] .gr.ctr.pk>.px{grid-column:2}}
+.gr.ctr.pk>:is(.sb,.px){align-self:start;padding-top:1px}
+/* where there is room for it the control stands beside the picture, not a line lower */
+@container app (min-width:600px) and (max-width:779px){.app .gr.ctr>.n{grid-column:2}.app .gr.ctr>:is(.stq,.stp,.pb,.q){grid-row:1/span 2;align-self:start}}
+/* the waiting rows measure exactly what the real ones do */
+.gr.ctr.pk>.im{width:100%;aspect-ratio:1;grid-row:1/span 2;align-self:start;border-radius:var(--lfS)}.gr.ctr.pk>.pb{grid-column:3;justify-self:end;width:50px;height:50px;border-radius:var(--lfS)}.sgr>.im{width:100%;aspect-ratio:1.12;border-radius:32px 32px 32px 11px;margin-bottom:8px}.sgr>.pb{width:100%;height:50px;margin-top:auto;border-radius:20px 20px 20px 6px}
+/* the count sits on the cart itself, so the button keeps to one line */
+.btn>span:has(>.cnb){position:relative;white-space:nowrap;font-size:min(1em,5.8cqw)}.app[data-big=on] .gr.ctr>.sb *{white-space:normal}.btn .cnb{position:absolute;inset-inline-start:-24px;top:-7px;min-width:19px;height:19px;padding:0 5px;border-radius:10px 10px 10px 3px;background:var(--ivory);color:var(--onivory);font-size:12px;line-height:19px;font-weight:800;text-align:center;letter-spacing:0}
+
+/* large letters on a narrow phone: the word «بدل» stays for the ear, the line through the price says it to the eye */
+@container app (max-width:374px){.app[data-big=on] .bdl{font-size:0}}

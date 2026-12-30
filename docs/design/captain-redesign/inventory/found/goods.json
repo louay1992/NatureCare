@@ -1,0 +1,1026 @@
+[
+{
+"id": "stock-home-alert",
+"go": "tab|home",
+"prep": "",
+"st": "better",
+"what": "يظهر الصنف الناقص فقط حين لا وارد يغطيه، ويفتح القائمة مفلترة عليه",
+"why": ""
+},
+{
+"id": "stock-header-tabs",
+"go": "tab|stock",
+"prep": "",
+"st": "same",
+"what": "معي، الوارد، الفواتير",
+"why": ""
+},
+{
+"id": "stock-actions-band",
+"go": "sheet|stmenu",
+"prep": "",
+"st": "better",
+"what": "الأعمال في زر واحد أعلى الشاشة، فيبدأ أول منتج أعلى الشاشة",
+"why": "كانت تأخذ مكان أول صف. العدّ يظهر فيها حين تفعّله الإدارة."
+},
+{
+"id": "stock-overview-directory",
+"go": "tab|stock;;sheet|stcats",
+"prep": "",
+"st": "merged",
+"what": "لا دليل قبل القائمة. التصنيفات بأعدادها من زر «كل التصنيفات»",
+"why": "الدليل كان خطوة زائدة قبل كل بحث."
+},
+{
+"id": "stock-category",
+"go": "tab|stock;;stcat|serum",
+"prep": "",
+"st": "better",
+"what": "يحصر القائمة نفسها ولا يفتح شاشة ثانية",
+"why": ""
+},
+{
+"id": "stock-list",
+"go": "tab|stock",
+"prep": "",
+"st": "better",
+"what": "صورة وعدد في كتلة واحدة، وما نفد أولاً",
+"why": ""
+},
+{
+"id": "stock-tabs-state",
+"go": "tab|stock;;stflt|low",
+"prep": "",
+"st": "better",
+"what": "أزرار حالة بأعدادها، ولا يظهر ما عدده صفر",
+"why": ""
+},
+{
+"id": "stock-search",
+"go": "tab|stock;;stfind",
+"prep": "",
+"st": "better",
+"what": "بالاسم أو الرقم، ويبحث أيضاً فيما ليس عندك",
+"why": ""
+},
+{
+"id": "stock-scan",
+"go": "go|scan|stock",
+"prep": "",
+"st": "same",
+"what": "القراءة تفتح بطاقة الصنف",
+"why": ""
+},
+{
+"id": "stock-row",
+"go": "tab|stock",
+"prep": "",
+"st": "better",
+"what": "العدد المتاح كبير، وتحته ما معك كله، وما في الطريق منفصل عنه",
+"why": ""
+},
+{
+"id": "stock-offline",
+"go": "tab|stock",
+"prep": "S.net=\"offline\"",
+"st": "better",
+"what": "آخر أرقام محفوظة مع ساعتها، والأفعال متوقفة بسبب واضح",
+"why": ""
+},
+{
+"id": "stock-loading",
+"go": "tab|stock",
+"prep": "S.gst=\"load\"",
+"st": "same",
+"what": "هيكل بشكل الصفوف نفسها",
+"why": ""
+},
+{
+"id": "stock-empty",
+"go": "tab|stock",
+"prep": "S.gst=\"empty\"",
+"st": "same",
+"what": "لكل فراغ سببه والخطوة التالية",
+"why": ""
+},
+{
+"id": "stock-guide",
+"go": "go|stock-item|p1",
+"prep": "",
+"st": "better",
+"what": "شريط ملوّن يشرح المتاح والمحجوز وما في الطريق من أرقام الصنف نفسه",
+"why": ""
+},
+{
+"id": "stock-display-sheet",
+"go": "sheet|stlens",
+"prep": "",
+"st": "same",
+"what": "ترتيب وشكل وتجميع وحجم صف",
+"why": ""
+},
+{
+"id": "stock-category-sheet",
+"go": "tab|stock;;sheet|stcats",
+"prep": "",
+"st": "same",
+"what": "بأعداد كل تصنيف",
+"why": ""
+},
+{
+"id": "stock-resume-banner",
+"go": "go|quick-count",
+"prep": "S.qc=null",
+"st": "merged",
+"what": "العدّ والمناقلة والمسودات محفوظة في مكانها، ويظهر غير المكتمل في الجولة",
+"why": "لا حاجة لسؤال، فكل عمل يعود إلى ما وقفت عنده."
+},
+{
+"id": "product-card",
+"go": "go|stock-item|p4",
+"prep": "",
+"st": "better",
+"what": "أين ذهبت كل قطعة: لأي طلب حُجزت، وفي أي مناقلة تصل",
+"why": ""
+},
+{
+"id": "product-moves",
+"go": "go|stock-moves|p1",
+"prep": "",
+"st": "better",
+"what": "كل حركة برصيدها بعدها، وتفتح الطلب أو المناقلة",
+"why": ""
+},
+{
+"id": "product-moves-filters",
+"go": "go|stock-moves|p1;;sheet|stmf",
+"prep": "",
+"st": "better",
+"what": "مدة أو أيام من التقويم، ونوع الحركة، وحجمها",
+"why": ""
+},
+{
+"id": "product-invoices",
+"go": "go|stock-moves|p27|inv",
+"prep": "",
+"st": "same",
+"what": "فواتير الصنف من سجله",
+"why": ""
+},
+{
+"id": "count-gate",
+"go": "go|quick-count",
+"prep": "S.qcOn=false",
+"st": "same",
+"what": "إن أوقفته الإدارة بقي السبب والطريق البديل",
+"why": ""
+},
+{
+"id": "count-start",
+"go": "go|quick-count",
+"prep": "",
+"st": "same",
+"what": "كل ما عندك أو تصنيف أو ما قارب على النفاد",
+"why": ""
+},
+{
+"id": "count-item",
+"go": "go|quick-count;;qcstart",
+"prep": "",
+"st": "better",
+"what": "صنف واحد، ولا نعرض المسجّل حتى لا يؤثر في عدّك",
+"why": ""
+},
+{
+"id": "count-result",
+"go": "go|quick-count;;qcm|res",
+"prep": "const ids=Object.keys(K.P).filter(p=>K.P[p][3]>0).slice(0,12),b=Object.fromEntries(ids.map(p=>[p,K.P[p][3]]));S.qc={t:\"كل ما عندك\",ids,i:9,at:K.now(),base:b,v:Object.fromEntries(ids.slice(0,9).map((p,n)=>[p,n===1?b[p]-1:n===4?b[p]+2:b[p]]))}",
+"st": "better",
+"what": "لكل فرق احتمالاته من الحركات الأخيرة. لا يغيّر الرصيد",
+"why": ""
+},
+{
+"id": "pack-card",
+"go": "go|packs",
+"prep": "",
+"st": "same",
+"what": "مغلق ومفتوح ومحجوز في سطر واحد",
+"why": ""
+},
+{
+"id": "pack-open",
+"go": "go|packs",
+"prep": "",
+"st": "better",
+"what": "ترى ما يصير قبل الضغط",
+"why": ""
+},
+{
+"id": "pack-assemble",
+"go": "go|packs;;set|m|close",
+"prep": "",
+"st": "better",
+"what": "يعمل بالظروف المتاحة فقط، ويقول كم ينقص",
+"why": ""
+},
+{
+"id": "scanner",
+"go": "go|scan|stock",
+"prep": "",
+"st": "same",
+"what": "لا تقرأ إلا وأنت تضغط، والنتيجة عند رفع إصبعك",
+"why": ""
+},
+{
+"id": "scanner-volume",
+"go": "go|scan|stock",
+"prep": "S.prefs.scanKey=true",
+"st": "sim",
+"what": "زر الصوت من الهاتف نفسه، فلا يعمل في المعاينة",
+"why": ""
+},
+{
+"id": "scanner-torch",
+"go": "go|scan|stock;;cmtorch",
+"prep": "",
+"st": "sim",
+"what": "زر الضوء يبدّل حالته هنا، والضوء من الهاتف",
+"why": ""
+},
+{
+"id": "scanner-permission",
+"go": "go|scan|stock",
+"prep": "S.cam.st=\"no\"",
+"st": "better",
+"what": "ثلاث حالات للإذن، وكتابة الرقم متاحة فيها كلها",
+"why": ""
+},
+{
+"id": "scanner-typed",
+"go": "go|scan|stock;;cmtypt",
+"prep": "",
+"st": "same",
+"what": "الرقم تحت خطوط الباركود",
+"why": ""
+},
+{
+"id": "scanner-result",
+"go": "go|scan|inv;;cmread",
+"prep": "S.cam.n=3",
+"st": "better",
+"what": "يقول ما الذي لم يُعرف وماذا تفعل",
+"why": ""
+},
+{
+"id": "invoices-list",
+"go": "tab|stock|inv",
+"prep": "",
+"st": "same",
+"what": "الأحدث أولاً، والمرفوضة ظاهرة",
+"why": ""
+},
+{
+"id": "invoice-detail",
+"go": "go|invoice|2039",
+"prep": "",
+"st": "better",
+"what": "سبب الرفض وزر «صحّحها وأعد إرسالها»",
+"why": ""
+},
+{
+"id": "invoice-form",
+"go": "go|invoice-new",
+"prep": "",
+"st": "same",
+"what": "تُحفظ وأنت تكتب، ولا تُرسل إلا بأمرك",
+"why": ""
+},
+{
+"id": "invoice-picked",
+"go": "go|invoice-new;;stpick",
+"prep": "S.inv.d={p1:4,p10:2}",
+"st": "same",
+"what": "زر «ما اخترته»",
+"why": ""
+},
+{
+"id": "invoice-gallery",
+"go": "go|invoice-new",
+"prep": "",
+"st": "better",
+"what": "بحث وتصنيفات وعدد يُكتب مباشرة",
+"why": ""
+},
+{
+"id": "invoice-scan",
+"go": "go|scan|inv",
+"prep": "",
+"st": "same",
+"what": "كل قراءة تزيد قطعة وتبقى الكاميرا مفتوحة",
+"why": ""
+},
+{
+"id": "invoice-draft",
+"go": "tab|stock|inv",
+"prep": "S.inv.d={p1:4,p10:2}",
+"st": "better",
+"what": "المسودة أول القائمة",
+"why": ""
+},
+{
+"id": "transfers-list",
+"go": "tab|stock|in",
+"prep": "",
+"st": "better",
+"what": "من الشركة ومن زملائك في مكان واحد",
+"why": ""
+},
+{
+"id": "transfer-detail",
+"go": "go|transfer|T-105",
+"prep": "",
+"st": "same",
+"what": "ما دخل، ومتى، وما كان فيه من فرق",
+"why": ""
+},
+{
+"id": "transfer-receive",
+"go": "go|transfer|T-118",
+"prep": "",
+"st": "better",
+"what": "لمسة لكل صنف، وتراجع عن آخر لمسة، والباقي يصعد وحده",
+"why": ""
+},
+{
+"id": "transfer-match-all",
+"go": "go|transfer|T-118;;trall|T-118",
+"prep": "for(const p of [\"p1\",\"p2\",\"p3\"])S.trs[0].d[p]={}",
+"st": "better",
+"what": "تسأل أولاً، وتبقى معلّمة في المراجعة بأنها طوبقت دفعة واحدة",
+"why": ""
+},
+{
+"id": "transfer-difference",
+"go": "go|transfer|T-118;;sheet|trline|T-118|p5",
+"prep": "",
+"st": "better",
+"what": "تالفة، ناقصة، لم تصل بعد، زائدة. والسليم يُحسب وحده",
+"why": ""
+},
+{
+"id": "transfer-review",
+"go": "go|transfer|T-118;;trrev",
+"prep": "for(const x of S.trs[0].items)S.trs[0].d[x.p]=x.p===\"p5\"?{bad:1,miss:0,late:0,more:0,why:\"عبوة مكسورة\"}:{}",
+"st": "better",
+"what": "رقم واحد يدخل مخزونك، ثم الفرق وسببه",
+"why": ""
+},
+{
+"id": "transfer-exit",
+"go": "go|transfer|T-118",
+"prep": "for(const p of [\"p1\",\"p2\",\"p3\"])S.trs[0].d[p]={}",
+"st": "merged",
+"what": "لا سؤال عند الخروج، لأن المطابقة تُحفظ مع كل لمسة",
+"why": "لا شيء يضيع بالخروج، فلا سبب للسؤال."
+},
+{
+"id": "transfer-saved",
+"go": "go|transfer|T-112",
+"prep": "",
+"st": "same",
+"what": "الإيصال مع ما دخل مخزونك",
+"why": ""
+},
+{
+"id": "transfer-lost-answer",
+"go": "go|transfer|T-118;;trrev;;trsave|T-118",
+"prep": "for(const x of S.trs[0].items)S.trs[0].d[x.p]={};S.netOnce=\"lost\"",
+"st": "better",
+"what": "«تحقّق من النتيجة» بدل الإعادة، ورقم الاستلام ثابت",
+"why": ""
+},
+{
+"id": "supply-screen",
+"go": "go|supply-req",
+"prep": "",
+"st": "better",
+"what": "ما ينقصك ولا يغطيه الوارد أولاً، وما هو في الطريق وحده",
+"why": ""
+},
+{
+"id": "supply-preselected",
+"go": "go|supply-req",
+"prep": "",
+"st": "owner",
+"what": "لا يُختار شيء دونك. زر واحد يختار الكميات المقترحة",
+"why": "اليوم يختار التطبيق العاجل وحده. اخترنا أن تختار أنت بلمسة، والقرار لك."
+},
+{
+"id": "supply-picker",
+"go": "go|supply-req",
+"prep": "",
+"st": "same",
+"what": "كل المنتجات ببحث وتصنيفات",
+"why": ""
+},
+{
+"id": "supply-suggestions",
+"go": "go|supply-req;;sheet|supwhy",
+"prep": "",
+"st": "better",
+"what": "«كيف حُسب؟» يشرح الرقم من بيعك",
+"why": ""
+},
+{
+"id": "supply-scan",
+"go": "go|scan|sup",
+"prep": "",
+"st": "same",
+"what": "كل قراءة تزيد المطلوب",
+"why": ""
+},
+{
+"id": "supply-review",
+"go": "go|supply-req;;suprev",
+"prep": "S.sup.d={p34:4,p8:3}",
+"st": "same",
+"what": "مراجعة ثم إرسال برقم ثابت",
+"why": ""
+},
+{
+"id": "supply-sent",
+"go": "go|supply-req;;sheet|supone|31",
+"prep": "",
+"st": "better",
+"what": "حالة الطلب ومشاركته ملفاً",
+"why": ""
+},
+{
+"id": "supply-history",
+"go": "go|supply-req;;sheet|supold",
+"prep": "",
+"st": "better",
+"what": "كل طلب يُفتح بأصنافه وحالته",
+"why": ""
+},
+{
+"id": "hold-panel",
+"go": "sheet|supply|56",
+"prep": "",
+"st": "same",
+"what": "ما ينقص الطلب وأسرع طريق إليه",
+"why": ""
+},
+{
+"id": "wait-strip",
+"go": "tab|orders",
+"prep": "",
+"st": "merged",
+"what": "على بطاقة الطلب نفسها بدل شريط منفصل",
+"why": "حالة الطلب مكانها بطاقته."
+},
+{
+"id": "wait-panel",
+"go": "sheet|supply|56",
+"prep": "",
+"st": "same",
+"what": "من مناقلة أو كابتن أو من الشركة",
+"why": ""
+},
+{
+"id": "pickup-list",
+"go": "go|pickup",
+"prep": "",
+"st": "same",
+"what": "ما تستلمه لطلباتك المنتظرة",
+"why": ""
+},
+{
+"id": "pickup-share",
+"go": "go|pickup",
+"prep": "",
+"st": "same",
+"what": "من القائمة نفسها",
+"why": ""
+},
+{
+"id": "peer-centre",
+"go": "go|transfers|peers",
+"prep": "",
+"st": "better",
+"what": "ما ينتظرك أولاً، ثم ما عند غيرك، ثم ما انتهى",
+"why": ""
+},
+{
+"id": "peer-filters",
+"go": "go|transfers|peers;;sheet|prf",
+"prep": "",
+"st": "better",
+"what": "الكابتن والنوع والمدة",
+"why": ""
+},
+{
+"id": "peer-row",
+"go": "go|transfers|peers",
+"prep": "",
+"st": "better",
+"what": "جملة واحدة: من، وماذا، وماذا يُنتظر منك",
+"why": ""
+},
+{
+"id": "peer-draft-row",
+"go": "go|transfers|peers",
+"prep": "S.pd.goods={cap:\"عمر الزعبي\",d:{p10:3},step:2}",
+"st": "same",
+"what": "المسودة أول القائمة وتُكمل من مكانها",
+"why": ""
+},
+{
+"id": "peer-draft-block",
+"go": "go|peer-new|goods",
+"prep": "S.pd.cash={cap:\"سامر الحلبي\",amt:50000,step:2};S.pd.goods={cap:\"عمر الزعبي\",d:{p10:3},step:2}",
+"st": "better",
+"what": "لكل نوع مسودته، فلا يمنع نوع نوعاً",
+"why": ""
+},
+{
+"id": "peer-new-recipient",
+"go": "go|peer-new|goods",
+"prep": "",
+"st": "same",
+"what": "المفضّلون أولاً، مع البحث",
+"why": ""
+},
+{
+"id": "peer-new-items",
+"go": "go|peer-new|goods",
+"prep": "S.pd.goods={cap:\"عمر الزعبي\",d:{p10:3},step:2}",
+"st": "same",
+"what": "المتاح فقط، ناقصاً المحجوز",
+"why": ""
+},
+{
+"id": "peer-new-review",
+"go": "go|peer-new|goods",
+"prep": "S.pd.goods={cap:\"عمر الزعبي\",d:{p10:3},step:3}",
+"st": "same",
+"what": "ما يُحجز من عندك الآن",
+"why": ""
+},
+{
+"id": "peer-uncertain",
+"go": "go|peer-new|goods;;pnsend",
+"prep": "S.pd.goods={cap:\"عمر الزعبي\",d:{p10:3},step:3};S.netOnce=\"lost\"",
+"st": "better",
+"what": "تحقّق من النتيجة، ولا تُنشأ عملية ثانية",
+"why": ""
+},
+{
+"id": "peer-detail",
+"go": "go|peer|M-204",
+"prep": "",
+"st": "same",
+"what": "المطلوب منك الآن أولاً",
+"why": ""
+},
+{
+"id": "peer-accept",
+"go": "go|peer|M-204;;prok|M-204|p9",
+"prep": "",
+"st": "better",
+"what": "تعدّ كل صنف ثم تؤكد بضغط مطوّل. لا تُؤكَّد دون عدّ",
+"why": ""
+},
+{
+"id": "peer-dispute",
+"go": "go|peer|M-204;;sheet|prdiff|M-204",
+"prep": "S.pcnt={\"M-204\":{p8:1,p9:1}}",
+"st": "better",
+"what": "العدد الذي وصلك، والسبب، والفرق يبقى محجوزاً حتى يُحل",
+"why": ""
+},
+{
+"id": "peer-reject",
+"go": "go|peer|M-204;;sheet|prno|M-204",
+"prep": "",
+"st": "same",
+"what": "لم يصلك شيء، مع السبب",
+"why": ""
+},
+{
+"id": "peer-cancel",
+"go": "go|peer|M-203;;sheet|prno|M-203",
+"prep": "",
+"st": "same",
+"what": "قبل التسليم فقط، وتعود القطع إلى المتاح",
+"why": ""
+},
+{
+"id": "peer-handover",
+"go": "go|peer|M-203",
+"prep": "",
+"st": "same",
+"what": "تسجّل أنك سلّمت بيدك",
+"why": ""
+},
+{
+"id": "peer-correct",
+"go": "go|peer|M-198",
+"prep": "",
+"st": "same",
+"what": "تقبل عدد زميلك أو تصحّح وتعيد الإرسال",
+"why": ""
+},
+{
+"id": "peer-repeat",
+"go": "go|peer|M-190;;prrep|M-190",
+"prep": "",
+"st": "same",
+"what": "مسودة جديدة بالمتاح الآن",
+"why": ""
+},
+{
+"id": "peer-receipt",
+"go": "go|peer|C-80",
+"prep": "",
+"st": "same",
+"what": "إيصال تشاركه، وليس بيعاً ولا تسديداً",
+"why": ""
+},
+{
+"id": "peer-proof",
+"go": "go|peer|M-204;;prph|M-204",
+"prep": "",
+"st": "sim",
+"what": "الصورة وهمية في المعاينة، والكاميرا من الهاتف",
+"why": ""
+},
+{
+"id": "stock-requests",
+"go": "go|transfers|peers",
+"prep": "",
+"st": "merged",
+"what": "مع عمليات الكباتن بدل نافذة منفصلة",
+"why": "طلب الزميل ومناقلته سلسلة واحدة، فلا يُبحث عنها في مكانين."
+},
+{
+"id": "stock-request-new",
+"go": "go|peer-new|ask",
+"prep": "",
+"st": "same",
+"what": "خطوات العملية نفسها",
+"why": ""
+},
+{
+"id": "stock-request-fulfill",
+"go": "go|peer|R-31",
+"prep": "",
+"st": "better",
+"what": "يبيّن ما يكفي وما لا يكفي، ويعطي المتاح منه",
+"why": ""
+},
+{
+"id": "stock-request-decline",
+"go": "go|peer|R-31;;sheet|prno|R-31",
+"prep": "",
+"st": "same",
+"what": "اعتذار بسبب",
+"why": ""
+},
+{
+"id": "stock-request-linked",
+"go": "go|peer|R-31",
+"prep": "const x=S.peers.find(p=>p.id===\"R-31\");x.link=\"M-203\";x.st=\"ok\";x.done=K.now();S.peers.find(p=>p.id===\"M-203\").who=x.who",
+"st": "same",
+"what": "زر يفتح العملية التي نتجت عن الطلب",
+"why": ""
+},
+{
+"id": "sale-entry-plus",
+"go": "go|sale",
+"prep": "",
+"st": "same",
+"what": "زر الشريط السفلي",
+"why": ""
+},
+{
+"id": "sale-entry-hub",
+"go": "go|hub",
+"prep": "S.cart.d={p1:2}",
+"st": "better",
+"what": "يقول كم قطعة في سلتك",
+"why": ""
+},
+{
+"id": "sale-gallery",
+"go": "go|sale",
+"prep": "",
+"st": "better",
+"what": "مجموعات بأعدادها أولاً، ولا يُحمَّل المعرض كله",
+"why": ""
+},
+{
+"id": "sale-directory",
+"go": "go|sale",
+"prep": "",
+"st": "better",
+"what": "صورة لكل تصنيف وعدد أصنافه المتاحة",
+"why": ""
+},
+{
+"id": "sale-category",
+"go": "go|sale|serum",
+"prep": "",
+"st": "better",
+"what": "أصناف التصنيف وحده، والانتقال بين التصنيفات من الأعلى",
+"why": ""
+},
+{
+"id": "sale-modes",
+"go": "go|sale;;sltab|fav",
+"prep": "",
+"st": "same",
+"what": "التصنيفات والمفضّلة والأخيرة، ولا تبويب للكل",
+"why": ""
+},
+{
+"id": "sale-favourite",
+"go": "go|sale|serum;;sheet|slitem|p1",
+"prep": "",
+"st": "same",
+"what": "من بطاقة المنتج",
+"why": ""
+},
+{
+"id": "sale-search",
+"go": "go|sale;;tog|find",
+"prep": "",
+"st": "same",
+"what": "بالاسم أو الرقم في كل ما عندك",
+"why": ""
+},
+{
+"id": "sale-scan",
+"go": "go|scan|sale",
+"prep": "",
+"st": "same",
+"what": "كل قراءة تضيف قطعة إلى السلة",
+"why": ""
+},
+{
+"id": "sale-card",
+"go": "go|sale|serum",
+"prep": "",
+"st": "better",
+"what": "الاسم والسعر والمتاح وزر واحد",
+"why": ""
+},
+{
+"id": "sale-quick-sheet",
+"go": "go|sale|serum;;sheet|slitem|p10",
+"prep": "",
+"st": "same",
+"what": "السعر والعرض وربحك قبل الإضافة",
+"why": ""
+},
+{
+"id": "sale-daily",
+"go": "go|sale",
+"prep": "",
+"st": "same",
+"what": "في أول الشاشة مع ما بقي من وقته",
+"why": ""
+},
+{
+"id": "sale-repeat",
+"go": "go|my-sales;;sheet|slrep|26",
+"prep": "",
+"st": "better",
+"what": "يُقرأ السعر والمتاح من جديد قبل أن يُضاف شيء",
+"why": ""
+},
+{
+"id": "sale-cart-bar",
+"go": "go|sale|serum",
+"prep": "S.cart.d={p1:2}",
+"st": "same",
+"what": "عدد القطع والمبلغ",
+"why": ""
+},
+{
+"id": "sale-cart",
+"go": "go|sale-cart",
+"prep": "S.cart.d={p1:1,p10:2}",
+"st": "better",
+"what": "المبلغ من الزبون أولاً، وما يخصك مغلق وحده",
+"why": ""
+},
+{
+"id": "sale-cart-stale",
+"go": "go|sale-cart",
+"prep": "S.cart.d={p1:1,p2:9};S.cart.seen={p1:88000,p2:78000}",
+"st": "better",
+"what": "يسمّي ما تغيّر وكم صار، ثم توافق",
+"why": ""
+},
+{
+"id": "sale-cart-profit",
+"go": "go|sale-cart;;tog|mine;;sheet|slgain|p1",
+"prep": "S.cart.d={p1:1}",
+"st": "better",
+"what": "السقف ظاهر قبل الكتابة",
+"why": ""
+},
+{
+"id": "sale-cart-offers",
+"go": "go|sale-cart",
+"prep": "S.cart.d={p10:2}",
+"st": "same",
+"what": "القطعة المجانية سطر مستقل، من مخزونك",
+"why": ""
+},
+{
+"id": "sale-cart-gift",
+"go": "go|sale-cart;;sheet|slgifts",
+"prep": "S.cart.d={p1:2}",
+"st": "same",
+"what": "تظهر حين تستحقها السلة",
+"why": ""
+},
+{
+"id": "sale-cart-order-offer",
+"go": "go|sale-cart",
+"prep": "S.cart.d={p1:4}",
+"st": "same",
+"what": "الخصم في سطره، ولا ينقص من ربحك",
+"why": ""
+},
+{
+"id": "sale-customer-view",
+"go": "go|sl-cust",
+"prep": "S.cart.d={p1:1,p10:2}",
+"st": "better",
+"what": "دون ربحك ولا مبلغ الإدارة، ولو كانت المبالغ مخفية",
+"why": ""
+},
+{
+"id": "sale-note",
+"go": "go|sale-cart",
+"prep": "S.cart.d={p1:1};S.cart.note=\"صاحب المحل المجاور\"",
+"st": "same",
+"what": "اختيارية، تظهر على البيع",
+"why": ""
+},
+{
+"id": "sale-submitting",
+"go": "go|sale-cart;;slsave",
+"prep": "S.cart.d={p1:1};S.net=\"slow\"",
+"st": "better",
+"what": "الزر نفسه يصير حالة، والسلة مقفلة",
+"why": ""
+},
+{
+"id": "sale-lost-answer",
+"go": "go|sale-cart;;slsave",
+"prep": "S.cart.d={p1:1};S.netOnce=\"lost\"",
+"st": "better",
+"what": "رقم البيع ثابت قبل الإرسال، فلا يُسجَّل مرتين",
+"why": ""
+},
+{
+"id": "sale-done",
+"go": "go|sale-receipt|27",
+"prep": "",
+"st": "better",
+"what": "يفتح البيع نفسه: سلّم الآن أو لاحقاً",
+"why": ""
+},
+{
+"id": "private-orders",
+"go": "go|my-sales",
+"prep": "",
+"st": "merged",
+"what": "أول تبويب في مبيعاتي: لم تُسلَّم",
+"why": "كل بيع خاص في مكان واحد، بحالته."
+},
+{
+"id": "private-deliver",
+"go": "go|sale-receipt|27",
+"prep": "",
+"st": "same",
+"what": "بضغط مطوّل، ثم يدخل المبلغ عهدتك",
+"why": ""
+},
+{
+"id": "my-sales",
+"go": "go|my-sales;;set|v|done",
+"prep": "",
+"st": "better",
+"what": "بأيامها، مع البحث",
+"why": ""
+},
+{
+"id": "profits",
+"go": "go|profits",
+"prep": "",
+"st": "better",
+"what": "من البيع المسلّم فقط، مع آخر 14 يوماً وحسب المنتج",
+"why": ""
+},
+{
+"id": "profits-off",
+"go": "go|profits",
+"prep": "S.prefs.profit=false",
+"st": "same",
+"what": "يقول إن الربح مطفأ وأين يُشغَّل",
+"why": ""
+},
+{
+"id": "sale-prefs-price",
+"go": "go|prefs|sale",
+"prep": "",
+"st": "same",
+"what": "بمثال حي على السعر",
+"why": ""
+},
+{
+"id": "sale-prefs-products",
+"go": "go|prefs|sale",
+"prep": "",
+"st": "same",
+"what": "أول ما يظهر وشكله وإخفاء النافد",
+"why": ""
+},
+{
+"id": "scanner-prefs",
+"go": "go|prefs|door",
+"prep": "",
+"st": "same",
+"what": "في إعدادات التجهيز والتسليم",
+"why": ""
+},
+{
+"id": "goods-no-warehouse",
+"go": "tab|stock",
+"prep": "S.gst=\"nowh\"",
+"st": "same",
+"what": "يقول من يربطه وكيف تتصل به",
+"why": ""
+},
+{
+"id": "goods-busy",
+"go": "go|sale-cart;;slsave",
+"prep": "S.cart.d={p1:1};S.net=\"slow\"",
+"st": "merged",
+"what": "الزر المشغول يقول ما يجري، ولا يقبل لمسة ثانية",
+"why": "المنع على العمل نفسه، لا على التطبيق كله."
+},
+{
+"id": "notice-transfer",
+"go": "go|notifications",
+"prep": "",
+"st": "same",
+"what": "يفتح المناقلة نفسها",
+"why": ""
+},
+{
+"id": "notice-invoice",
+"go": "go|notifications",
+"prep": "",
+"st": "same",
+"what": "يفتح الفاتورة وسبب رفضها",
+"why": ""
+},
+{
+"id": "notice-peer",
+"go": "go|notifications",
+"prep": "",
+"st": "same",
+"what": "يفتح العملية وما يُنتظر منك",
+"why": ""
+},
+{
+"id": "legacy-plus-raised",
+"go": "go|sale",
+"prep": "",
+"st": "merged",
+"what": "غير مستخدم في التطبيق الحالي، فلم يُنقل",
+"why": ""
+},
+{
+"id": "legacy-looks-like-barcode",
+"go": "go|scan|stock;;cmtypt",
+"prep": "",
+"st": "merged",
+"what": "دالة غير مستخدمة، والرقم يُفحص عند كتابته",
+"why": ""
+},
+{
+"id": "legacy-wait-summary",
+"go": "go|pickup",
+"prep": "",
+"st": "merged",
+"what": "دالة غير مستخدمة، والملخّص في قائمة الاستلام",
+"why": ""
+}
+]

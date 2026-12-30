@@ -1,0 +1,946 @@
+[
+ {
+  "id": "order-details-reply",
+  "go": "go|order|3020|info",
+  "prep": "",
+  "st": "better",
+  "what": "الهوية والفعل أولاً، ثم المال، ثم ما هو نادر",
+  "why": ""
+ },
+ {
+  "id": "order-details-classic",
+  "go": "go|order|46|info",
+  "prep": "",
+  "st": "merged",
+  "what": "تخطيط واحد بدل اثنين",
+  "why": ""
+ },
+ {
+  "id": "order-switcher",
+  "go": "tab|orders",
+  "prep": "",
+  "st": "merged",
+  "what": "الرجوع يعيدك إلى مكانك، و«التالي» بعد التسليم، فلا حاجة لمبدّل يخطئ الرقم",
+  "why": ""
+ },
+ {
+  "id": "order-manage",
+  "go": "go|order|3020|info",
+  "prep": "",
+  "st": "merged",
+  "what": "صار قسم «تصرّف آخر» في الصفحة نفسها",
+  "why": ""
+ },
+ {
+  "id": "order-stepper",
+  "go": "go|order|3020|info",
+  "prep": "",
+  "st": "merged",
+  "what": "زر واحد يقول الخطوة التالية بدل شريط مراحل",
+  "why": ""
+ },
+ {
+  "id": "order-history",
+  "go": "sheet|hist|45",
+  "prep": "",
+  "st": "same",
+  "what": "كل حركة ومن قام بها",
+  "why": ""
+ },
+ {
+  "id": "order-payment-block",
+  "go": "go|order|50|info",
+  "prep": "",
+  "st": "better",
+  "what": "قيمة الفاتورة شيء، والمطلوب منك الآن شيء آخر وسببه بجانبه",
+  "why": ""
+ },
+ {
+  "id": "order-notices",
+  "go": "go|order|45|info",
+  "prep": "",
+  "st": "better",
+  "what": "تنبيه واحد في كل مرة حسب الأولوية",
+  "why": ""
+ },
+ {
+  "id": "cash-calculator",
+  "go": "go|order|3020|door",
+  "prep": "",
+  "st": "better",
+  "what": "لمسة واحدة على المبلغ المتوقع",
+  "why": ""
+ },
+ {
+  "id": "product-check",
+  "go": "go|order|3020|door",
+  "prep": "",
+  "st": "same",
+  "what": "مطابقة اختيارية بالصورة والعدد",
+  "why": ""
+ },
+ {
+  "id": "share-summary",
+  "go": "go|order|3020|info",
+  "prep": "",
+  "st": "same",
+  "what": "دون هاتف أو عنوان",
+  "why": ""
+ },
+ {
+  "id": "order-unavailable",
+  "go": "go|order|48|info",
+  "prep": "S.orders=S.orders.filter(o=>o.no!=='48')",
+  "st": "better",
+  "what": "جملة تقول ماذا حدث وطريق واحد للعودة",
+  "why": ""
+ },
+ {
+  "id": "card-menu-order",
+  "go": "omenu|3020",
+  "prep": "",
+  "st": "better",
+  "what": "مقسمة: ما تفعله الآن، ثم النسخ، ثم التنظيم",
+  "why": ""
+ },
+ {
+  "id": "copy-amount",
+  "go": "omenu|3020",
+  "prep": "",
+  "st": "merged",
+  "what": "صار ثلاثة أسطر ظاهرة في قائمة الطلب بدل ضغط مخفي",
+  "why": "لا يُنسخ مبلغ مخفي أو متوقف"
+ },
+ {
+  "id": "dial",
+  "go": "call|3020",
+  "prep": "",
+  "st": "sim",
+  "what": "الهاتف نفسه خارج التطبيق",
+  "why": ""
+ },
+ {
+  "id": "call-result",
+  "go": "sheet|callres|3020",
+  "prep": "",
+  "st": "better",
+  "what": "«رجوع دون تسجيل» ظاهر دائماً",
+  "why": ""
+ },
+ {
+  "id": "whatsapp-direct",
+  "go": "sheet|wa|3020",
+  "prep": "",
+  "st": "same",
+  "what": "النص قابل للتعديل قبل الفتح",
+  "why": ""
+ },
+ {
+  "id": "map-open",
+  "go": "go|order|3020|info",
+  "prep": "",
+  "st": "sim",
+  "what": "يفتح تطبيق الخرائط",
+  "why": ""
+ },
+ {
+  "id": "ask-location",
+  "go": "go|order|3021|info",
+  "prep": "K.o('3021').noaddr=1",
+  "st": "same",
+  "what": "يظهر فقط حين ينقص العنوان، والرسالة جاهزة",
+  "why": ""
+ },
+ {
+  "id": "customer-available",
+  "go": "go|order|53|info",
+  "prep": "",
+  "st": "better",
+  "what": "أول ما تراه في الطلب، ومعه زر الاتصال",
+  "why": ""
+ },
+ {
+  "id": "status-sheet",
+  "go": "sheet|status|3020",
+  "prep": "",
+  "st": "better",
+  "what": "الأكثر استعمالاً أولاً، والإلغاء منفصل",
+  "why": ""
+ },
+ {
+  "id": "status-start",
+  "go": "go|order|3021|info",
+  "prep": "",
+  "st": "same",
+  "what": "زر واحد في أسفل الطلب",
+  "why": ""
+ },
+ {
+  "id": "status-no-answer",
+  "go": "sheet|status|3020|no_answer",
+  "prep": "",
+  "st": "better",
+  "what": "تسجيل وموعد اتصال ورسالة في نافذة واحدة",
+  "why": ""
+ },
+ {
+  "id": "status-phone-off",
+  "go": "sheet|status|3020|closed",
+  "prep": "",
+  "st": "better",
+  "what": "منفصلة عن «لم يتم الرد»",
+  "why": ""
+ },
+ {
+  "id": "status-address-closed",
+  "go": "sheet|status|3020|addr",
+  "prep": "",
+  "st": "same",
+  "what": "الطلب يبقى معك",
+  "why": ""
+ },
+ {
+  "id": "status-other",
+  "go": "sheet|status|3020|other",
+  "prep": "",
+  "st": "same",
+  "what": "السبب إجباري",
+  "why": ""
+ },
+ {
+  "id": "status-cancel",
+  "go": "sheet|status|3020|cancel",
+  "prep": "",
+  "st": "better",
+  "what": "السبب ثم سؤال يقول ما الذي يعود وما الذي لا تحصّله",
+  "why": ""
+ },
+ {
+  "id": "status-blocked",
+  "go": "sheet|status|51",
+  "prep": "",
+  "st": "same",
+  "what": "ما هو ممنوع مكتوب مع سببه",
+  "why": ""
+ },
+ {
+  "id": "status-partial",
+  "go": "go|order|53|info",
+  "prep": "K.o('53').late=1",
+  "st": "better",
+  "what": "يبقى في الطلب حتى تحفظ الموعد وحده",
+  "why": ""
+ },
+ {
+  "id": "wa-followup",
+  "go": "sheet|wa|53",
+  "prep": "",
+  "st": "merged",
+  "what": "زر مع تسجيل الحالة",
+  "why": ""
+ },
+ {
+  "id": "call-reminder",
+  "go": "sheet|remind|3021",
+  "prep": "",
+  "st": "better",
+  "what": "مسموح للجديد وقيد التوصيل أيضاً",
+  "why": "يحتاج تعديلاً صغيراً في FieldStop.tsx:104"
+ },
+ {
+  "id": "due-call",
+  "go": "go|order|53|info",
+  "prep": "",
+  "st": "same",
+  "what": "تنبيه في الطلب وفي «ينتظرك»",
+  "why": ""
+ },
+ {
+  "id": "postpone",
+  "go": "sheet|post|3020",
+  "prep": "",
+  "st": "better",
+  "what": "تاريخ وساعة كبيران، والممنوع مكتوب على الزر",
+  "why": ""
+ },
+ {
+  "id": "resume-order",
+  "go": "go|order|47|info",
+  "prep": "",
+  "st": "same",
+  "what": "زر واحد",
+  "why": ""
+ },
+ {
+  "id": "followup-outcome",
+  "go": "sheet|outcome|53",
+  "prep": "",
+  "st": "same",
+  "what": "مختصرة إلى ثلاثة أجوبة",
+  "why": ""
+ },
+ {
+  "id": "plan-start",
+  "go": "sheet|plan|3021|start",
+  "prep": "",
+  "st": "better",
+  "what": "الملاحظة لا تضيع إن خرجت",
+  "why": ""
+ },
+ {
+  "id": "plan-edit",
+  "go": "sheet|plan|48",
+  "prep": "",
+  "st": "same",
+  "what": "النافذة نفسها",
+  "why": ""
+ },
+ {
+  "id": "public-note",
+  "go": "sheet|pub|53",
+  "prep": "",
+  "st": "better",
+  "what": "منفصلة عن ملاحظتك الخاصة، وتقول من يراها",
+  "why": ""
+ },
+ {
+  "id": "admin-note",
+  "go": "go|order|45|info",
+  "prep": "",
+  "st": "same",
+  "what": "قبل المنتجات",
+  "why": ""
+ },
+ {
+  "id": "decision-new",
+  "go": "sheet|decide|3020",
+  "prep": "",
+  "st": "same",
+  "what": "نوع القرار ثم التفاصيل",
+  "why": ""
+ },
+ {
+  "id": "decision-open",
+  "go": "go|order|3020|info",
+  "prep": "K.o('3020').ask={k:'المبلغ أو السعر',t:'الزبون يقول إن السعر أقل',at:K.now()-6e5}",
+  "st": "same",
+  "what": "الطلب يقول إنه ينتظر",
+  "why": ""
+ },
+ {
+  "id": "decision-answered",
+  "go": "go|order|3020|info",
+  "prep": "K.o('3020').ask={k:'المبلغ أو السعر',t:'الزبون يقول إن السعر أقل',at:K.now()-6e5,ans:'أبقِ المبلغ كما هو'}",
+  "st": "same",
+  "what": "الرد بنصه",
+  "why": ""
+ },
+ {
+  "id": "revision-review",
+  "go": "go|order|45|door",
+  "prep": "",
+  "st": "better",
+  "what": "داخل الباب والطلب بدل نافذة تقطع الطريق",
+  "why": ""
+ },
+ {
+  "id": "revision-conflict",
+  "go": "go|order|3020|door",
+  "prep": "K.editOrder&&K.editOrder('3020',{out:[['p10',1]]})",
+  "st": "better",
+  "what": "التأكيد يتوقف ويعرض الجديد",
+  "why": ""
+ },
+ {
+  "id": "door-changed",
+  "go": "go|order|45|door",
+  "prep": "",
+  "st": "better",
+  "what": "لا طريق مسدود: التعديل أمامك",
+  "why": ""
+ },
+ {
+  "id": "order-left-round",
+  "go": "go|order|48|door",
+  "prep": "S.orders=S.orders.filter(o=>o.no!=='48')",
+  "st": "better",
+  "what": "ماذا حدث، والعودة إلى الطلبات",
+  "why": ""
+ },
+ {
+  "id": "price-request",
+  "go": "sheet|price|3020",
+  "prep": "",
+  "st": "same",
+  "what": "المبلغ الحالي يبقى حتى توافق الإدارة",
+  "why": ""
+ },
+ {
+  "id": "price-reduction-marketer",
+  "go": "sheet|price|3020",
+  "prep": "",
+  "st": "same",
+  "what": "القاعدة نفسها، والنص يقول من يوافق",
+  "why": ""
+ },
+ {
+  "id": "price-decision",
+  "go": "go|order|3020|info",
+  "prep": "K.o('3020').pr={st:'no',from:87500,to:80000}",
+  "st": "same",
+  "what": "النتيجة وما تحصّله الآن",
+  "why": ""
+ },
+ {
+  "id": "price-direct",
+  "go": "sheet|price|3020",
+  "prep": "S.directPrice=true",
+  "st": "better",
+  "what": "يحمل رقم النسخة فلا يمحو تعديل الإدارة",
+  "why": "يحتاج حقلاً في الخادم"
+ },
+ {
+  "id": "edit-items",
+  "go": "go|edit|3020",
+  "prep": "",
+  "st": "better",
+  "what": "قبل وبعد دائماً أمامك",
+  "why": ""
+ },
+ {
+  "id": "edit-add-product",
+  "go": "go|edit|3020;;set|q|زيت",
+  "prep": "",
+  "st": "same",
+  "what": "البحث داخل الصفحة نفسها مع رصيدك",
+  "why": ""
+ },
+ {
+  "id": "edit-drop-gifts",
+  "go": "go|edit|3020",
+  "prep": "K.o('3020').items.push({p:'p7',q:1,pr:0,gift:true})",
+  "st": "same",
+  "what": "زر واحد مع تراجع",
+  "why": ""
+ },
+ {
+  "id": "edit-review",
+  "go": "go|edit|3020;;edq|0|1;;sheet|edrev|3020",
+  "prep": "",
+  "st": "same",
+  "what": "كل تغيير وأثره على المطلوب",
+  "why": ""
+ },
+ {
+  "id": "edit-leave",
+  "go": "go|edit|3020;;edq|0|1;;back",
+  "prep": "",
+  "st": "same",
+  "what": "راجع أو ابقَ",
+  "why": ""
+ },
+ {
+  "id": "edit-pending-price",
+  "go": "go|order|3020|info",
+  "prep": "K.o('3020').price0=['p7']",
+  "st": "same",
+  "what": "المطلوب الحالي هو المرجع حتى يُسعَّر",
+  "why": ""
+ },
+ {
+  "id": "handoff-send",
+  "go": "sheet|give|46",
+  "prep": "",
+  "st": "same",
+  "what": "الاسم والمناطق وعدد طلباته",
+  "why": ""
+ },
+ {
+  "id": "handoff-waiting",
+  "go": "go|order|46|info",
+  "prep": "K.o('46').give='عمر الزعبي'",
+  "st": "better",
+  "what": "السحب متاح من الطلب",
+  "why": ""
+ },
+ {
+  "id": "handoff-incoming",
+  "go": "go|handin",
+  "prep": "",
+  "st": "better",
+  "what": "الرفض يسأل قبل أن يتم",
+  "why": ""
+ },
+ {
+  "id": "cancel-confirm",
+  "go": "sheet|status|3020|cancel;;set|note|اعتذر الزبون;;stcancel",
+  "prep": "",
+  "st": "better",
+  "what": "الأزرار تسمّي الفعل: «ألغِ الطلب» و«أبقِ الطلب»",
+  "why": ""
+ },
+ {
+  "id": "restore-confirm",
+  "go": "restore|39",
+  "prep": "",
+  "st": "same",
+  "what": "سؤال واحد",
+  "why": ""
+ },
+ {
+  "id": "order-returned",
+  "go": "go|order|36|info",
+  "prep": "",
+  "st": "same",
+  "what": "للقراءة فقط",
+  "why": ""
+ },
+ {
+  "id": "mark-duplicate",
+  "go": "go|order|46|info",
+  "prep": "K.o('46').dup='38'",
+  "st": "same",
+  "what": "تنبيه لا يمنع",
+  "why": ""
+ },
+ {
+  "id": "mark-trusted",
+  "go": "go|order|3020|info",
+  "prep": "",
+  "st": "same",
+  "what": "سطر هادئ",
+  "why": ""
+ },
+ {
+  "id": "mark-channel",
+  "go": "go|order|53|info",
+  "prep": "",
+  "st": "same",
+  "what": "سطر هادئ ومعه خانة ملاحظة الزبون",
+  "why": ""
+ },
+ {
+  "id": "stock-hold",
+  "go": "sheet|supply|56",
+  "prep": "",
+  "st": "same",
+  "what": "ما ينقص ومن أين يصل",
+  "why": ""
+ },
+ {
+  "id": "wait-supply",
+  "go": "sheet|supply|57",
+  "prep": "",
+  "st": "same",
+  "what": "كل قطعة ومكانها",
+  "why": ""
+ },
+ {
+  "id": "wait-ready",
+  "go": "tab|home",
+  "prep": "S.phase='prep';K.P.p12[3]=6;K.stockIn()",
+  "st": "same",
+  "what": "إشعار وتحرير تلقائي",
+  "why": ""
+ },
+ {
+  "id": "pickup-list",
+  "go": "go|pickup",
+  "prep": "",
+  "st": "same",
+  "what": "مجمّعة حسب المكان",
+  "why": ""
+ },
+ {
+  "id": "door",
+  "go": "go|order|48|door",
+  "prep": "",
+  "st": "better",
+  "what": "الفعل التالي في متناول الإبهام",
+  "why": ""
+ },
+ {
+  "id": "door-blocked",
+  "go": "go|order|51|door",
+  "prep": "",
+  "st": "better",
+  "what": "السبب وما يمكنك فعله، ولا مبلغ",
+  "why": ""
+ },
+ {
+  "id": "customer-view",
+  "go": "go|customer|45",
+  "prep": "",
+  "st": "better",
+  "what": "لا هاتف ولا عنوان ولا ملاحظة، حتى أثناء الانتقال والإشعار",
+  "why": ""
+ },
+ {
+  "id": "delivery-confirm",
+  "go": "go|order|48|door",
+  "prep": "",
+  "st": "better",
+  "what": "بلا نافذة فوق نافذة",
+  "why": ""
+ },
+ {
+  "id": "delivery-hold",
+  "go": "go|order|48|door",
+  "prep": "",
+  "st": "same",
+  "what": "ثانيتان أو 3 أو 5 حسب تفضيلك",
+  "why": ""
+ },
+ {
+  "id": "delivery-swipe",
+  "go": "go|order|48|door",
+  "prep": "S.prefs.hold='swipe'",
+  "st": "same",
+  "what": "تفضيل باقٍ",
+  "why": ""
+ },
+ {
+  "id": "delivery-tap",
+  "go": "go|order|48|door",
+  "prep": "S.prefs.hold='tap'",
+  "st": "same",
+  "what": "تفضيل باقٍ",
+  "why": ""
+ },
+ {
+  "id": "delivery-saving",
+  "go": "go|order|3020|door;;took|3020|87500;;deliver|3020",
+  "prep": "S.net='slow'",
+  "st": "better",
+  "what": "«يُسجَّل التسليم»، والرجوع مقفل حتى النتيجة",
+  "why": ""
+ },
+ {
+  "id": "delivery-lost",
+  "go": "go|order|3020|door;;took|3020|87500;;deliver|3020",
+  "prep": "S.netOnce='lost'",
+  "st": "better",
+  "what": "«النتيجة غير مؤكدة» مع تحقّق، ولا إعادة تحصيل",
+  "why": ""
+ },
+ {
+  "id": "delivery-stale",
+  "go": "go|order|3020|door",
+  "prep": "K.editOrder&&K.editOrder('3020',{out:[['p10',1]]})",
+  "st": "better",
+  "what": "يعرض الجديد ثم تؤكد من جديد",
+  "why": ""
+ },
+ {
+  "id": "receipt",
+  "go": "go|order|46|door",
+  "prep": "var o=K.o('46');o.cusWas=S.cus.del;o.status='delivered';o.done=K.now();o.got=187500;o.cusAdd=167500;K.cash('تحصيل الطلب 46',167500)",
+  "st": "better",
+  "what": "ما دخل عهدتك وما بقي لك، ثم الباب التالي",
+  "why": ""
+ },
+ {
+  "id": "next-order",
+  "go": "go|order|46|door",
+  "prep": "var o=K.o('46');o.cusWas=S.cus.del;o.status='delivered';o.done=K.now();o.got=187500;o.cusAdd=167500;K.cash('تحصيل الطلب 46',167500)",
+  "st": "better",
+  "what": "يعرف البناء والترتيب والمثبت والمتوقف",
+  "why": ""
+ },
+ {
+  "id": "payment-confirm",
+  "go": "go|order|46|door",
+  "prep": "K.o('46').pay='sham'",
+  "st": "better",
+  "what": "«حصّل بشام كاش» كلمة واضحة، والعهدة محسوبة",
+  "why": ""
+ },
+ {
+  "id": "payment-method",
+  "go": "sheet|pay|3020",
+  "prep": "",
+  "st": "better",
+  "what": "ما الذي تحصّله بعد التغيير مكتوب قبل الحفظ",
+  "why": ""
+ },
+ {
+  "id": "payment-method-shipping",
+  "go": "go|ship-order|2203",
+  "prep": "",
+  "st": "merged",
+  "what": "ضمن شاشة الشحنة",
+  "why": ""
+ },
+ {
+  "id": "tsa-start",
+  "go": "go|sham|52",
+  "prep": "S.shamMode='ok';var o=K.o('52');o.status='in_delivery';o.go=K.now();",
+  "st": "better",
+  "what": "من يدفع ولمن في أول سطر",
+  "why": ""
+ },
+ {
+  "id": "tsa-code",
+  "go": "go|sham|52",
+  "prep": "S.shamMode='ok';var o=K.o('52');o.status='in_delivery';o.go=K.now();o.sham={st:'ready',code:'NC-52-7352',until:K.now()+18e5}",
+  "st": "better",
+  "what": "نسخ الرمز، والمهلة، وما يحدث بعدها",
+  "why": ""
+ },
+ {
+  "id": "tsa-destination",
+  "go": "go|sham|52",
+  "prep": "S.shamMode='ok';var o=K.o('52');o.status='in_delivery';o.go=K.now();o.sham={st:'ready',code:'NC-52-7352',until:K.now()+18e5}",
+  "st": "same",
+  "what": "العنوان مع زر نسخ",
+  "why": ""
+ },
+ {
+  "id": "tsa-watch",
+  "go": "go|sham|52",
+  "prep": "S.shamMode='ok';var o=K.o('52');o.status='in_delivery';o.go=K.now();o.sham={st:'late',code:'NC-52-7352',until:K.now()+18e5,sent:K.now()-6e5}",
+  "st": "better",
+  "what": "التأخير لا يعني إعادة التحويل، مكتوبة",
+  "why": ""
+ },
+ {
+  "id": "tsa-review",
+  "go": "go|sham|52",
+  "prep": "S.shamMode='ok';var o=K.o('52');o.status='in_delivery';o.go=K.now();o.sham={st:'review',code:'NC-52-7352',until:K.now()+18e5,sent:K.now()-6e5}",
+  "st": "same",
+  "what": "تنتظر الإدارة ولا تحصّل",
+  "why": ""
+ },
+ {
+  "id": "tsa-paid",
+  "go": "go|order|50|door",
+  "prep": "",
+  "st": "better",
+  "what": "«لا تحصّل» كلمة لا رقم صفر",
+  "why": ""
+ },
+ {
+  "id": "tsa-failed",
+  "go": "go|sham|52",
+  "prep": "S.shamMode='ok';var o=K.o('52');o.status='in_delivery';o.go=K.now();o.sham={st:'bad',code:'NC-52-7352',until:K.now()+18e5,sent:K.now()-6e5}",
+  "st": "same",
+  "what": "السبب والخطوة التالية",
+  "why": ""
+ },
+ {
+  "id": "tsa-forgot",
+  "go": "sheet|shref|52",
+  "prep": "S.shamMode='ok';var o=K.o('52');o.status='in_delivery';o.go=K.now();o.sham={st:'late',code:'NC-52-7352',until:K.now()+18e5,sent:K.now()-6e5}",
+  "st": "same",
+  "what": "رقم العملية بدل الرمز",
+  "why": ""
+ },
+ {
+  "id": "tsa-cancel",
+  "go": "go|sham|52",
+  "prep": "S.shamMode='ok';var o=K.o('52');o.status='in_delivery';o.go=K.now();o.sham={st:'ready',code:'NC-52-7352',until:K.now()+18e5}",
+  "st": "better",
+  "what": "سؤال واحد بكلمات واضحة: هل حوّل الزبون؟",
+  "why": ""
+ },
+ {
+  "id": "payment-changed",
+  "go": "go|sham|52",
+  "prep": "S.shamMode='ok';var o=K.o('52');o.status='in_delivery';o.go=K.now();o.sham={st:'ready',code:'NC-52-7352',until:K.now()+18e5}",
+  "st": "same",
+  "what": "الرمز القديم يتوقف حين يتغيّر المبلغ",
+  "why": ""
+ },
+ {
+  "id": "cod-shamcash",
+  "go": "go|order|46|door",
+  "prep": "K.o('46').pay='sham'",
+  "st": "better",
+  "what": "يفرّق حسابك عن حساب الإدارة",
+  "why": ""
+ },
+ {
+  "id": "wallet-order",
+  "go": "go|order|46|door",
+  "prep": "K.o('46').pay='wallet'",
+  "st": "better",
+  "what": "لا تحصّل، وعهدتك تنقص بأجرتك",
+  "why": ""
+ },
+ {
+  "id": "reply-card",
+  "go": "go|reply|46",
+  "prep": "",
+  "st": "better",
+  "what": "سطر في الطلب وصفحة للتفاصيل",
+  "why": ""
+ },
+ {
+  "id": "reply-dispute",
+  "go": "go|order|51|info",
+  "prep": "",
+  "st": "better",
+  "what": "يوقف التسليم والتحصيل حتى يُحسم",
+  "why": ""
+ },
+ {
+  "id": "reply-unknown",
+  "go": "go|order|46|info",
+  "prep": "K.o('46').reply='denial'",
+  "st": "same",
+  "what": "النفي للإدارة وحدها، ولا زر للكابتن",
+  "why": ""
+ },
+ {
+  "id": "reply-review",
+  "go": "go|order|46|info",
+  "prep": "K.o('46').reply='review'",
+  "st": "same",
+  "what": "متوقف حتى قرار الإدارة",
+  "why": ""
+ },
+ {
+  "id": "reply-confirmed",
+  "go": "go|order|3020|info",
+  "prep": "",
+  "st": "same",
+  "what": "سطر هادئ، والتأكيد لا يسلّم وحده",
+  "why": ""
+ },
+ {
+  "id": "resolve-dispute",
+  "go": "sheet|settle|51",
+  "prep": "K.o('51').canSettle=true",
+  "st": "better",
+  "what": "للمصرّح له فقط، وبلا اختيار مسبق",
+  "why": ""
+ },
+ {
+  "id": "reply-log",
+  "go": "go|reply|51",
+  "prep": "",
+  "st": "merged",
+  "what": "في صفحة رد الزبون",
+  "why": ""
+ },
+ {
+  "id": "reply-whatsapp",
+  "go": "sheet|link|46",
+  "prep": "",
+  "st": "same",
+  "what": "الرابط والنص",
+  "why": ""
+ },
+ {
+  "id": "reply-page",
+  "go": "go|reply|46",
+  "prep": "",
+  "st": "merged",
+  "what": "في صفحة رد الزبون",
+  "why": ""
+ },
+ {
+  "id": "exchange-list",
+  "go": "go|exchanges",
+  "prep": "",
+  "st": "better",
+  "what": "ماذا تأخذ وماذا تعطي قبل أي رقم",
+  "why": ""
+ },
+ {
+  "id": "exchange-notice",
+  "go": "go|exchange|7",
+  "prep": "",
+  "st": "same",
+  "what": "يفتح المهمة نفسها",
+  "why": ""
+ },
+ {
+  "id": "exchange-pickup",
+  "go": "go|exchange|7",
+  "prep": "",
+  "st": "better",
+  "what": "فحص القطعة ثم أخذها",
+  "why": ""
+ },
+ {
+  "id": "exchange-settle",
+  "go": "go|exchange|8",
+  "prep": "",
+  "st": "better",
+  "what": "«تدفع» أو «تحصّل» قبل الرقم",
+  "why": ""
+ },
+ {
+  "id": "exchange-inspection",
+  "go": "go|exchange|7",
+  "prep": "",
+  "st": "same",
+  "what": "تسليم للفحص دون نقد",
+  "why": ""
+ },
+ {
+  "id": "exchange-fail",
+  "go": "sheet|exfail|7",
+  "prep": "",
+  "st": "same",
+  "what": "السبب، والقطعة تبقى في عهدتك",
+  "why": ""
+ },
+ {
+  "id": "exchange-lost",
+  "go": "go|exchange|7",
+  "prep": "S.netOnce='lost'",
+  "st": "better",
+  "what": "تحقّق من النتيجة بدل الإعادة",
+  "why": ""
+ },
+ {
+  "id": "exchange-receipt",
+  "go": "go|exchange|7",
+  "prep": "var x=S.ex.find(e=>e.id==='7');x.st='done';x.done=K.now()",
+  "st": "same",
+  "what": "ما أخذت وما أعطيت وأثره",
+  "why": ""
+ },
+ {
+  "id": "resume-strip",
+  "go": "tab|home",
+  "prep": "",
+  "st": "better",
+  "what": "المكان نفسه بعد العودة",
+  "why": ""
+ },
+ {
+  "id": "read-only-order",
+  "go": "go|order|3020|info",
+  "prep": "S.net='offline';S.offAt=K.now()-36e4",
+  "st": "better",
+  "what": "تقرأ كل شيء، والحفظ متوقف بكلمات",
+  "why": ""
+ },
+ {
+  "id": "kit-slide-to-confirm",
+  "go": "go|order|48|door",
+  "prep": "S.prefs.hold='swipe'",
+  "st": "merged",
+  "what": "استُبدل بتأكيد السحب الحالي",
+  "why": ""
+ },
+ {
+  "id": "kit-otp-field",
+  "go": "sheet|code|3020",
+  "prep": "K.o('3020').exp={code:'4821',by:K.now()+36e5}",
+  "st": "same",
+  "what": "رمز استلام الطلب السريع",
+  "why": ""
+ },
+ {
+  "id": "kit-transfer-route",
+  "go": "go|transfers|company",
+  "prep": "",
+  "st": "merged",
+  "what": "ضمن المناقلات",
+  "why": ""
+ }
+]

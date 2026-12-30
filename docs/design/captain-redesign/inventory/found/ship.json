@@ -1,0 +1,938 @@
+[
+{
+"id": "shipping-switcher",
+"go": "tab|orders",
+"prep": "S.prefs.mode='delivery'",
+"what": "المبدّل مكان العنوان نفسه، ومعه عدد كل نوع ولون ذهبي حين ينتظرك عمل",
+"why": "يبقى الاختيار محفوظاً، ولا يظهر لمن لا يملك الشحن",
+"st": "better"
+},
+{
+"id": "shipping-list",
+"go": "tab|orders",
+"prep": "S.prefs.mode='shipping';S.shpTab='do';",
+"what": "ثلاثة أبواب بدل عشرة أقسام: عليك، عند الشركات، انتهت. و«عليك» مقسومة إلى اتصالات وزيارات فروع",
+"why": "كل المراحل باقية، والترتيب بالأقدم",
+"st": "better"
+},
+{
+"id": "shipping-list-loading-due",
+"go": "tab|orders",
+"prep": "S.prefs.mode='shipping';S.shpTab='do';S.shpLoad='loading'",
+"what": "هيكل بحجم البطاقات مع سبب الانتظار",
+"why": "يظهر في أول تحميل فقط",
+"st": "same"
+},
+{
+"id": "shipping-list-empty",
+"go": "tab|orders",
+"prep": "S.prefs.mode='shipping';S.shpTab='do';S.orders=S.orders.filter(o=>!o.ship)",
+"what": "يشرح متى يظهر أول طلب وما خطواته",
+"why": "القاعدة نفسها باقية",
+"st": "same"
+},
+{
+"id": "shipping-list-no-results",
+"go": "tab|orders",
+"prep": "S.prefs.mode='shipping';S.shpTab='do';setTimeout(()=>{K.acts.ofind({ui:K.scr().ui,l:K.scr()});K.scr().ui.q='المزة';K.up()},120)",
+"what": "يقول إن النتيجة موجودة في «توصيل» ويفتحها",
+"why": "كان يترك الكابتن بلا طريق",
+"st": "better"
+},
+{
+"id": "shipping-list-offline",
+"go": "tab|orders",
+"prep": "S.prefs.mode='shipping';S.shpTab='do';S.net='offline'",
+"what": "القائمة تبقى مقروءة مع ساعة النسخة",
+"why": "لا يُحفظ شيء دون اتصال",
+"st": "same"
+},
+{
+"id": "shipping-list-due-error",
+"go": "tab|orders",
+"prep": "S.prefs.mode='shipping';S.shpTab='do';S.shpLoad='error'",
+"what": "يقول أثر المشكلة: قد يفوتك موعد، وزر إعادة",
+"why": "القائمة باقية تحته",
+"st": "better"
+},
+{
+"id": "shipping-search",
+"go": "tab|orders",
+"prep": "S.prefs.mode='shipping';S.shpTab='do';setTimeout(()=>{K.acts.ofind({ui:K.scr().ui,l:K.scr()});K.scr().ui.q='AM88';K.up()},120)",
+"what": "بحث واحد بالاسم والهاتف والرقم والبوليصة والمحافظة والشركة",
+"why": "يبحث في كل المراحل",
+"st": "better"
+},
+{
+"id": "shipping-section-confirm",
+"go": "tab|orders",
+"prep": "S.prefs.mode='shipping';S.shpTab='do';",
+"what": "ضمن «اتصل من مكانك» بفعل واضح: أكّد معه المبلغ",
+"why": "القاعدة نفسها باقية",
+"st": "merged"
+},
+{
+"id": "shipping-section-ready",
+"go": "tab|orders",
+"prep": "S.prefs.mode='shipping';S.shpTab='do';",
+"what": "ضمن زيارة الشركة: سلّمه إلى الأمل للشحن",
+"why": "والمنتظر دفعه معزول في «أبقِه معك»",
+"st": "merged"
+},
+{
+"id": "shipping-section-return-due",
+"go": "tab|orders",
+"prep": "S.prefs.mode='shipping';S.shpTab='do';",
+"what": "ضمن زيارة الشركة: استلم الطرد الراجع",
+"why": "القاعدة نفسها باقية",
+"st": "merged"
+},
+{
+"id": "shipping-section-pickup-due",
+"go": "tab|orders",
+"prep": "S.prefs.mode='shipping';S.shpTab='do';",
+"what": "ضمن «اتصل من مكانك»: ذكّره باستلام طرده",
+"why": "القاعدة نفسها باقية",
+"st": "merged"
+},
+{
+"id": "shipping-section-at-company",
+"go": "tab|orders",
+"prep": "S.prefs.mode='shipping';S.shpTab='co';",
+"what": "مجمّعة حسب الشركة، ويقال إن لا شيء عليك فيها",
+"why": "القاعدة نفسها باقية",
+"st": "merged"
+},
+{
+"id": "shipping-section-arrived",
+"go": "tab|orders",
+"prep": "S.prefs.mode='shipping';S.shpTab='co';",
+"what": "تظهر «في فرع حمص، ينتظر الزبون»، ثم تنتقل إلى «عليك» عند موعدها",
+"why": "القاعدة نفسها باقية",
+"st": "merged"
+},
+{
+"id": "shipping-section-failed",
+"go": "tab|orders",
+"prep": "S.prefs.mode='shipping';S.shpTab='do';",
+"what": "ضمن الاتصالات مع سبب التعذّر",
+"why": "القاعدة نفسها باقية",
+"st": "merged"
+},
+{
+"id": "shipping-section-delivered",
+"go": "tab|orders",
+"prep": "S.prefs.mode='shipping';S.shpTab='end';",
+"what": "فوقها رابط لتسجيل قبض ثمنها",
+"why": "كان النص بلا طريق للعمل",
+"st": "better"
+},
+{
+"id": "shipping-section-returned",
+"go": "tab|orders",
+"prep": "S.prefs.mode='shipping';S.shpTab='end';",
+"what": "تقول كم قطعة دخلت مخزونك",
+"why": "القاعدة نفسها باقية",
+"st": "better"
+},
+{
+"id": "shipping-section-reassigned",
+"go": "tab|orders",
+"prep": "S.prefs.mode='shipping';S.shpTab='end';",
+"what": "تذكر الطلب الذي أخذ الطرد",
+"why": "القاعدة نفسها باقية",
+"st": "same"
+},
+{
+"id": "shipping-section-filters",
+"go": "sheet|ship-lens",
+"prep": "S.prefs.mode='shipping';S.shpTab='do';",
+"what": "نافذة واحدة بدل ثلاثة صفوف شرائح",
+"why": "الشركة والمحافظة والترتيب باقية",
+"st": "better"
+},
+{
+"id": "shipping-remind-strip",
+"go": "tab|orders",
+"prep": "S.prefs.mode='shipping';S.shpTab='do';",
+"what": "رابط «ذكّرهم بالتتابع» بجانب عنوان الاتصالات",
+"why": "يظهر من زبونين فأكثر",
+"st": "merged"
+},
+{
+"id": "shipping-remind-flow",
+"go": "sheet|ship-remind",
+"prep": "",
+"what": "بعد فتح واتساب نسأله: أرسلتها أم لا، ثم نسجّل",
+"why": "لا يرسل التطبيق وحده",
+"st": "better"
+},
+{
+"id": "shipping-follow-company",
+"go": "tab|orders",
+"prep": "S.prefs.mode='shipping';S.shpTab='do';",
+"what": "صارت زيارة الشركة: كل ما تفعله في الفرع في مكان واحد",
+"why": "الاتصال بالشركة والبوليصة والتتبّع باقية",
+"st": "merged"
+},
+{
+"id": "shipping-stock",
+"go": "go|ship-stock",
+"prep": "",
+"what": "كل صنف، وعند أي شركة، ولأي طلب",
+"why": "القاعدة نفسها باقية",
+"st": "same"
+},
+{
+"id": "shipping-stock-loading",
+"go": "go|ship-stock",
+"prep": "K.testFast=false",
+"what": "هيكل بحجم الأسطر",
+"why": "القاعدة نفسها باقية",
+"st": "same"
+},
+{
+"id": "shipping-stock-error",
+"go": "go|ship-stock",
+"prep": "S.net='fail'",
+"what": "سبب وزر إعادة",
+"why": "القاعدة نفسها باقية",
+"st": "same"
+},
+{
+"id": "shipping-stock-empty",
+"go": "go|ship-stock",
+"prep": "S.orders=S.orders.filter(o=>!o.ship)",
+"what": "الوظيفة نفسها بلغة العلاقة الجديدة",
+"why": "القاعدة نفسها باقية",
+"st": "same"
+},
+{
+"id": "shipping-card",
+"go": "tab|orders",
+"prep": "S.prefs.mode='shipping';S.shpTab='do';",
+"what": "علاقة الكيس نفسها: الرقم على الكعب، والمحافظة مكان الطابق، وسطر واحد لما عليك",
+"why": "الاتصال والسحب والضغط المطوّل والكثافات باقية",
+"st": "better"
+},
+{
+"id": "shipping-badge",
+"go": "go|ship-order|2206",
+"prep": "",
+"what": "المرحلة جملة على العلاقة، والبوليصة في قسمها مع النسخ",
+"why": "القاعدة نفسها باقية",
+"st": "merged"
+},
+{
+"id": "shipping-card-match-chip",
+"go": "go|ship-order|2206",
+"prep": "",
+"what": "تنبيه يذكر الطلب المطابق ومعه زر الاستبدال",
+"why": "يظهر عند وجود مطابق فقط",
+"st": "better"
+},
+{
+"id": "shipping-card-update-chip",
+"go": "go|ship-order|2209",
+"prep": "",
+"what": "صار عملاً في «عليك» يُفتح ويُنهى، لا شريحة لا تُلمس",
+"why": "القاعدة نفسها باقية",
+"st": "better"
+},
+{
+"id": "shipping-card-reminded-chip",
+"go": "tab|orders",
+"prep": "S.prefs.mode='shipping';S.shpTab='co';K.o('2206').ship.rem1=K.now()",
+"what": "سطر «ذكّرته اليوم» على البطاقة، وتخرج من «عليك» حتى الغد",
+"why": "القاعدة نفسها باقية",
+"st": "better"
+},
+{
+"id": "shipping-card-menu",
+"go": "sheet|ship-menu|2206",
+"prep": "",
+"what": "الاستبدال يظهر حين يوجد مطابق فقط",
+"why": "القاعدة نفسها باقية",
+"st": "better"
+},
+{
+"id": "shipping-card-swipe",
+"go": "swstat|2206",
+"prep": "",
+"what": "يميناً اتصال، يساراً حالات الشحن لا حالات التوصيل",
+"why": "القاعدة نفسها باقية",
+"st": "same"
+},
+{
+"id": "shipping-card-copy-amount",
+"go": "sheet|ship-menu|2201",
+"prep": "",
+"what": "نسخ المبلغ والهاتف والبوليصة من القائمة",
+"why": "لا يظهر النسخ والمبالغ مخفية",
+"st": "merged"
+},
+{
+"id": "shipping-card-restore",
+"go": "go|ship-order|2184",
+"prep": "",
+"what": "زر «أعده إلى العمل» في صفحة الملغى",
+"why": "القاعدة نفسها باقية",
+"st": "same"
+},
+{
+"id": "shipping-restore-dialog",
+"go": "shprestore|2184",
+"prep": "",
+"what": "يقول ما سيحدث: تأكيد جديد وبوليصة جديدة",
+"why": "القاعدة نفسها باقية",
+"st": "better"
+},
+{
+"id": "shipping-sheet",
+"go": "go|ship-order|2201",
+"prep": "",
+"what": "صفحة كاملة تبدأ بما عليك، والتسجيل في نافذة واحدة",
+"why": "لا يُحفظ شيء قبل الاختيار",
+"st": "better"
+},
+{
+"id": "shipping-sheet-header",
+"go": "go|ship-order|2203",
+"prep": "",
+"what": "قسم «من يدفع ولمن» بالكلمات الصحيحة: ثمن المنتجات يصير عليك عند الاستلام",
+"why": "القاعدة نفسها باقية",
+"st": "better"
+},
+{
+"id": "shipping-sheet-company-loading",
+"go": "go|shipping",
+"prep": "S.prefs.mode='shipping';S.shpLoad='loading'",
+"what": "الشركة ضمن الطلب، فلا انتظار منفصل لها",
+"why": "القاعدة نفسها باقية",
+"st": "merged"
+},
+{
+"id": "shipping-sheet-readonly",
+"go": "sheet|ship-status|2206",
+"prep": "S.net='offline'",
+"what": "شريط القراءة فقط، والحفظ مرفوض مع سببه",
+"why": "القاعدة نفسها باقية",
+"st": "same"
+},
+{
+"id": "shipping-sheet-no-ops",
+"go": "sheet|ship-status|2186",
+"prep": "",
+"what": "يقول من أخذ الطرد وأنه لا يُسترجع",
+"why": "القاعدة نفسها باقية",
+"st": "better"
+},
+{
+"id": "shipping-sheet-quick-contact",
+"go": "sheet|ship-status|2201|call",
+"prep": "",
+"what": "بعد الاتصال يسأل كيف كانت المكالمة، مع موعد تذكير",
+"why": "القاعدة نفسها باقية",
+"st": "better"
+},
+{
+"id": "shipping-sheet-confirm",
+"go": "sheet|ship-confirm|2201",
+"prep": "",
+"what": "يقرأها عليه كما هي ومعه زر اتصال",
+"why": "المعلومات والمبلغ إلزاميان معاً",
+"st": "better"
+},
+{
+"id": "shipping-sheet-cancel",
+"go": "sheet|ship-status|2201|x|cancel",
+"prep": "",
+"what": "سبب جاهز أو مكتوب، ويقال إنه يمكن التراجع",
+"why": "كان يقول خطأً إن الإلغاء نهائي",
+"st": "better"
+},
+{
+"id": "shipping-sheet-reopen",
+"go": "sheet|ship-status|2203|x|reopen",
+"prep": "",
+"what": "سبب مطلوب، ثم يعود إلى «أكّد معه»",
+"why": "القاعدة نفسها باقية",
+"st": "same"
+},
+{
+"id": "shipping-sheet-handoff",
+"go": "go|ship-hand|2203",
+"prep": "",
+"what": "البوليصة المكررة تُكشف فوراً، والمسودة تبقى إن خرجت",
+"why": "الصورة والبوليصة إلزاميتان",
+"st": "better"
+},
+{
+"id": "shipping-sheet-handoff-unpaid",
+"go": "go|ship-hand|2204",
+"prep": "",
+"what": "الباب مغلق من البداية، لا بعد البوليصة والصورة",
+"why": "القاعدة نفسها باقية",
+"st": "better"
+},
+{
+"id": "shipping-sheet-progress",
+"go": "sheet|ship-status|2205",
+"prep": "",
+"what": "«في الطريق» و«وصل» اختياريان لأنهما يحدثان وحدهما",
+"why": "القاعدة نفسها باقية",
+"st": "better"
+},
+{
+"id": "shipping-sheet-failed",
+"go": "sheet|ship-status|2206|x|failed",
+"prep": "",
+"what": "سبب واضح، ثم ينتقل إلى الاتصالات",
+"why": "القاعدة نفسها باقية",
+"st": "same"
+},
+{
+"id": "shipping-sheet-deliver",
+"go": "sheet|ship-status|2206|x|got",
+"prep": "",
+"what": "رصيد الشحن قبل وبعد، وما تدفعه الشركة لك",
+"why": "ضغط مطوّل لأنه نهائي",
+"st": "better"
+},
+{
+"id": "shipping-sheet-start-return",
+"go": "sheet|ship-status|2206|x|ret",
+"prep": "",
+"what": "يعرض الطلب المطابق قبل أن يبدأ الإرجاع",
+"why": "القاعدة نفسها باقية",
+"st": "better"
+},
+{
+"id": "shipping-sheet-return",
+"go": "go|ship-back|2207",
+"prep": "",
+"what": "عدّ القطع أولاً، ثم الأجرة ومن يتحملها دون اختيار مسبق، ثم المخزون قبل وبعد",
+"why": "لا يدخل رصيد الشحن شيء",
+"st": "better"
+},
+{
+"id": "shipping-sheet-review",
+"go": "sheet|ship-status|2202|x|got",
+"prep": "",
+"what": "المراجعة في النافذة نفسها قبل الضغط المطوّل",
+"why": "القاعدة نفسها باقية",
+"st": "merged"
+},
+{
+"id": "shipping-sheet-saving",
+"go": "sheet|ship-status|2206|x|transit",
+"prep": "S.net='slow'",
+"what": "انقطاع الردّ لا يُسمّى فشلاً: نتيجة غير مؤكدة وزر تحقّق",
+"why": "القاعدة نفسها باقية",
+"st": "better"
+},
+{
+"id": "shipping-sheet-success",
+"go": "go|ship-order|2196",
+"prep": "",
+"what": "النجاح يفتح الطلب بما تغيّر وما بقي",
+"why": "القاعدة نفسها باقية",
+"st": "better"
+},
+{
+"id": "shipping-share-offer",
+"go": "go|ship-order|2205",
+"prep": "setTimeout(()=>{K.scr().ui.did='hand';K.up()},120)",
+"what": "بعد التسليم: إرسال البوليصة، ومشاركة الصورة، والطرد التالي في الفرع نفسه",
+"why": "القاعدة نفسها باقية",
+"st": "better"
+},
+{
+"id": "shipping-share-actions",
+"go": "sheet|ship-wa|2206",
+"prep": "",
+"what": "نص حسب المرحلة قابل للتعديل، والصورة من زر وحده",
+"why": "القاعدة نفسها باقية",
+"st": "better"
+},
+{
+"id": "shipping-pickup-reminder-button",
+"go": "sheet|ship-remind|2206",
+"prep": "",
+"what": "هو الزر الرئيسي في صفحة الطلب عند الموعد",
+"why": "القاعدة نفسها باقية",
+"st": "better"
+},
+{
+"id": "shipping-receipt-update-banner",
+"go": "go|ship-order|2209",
+"prep": "",
+"what": "خطوتان مكتوبتان مع الاسم والمبلغ الجديدين",
+"why": "القاعدة نفسها باقية",
+"st": "better"
+},
+{
+"id": "shipping-receipt-update",
+"go": "go|ship-cam|2209|rep",
+"prep": "",
+"what": "زر رئيسي يفتح الكاميرا مباشرة",
+"why": "القاعدة نفسها باقية",
+"st": "better"
+},
+{
+"id": "shipping-receipt-idle",
+"go": "go|ship-hand|2203",
+"prep": "",
+"what": "الوظيفة نفسها بلغة العلاقة الجديدة",
+"why": "القاعدة نفسها باقية",
+"st": "same"
+},
+{
+"id": "shipping-camera-permission",
+"go": "go|ship-cam|2203",
+"prep": "S.shpCam='ask'",
+"what": "ثلاث حالات: أول مرة، مرفوضة، معطلة",
+"why": "القاعدة نفسها باقية",
+"st": "sim"
+},
+{
+"id": "shipping-camera",
+"go": "go|ship-cam|2203",
+"prep": "",
+"what": "إطار وتعليمات وزر واحد كبير",
+"why": "رسم يمثّل الصورة",
+"st": "sim"
+},
+{
+"id": "shipping-camera-web",
+"go": "go|ship-cam|2203",
+"prep": "S.shpCam='off'",
+"what": "في المتصفح يختار الصورة من الجهاز، وهنا محاكاة واحدة للحالتين",
+"why": "القاعدة نفسها باقية",
+"st": "sim"
+},
+{
+"id": "shipping-receipt-preview",
+"go": "go|ship-cam|2203",
+"prep": "setTimeout(()=>{K.scr().ui.st='shot';K.up()},120)",
+"what": "يسأل: هل تقرأ البوليصة والاسم؟",
+"why": "يقارن الرقم المكتوب بالصورة",
+"st": "better"
+},
+{
+"id": "shipping-receipt-uploading",
+"go": "go|ship-hand|2203",
+"prep": "S.shpDr['2203']={way:'AM88231',ph:{at:K.now()}}",
+"what": "الرفع لا يمنع كتابة البوليصة، والصورة نفسها تُرفع من جديد دون تكرار",
+"why": "القاعدة نفسها باقية",
+"st": "better"
+},
+{
+"id": "shipping-receipt-done",
+"go": "go|ship-hand|2203",
+"prep": "S.shpDr['2203']={way:'AM88231',ph:{at:K.now(),ok:true}}",
+"what": "الوظيفة نفسها بلغة العلاقة الجديدة",
+"why": "القاعدة نفسها باقية",
+"st": "same"
+},
+{
+"id": "shipping-reassign-from-source",
+"go": "go|ship-swap|2206",
+"prep": "",
+"what": "المدخلان يؤديان إلى المقارنة نفسها",
+"why": "القاعدة نفسها باقية",
+"st": "better"
+},
+{
+"id": "shipping-reassign-from-target",
+"go": "go|ship-swap|2203",
+"prep": "",
+"what": "الوظيفة نفسها بلغة العلاقة الجديدة",
+"why": "القاعدة نفسها باقية",
+"st": "better"
+},
+{
+"id": "shipping-reassign-none",
+"go": "go|ship-swap|2205",
+"prep": "",
+"what": "يقول ما يلزم للمطابقة أو ما يمنعها الآن",
+"why": "القاعدة نفسها باقية",
+"st": "better"
+},
+{
+"id": "shipping-reassign-error",
+"go": "go|ship-swap|2206",
+"prep": "S.net='fail'",
+"what": "لم يتغيّر شيء، وزر إعادة",
+"why": "القاعدة نفسها باقية",
+"st": "same"
+},
+{
+"id": "shipping-reassign-confirm",
+"go": "go|ship-swap|2206",
+"prep": "setTimeout(()=>{K.scr().ui.ok=true;K.up()},900)",
+"what": "المبلغان والفرق وما يجب أن تغيّره الشركة قبل القرار، وخيار الإبقاء منفصل",
+"why": "لا رجعة فيه",
+"st": "better"
+},
+{
+"id": "shipping-reassign-success",
+"go": "go|ship-order|2209",
+"prep": "setTimeout(()=>{K.scr().ui.did='swap';K.up()},120)",
+"what": "يفتح الطلب الجديد وفيه زر تصوير الإشعار",
+"why": "القاعدة نفسها باقية",
+"st": "better"
+},
+{
+"id": "shipping-payment-method",
+"go": "sheet|ship-method|2201",
+"prep": "",
+"what": "طريقتان فقط",
+"why": "تُقفل بعد تسليم الشركة",
+"st": "same"
+},
+{
+"id": "shipping-payment-method-confirm",
+"go": "sheet|ship-method|2203",
+"prep": "setTimeout(()=>{K.top().ui.v='prepaid_wait';K.up()},120)",
+"what": "المبلغ قبل وبعد في النافذة نفسها، والزر يذكر الجديد",
+"why": "يعود إلى تأكيد الزبون إن تغيّر المبلغ",
+"st": "better"
+},
+{
+"id": "shipping-managed-payment",
+"go": "go|ship-managed|2204",
+"prep": "",
+"what": "نص يخص الشحن: سلّم الطرد للشركة، لا للزبون",
+"why": "لا يؤكده الكابتن بنفسه",
+"st": "better"
+},
+{
+"id": "shipping-payment-changed-gate",
+"go": "go|ship-order|2203",
+"prep": "K.o('2203').items[0].q=2",
+"what": "المبلغ القديم والجديد، ثم تأكيد جديد",
+"why": "القاعدة نفسها باقية",
+"st": "better"
+},
+{
+"id": "shipping-door-refused",
+"go": "odoor|2206",
+"prep": "",
+"what": "يفتح صفحة الشحن ويقول لماذا لا باب هنا",
+"why": "القاعدة نفسها باقية",
+"st": "better"
+},
+{
+"id": "shipping-order-details",
+"go": "go|ship-order|2206",
+"prep": "",
+"what": "كل الطرق تصل إلى صفحة الشحن بمرحلته وبوليصته ومساره",
+"why": "كانت بلا أي معلومة شحن",
+"st": "better"
+},
+{
+"id": "shipping-accounts",
+"go": "go|ship-accounts",
+"prep": "",
+"what": "ما عليك للإدارة منفصل عما تدفعه لك الشركات",
+"why": "القاعدة نفسها باقية",
+"st": "better"
+},
+{
+"id": "shipping-accounts-summary",
+"go": "go|ship-accounts",
+"prep": "",
+"what": "رقم واحد لكل سؤال بدل ثلاثة مربعات",
+"why": "القاعدة نفسها باقية",
+"st": "better"
+},
+{
+"id": "shipping-accounts-overdue",
+"go": "go|ship-account|amal",
+"prep": "setTimeout(()=>{K.scr().ui.lt=true;K.up()},120)",
+"what": "التأخير يُلمس فيعرض المتأخرة وحدها",
+"why": "القاعدة نفسها باقية",
+"st": "better"
+},
+{
+"id": "shipping-accounts-flagged-notice",
+"go": "sheet|ship-flagged",
+"prep": "",
+"what": "سطر واحد يفتح الطرود ذات المشكلة",
+"why": "القاعدة نفسها باقية",
+"st": "same"
+},
+{
+"id": "shipping-accounts-company-filter",
+"go": "go|ship-accounts",
+"prep": "",
+"what": "كل شركة سطر، ولمسها يفتح حسابها",
+"why": "القاعدة نفسها باقية",
+"st": "merged"
+},
+{
+"id": "shipping-accounts-search",
+"go": "go|ship-accounts",
+"prep": "setTimeout(()=>{K.acts.ofind({ui:K.scr().ui,l:K.scr()});K.scr().ui.q='2196';K.up()},120)",
+"what": "يبحث في كل الحالات ولكل الشركات",
+"why": "القاعدة نفسها باقية",
+"st": "same"
+},
+{
+"id": "shipping-accounts-tab-due",
+"go": "go|ship-account|amal|due",
+"prep": "",
+"what": "الوظيفة نفسها بلغة العلاقة الجديدة",
+"why": "القاعدة نفسها باقية",
+"st": "same"
+},
+{
+"id": "shipping-accounts-tab-in-flight",
+"go": "go|ship-account|amal|fly",
+"prep": "",
+"what": "الوظيفة نفسها بلغة العلاقة الجديدة",
+"why": "القاعدة نفسها باقية",
+"st": "same"
+},
+{
+"id": "shipping-accounts-tab-flagged",
+"go": "go|ship-account|amal|flg",
+"prep": "",
+"what": "يظهر حين توجد علامة",
+"why": "القاعدة نفسها باقية",
+"st": "same"
+},
+{
+"id": "shipping-accounts-tab-received",
+"go": "go|ship-account|amal|got",
+"prep": "",
+"what": "المقبوضة داخل دفعاتها، والبحث يصل إلى كل طلب",
+"why": "القاعدة نفسها باقية",
+"st": "merged"
+},
+{
+"id": "shipping-accounts-tab-payments",
+"go": "go|ship-account|nawras|got",
+"prep": "",
+"what": "الوظيفة نفسها بلغة العلاقة الجديدة",
+"why": "القاعدة نفسها باقية",
+"st": "same"
+},
+{
+"id": "shipping-account-order",
+"go": "sheet|ship-due|2196",
+"prep": "",
+"what": "رصيد الشحن وما تدفعه الشركة كل في سطره",
+"why": "القاعدة نفسها باقية",
+"st": "better"
+},
+{
+"id": "shipping-account-flag",
+"go": "sheet|ship-flag|2205",
+"prep": "",
+"what": "المسودة تبقى إن أغلقت",
+"why": "لا تغيّر رصيداً",
+"st": "better"
+},
+{
+"id": "shipping-account-flag-clear",
+"go": "sheet|ship-flag|2189",
+"prep": "setTimeout(()=>{K.top().ui.clr=true;K.up()},120)",
+"what": "الوظيفة نفسها بلغة العلاقة الجديدة",
+"why": "القاعدة نفسها باقية",
+"st": "same"
+},
+{
+"id": "shipping-record-payment",
+"go": "go|ship-pay|amal",
+"prep": "",
+"what": "الفرق يحتاج سبباً قبل التسجيل، والرسوم الفارغة مشروحة، والمسودة تبقى",
+"why": "الدفعة لشركة واحدة",
+"st": "better"
+},
+{
+"id": "shipping-record-payment-unknown",
+"go": "go|ship-pay|amal",
+"prep": "S.shpPay={amal:{sel:{2196:1},fee:{},got:'125000',d:'0',date:'',note:'',why:''}};S.netOnce='lost';setTimeout(()=>K.do('shppay',K.scr().el.querySelector('.foot button')),150)",
+"what": "الحقول تُقفل، والتحقق لا يكرّر الدفعة",
+"why": "النمط الأصلي الجيد باقٍ",
+"st": "same"
+},
+{
+"id": "shipping-record-payment-receipt",
+"go": "go|ship-payment|12",
+"prep": "setTimeout(()=>{K.scr().ui.did=1;K.up()},120)",
+"what": "يعرض رصيد الشحن قبل وبعد ليرى أنه لم يتغيّر",
+"why": "القاعدة نفسها باقية",
+"st": "better"
+},
+{
+"id": "shipping-payment-sheet",
+"go": "go|ship-payment|12",
+"prep": "",
+"what": "الوظيفة نفسها بلغة العلاقة الجديدة",
+"why": "القاعدة نفسها باقية",
+"st": "same"
+},
+{
+"id": "shipping-payment-void",
+"go": "sheet|ship-void|12",
+"prep": "",
+"what": "يسمّي الطلبات التي تعود، والإبقاء منفصل",
+"why": "السبب إلزامي",
+"st": "better"
+},
+{
+"id": "shipping-export",
+"go": "go|ship-export|amal",
+"prep": "",
+"what": "يعرض ما في الملف قبل إنشائه، وخيار إخفاء المبالغ فيه",
+"why": "كامل أو لا شيء",
+"st": "better"
+},
+{
+"id": "shipping-busy-guard",
+"go": "go|ship-pay|amal",
+"prep": "S.shpPay={amal:{sel:{2196:1},fee:{},got:'125000',d:'0',date:'',note:'',why:''}};S.net='slow';setTimeout(()=>K.do('shppay',K.scr().el.querySelector('.foot button')),150)",
+"what": "الرجوع مقفل أثناء الإرسال مع السبب",
+"why": "القاعدة نفسها باقية",
+"st": "same"
+},
+{
+"id": "shipping-balance-tile",
+"go": "go|account",
+"prep": "",
+"what": "سطر الشحن في «حسابي» يفتح حساب الشركات",
+"why": "تنفّذه عائلة المال",
+"st": "merged"
+},
+{
+"id": "shipping-pay-scope",
+"go": "go|payments",
+"prep": "",
+"what": "التسديد من رصيد الشحن في شاشة التسديد",
+"why": "تنفّذه عائلة المال",
+"st": "merged"
+},
+{
+"id": "shipping-cash-match",
+"go": "go|count",
+"prep": "",
+"what": "عدّ النقد للتوصيل وحده، لأن مال الشحن ليس في جيبك",
+"why": "القاعدة نفسها باقية",
+"st": "merged"
+},
+{
+"id": "shipping-hub-entry",
+"go": "go|hub",
+"prep": "",
+"what": "قسم «الشحن» في كل الأقسام",
+"why": "تنفّذه عائلة الأقسام",
+"st": "merged"
+},
+{
+"id": "shipping-settings",
+"go": "go|ship-settings",
+"prep": "",
+"what": "ثلاثة أقسام، وكل نافذة تحفظ نفسها",
+"why": "القاعدة نفسها باقية",
+"st": "better"
+},
+{
+"id": "shipping-settings-days",
+"go": "sheet|ship-days|homs",
+"prep": "",
+"what": "الوظيفة نفسها بلغة العلاقة الجديدة",
+"why": "الاستلام قبل الاسترداد دائماً",
+"st": "same"
+},
+{
+"id": "shipping-fees",
+"go": "go|ship-fees|amal",
+"prep": "",
+"what": "البداية تُحسب وحدها، والتعديل غير المحفوظ يبقى",
+"why": "للطلبات الجديدة فقط",
+"st": "same"
+},
+{
+"id": "shipping-fees-trial",
+"go": "go|ship-fees|amal",
+"prep": "setTimeout(()=>{K.scr().ui.try='180000';K.up()},120)",
+"what": "الوظيفة نفسها بلغة العلاقة الجديدة",
+"why": "القاعدة نفسها باقية",
+"st": "same"
+},
+{
+"id": "shipping-fees-exception",
+"go": "go|ship-fees|amal|homs",
+"prep": "",
+"what": "إلغاء الاستثناء معه «تراجع»",
+"why": "كان يُحذف فوراً بلا رجعة",
+"st": "better"
+},
+{
+"id": "shipping-reminder-template",
+"go": "sheet|ship-msg",
+"prep": "",
+"what": "معاينة بزبون حقيقي من القائمة، وجمع عربي صحيح للأيام",
+"why": "القاعدة نفسها باقية",
+"st": "better"
+},
+{
+"id": "shipping-notifications",
+"go": "go|notifications",
+"prep": "",
+"what": "إشعارات جديدة: موعد تذكير، طرد راجع وصل، تحويل متأخر",
+"why": "تحتاج عملاً على الخادم",
+"st": "owner"
+},
+{
+"id": "shipping-journey",
+"go": "go|ship-order|2205",
+"prep": "",
+"what": "خمس عقد، والذهبي هو ما ننتظره الآن",
+"why": "القاعدة نفسها باقية",
+"st": "better"
+},
+{
+"id": "shipping-cancelled-in-active",
+"go": "tab|orders",
+"prep": "S.prefs.mode='shipping';S.shpTab='end';",
+"what": "الملغى يخرج من «عليك» والعدد، ويظهر في «انتهت»",
+"why": "كان يبقى في قسم نشط",
+"st": "better"
+},
+{
+"id": "legacy-shipping-op-labels",
+"go": "sheet|ship-status|2206",
+"prep": "",
+"what": "أسماء قديمة غير مستخدمة، بقي اسم واحد لكل خطوة",
+"why": "لا تُصمَّم",
+"st": "merged"
+},
+{
+"id": "legacy-section-empty-texts",
+"go": "tab|orders",
+"prep": "S.prefs.mode='shipping';S.shpTab='co';S.orders=S.orders.filter(o=>!o.ship||o.ship.st==='confirm')",
+"what": "نص فارغ لكل باب من الثلاثة",
+"why": "لا تُصمَّم الأقسام القديمة",
+"st": "merged"
+},
+{
+"id": "legacy-default-company",
+"go": "go|ship-pay",
+"prep": "",
+"what": "يسأل من أي شركة قبضت بدل شركة افتراضية",
+"why": "غير مستخدمة في التطبيق",
+"st": "merged"
+},
+{
+"id": "legacy-shipping-own-save",
+"go": "go|ship-settings",
+"prep": "",
+"what": "كل نافذة تحفظ نفسها",
+"why": "القاعدة نفسها باقية",
+"st": "merged"
+}
+]

@@ -1,0 +1,1042 @@
+[
+{
+"id": "account-center",
+"go": "tab|account",
+"prep": "",
+"st": "better",
+"what": "الجواب أولاً: ما للإدارة، ثم ما لك تحت خط قصّ واضح",
+"why": "حتى لا يقرأ العهدة كأنها أجوره"
+},
+{
+"id": "account-custody-card",
+"go": "tab|account",
+"prep": "",
+"st": "better",
+"what": "المبلغ مع جملة تشرح ما سلّمه منه وينتظر الموافقة",
+"why": "رقم وحده لا يقول ماذا بقي أن يسلّم"
+},
+{
+"id": "account-hide-amounts",
+"go": "tab|account",
+"prep": "S.prefs.hide=true",
+"st": "better",
+"what": "الإخفاء يشمل الأسباب والأزرار والأشرطة والإشعارات، وخطوة المال تطلب إظهاره قبل التأكيد",
+"why": "لا يؤكد مبلغاً لا يراه"
+},
+{
+"id": "account-custody-scopes",
+"go": "tab|account",
+"prep": "",
+"st": "better",
+"what": "عهدة الشحن سطر منفصل باسمها، ولا تُجمع مع التوصيل",
+"why": "هما حسابان مختلفان"
+},
+{
+"id": "account-reserved-split",
+"go": "sheet|mnhow",
+"prep": "",
+"st": "better",
+"what": "«أين هذا المال الآن؟»: معك، بشام كاش، سلّمته وينتظر",
+"why": "يعرف ما في جيبه فعلاً"
+},
+{
+"id": "account-quick-actions",
+"go": "tab|account",
+"prep": "",
+"st": "better",
+"what": "زر واحد رئيسي «سدّد للإدارة»، والبقية قائمة واضحة",
+"why": "فعل واحد لكل شاشة"
+},
+{
+"id": "account-cash-tasks",
+"go": "tab|account",
+"prep": "",
+"st": "better",
+"what": "سطران باتجاهين: «ادفع نقداً» و«استلم نقداً»، بلون وأيقونة واتجاه مختلفين",
+"why": "كانا توأمين يختلطان"
+},
+{
+"id": "account-incentives-row",
+"go": "tab|account",
+"prep": "",
+"st": "same",
+"what": "الباقة الحالية بالاسم",
+"why": "كما هي"
+},
+{
+"id": "cash-match",
+"go": "go|count",
+"prep": "",
+"st": "merged",
+"what": "عدّ النقد شاشة واحدة، ومدخلها من «حسابي» ومن الإغلاق",
+"why": "كانت بصيغتين"
+},
+{
+"id": "account-more-services",
+"go": "tab|account",
+"prep": "",
+"st": "better",
+"what": "ظاهرة دون طيّ، وتحويل العهدة يشرح سبب التعطيل في شاشته",
+"why": "لا وظيفة مخبأة"
+},
+{
+"id": "account-period-summary",
+"go": "go|ledger",
+"prep": "S.mnR={k:'w'}",
+"st": "merged",
+"what": "كانت كذا وصارت كذا، في رأس الحركات للفترة نفسها",
+"why": "الملخص بجانب ما يشرحه"
+},
+{
+"id": "account-wages-row",
+"go": "sheet|mnwage",
+"prep": "S.mnR={k:'w'}",
+"st": "better",
+"what": "أجورك وحدها، حسب اليوم والمصدر",
+"why": "لا تختلط بالعهدة"
+},
+{
+"id": "account-payment-methods",
+"go": "go|mnpay|pay|del",
+"prep": "",
+"st": "merged",
+"what": "طرق الدفع داخل خطوة التسديد نفسها",
+"why": "تظهر وقت الحاجة"
+},
+{
+"id": "account-feed",
+"go": "go|ledger",
+"prep": "",
+"st": "better",
+"what": "آخر 3 حركات في «حسابي»، والسجل كاملاً بضغطة",
+"why": "كل سطر يشرح سبب التغيّر"
+},
+{
+"id": "account-feed-pending",
+"go": "go|ledger",
+"prep": "",
+"st": "better",
+"what": "ما ينتظر الموافقة قسم مستقل، مكتوب أنه لم ينقص بعد",
+"why": "لا يُحسب مرتين"
+},
+{
+"id": "account-deliveries-chart",
+"go": "sheet|mnwage",
+"prep": "S.mnR={k:'w'}",
+"st": "merged",
+"what": "صار أياماً مع عدد التسليمات والأجر",
+"why": "الرسم وحده لا يفيد قراراً"
+},
+{
+"id": "custody-how",
+"go": "sheet|mnhow",
+"prep": "S.mnR={k:'w'}",
+"st": "better",
+"what": "شلال حقيقي: كل شريط يبدأ حيث انتهى ما قبله، والحافز ضمنه، والمجموع يُفحص",
+"why": "يطابق حتى آخر ليرة"
+},
+{
+"id": "range-picker",
+"go": "sheet|mnrange",
+"prep": "",
+"st": "better",
+"what": "أسماء جاهزة وتقويم يبدأ بالسبت، دون أيام قادمة",
+"why": "أسرع للفترات المعتادة"
+},
+{
+"id": "entry-receipt",
+"go": "sheet|mnrow|del|1216",
+"prep": "",
+"st": "better",
+"what": "السبب بجملة، قبل وبعد، وفتح الأصل",
+"why": "يعرف لماذا تغيّر رصيده"
+},
+{
+"id": "ledger",
+"go": "go|ledger",
+"prep": "S.mnR={k:'w'}",
+"st": "better",
+"what": "السبب والرصيد بعد كل حركة، وصافي كل يوم",
+"why": "لا رقم دون سبب"
+},
+{
+"id": "ledger-filters",
+"go": "go|ledger|del|payout",
+"prep": "",
+"st": "better",
+"what": "البحث في كل الأيام، والتصفية تقول كم ظهر من كم",
+"why": "كان البحث في اليوم وحده"
+},
+{
+"id": "statement",
+"go": "go|statements",
+"prep": "S.mnR={k:'w'}",
+"st": "better",
+"what": "النوع والفترة والمعاينة في شاشة واحدة",
+"why": "كشف متطابق لا يصدر مرتين"
+},
+{
+"id": "statement-kind-all",
+"go": "go|statements|all",
+"prep": "S.mnR={k:'w'}",
+"st": "same",
+"what": "في البداية، زادت، نقصت، في النهاية",
+"why": "كما هو"
+},
+{
+"id": "statement-kind-pickups",
+"go": "go|statements|payouts",
+"prep": "S.mnR={k:'w'}",
+"st": "same",
+"what": "ما للمسوّقات وأجرتك منه",
+"why": "كما هو"
+},
+{
+"id": "statement-kind-payments",
+"go": "go|statements|payments",
+"prep": "S.mnR={k:'w'}",
+"st": "same",
+"what": "المعتمد فقط، ومعه المصاريف",
+"why": "كما هو"
+},
+{
+"id": "statement-kind-wages",
+"go": "go|statements|wages",
+"prep": "S.mnR={k:'w'}",
+"st": "same",
+"what": "مكتوب أنه خارج العهدة",
+"why": "كما هو"
+},
+{
+"id": "statement-document",
+"go": "go|export|102",
+"prep": "",
+"st": "same",
+"what": "رقم ثابت، 8 حركات ثم الكل",
+"why": "كما هو"
+},
+{
+"id": "statement-export",
+"go": "go|export|102;;mnfile|PDF",
+"prep": "S.net='slow'",
+"st": "sim",
+"what": "محاكاة: يجهز الملف ثم نافذة المشاركة، مع تنبيه إن كانت المبالغ مخفية",
+"why": "الملف يُظهر كل المبالغ"
+},
+{
+"id": "round-close",
+"go": "go|round",
+"prep": "",
+"st": "same",
+"what": "في مرحلة الإغلاق، ومدخلها من «حسابي»",
+"why": "لم أكرّرها"
+},
+{
+"id": "round-change-gate",
+"go": "go|round",
+"prep": "K.cash('استلام الإيداع 77',50000,'del','deposit')",
+"st": "same",
+"what": "في شاشة الإغلاق",
+"why": "كما هو"
+},
+{
+"id": "round-conflict",
+"go": "go|round",
+"prep": "",
+"st": "same",
+"what": "في شاشة الإغلاق",
+"why": "كما هو"
+},
+{
+"id": "round-list-delivered",
+"go": "go|round",
+"prep": "",
+"st": "same",
+"what": "في شاشة الإغلاق",
+"why": "كما هو"
+},
+{
+"id": "round-list-postponed",
+"go": "go|round",
+"prep": "",
+"st": "same",
+"what": "في شاشة الإغلاق",
+"why": "كما هو"
+},
+{
+"id": "round-list-returns",
+"go": "sheet|parcels",
+"prep": "",
+"st": "same",
+"what": "في الإغلاق",
+"why": "كما هو"
+},
+{
+"id": "round-money",
+"go": "go|round",
+"prep": "",
+"st": "same",
+"what": "في شاشة الإغلاق",
+"why": "كما هو"
+},
+{
+"id": "round-checks",
+"go": "go|round",
+"prep": "",
+"st": "same",
+"what": "في شاشة الإغلاق",
+"why": "كما هو"
+},
+{
+"id": "round-check-cash",
+"go": "go|count",
+"prep": "",
+"st": "better",
+"what": "المبلغ المسلّم والمنتظر لا يُحسب نقصاً في جيبه",
+"why": "كان العدّ يظهر فرقاً غير حقيقي"
+},
+{
+"id": "round-check-payments",
+"go": "go|payments",
+"prep": "",
+"st": "same",
+"what": "ما ينتظر الموافقة في قائمة واحدة",
+"why": "كما هو"
+},
+{
+"id": "round-check-stock",
+"go": "go|round",
+"prep": "",
+"st": "same",
+"what": "في الإغلاق ومخزونه",
+"why": "كما هو"
+},
+{
+"id": "round-done",
+"go": "go|rounds",
+"prep": "",
+"st": "same",
+"what": "كشوف الجولات ورقم كل واحدة",
+"why": "كما هو"
+},
+{
+"id": "payment-requests",
+"go": "go|payments",
+"prep": "",
+"st": "better",
+"what": "أولاً: بقي أن تسلّم كذا، ثم ما ينتظر، ثم ما انتهى",
+"why": "الجواب قبل السجل"
+},
+{
+"id": "payment-kind",
+"go": "go|mnpay|exp",
+"prep": "",
+"st": "better",
+"what": "التسديد والمصروف شاشتان باسمين مختلفين",
+"why": "لا يُسجَّل أحدهما مكان الآخر"
+},
+{
+"id": "payment-methods",
+"go": "go|mnpay|pay|del;;mnd|m|cash",
+"prep": "",
+"st": "better",
+"what": "بصيغة ما فعله: سلّمتها، أرسلتها، أدفعها الآن",
+"why": "يميّز ما تم عما سيتم"
+},
+{
+"id": "payment-scope",
+"go": "go|mnpay|pay",
+"prep": "",
+"st": "same",
+"what": "يُسأل فقط إن وُجدت العهدتان، دون اختيار مسبق",
+"why": "قرار مالي"
+},
+{
+"id": "payment-amount",
+"go": "go|mnpay|pay|del;;mnd|m|cash;;mnd|n|152500",
+"prep": "",
+"st": "better",
+"what": "زر الكل، وزر يترك ما يكفي طلبات القبض، وتنبيه إن لم يكفِ",
+"why": "لا يصل إلى مسوّقة ثم يعجز عن الدفع"
+},
+{
+"id": "payment-proof",
+"go": "go|mnpay|pay|del;;mnd|m|post;;mnup",
+"prep": "",
+"st": "sim",
+"what": "محاكاة: كاميرا وصور ورفع وفشل ثم إعادة، والبيانات باقية",
+"why": "الكتابة لا تضيع"
+},
+{
+"id": "payment-review",
+"go": "go|mnpay|pay|del;;mnprev",
+"prep": "S.mnd.pay={m:'cash',n:'100000',sc:'del',note:'لأمين المستودع'}",
+"st": "better",
+"what": "من يدفع ومن يستلم، وعهدتك قبل وبعد، ثم ضغط مطوّل",
+"why": "قوة التأكيد واحدة في كل المال"
+},
+{
+"id": "payment-list",
+"go": "go|payments",
+"prep": "",
+"st": "better",
+"what": "كل دفعة تقول هل نقصت العهدة",
+"why": "«أُرسل» لا تعني «اعتُمد»"
+},
+{
+"id": "payment-cancel",
+"go": "go|payment|57;;mnpno|57",
+"prep": "",
+"st": "better",
+"what": "السؤال: هل سلّمت المبلغ فعلاً؟",
+"why": "الإلغاء بعد التسليم يضيّع الدليل"
+},
+{
+"id": "payment-tsa-link",
+"go": "sheet|mnwal",
+"prep": "",
+"st": "same",
+"what": "ربط المحفظة ومراجعتها",
+"why": "كما هو"
+},
+{
+"id": "payment-tsa-source",
+"go": "go|mnpay|pay|del|sham;;mnd|n|100000",
+"prep": "",
+"st": "same",
+"what": "محفظتي دون رمز، أو أخرى برمز",
+"why": "كما هو"
+},
+{
+"id": "tsa-transfer",
+"go": "go|payment|58",
+"prep": "S.pays.unshift({id:'58',k:'pay',m:'sham',el:1,src:'other',n:100000,sc:'del',st:'ready',at:K.now(),code:'CAP-58-7346',until:K.now()+18e5})",
+"st": "better",
+"what": "خطوتان مرقمتان: العنوان ثم الرمز، والمبلغ أعلى الشاشة",
+"why": "مكتوب أنها دفعتك وليست دفعة زبون"
+},
+{
+"id": "tsa-before",
+"go": "go|payment|58",
+"prep": "S.pays.unshift({id:'58',k:'pay',m:'sham',el:1,src:'other',n:100000,sc:'del',st:'ready',at:K.now(),code:'CAP-58-7346',until:K.now()+18e5})",
+"st": "better",
+"what": "زر «أرسلت» يعمل بعد النسخ، دون عدّاد 10 ثوانٍ",
+"why": "العدّ كان يؤخر دون فائدة"
+},
+{
+"id": "tsa-verify",
+"go": "go|payment|58",
+"prep": "S.pays.unshift({id:'58',k:'pay',m:'sham',el:1,src:'other',n:100000,sc:'del',st:'ready',at:K.now(),code:'CAP-58-7346',until:K.now()+18e5});S.pays[0].st='late';S.pays[0].sent=K.now()-9e5",
+"st": "better",
+"what": "في كل الحالات: لا تحوّل مرة ثانية، وتابع جولتك",
+"why": "التأخير ليس فشلاً"
+},
+{
+"id": "tsa-forgot-code",
+"go": "go|payment|58;;sheet|mnref|58",
+"prep": "S.pays.unshift({id:'58',k:'pay',m:'sham',el:1,src:'other',n:100000,sc:'del',st:'ready',at:K.now(),code:'CAP-58-7346',until:K.now()+18e5});S.pays[0].st='dead'",
+"st": "better",
+"what": "يشرح أين يجد رقم العملية",
+"why": "بديل عن تحويل جديد"
+},
+{
+"id": "tsa-cancel",
+"go": "go|payment|58;;sheet|mnstop|58",
+"prep": "S.pays.unshift({id:'58',k:'pay',m:'sham',el:1,src:'other',n:100000,sc:'del',st:'ready',at:K.now(),code:'CAP-58-7346',until:K.now()+18e5})",
+"st": "better",
+"what": "سؤال واحد واضح وضغط مطوّل بدل تأكيدين",
+"why": "التأكيد المكرر يُضغط دون قراءة"
+},
+{
+"id": "tsa-difference",
+"go": "go|payment|52",
+"prep": "Object.assign(S.pays.find(p=>p.id==='52'),{n:215000,was:215000})",
+"st": "same",
+"what": "تنقص العهدة بما وصل فعلاً، والفرق مكتوب",
+"why": "كما هو"
+},
+{
+"id": "tsa-receipt",
+"go": "go|payment|52",
+"prep": "",
+"st": "same",
+"what": "قبل وبعد ورقم العملية",
+"why": "كما هو"
+},
+{
+"id": "pickups",
+"go": "go|withdrawals",
+"prep": "",
+"st": "better",
+"what": "«تدفع أنت» في العنوان، ثم ما تستطيع دفعه الآن، ثم ما لا تكفيه عهدتك",
+"why": "الترتيب حسب الممكن"
+},
+{
+"id": "pickup-card",
+"go": "go|withdrawals",
+"prep": "",
+"st": "better",
+"what": "ملصق يُقص من اليسار: المال يخرج منك",
+"why": "عكس ملصق الإيداع تماماً"
+},
+{
+"id": "pickup-blocked",
+"go": "go|withdrawal|209",
+"prep": "",
+"st": "better",
+"what": "يقول متى تكفي: بعد تسليم أي كيس، وزر يفتح بابه",
+"why": "المنع وحده لا يساعد"
+},
+{
+"id": "pickup-stage",
+"go": "sheet|mnwst|214",
+"prep": "",
+"st": "same",
+"what": "اختيار ثم حفظ",
+"why": "كما هو"
+},
+{
+"id": "pickup-assign",
+"go": "sheet|mnwgive|214",
+"prep": "",
+"st": "same",
+"what": "ملاحظة مطلوبة، ولا تتغيّر العهدة",
+"why": "كما هو"
+},
+{
+"id": "pickup-cancel",
+"go": "sheet|mnwno|214",
+"prep": "",
+"st": "better",
+"what": "«لم أدفع، ألغِ الطلب»",
+"why": "النتيجة في نص الزر"
+},
+{
+"id": "pickup-deliver",
+"go": "go|withdrawal|214",
+"prep": "",
+"st": "better",
+"what": "مبلغ واحد كبير هو ما يدفعه بيده، والأجرة شرح تحته",
+"why": "كان مبلغان متنافسين"
+},
+{
+"id": "pickup-uncertain",
+"go": "go|withdrawal|214;;mnwpay|214",
+"prep": "S.net='lost'",
+"st": "better",
+"what": "لا تدفع لها مرة ثانية، وزر واحد: تحقّق من النتيجة",
+"why": "يمنع الدفع المكرر"
+},
+{
+"id": "pickup-receipt",
+"go": "go|withdrawal|201",
+"prep": "",
+"st": "better",
+"what": "إيصال دفع: «دفعت»، وقبل وبعد",
+"why": "العنوان يقول الاتجاه"
+},
+{
+"id": "pickup-done-rows",
+"go": "go|withdrawals;;set|t|b",
+"prep": "",
+"st": "same",
+"what": "المنتهية مع أثرها على العهدة",
+"why": "كما هو"
+},
+{
+"id": "deposits",
+"go": "go|deposits",
+"prep": "",
+"st": "better",
+"what": "«تستلم أنت» في العنوان، وملصق من اليمين: المال يدخل",
+"why": "عكس القبض"
+},
+{
+"id": "deposits-done",
+"go": "go|deposits;;set|t|b",
+"prep": "",
+"st": "same",
+"what": "المستلم والمتعذّر",
+"why": "كما هو"
+},
+{
+"id": "deposit-review",
+"go": "go|deposit|91",
+"prep": "",
+"st": "better",
+"what": "المبلغ لا يُملأ مسبقاً: عدّه ثم اختر كاملاً أو غيره",
+"why": "لا يؤكد دون عدّ"
+},
+{
+"id": "deposit-difference",
+"go": "go|deposit|91;;mnd|m|part;;mnd|n|1200000",
+"prep": "",
+"st": "same",
+"what": "سبب جاهز أو مكتوب",
+"why": "كما هو"
+},
+{
+"id": "deposit-confirm",
+"go": "go|deposit|91;;mnd|m|full",
+"prep": "",
+"st": "better",
+"what": "«استلمت من نجوى…» بالمبلغ نفسه",
+"why": "الجملة تقول من ومن أين وكم"
+},
+{
+"id": "deposit-decline",
+"go": "sheet|mndno|88",
+"prep": "",
+"st": "same",
+"what": "أسباب جاهزة، لا يتغيّر رصيد",
+"why": "كما هو"
+},
+{
+"id": "deposit-refusal",
+"go": "go|deposit|88;;mnd|m|full;;mndget|88",
+"prep": "S.net='lost'",
+"st": "same",
+"what": "كل رفض يقول هل يستلم أم لا",
+"why": "كما هو"
+},
+{
+"id": "deposit-receipt",
+"go": "go|deposit|84",
+"prep": "S.dep.find(d=>d.id==='84').fix='المبلغ الصحيح 90,000 ل.س بعد مراجعة الإدارة'",
+"st": "better",
+"what": "إيصال استلام: «استلمت»، والتصحيح ظاهر",
+"why": "العنوان يقول الاتجاه"
+},
+{
+"id": "custody-fab",
+"go": "tab|account",
+"prep": "",
+"st": "merged",
+"what": "حلّ محله «حسابي» في الشريط",
+"why": "الزر العائم كان يغطي المحتوى"
+},
+{
+"id": "peer-center",
+"go": "go|transfers|peers",
+"prep": "",
+"st": "same",
+"what": "مدخلها من «حسابي»: سلّم نقداً لكابتن",
+"why": "مكان واحد لكل تحويل بين الكباتن"
+},
+{
+"id": "peer-draft",
+"go": "go|transfers|peers",
+"prep": "",
+"st": "same",
+"what": "في عمليات الكباتن عند عائلة البضاعة",
+"why": "مكان واحد لكل تحويل بين الكباتن"
+},
+{
+"id": "peer-filters",
+"go": "go|transfers|peers",
+"prep": "",
+"st": "same",
+"what": "في عمليات الكباتن عند عائلة البضاعة",
+"why": "مكان واحد لكل تحويل بين الكباتن"
+},
+{
+"id": "peer-compose-recipient",
+"go": "go|transfers|peers",
+"prep": "",
+"st": "same",
+"what": "في عمليات الكباتن عند عائلة البضاعة",
+"why": "مكان واحد لكل تحويل بين الكباتن"
+},
+{
+"id": "peer-compose-amount",
+"go": "go|transfers|peers",
+"prep": "",
+"st": "same",
+"what": "في عمليات الكباتن عند عائلة البضاعة",
+"why": "مكان واحد لكل تحويل بين الكباتن"
+},
+{
+"id": "peer-compose-review",
+"go": "go|transfers|peers",
+"prep": "",
+"st": "same",
+"what": "في عمليات الكباتن عند عائلة البضاعة",
+"why": "مكان واحد لكل تحويل بين الكباتن"
+},
+{
+"id": "peer-send-uncertain",
+"go": "go|transfers|peers",
+"prep": "",
+"st": "same",
+"what": "في عمليات الكباتن عند عائلة البضاعة",
+"why": "مكان واحد لكل تحويل بين الكباتن"
+},
+{
+"id": "peer-detail",
+"go": "go|transfers|peers",
+"prep": "",
+"st": "same",
+"what": "في عمليات الكباتن عند عائلة البضاعة",
+"why": "مكان واحد لكل تحويل بين الكباتن"
+},
+{
+"id": "peer-accept",
+"go": "go|transfers|peers",
+"prep": "",
+"st": "same",
+"what": "في عمليات الكباتن عند عائلة البضاعة",
+"why": "مكان واحد لكل تحويل بين الكباتن"
+},
+{
+"id": "peer-handover",
+"go": "go|transfers|peers",
+"prep": "",
+"st": "same",
+"what": "في عمليات الكباتن عند عائلة البضاعة",
+"why": "مكان واحد لكل تحويل بين الكباتن"
+},
+{
+"id": "peer-dispute",
+"go": "go|transfers|peers",
+"prep": "",
+"st": "same",
+"what": "في عمليات الكباتن عند عائلة البضاعة",
+"why": "مكان واحد لكل تحويل بين الكباتن"
+},
+{
+"id": "peer-reject-cancel",
+"go": "go|transfers|peers",
+"prep": "",
+"st": "same",
+"what": "في عمليات الكباتن عند عائلة البضاعة",
+"why": "مكان واحد لكل تحويل بين الكباتن"
+},
+{
+"id": "peer-correct",
+"go": "go|transfers|peers",
+"prep": "",
+"st": "same",
+"what": "في عمليات الكباتن عند عائلة البضاعة",
+"why": "مكان واحد لكل تحويل بين الكباتن"
+},
+{
+"id": "peer-proof",
+"go": "go|transfers|peers",
+"prep": "",
+"st": "same",
+"what": "في عمليات الكباتن عند عائلة البضاعة",
+"why": "مكان واحد لكل تحويل بين الكباتن"
+},
+{
+"id": "peer-receipt",
+"go": "go|transfers|peers",
+"prep": "",
+"st": "same",
+"what": "في عمليات الكباتن عند عائلة البضاعة",
+"why": "مكان واحد لكل تحويل بين الكباتن"
+},
+{
+"id": "incentives",
+"go": "go|incentives",
+"prep": "",
+"st": "better",
+"what": "أولاً: باقتك وما يرفعك الآن",
+"why": "لا لوحة أرقام"
+},
+{
+"id": "incentive-inactive",
+"go": "go|incentives",
+"prep": "S.mnInc.on=false",
+"st": "same",
+"what": "كيف تعمل، بثلاث جمل",
+"why": "كما هو"
+},
+{
+"id": "incentive-ladder",
+"go": "go|incentives",
+"prep": "",
+"st": "same",
+"what": "شريط واحد والباقات أسفله",
+"why": "كما هو"
+},
+{
+"id": "incentive-simulator",
+"go": "sheet|mnsim",
+"prep": "",
+"st": "same",
+"what": "تجربة فقط، مكتوب أنها لا تغيّر شيئاً",
+"why": "كما هو"
+},
+{
+"id": "incentive-statement",
+"go": "go|incentives|4",
+"prep": "S.mnInc.past[0].st='part';S.mnInc.past[0].paid=40000",
+"st": "better",
+"what": "مكتوب أن الصرف خصم من العهدة، لا نقد",
+"why": "كان الكابتن ينتظر نقداً"
+},
+{
+"id": "incentive-orders",
+"go": "go|mnaffect|late",
+"prep": "",
+"st": "better",
+"what": "المتأخر أولاً، ما عليك ثم ما عند الإدارة، ومعه الفعل التالي",
+"why": "يتابع من المكان نفسه"
+},
+{
+"id": "incentive-objection",
+"go": "sheet|mnask|44",
+"prep": "",
+"st": "same",
+"what": "السبب محفوظ إن خرج",
+"why": "كما هو"
+},
+{
+"id": "incentive-celebration",
+"go": "go|notifications",
+"prep": "S.mnInc.t=0",
+"st": "merged",
+"what": "إشعار هادئ بدل نافذة تقاطع الجولة",
+"why": "قد تظهر وهو يعدّ مالاً"
+},
+{
+"id": "saved-order-celebration",
+"go": "go|notifications",
+"prep": "S.mnInc.rs=-1",
+"st": "merged",
+"what": "إشعار، وقائمة في شاشة الحوافز",
+"why": "لا تقاطع التسليم"
+},
+{
+"id": "club-rewards",
+"go": "go|gifts",
+"prep": "",
+"st": "better",
+"what": "«لا تحصّل شيئاً» على الملصق نفسه",
+"why": "أول خطأ محتمل"
+},
+{
+"id": "club-delivered",
+"go": "go|gifts;;set|t|b",
+"prep": "",
+"st": "same",
+"what": "المسلّمة والملغاة",
+"why": "كما هو"
+},
+{
+"id": "club-reward-sheet",
+"go": "go|gift|31",
+"prep": "",
+"st": "better",
+"what": "شاشة كاملة بدل نافذة",
+"why": "الاسم والعنوان والقطعة قبل التأكيد"
+},
+{
+"id": "club-refusal",
+"go": "go|gift|31;;mngive|31",
+"prep": "S.net='lost'",
+"st": "same",
+"what": "لا تُسلَّم مرتين، ولا يخرج المخزون مرتين",
+"why": "كما هو"
+},
+{
+"id": "club-delivered-done",
+"go": "go|gift|27",
+"prep": "",
+"st": "same",
+"what": "إيصال وأجرتك",
+"why": "كما هو"
+},
+{
+"id": "telecom",
+"go": "go|telecom",
+"prep": "",
+"st": "better",
+"what": "الرقم أولاً والشبكة تُعرف منه",
+"why": "خطوة أقل وخطأ أقل"
+},
+{
+"id": "telecom-gate",
+"go": "go|telecom",
+"prep": "S.net='offline'",
+"st": "same",
+"what": "السجل يبقى مقروءاً",
+"why": "كما هو"
+},
+{
+"id": "telecom-review",
+"go": "go|telecom;;sheet|mntrev",
+"prep": "S.mnd.tel={sv:'top',ph:'0933221104',n:'25000'}",
+"st": "better",
+"what": "ضغط مطوّل مثل بقية المال، والرقم كبير ليُقرأ لصاحبه",
+"why": "كانت ضغطة عادية"
+},
+{
+"id": "telecom-unknown",
+"go": "go|telecom;;sheet|mntrev;;mntsend",
+"prep": "S.net='lost';S.mnd.tel={sv:'top',ph:'0933221104',n:'25000'}",
+"st": "same",
+"what": "تحقق بالمرجع نفسه، دون إرسال جديد",
+"why": "كما هو"
+},
+{
+"id": "telecom-notices",
+"go": "go|telecom;;sheet|mntrev;;noop",
+"prep": "S.mnd.tel={sv:'top',ph:'0933221100',n:'15000'};S.tel[0].at=K.now()-3e5;S.tel.sort((a,b)=>b.at-a.at);S.tel.find(o=>o.id==='318').at=K.now()-3e5",
+"st": "same",
+"what": "تغيّر السعر، والعملية المكررة، والخدمة المتوقفة",
+"why": "كما هو"
+},
+{
+"id": "telecom-journal",
+"go": "go|telecom|log",
+"prep": "",
+"st": "better",
+"what": "البحث في السجل كله، والأرقام مخفية جزئياً",
+"why": "خصوصية صاحب الخط"
+},
+{
+"id": "telecom-receipt",
+"go": "go|telecom-op|311",
+"prep": "",
+"st": "better",
+"what": "عند الرفض: «أعد المبلغ لصاحب الخط»",
+"why": "كان السؤال: أين ذهب المال؟"
+},
+{
+"id": "home-money-tasks",
+"go": "tab|home",
+"prep": "S.wants=true",
+"st": "better",
+"what": "سطر واحد للدفع وسطر واحد للاستلام",
+"why": "لا يزاحمان الجولة"
+},
+{
+"id": "hub-money-entries",
+"go": "tab|account",
+"prep": "",
+"st": "merged",
+"what": "كل مداخل المال في «حسابي»، والأقسام تشير إليها",
+"why": "مكان واحد"
+},
+{
+"id": "notice-round-changes",
+"go": "go|round",
+"prep": "",
+"st": "same",
+"what": "في شاشة الإغلاق",
+"why": "كما هو"
+},
+{
+"id": "notice-pickup",
+"go": "go|notifications",
+"prep": "",
+"st": "better",
+"what": "«ادفع لـ…»",
+"why": "الاتجاه من أول كلمة"
+},
+{
+"id": "notice-payment",
+"go": "go|notifications",
+"prep": "K.mnDecide('57',true)",
+"st": "better",
+"what": "القرار وأثره على العهدة",
+"why": "كما يحتاجه"
+},
+{
+"id": "notice-deposit",
+"go": "go|notifications",
+"prep": "",
+"st": "better",
+"what": "«استلم من…»",
+"why": "الاتجاه من أول كلمة"
+},
+{
+"id": "notice-peer",
+"go": "go|transfers|peers",
+"prep": "",
+"st": "same",
+"what": "إشعارها يفتح عمليات الكباتن",
+"why": "مكان واحد لكل تحويل بين الكباتن"
+},
+{
+"id": "notice-incentive",
+"go": "go|notifications",
+"prep": "",
+"st": "same",
+"what": "الصرف والباقة",
+"why": "كما هو"
+},
+{
+"id": "notice-reward",
+"go": "go|notifications",
+"prep": "",
+"st": "same",
+"what": "جاهزة، ولا تحصّل شيئاً",
+"why": "كما هو"
+},
+{
+"id": "busy-guard",
+"go": "go|withdrawal|214;;mnwpay|214;;back",
+"prep": "S.net='slow'",
+"st": "better",
+"what": "الخروج ممنوع أثناء الحفظ في كل خطوة مال، ومنها القبض",
+"why": "كان القبض دون حماية"
+},
+{
+"id": "delivery-receipt",
+"go": "go|order|41|door",
+"prep": "",
+"st": "same",
+"what": "عند عائلة الطلبات",
+"why": "كما هو"
+},
+{
+"id": "wallet-paid-note",
+"go": "sheet|mnhow",
+"prep": "K.cash('أجرة الطلب 38، دفعه الزبون من رصيده',-20000,'del','walletfee')",
+"st": "same",
+"what": "أجرتك تُخصم مما عليك، مكتوبة في الشلال",
+"why": "كما هو"
+},
+{
+"id": "payment-confirm-sheet",
+"go": "sheet|pay|46",
+"prep": "",
+"st": "same",
+"what": "دفعة الزبون، عند عائلة الطلبات",
+"why": "منفصلة عن دفعتك للإدارة"
+},
+{
+"id": "legacy-account",
+"go": "tab|account",
+"prep": "",
+"st": "merged",
+"what": "حلّت محله شاشة «حسابي»",
+"why": "نسخة قديمة"
+},
+{
+"id": "legacy-ledger",
+"go": "go|ledger",
+"prep": "",
+"st": "merged",
+"what": "حلّت محله «حركات العهدة»",
+"why": "نسخة قديمة"
+},
+{
+"id": "legacy-kit-pump-counter",
+"go": "go|count",
+"prep": "",
+"st": "merged",
+"what": "العدّ يظهر بشاشة عدّ النقد دون حركة أرقام",
+"why": "غير مستعمل"
+},
+{
+"id": "legacy-kit-flow-bars",
+"go": "sheet|mnhow",
+"prep": "S.mnR={k:'w'}",
+"st": "merged",
+"what": "الشلال يشرح ما زاد وما نقص",
+"why": "غير مستعمل"
+}
+]

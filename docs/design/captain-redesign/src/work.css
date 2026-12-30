@@ -1,0 +1,11 @@
+/* ===== An exchange: what comes in faces what goes out ===== */
+.xch{position:relative;display:grid;grid-template-columns:1fr 1fr;gap:14px;padding-top:18px}
+.xs{border-radius:30px 30px 30px 10px;text-align:center;padding:14px 8px 16px;min-width:0;color:#fff;background:rgba(255,255,255,.13);box-shadow:inset 0 0 0 1px rgba(255,255,255,.28),inset 0 -8px 13px -7px rgba(200,255,150,.4);transition:background var(--enter) var(--out)}.xs:last-child{border-radius:30px 30px 10px 30px}
+.xs.on{background:var(--ivory);color:var(--onivory);box-shadow:0 16px 28px -16px rgba(0,0,0,.7)}
+.xs img{width:92px;height:92px;object-fit:cover;border-radius:26px 26px 26px 9px;margin:0 auto;display:block}.xm{height:92px;display:grid;place-items:center}.xm svg.i{width:46px;height:46px}
+.xh{display:flex;align-items:center;justify-content:center;gap:6px;padding-top:10px;font-size:var(--f17);line-height:1.5}.xh svg.i{width:20px;height:20px;stroke-width:2.6}.xs p{line-height:1.5;font-size:var(--f14);text-wrap:balance}.xs:not(.on,.ok) img{filter:saturate(.7) brightness(.94)}
+.xa{position:absolute;top:calc(18px + 38px);left:50%;width:44px;height:44px;margin-left:-22px;border-radius:50%;background:#fff;box-shadow:var(--lift);display:grid;place-items:center;color:#0E6B34}.xa svg.i{width:21px;height:21px}.app[data-th=sun] .xs:not(.on){background:none;box-shadow:inset 0 0 0 2px #fff}
+.xmo.nxt .lab{font-weight:400;color:var(--muted)}.xmo.nxt .amt{font-size:var(--f24)}
+@container app (max-height:700px){.xs{padding-top:10px}.xs img{width:68px;height:68px}.xm{height:68px}.xa{top:40px}}
+
+.am.exa small{font-size:var(--f13);font-weight:500;color:var(--muted);line-height:1}

@@ -1,0 +1,55 @@
+/* ===== Motion: what the engine may move, and how a touch looks ===== */
+.app{--deep:#04301A}.app[data-th=night]{--deep:#010503}.app[data-th=sun]{--deep:#08161F;--scrim:rgba(4,16,26,.6)}.app[data-th=coast]{--deep:#04303A}.app.bk{background:var(--deep)}
+/* what a turning page sets on itself with every frame reaches only the parts that move with it. If it were inherited, every word of the page would read its styles again sixty times a second */
+@property --hd{syntax:"<number>";inherits:false;initial-value:1}@property --ld{syntax:"<number>";inherits:false;initial-value:1}@property --pc{syntax:"<number>";inherits:false;initial-value:1}@property --lx{syntax:"<length>";inherits:false;initial-value:0px}@property --ly{syntax:"<length>";inherits:false;initial-value:0px}@property --pg{syntax:"<length>";inherits:false;initial-value:0px}@property --ft{syntax:"<length>";inherits:false;initial-value:0px}
+.lay.inmo>*,.lay.inmo>:is(.bar,.foot,.body,.fr)>*,.lay.inmo>.body>:is(.lead,.pg0)>*{--hd:inherit;--ld:inherit;--pc:inherit;--lx:inherit;--ly:inherit;--pg:inherit;--ft:inherit}
+.lay.inmo{overflow:hidden;will-change:transform}.lay.inmo>:is(.bar,.stabs){opacity:var(--hd,1)}.lay.inmo>.stabs{transform:translateX(var(--lx,0))}.lay.inmo>.bar>*{transform:translateX(var(--lx,0))}
+/* paper that climbs leaves no strip of the leaf under its foot */
+.lay.inmo.leafy>.body>.pg0,.lay.inmo.leafy.lhead>.body{box-shadow:0 320px 0 0 var(--bg)}
+/* the strip of filters and its list glide as one sheet: no line of the leaf between them on a half pixel */
+.lay.leafy.lhead>.fr{box-shadow:0 2px 0 0 var(--bg)}
+.lay.inmo>.body>.lead>*{opacity:var(--ld,1);transform:translate(var(--lx,0),var(--ly,0))}.lay.inmo>.body>.pg0,.lay.inmo.leafy.lhead>:is(.fr,.body){transform:translateY(var(--pg,0))}.lay.inmo>.body>.pg0>*,.lay.inmo:not(.leafy)>.body>*,.lay.inmo.leafy.lhead>:is(.fr,.body)>*{opacity:var(--pc,1);transform:translateX(var(--lx,0))}.lay.inmo>.foot>*{transform:translateY(var(--ft,0))}
+.dimv{position:absolute;inset:0;background:#021F10;opacity:0;pointer-events:none}.app[data-th=night] .dimv{background:#000}
+.fly{position:absolute!important;inset:0;padding:0!important;z-index:30;pointer-events:none;transform-origin:0 0}.fly>*{will-change:transform}
+.ag,.agb{position:relative}.ag.inmo>.agb,.lgr.inmo>.lx{visibility:visible!important;overflow:hidden}.ffl{position:absolute!important;z-index:5;margin:0!important;transform-origin:0 0;pointer-events:none;will-change:transform;box-shadow:0 0 0 3px var(--bg)!important}.ag.inmo .fan{opacity:0!important}
+@property --fp{syntax:"<number>";inherits:false;initial-value:0}@property --lo{syntax:"<number>";inherits:true;initial-value:1}@property --lgt{syntax:"<number>";inherits:true;initial-value:1}.lgr.inmo{--lo:min(1,calc(var(--fp)*7));--lgt:clamp(0,calc((var(--lo) - .25)*2),1)}.lgr.inmo::before{opacity:var(--lo)!important}
+/* the words of a line change with the leaf that passes behind them, never before it and never after it */
+.lgr.inmo[data-open] .lgl{color:color-mix(in srgb,#fff calc(var(--lgt)*100%),var(--text))}.lgr.inmo[data-open] .lgl .tx small{color:color-mix(in srgb,var(--onl2) calc(var(--lgt)*100%),var(--muted))}.lgr.inmo[data-open] .lgl mark{color:color-mix(in srgb,var(--gold) calc(var(--lgt)*100%),currentColor)}
+.lgr.inmo .lgl .tx b{transform-origin:100% 50%}.lgr.inmo[data-open="1"] .lgl .tx b{transform:scale(calc(var(--nk,1) + (1 - var(--nk,1))*var(--lo)))}.lgr.inmo[data-open="0"] .lgl .tx b{transform:scale(calc(1 + (1/var(--nk,1) - 1)*var(--lo)))}
+.lgr.inmo .lgl .chv{display:block;opacity:var(--lgt)}.lgr.inmo[data-open] .lge{visibility:visible;opacity:calc(1 - var(--lgt))}
+.app[data-big=on] .lgr.inmo .lgl .tx b{transform:none}
+.lgl .mt{transition:background-color 140ms linear,color 1ms linear 70ms}.lgr.inmo[data-open="0"]{--lo:min(1,calc(var(--fp)*3))}
+/* the leaf that falls into its place */
+.fall{position:absolute;z-index:24;pointer-events:none;overflow:hidden;background:var(--lm) url(@leaf-full) left top/cover;box-shadow:0 30px 60px -20px rgba(0,30,12,.6);will-change:transform}.app[data-th=sun] .fall{background-image:none}.fall .bn{color:#fff}
+.fall.ctf{z-index:1;box-shadow:none}.ctk{position:absolute;inset:0;z-index:-1;background:var(--bg);pointer-events:none}
+/* the flower held down */
+.fanv{position:absolute;inset:0;z-index:36;pointer-events:none;background:linear-gradient(to top,color-mix(in srgb,var(--deep) 96%,transparent) 34%,color-mix(in srgb,var(--deep) 74%,transparent));-webkit-backdrop-filter:blur(18px) saturate(1.3);backdrop-filter:blur(18px) saturate(1.3)}.fanv i.hbg{position:absolute;width:74px;min-height:60px!important;height:60px;display:grid;place-items:center;font-style:normal;font-size:26px!important;box-shadow:0 14px 26px -12px rgba(0,20,8,.7);transition:scale 260ms cubic-bezier(.3,1.5,.5,1)}.fanv i.hbg.l4{font-size:21px!important}.fanv i.hot{scale:1.3;background:var(--ivory)!important;color:var(--onivory)!important;z-index:2}.fanl{position:absolute;inset:auto 0 calc(292px + var(--sb));text-align:center;color:#fff}.fanl b{display:block;font-size:var(--f24);line-height:1.5}.fanl span{color:rgba(255,255,255,.82);font-size:var(--f16)}
+/* light gathers where the finger is */
+.btn::after,.dew::after,.ib::before,.chip::after,.hbg::after,.kpk::after,.ky::after,.po::after,.shcm::after{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;opacity:0;transition:opacity 240ms linear;background:radial-gradient(circle at var(--px,50%) var(--py,50%),var(--glow,rgba(255,255,255,.42)),transparent 78px)}.chip,.ib,.kpk,.hbg,.ky{position:relative}.fanv i.hbg{position:absolute}.btn:is(.ivo,.sec,.txt,.out,.dout),.chip,.kpk,.hbg,.ky,.po,.shcm,.app :not(.leafy) .ib{--glow:color-mix(in srgb,var(--primary) 26%,transparent)}.prs::after,.ib.prs::before{opacity:1!important;transition-duration:0ms!important}
+/* a card listens, then lifts */
+.app{--psd:color-mix(in srgb,var(--primary) 8.5%,transparent)}.app[data-th=night]{--psd:rgba(214,255,206,.085)}.app .lft .hit.prs{background:none}.tag.lft{background:var(--bg);border-radius:24px;outline:8px solid var(--bg)}
+.lft{scale:1.022;box-shadow:0 18px 38px -18px rgba(var(--sh),.5)!important;z-index:6!important;transition:scale 280ms cubic-bezier(.2,.9,.3,1),box-shadow 280ms linear}.leafy .lft{box-shadow:none!important}.app[data-rm=on] .lft{scale:none}
+.tabs button.nr{color:var(--primary)}.tabs.orb button.nr{color:#fff}.dock .tabs{touch-action:none}.lead,.bar{touch-action:pan-y}
+
+/* a path between two hands: the token leaves one hand, crosses, and opens in the other */
+.mnh{position:relative}.mnh .wf{position:absolute;z-index:2;display:grid;place-items:center;border-radius:26px 26px 26px 9px;background:var(--lm) url(@leaf-full) left top/cover;color:#fff;pointer-events:none}.lead .mnh .wf{background:var(--ivory);color:var(--onivory)}.mnh .wf svg.i{width:22px;height:22px}.mnh .p.soon{background:var(--wash)!important;color:var(--text)!important}.lead .mnh .p.soon{background:var(--dew)!important;color:#fff!important}.mnh .p.soon small{color:inherit!important}
+/* the news strip comes and goes with its height */
+.nets._gone{pointer-events:none!important}
+
+/* small leaves painted straight on an element take the theme's hue too: the light of the leaf stays, only its colour changes */
+.app[data-th=coast] :is(.xpc,.cust .ct,.hbg.now,.hcd:not([data-tone]),.hcd[data-tone=""],.fall,.mnh .p.has:not(.lead *),.mnh .wf:not(.lead *),.se-fp),.app[data-th=coast] .lgr:not([data-tone])::before,.app[data-th=coast] .lgr[data-tone=""]::before{background-image:url(@leaf-full),radial-gradient(130% 90% at 0 0,#3F93A4,#154459 78%)!important;background-size:cover,100% 100%!important;background-blend-mode:luminosity}
+.app[data-th=night] :is(.xpc,.cust .ct,.hbg.now,.fall,.mnh .p.has:not(.lead *),.mnh .wf:not(.lead *),.se-fp){background-image:linear-gradient(rgba(0,12,5,.3),rgba(0,12,5,.3)),url(@leaf-full)!important;background-size:100% 100%,cover!important}
+.app[data-th=night] .lgr::before,.app[data-th=night] .hcd{filter:none}.app[data-th=night] .lgr::before{filter:brightness(.72)}
+
+.stq,.stp,.qn{position:relative}.tkg{position:absolute;display:grid;place-items:center;pointer-events:none;direction:ltr;font-variant-numeric:lining-nums tabular-nums}
+
+/* the side of a page that is leaving: it has no body of its own, only what was written on it */
+.gv{position:absolute!important;inset-inline:0;margin:0!important;background:none!important;box-shadow:none!important;border-radius:0!important;pointer-events:none;overflow:hidden;visibility:hidden}.gv.foot{overflow:visible}.gv.foot:not(.fnew)::before{display:none}.gv.foot.fnew{background:var(--bg)!important;visibility:visible;z-index:4}.fly.gv{visibility:visible;overflow:visible}.gvl{pointer-events:none}.gvp{background:none!important}.gvp::before,.gvp::after{display:none!important}.gvp>.bar,.gvp>.body>.lead{visibility:hidden!important}
+.lay.vt .pg0 .sw>.sw-b,.lay.vt.lhead .sw>.sw-b{background:none}
+.vpl{position:absolute;z-index:-1;pointer-events:none}.lay.vt>.body>.vpl{z-index:0}.lay.vt.lhead>.body,.lay.vt:not(.leafy)>.body,.lay.vt>.fr{opacity:.999}.lay.vt>.fr{overflow:hidden}:where(.lay.vt.lhead>.body>*,.lay.vt:not(.leafy)>.body>*){position:relative;z-index:1}
+.gvs{position:absolute!important;inset:0;pointer-events:none}.lay.vt>.body>.pg0{box-shadow:0 260px 0 0 var(--bg),0 520px 0 0 var(--bg),0 -18px 38px -22px rgba(0,26,10,.6)}
+.hln{position:absolute;inset:0 0 auto;height:170px;z-index:6;pointer-events:none;background:linear-gradient(var(--tint),transparent);mix-blend-mode:multiply}.leafy>.hln{background:linear-gradient(rgba(255,255,255,.24),transparent);mix-blend-mode:normal}
+
+/* what left a page fades where it stood; the boxes it lived in are only names there */
+.gvx{position:absolute;inset:0 0 auto;height:0;margin:0!important;padding:0!important;pointer-events:none;z-index:3}.gvx.lo{z-index:0}:where(.gmv){position:relative}.gmv{overflow:visible!important;isolation:isolate}.gmv::after{content:"";position:absolute;z-index:-1;inset-inline:0;top:0;height:0;background:inherit;border-radius:inherit;pointer-events:none}.gvw{height:auto;bottom:0;overflow:hidden;z-index:4}#app .gvx .gvc{display:contents!important}#app .gvx .gvc::before,#app .gvx .gvc::after{display:none!important}.gvx .gvo.gvo{position:absolute!important;margin:0!important;pointer-events:none;inset-inline:auto}
+.nocu .mny i{display:none}

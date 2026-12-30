@@ -1,0 +1,602 @@
+[
+ {
+  "id": "today-summary",
+  "go": "tab|home",
+  "prep": "",
+  "st": "merged",
+  "what": "صار سطراً واحداً تحت العنوان: كم باباً بقي وكم تجمع",
+  "why": "الكابتن يحتاج رقمين، وبقية الأرقام في «حسابي»"
+ },
+ {
+  "id": "today-field",
+  "go": "tab|home",
+  "prep": "",
+  "st": "better",
+  "what": "المكان أولاً: البناء الذي أمامك وأبوابه، ثم ما بعده",
+  "why": "الجولة هي ما يفتح التطبيق لأجله"
+ },
+ {
+  "id": "today-next-card",
+  "go": "tab|home",
+  "prep": "",
+  "st": "better",
+  "what": "ملصق الكيس الحالي مع الفعل التالي وحده",
+  "why": "القاعدة نفسها: لا يبدأ طلب متوقف"
+ },
+ {
+  "id": "today-attention",
+  "go": "tab|home",
+  "prep": "",
+  "st": "better",
+  "what": "قائمة «ينتظرك» في آخر الجولة، سطر لكل موضوع",
+  "why": "يبقى كل تنبيه مرتبطاً بمكانه"
+ },
+ {
+  "id": "today-calm",
+  "go": "tab|home",
+  "prep": "S.orders=S.orders.filter(o=>o.status!=='in_delivery');S.phase='round'",
+  "st": "better",
+  "what": "جملة واحدة ثم الخطوة التالية: الإغلاق",
+  "why": ""
+ },
+ {
+  "id": "today-pulse",
+  "go": "go|ledger",
+  "prep": "",
+  "st": "merged",
+  "what": "انتقل إلى سجل العهدة لأنه رقم للقراءة وليس قراراً في الجولة",
+  "why": ""
+ },
+ {
+  "id": "today-area-sheet",
+  "go": "sheet|areas",
+  "prep": "",
+  "st": "better",
+  "what": "ترتيب المناطق مباشرة من الجولة، باللمس أو السحب أو الأسهم",
+  "why": ""
+ },
+ {
+  "id": "today-leave-area",
+  "go": "tab|home",
+  "prep": "for(const n of ['45','46','48']){const o=K.o(n);o.status='delivered';o.done=K.now()};K.o('50').bl='بناء 22'",
+  "st": "better",
+  "what": "ما بقي من المنطقة يبقى أول القائمة قبل أن تنتقل",
+  "why": "الترتيب نفسه يمنع نسيان باب"
+ },
+ {
+  "id": "express-row",
+  "go": "sheet|express",
+  "prep": "",
+  "st": "better",
+  "what": "سطر واحد حين يعمل الاستقبال، ولا شيء حين يتوقف",
+  "why": ""
+ },
+ {
+  "id": "express-reception",
+  "go": "sheet|express",
+  "prep": "",
+  "st": "same",
+  "what": "المناطق والمدة وزر واحد، مع وقت الانتهاء مكتوباً",
+  "why": "إيقافه يوقف العروض الجديدة فقط"
+ },
+ {
+  "id": "express-offers",
+  "go": "sheet|offers",
+  "prep": "S.express={on:true,areas:['المزة'],dur:'2',until:K.now()+72e5};K.addOffer(240)",
+  "st": "better",
+  "what": "المكان والأجر والمهلة قبل القرار، والاعتذار يسأل قبل أن يتم",
+  "why": ""
+ },
+ {
+  "id": "express-followups",
+  "go": "tab|home;;sheet|express",
+  "prep": "S.express={on:true,areas:['المزة'],dur:'2',until:K.now()+72e5}",
+  "st": "merged",
+  "what": "المتابعات صارت في «للمتابعة» مع بقية الطلبات",
+  "why": ""
+ },
+ {
+  "id": "express-detail-tools",
+  "go": "go|order|3055|info",
+  "prep": "S.express={on:true,areas:['المزة'],dur:'2',until:K.now()+72e5};K.addOffer(240);var f=S.offers.pop();delete f.offer;f.status='in_delivery';S.orders.unshift(f)",
+  "st": "better",
+  "what": "رمز الاستلام خطوة في أسفل الباب، والاعتذار بعد القبول في مكانه",
+  "why": ""
+ },
+ {
+  "id": "orders-list",
+  "go": "tab|orders",
+  "prep": "",
+  "st": "better",
+  "what": "أول طلب أعلى بكثير، والتبويبات الثلاثة الأكثر استعمالاً ظاهرة",
+  "why": ""
+ },
+ {
+  "id": "orders-status-sheet",
+  "go": "tab|orders;;sheet|states",
+  "prep": "",
+  "st": "better",
+  "what": "كل الحالات مع أعدادها في نافذة واحدة",
+  "why": ""
+ },
+ {
+  "id": "orders-round-header",
+  "go": "tab|orders;;sheet|sumwhy|",
+  "prep": "",
+  "st": "better",
+  "what": "المجموع يشرح نفسه: ما دخل وما خرج ولماذا",
+  "why": ""
+ },
+ {
+  "id": "orders-search",
+  "go": "tab|orders;;ofind",
+  "prep": "",
+  "st": "better",
+  "what": "البحث في كل الحالات بالرقم أو الاسم أو الهاتف أو المنطقة، ويبقى مكانك",
+  "why": ""
+ },
+ {
+  "id": "orders-fresh",
+  "go": "tab|orders;;otab|new",
+  "prep": "K.incoming(K.mk(58,'سوسن الحمصي','0955444333','المزة','شارع الجلاء','بناء 3','2','new',[['p2',1]],20000,{at:K.now()}))",
+  "st": "same",
+  "what": "الجديد ينتظر خلف سطر ولا يحرّك القائمة",
+  "why": ""
+ },
+ {
+  "id": "orders-due-pill",
+  "go": "otab|follow",
+  "prep": "",
+  "st": "merged",
+  "what": "صار سطراً في «ينتظرك» وترتيباً أول في «للمتابعة»",
+  "why": ""
+ },
+ {
+  "id": "orders-area-header",
+  "go": "tab|orders",
+  "prep": "",
+  "st": "better",
+  "what": "المنطقة وعددها ومجموعها، وسطر واحد يقول ما خرج من المجموع",
+  "why": ""
+ },
+ {
+  "id": "order-card-compact",
+  "go": "tab|orders",
+  "prep": "",
+  "st": "better",
+  "what": "ملصق: رقم الكيس، ثم الشخص والباب، ثم المطلوب بالكلمات",
+  "why": ""
+ },
+ {
+  "id": "order-card-classic",
+  "go": "tab|orders",
+  "prep": "S.prefs.dens='comfortable'",
+  "st": "better",
+  "what": "كثافة «مريحة»، والمتوقف لا يعرض مبلغاً",
+  "why": "الكثافات الثلاث باقية"
+ },
+ {
+  "id": "order-card-dense",
+  "go": "tab|orders",
+  "prep": "S.prefs.dens='dense'",
+  "st": "better",
+  "what": "سطران، والفعل الأساسي في القائمة الطويلة وفي لمس الرقم",
+  "why": ""
+ },
+ {
+  "id": "order-card-swipe",
+  "go": "tab|orders",
+  "prep": "",
+  "st": "same",
+  "what": "يمين اتصال، يسار حالة، والبطاقة تتبع الإصبع وترجع",
+  "why": "الاتجاهان ثابتان لليدين"
+ },
+ {
+  "id": "order-card-menu",
+  "go": "tab|orders;;omenu|46",
+  "prep": "",
+  "st": "better",
+  "what": "القائمة تظهر بعد رفع الإصبع، ولها زر ظاهر",
+  "why": ""
+ },
+ {
+  "id": "order-attention-pills",
+  "go": "tab|home",
+  "prep": "",
+  "st": "better",
+  "what": "كلمات بدل الشارات: «كان 250,000، قبل 9 دقائق»",
+  "why": ""
+ },
+ {
+  "id": "plan-start",
+  "go": "sheet|plan|3021|start",
+  "prep": "",
+  "st": "better",
+  "what": "وقت ونصف سطر، ثم «ابدأ» مباشرة",
+  "why": "تفضيل السؤال قبل الانطلاق باقٍ"
+ },
+ {
+  "id": "plan-edit",
+  "go": "sheet|plan|48",
+  "prep": "",
+  "st": "same",
+  "what": "النافذة نفسها مع مسودة لا تضيع",
+  "why": ""
+ },
+ {
+  "id": "door",
+  "go": "go|order|3020|door",
+  "prep": "",
+  "st": "better",
+  "what": "صفحة كاملة، وأسفلها الفعل التالي وحده",
+  "why": ""
+ },
+ {
+  "id": "door-change",
+  "go": "go|order|3020|door",
+  "prep": "",
+  "st": "better",
+  "what": "المبالغ المتوقعة جاهزة للمس، والباقي بخط كبير",
+  "why": ""
+ },
+ {
+  "id": "customer-view",
+  "go": "go|customer|3020",
+  "prep": "",
+  "st": "better",
+  "what": "سطح معتم مستقل، ويُقلب نحو الزبون",
+  "why": ""
+ },
+ {
+  "id": "call-return",
+  "go": "sheet|callres|53",
+  "prep": "",
+  "st": "same",
+  "what": "العودة من الاتصال لا تسجّل شيئاً وحدها",
+  "why": ""
+ },
+ {
+  "id": "status-form",
+  "go": "sheet|status|3020",
+  "prep": "",
+  "st": "better",
+  "what": "ثلاث حالات واضحة منفصلة، وواتساب مع التسجيل",
+  "why": ""
+ },
+ {
+  "id": "status-cancel",
+  "go": "sheet|status|3020|cancel",
+  "prep": "",
+  "st": "better",
+  "what": "السبب إجباري، والخيار الآمن مكتوب «أبقِ الطلب»",
+  "why": ""
+ },
+ {
+  "id": "status-restore",
+  "go": "restore|39",
+  "prep": "",
+  "st": "same",
+  "what": "يعود إلى الجديدة بعد سؤال واحد",
+  "why": ""
+ },
+ {
+  "id": "delivery-confirm",
+  "go": "go|order|48|door",
+  "prep": "",
+  "st": "better",
+  "what": "زر ثابت يكتب ما ستؤكده: رقم الكيس والمبلغ",
+  "why": ""
+ },
+ {
+  "id": "revision",
+  "go": "go|order|45|door",
+  "prep": "",
+  "st": "better",
+  "what": "التعديل في الباب نفسه، وما تخرجه من الكيس",
+  "why": ""
+ },
+ {
+  "id": "product-check",
+  "go": "sheet|photo|45|0",
+  "prep": "",
+  "st": "same",
+  "what": "صورة كبيرة، والمطابقة عند الباب اختيارية",
+  "why": ""
+ },
+ {
+  "id": "reply-log",
+  "go": "go|reply|51",
+  "prep": "",
+  "st": "merged",
+  "what": "السجل والرابط وصفحة الزبون في صفحة واحدة: رد الزبون",
+  "why": ""
+ },
+ {
+  "id": "reply-whatsapp",
+  "go": "sheet|link|46",
+  "prep": "",
+  "st": "same",
+  "what": "نص جاهز مع الرابط، والإرسال من واتساب",
+  "why": ""
+ },
+ {
+  "id": "reply-page",
+  "go": "go|reply|46",
+  "prep": "",
+  "st": "merged",
+  "what": "ما يراه الزبون ضمن صفحة ردّه",
+  "why": ""
+ },
+ {
+  "id": "resolve-dispute",
+  "go": "sheet|settle|51",
+  "prep": "K.o('51').canSettle=true",
+  "st": "better",
+  "what": "كيف حُلّ ومن وافق، دون اختيار مسبق",
+  "why": ""
+ },
+ {
+  "id": "call-reminder",
+  "go": "sheet|remind|53",
+  "prep": "",
+  "st": "better",
+  "what": "يعمل لكل طلب مفتوح",
+  "why": ""
+ },
+ {
+  "id": "postpone",
+  "go": "sheet|post|3020",
+  "prep": "",
+  "st": "better",
+  "what": "اليوم ثم الساعة ثم التذكير، والممنوع مكتوب على الزر",
+  "why": ""
+ },
+ {
+  "id": "outcome",
+  "go": "sheet|outcome|53",
+  "prep": "",
+  "st": "same",
+  "what": "نتيجة المتابعة بضغطة، والوقت محسوب",
+  "why": ""
+ },
+ {
+  "id": "whatsapp-after-status",
+  "go": "sheet|wa|53",
+  "prep": "",
+  "st": "merged",
+  "what": "صار زراً مع تسجيل الحالة بدل نافذة ثانية",
+  "why": ""
+ },
+ {
+  "id": "decision",
+  "go": "sheet|decide|51",
+  "prep": "",
+  "st": "same",
+  "what": "طلب واحد مفتوح، والرد يظهر في الطلب",
+  "why": ""
+ },
+ {
+  "id": "handoff-form",
+  "go": "sheet|give|46",
+  "prep": "",
+  "st": "better",
+  "what": "الطلب يبقى معك حتى يُقبل، مكتوبة بوضوح",
+  "why": ""
+ },
+ {
+  "id": "handoff-incoming",
+  "go": "go|handin",
+  "prep": "",
+  "st": "better",
+  "what": "الملصق كاملاً قبل القرار، والرفض يسأل",
+  "why": ""
+ },
+ {
+  "id": "orders-view",
+  "go": "sheet|lens|in_delivery",
+  "prep": "",
+  "st": "same",
+  "what": "الأشكال الثلاثة مستقلة عن الكثافة",
+  "why": ""
+ },
+ {
+  "id": "orders-sort",
+  "go": "sheet|lens|in_delivery",
+  "prep": "",
+  "st": "merged",
+  "what": "مع العرض في نافذة واحدة",
+  "why": ""
+ },
+ {
+  "id": "arrange",
+  "go": "go|arrange|in_delivery",
+  "prep": "",
+  "st": "better",
+  "what": "يلمس الطلبات بالترتيب الذي سيمشيه فيأخذ كل منها رقمه، أو يسحبها، أو يحرّكها بالأسهم. مجموعات حسب المنطقة، مع رجوع عن الترتيب",
+  "why": "الجولة تمشي منطقة منطقة، فلا يُسمح بنقل لا أثر له"
+ },
+ {
+  "id": "arrange-review",
+  "go": "go|arrange|in_delivery",
+  "prep": "",
+  "st": "merged",
+  "what": "الترتيب يُحفظ وأنت ترتّب، والتراجع ظاهر",
+  "why": ""
+ },
+ {
+  "id": "area-order",
+  "go": "sheet|areas",
+  "prep": "",
+  "st": "same",
+  "what": "المناطق باللمس أو السحب أو الأسهم",
+  "why": ""
+ },
+ {
+  "id": "basket-product",
+  "go": "go|basket",
+  "prep": "",
+  "st": "better",
+  "what": "كل صنف تحته أكياسه، وكل كيس يُعلَّم وحده",
+  "why": ""
+ },
+ {
+  "id": "basket-order",
+  "go": "go|basket",
+  "prep": "",
+  "st": "better",
+  "what": "كيس لكل طلب، ورقمه رقم الطلب",
+  "why": ""
+ },
+ {
+  "id": "basket-draft",
+  "go": "go|basket",
+  "prep": "",
+  "st": "better",
+  "what": "محفوظة على الهاتف، والتعديل يظهر على الكيس نفسه",
+  "why": ""
+ },
+ {
+  "id": "basket-bubble",
+  "go": "tab|orders",
+  "prep": "",
+  "st": "better",
+  "what": "صارت زراً في الرأس فلا تغطي مبلغ طلب",
+  "why": ""
+ },
+ {
+  "id": "wait-strip",
+  "go": "tab|home",
+  "prep": "S.phase='prep'",
+  "st": "better",
+  "what": "ما ينتظر المخزون ضمن التجهيز، ومن أين يصل",
+  "why": ""
+ },
+ {
+  "id": "wait-sheet",
+  "go": "sheet|supply|57",
+  "prep": "",
+  "st": "same",
+  "what": "كل قطعة ومصدرها والخطوة الممكنة",
+  "why": ""
+ },
+ {
+  "id": "pickup-list",
+  "go": "go|pickup",
+  "prep": "",
+  "st": "same",
+  "what": "قائمة استلام مجمّعة حسب المكان",
+  "why": ""
+ },
+ {
+  "id": "hold-sheet",
+  "go": "sheet|supply|56",
+  "prep": "",
+  "st": "same",
+  "what": "كم ينقص ومتى يصل",
+  "why": ""
+ },
+ {
+  "id": "ready-strip",
+  "go": "tab|home",
+  "prep": "S.phase='prep';K.P.p12[3]=6;K.stockIn()",
+  "st": "same",
+  "what": "يتحرر الطلب وحده عند وصول القطع",
+  "why": ""
+ },
+ {
+  "id": "private-section",
+  "go": "go|my-sales",
+  "prep": "",
+  "st": "merged",
+  "what": "المبيعات الخاصة في البيع الخاص فقط، لا مع طلبات الجولة",
+  "why": ""
+ },
+ {
+  "id": "order-changed-gate",
+  "go": "go|order|45|door",
+  "prep": "",
+  "st": "better",
+  "what": "النسخة والمبلغ يُفحصان لحظة التأكيد",
+  "why": ""
+ },
+ {
+  "id": "round-changes",
+  "go": "go|notifications",
+  "prep": "",
+  "st": "better",
+  "what": "كل تغيير مع زر يفتح مكانه",
+  "why": ""
+ },
+ {
+  "id": "order-push",
+  "go": "go|notifications",
+  "prep": "",
+  "st": "same",
+  "what": "يفتح الطلب نفسه حتى إن تغيّر أو سُحب",
+  "why": ""
+ },
+ {
+  "id": "resume-strip",
+  "go": "tab|home",
+  "prep": "",
+  "st": "better",
+  "what": "تعود إلى الباب نفسه، وما كتبته محفوظ",
+  "why": ""
+ },
+ {
+  "id": "due-notice",
+  "go": "tab|home",
+  "prep": "",
+  "st": "same",
+  "what": "أول سطر في «ينتظرك» حين يحين وقته",
+  "why": ""
+ },
+ {
+  "id": "orders-offline",
+  "go": "tab|orders",
+  "prep": "S.net='offline';S.offAt=K.now()-36e4",
+  "st": "better",
+  "what": "سطر واحد يقول وقت النسخة، والحفظ متوقف بكلمات",
+  "why": ""
+ },
+ {
+  "id": "shipping-switch",
+  "go": "tab|orders;;shpmode|shipping",
+  "prep": "",
+  "st": "same",
+  "what": "مكان الشحن مستقل لمن يملك الصلاحية",
+  "why": ""
+ },
+ {
+  "id": "kit-sortable-list",
+  "go": "go|arrange|in_delivery",
+  "prep": "",
+  "st": "merged",
+  "what": "السحب للترتيب يستعمل مكوّن العدّة",
+  "why": ""
+ },
+ {
+  "id": "kit-slide-to-confirm",
+  "go": "go|order|48|door",
+  "prep": "S.prefs.hold='swipe'",
+  "st": "same",
+  "what": "خيار التأكيد بالسحب باقٍ",
+  "why": ""
+ },
+ {
+  "id": "door-simulation",
+  "go": "go|order|3020|door",
+  "prep": "",
+  "st": "merged",
+  "what": "أدوات المحاكاة صارت خارج واجهة الكابتن",
+  "why": ""
+ },
+ {
+  "id": "prefs-sort-legacy",
+  "go": "sheet|lens|in_delivery",
+  "prep": "",
+  "st": "merged",
+  "what": "في نافذة العرض والترتيب",
+  "why": ""
+ }
+]

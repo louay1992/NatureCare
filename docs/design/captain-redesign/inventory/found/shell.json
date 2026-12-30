@@ -1,0 +1,786 @@
+[
+ {
+  "id": "native-splash",
+  "go": "seLaunch|cold",
+  "prep": "",
+  "st": "better",
+  "what": "زهرة الشركة تتفتّح ثم تسلّم لشعار الكابتن الذي يطير إلى مكانه",
+  "why": "بداية واحدة متصلة بلا قفزة بين شاشتين"
+ },
+ {
+  "id": "boot-checking",
+  "go": "seLaunch|slow",
+  "prep": "",
+  "st": "better",
+  "what": "ينتظر 4 ثوانٍ ثم يعرض قراءة نسخة الهاتف بوقتها",
+  "why": "لا يبقى الكابتن أمام شاشة انتظار وعنوانه محفوظ عنده"
+ },
+ {
+  "id": "launch-copy",
+  "go": "seLaunch|warm",
+  "prep": "",
+  "st": "better",
+  "what": "يفتح الجولة فوراً مع شريط يقول وقت النسخة، والحفظ متوقف حتى يصل التحديث",
+  "why": "يقرأ ولا يكتب فوق بيانات أحدث"
+ },
+ {
+  "id": "offline-strip",
+  "go": "seLaunch|warn4h",
+  "prep": "",
+  "st": "better",
+  "what": "قبل الساعة الأخيرة وقت النسخة، وفي الساعة الأخيرة كم بقي حتى تُخفى العناوين",
+  "why": "كانت المهلة تنتهي دون تنبيه"
+ },
+ {
+  "id": "write-blocked",
+  "go": "tab|home",
+  "prep": "S.net='offline';S.offAt=K.now()-36e4",
+  "st": "same",
+  "what": "كل زر يحفظ يقول السبب ولا يعرض نجاحاً",
+  "why": "القاعدة نفسها في كل الأقسام"
+ },
+ {
+  "id": "gate-offline",
+  "go": "seLaunch|offline4h",
+  "prep": "",
+  "st": "owner",
+  "what": "يخفي العناوين ويُبقي رقم الكيس والطابق وما يُحصّل والاتصال، مع تذكير بما سُلّم",
+  "why": "كان يحجب كل شيء والكابتن عند الباب. ظهور هذه الأربعة قرار المالك"
+ },
+ {
+  "id": "gate-expired",
+  "go": "seCover|se-stop|ended",
+  "prep": "",
+  "st": "better",
+  "what": "ماذا حدث ومتى وما المحفوظ ومن يتصل به",
+  "why": "كان التاريخ يظهر خاماً"
+ },
+ {
+  "id": "gate-maintenance",
+  "go": "seCover|se-stop|maintenance",
+  "prep": "",
+  "st": "better",
+  "what": "يفحص وحده كل دقيقة ويعيده إلى مكانه نفسه",
+  "why": "لا يحتاج أن يضغط ويجرّب"
+ },
+ {
+  "id": "gate-upcoming",
+  "go": "seCover|se-stop|upcoming",
+  "prep": "",
+  "st": "same",
+  "what": "موعد البدء بالكلمات والاتصال بالإدارة",
+  "why": "واضح أنه لا يحتاج شيئاً الآن"
+ },
+ {
+  "id": "gate-session-refresh",
+  "go": "seCover|se-stop|session",
+  "prep": "",
+  "st": "better",
+  "what": "الزر الأساسي هو الدخول بكلمة المرور، ثم يعود إلى مكانه ومسوداته",
+  "why": "كان الزر «إعادة التحقق» والمطلوب دخول جديد"
+ },
+ {
+  "id": "gate-access",
+  "go": "seCover|se-stop|access",
+  "prep": "",
+  "st": "better",
+  "what": "يذكر أن الحساب غير مربوط بكابتن فعّال",
+  "why": "السبب كان معروفاً ولا يُعرض"
+ },
+ {
+  "id": "gate-unavailable",
+  "go": "seCover|se-stop|unavailable",
+  "prep": "",
+  "st": "better",
+  "what": "يقول إن الخادم أجاب دون بيانات، وأن شيئاً لم يتغيّر",
+  "why": "لا يلوم الشبكة وهي تعمل"
+ },
+ {
+  "id": "login",
+  "go": "seLaunch|login",
+  "prep": "",
+  "st": "better",
+  "what": "أربع رسائل مختلفة: بلا إنترنت، انقطاع، خادم متوقف، رقم أو كلمة مرور",
+  "why": "لا نتهم كلمة المرور والمشكلة في الشبكة"
+ },
+ {
+  "id": "training-login",
+  "go": "seTrain",
+  "prep": "",
+  "st": "better",
+  "what": "الدور أولاً ثم الرقم، بشريط ثابت يقول إنها بيئة تدريب",
+  "why": "بهوية التطبيق نفسها ولا تختلط بالعمل"
+ },
+ {
+  "id": "training-otp",
+  "go": "seTrain;;seTr|code",
+  "prep": "",
+  "st": "same",
+  "what": "الرمز ومهلته وإعادة الإرسال، والرجوع خطوة",
+  "why": "يبقى كما هو بشكل أوضح"
+ },
+ {
+  "id": "training-roles",
+  "go": "seTrain;;seTr|code",
+  "prep": "queueMicrotask(()=>{S.seT.step=3;K.up()})",
+  "st": "better",
+  "what": "الكابتن يتدرّب بالضغط المطوّل الحقيقي على طلبين وهميين، وبقية الأدوار حسب عملها",
+  "why": "يتعلم الحركة التي سيستعملها عند الباب"
+ },
+ {
+  "id": "biometric-gate",
+  "go": "seLaunch|locked",
+  "prep": "",
+  "st": "better",
+  "what": "اسمه، وما كان يعمل عليه باقٍ، وكلمة المرور تفتح دون مسح شيء",
+  "why": "كان الطريق الوحيد عند الفشل هو الخروج والمسح"
+ },
+ {
+  "id": "biometric-prompt",
+  "go": "seLaunch|locked;;sheet|sebio",
+  "prep": "",
+  "st": "sim",
+  "what": "نافذة بصمة الهاتف، محاكاة بنجاحها وفشلها",
+  "why": "هي نافذة النظام، لا نصمّمها"
+ },
+ {
+  "id": "sign-out-confirm",
+  "go": "se-out",
+  "prep": "S.drafts={45:'x'}",
+  "st": "better",
+  "what": "قائمة بما يُمحى بعدده الحقيقي وما يبقى، ثم ضغط مطوّل",
+  "why": "السؤال القديم لم يذكر ما يُمسح"
+ },
+ {
+  "id": "sign-out-instant",
+  "go": "seLaunch|locked;;se-out",
+  "prep": "",
+  "st": "better",
+  "what": "السؤال نفسه من شاشة القفل ومن بطاقات التوقف",
+  "why": "كان يخرج فوراً ويمسح"
+ },
+ {
+  "id": "launch-film",
+  "go": "seCover|se-film",
+  "prep": "",
+  "st": "sim",
+  "what": "مكانه بزر تخطٍّ وصوت مكتوم، ولا يظهر وفي الجولة باب باقٍ",
+  "why": "لا فيديو حقيقي في المعاينة"
+ },
+ {
+  "id": "crash-page",
+  "go": "seCover|se-crash",
+  "prep": "",
+  "st": "better",
+  "what": "أعد فتحها أو اذهب إلى الشاشة الأولى، بألوان التطبيق وخطه",
+  "why": "كان خارج الهوية وبزر واحد"
+ },
+ {
+  "id": "header",
+  "go": "tab|home",
+  "prep": "",
+  "st": "better",
+  "what": "الشعار والجرس وكل الأقسام. البحث داخل الطلبات يفتح ومؤشره في الحقل",
+  "why": "زر البحث كان يفتح الطلبات دون الحقل"
+ },
+ {
+  "id": "resume-strip",
+  "go": "seLaunch|cold",
+  "prep": "K.go('order',['45','info'])",
+  "st": "better",
+  "what": "رسالة «كنت عند الطلب 45» مع «عد إليه» ثم تختفي",
+  "why": "لا شريط يبقى فوق العمل"
+ },
+ {
+  "id": "update-strip",
+  "go": "go|updates",
+  "prep": "S.se.upd='down';S.se.pct=52",
+  "st": "merged",
+  "what": "التقدّم في تحديث التطبيق وفي خانته ضمن كل الأقسام، ورسالة عند الجاهزية",
+  "why": "لا يأخذ مكاناً وسط الجولة"
+ },
+ {
+  "id": "bottom-bar",
+  "go": "go|navbar",
+  "prep": "",
+  "st": "same",
+  "what": "أربع خانات من اختياره و«حسابي» لا يغيب، والباقي في كل الأقسام",
+  "why": "القاعدة ثابتة"
+ },
+ {
+  "id": "bar-plus",
+  "go": "go|navbar",
+  "prep": "",
+  "st": "same",
+  "what": "زر البيع الخاص اختياري في وسط الشريط وليس خانة",
+  "why": "البيع لا يأخذ خانة"
+ },
+ {
+  "id": "tab-badges",
+  "go": "tab|orders",
+  "prep": "",
+  "st": "same",
+  "what": "عدد الجديد على الطلبات والقبض، مقروء لقارئ الشاشة",
+  "why": "معلومة يحتاجها دون فتح"
+ },
+ {
+  "id": "pull-refresh",
+  "go": "go|hub",
+  "prep": "",
+  "st": "better",
+  "what": "السحب يفتح زهرة الشركة بتلة بتلة، ومعه زر «حدّث بياناتي الآن»",
+  "why": "السحب وحده لا يجده الجميع"
+ },
+ {
+  "id": "toast-shell",
+  "go": "go|settings",
+  "prep": "queueMicrotask(()=>K.toast('حُفظ: حجم النص',{i:'checkc',act:'تراجع',on(){}}))",
+  "st": "better",
+  "what": "رسالة واحدة الشكل في كل التطبيق، وفيها التراجع",
+  "why": "كان في التطبيق نظامان مختلفان"
+ },
+ {
+  "id": "followup-due-toast",
+  "go": "tab|home",
+  "prep": "",
+  "st": "merged",
+  "what": "صف ثابت تحت «ينتظرك» حتى يتصل",
+  "why": "الرسالة العابرة كانت تضيع"
+ },
+ {
+  "id": "confirm-sheet",
+  "go": "se-out",
+  "prep": "",
+  "st": "better",
+  "what": "كل سؤال يذكر الأثر، ولا يُغلق أثناء الحفظ",
+  "why": "بدل «هل أنت متأكد»"
+ },
+ {
+  "id": "leave-guards",
+  "go": "go|prefs|wa;;sheet|serev",
+  "prep": "S.seD={fuLevel:'heavy'};S.netOnce='lost';",
+  "st": "better",
+  "what": "لا مغادرة والحفظ جارٍ، وللنتيجة غير المؤكدة زر تحقّق",
+  "why": "لا يضيع خبر الحفظ"
+ },
+ {
+  "id": "back-rules",
+  "go": "go|settings",
+  "prep": "",
+  "st": "same",
+  "what": "زر الشاشة وزر الهاتف يصلان إلى المكان نفسه، ومن شاشة القفل لا ينكشف شيء",
+  "why": "القاعدة نفسها مع حماية أوضح"
+ },
+ {
+  "id": "sheet-window",
+  "go": "sheet|sereset",
+  "prep": "S.seD={ts:1.3}",
+  "st": "better",
+  "what": "تُسحب بالإصبع فعلاً، والزر ثابت أسفلها",
+  "why": "المقبض القديم مرسوم ولا يُسحب"
+ },
+ {
+  "id": "orders-view-sheet",
+  "go": "sheet|lens|in_delivery",
+  "prep": "",
+  "st": "better",
+  "what": "في الطلبات تُحفظ فوراً، وفي الإعدادات تُجمع مع بقية التغييرات",
+  "why": "بالأسماء نفسها في المكانين"
+ },
+ {
+  "id": "arrange-mode",
+  "go": "go|arrange|in_delivery",
+  "prep": "",
+  "st": "better",
+  "what": "الترتيب بالسحب أو بالأسهم حسب اختياره، وباللمس بالترتيب في الحالين",
+  "why": "اللمس والأسهم لمن لا يريد السحب"
+ },
+ {
+  "id": "arrange-review",
+  "go": "go|arrange|in_delivery",
+  "prep": "",
+  "st": "merged",
+  "what": "تراجع في مكان الترتيب نفسه",
+  "why": "لا شاشة مراجعة إضافية"
+ },
+ {
+  "id": "hub",
+  "go": "go|hub",
+  "prep": "",
+  "st": "better",
+  "what": "كل وجهة في مكان ثابت، وما ينتظر مكتوب داخل خانتها",
+  "why": "المكان لا يتغيّر بتغيّر الأعداد"
+ },
+ {
+  "id": "hub-sale-band",
+  "go": "go|hub",
+  "prep": "",
+  "st": "merged",
+  "what": "خانتا البيع ومبيعاتي وأرباحي في قسم «بيعك الخاص»، والسلة المفتوحة مكتوبة في خانتها",
+  "why": "لا شريط إعلاني فوق الأقسام"
+ },
+ {
+  "id": "hub-pending",
+  "go": "go|hub",
+  "prep": "",
+  "st": "merged",
+  "what": "كل مهمة تنتظره مكتوبة في خانة قسمها وفي «ينتظرك» في الجولة",
+  "why": "بدل قائمة ثانية بالأعداد نفسها"
+ },
+ {
+  "id": "hub-groups",
+  "go": "go|hub",
+  "prep": "",
+  "st": "better",
+  "what": "ست مجموعات بأسماء قصيرة، والوصف يظهر في البحث",
+  "why": "شاشة أقصر وأسهل للعين"
+ },
+ {
+  "id": "hub-search",
+  "go": "go|hub",
+  "prep": "queueMicrotask(()=>{K.scr().ui.q='قبض';K.up()})",
+  "st": "better",
+  "what": "يجد القسم والإعداد معاً، ويتجاهل الهمزات والتاء المربوطة",
+  "why": "مكان واحد للبحث"
+ },
+ {
+  "id": "hub-bell-dead",
+  "go": "go|notifications",
+  "prep": "",
+  "st": "better",
+  "what": "خانة الإشعارات تفتح مركز الإشعارات فعلاً",
+  "why": "كان الزر لا يعمل"
+ },
+ {
+  "id": "telecom-unavailable",
+  "go": "go|hub",
+  "prep": "S.net='offline';S.offAt=K.now()-36e4",
+  "st": "better",
+  "what": "الخانة تبقى في مكانها وتقول إنها تحتاج اتصالاً",
+  "why": "لا دفع دون اتصال"
+ },
+ {
+  "id": "no-warehouse",
+  "go": "tab|stock",
+  "prep": "S.gst='nowh'",
+  "st": "same",
+  "what": "السبب ومن يربطه وزر الاتصال بالإدارة",
+  "why": "في الشاشات الثلاث"
+ },
+ {
+  "id": "profile-sheet",
+  "go": "go|profile",
+  "prep": "",
+  "st": "better",
+  "what": "بطاقة الكابتن بشكل ملصق الكيس، مع نسخ الرقم وطريق التصحيح",
+  "why": "كانت للقراءة دون معرفة من يصحّح"
+ },
+ {
+  "id": "settings",
+  "go": "go|settings",
+  "prep": "",
+  "st": "better",
+  "what": "كل صف يعرض القيمة الحالية، والخروج منفصل في الأسفل",
+  "why": "يعرف وضعه دون فتح الأقسام"
+ },
+ {
+  "id": "biometric-switch",
+  "go": "go|privacy",
+  "prep": "",
+  "st": "better",
+  "what": "مع القفل والمبالغ في مكان واحد، ولا يتبدّل إلا بعد نجاح البصمة",
+  "why": "كان في شاشة أخرى"
+ },
+ {
+  "id": "diagnostics",
+  "go": "go|diagnostics",
+  "prep": "S.se.notif='off'",
+  "st": "better",
+  "what": "الجواب أولاً: تصل أو لا تصل، ثم الخطوة المعطّلة مع زر إصلاحها",
+  "why": "بدل كلمات تقنية"
+ },
+ {
+  "id": "push-enable-result",
+  "go": "go|diagnostics",
+  "prep": "S.se.bound=false",
+  "st": "better",
+  "what": "حالة ربط الهاتف بالحساب مع زر «اربطه»",
+  "why": "الخطأ يظهر في مكانه"
+ },
+ {
+  "id": "permission-notifications",
+  "go": "sheet|senotif",
+  "prep": "S.se.notif='ask'",
+  "st": "better",
+  "what": "يُطلب بعد أول دخول مع صورة الإشعار وسببه",
+  "why": "السؤال المفاجئ يُرفض عادة"
+ },
+ {
+  "id": "updates-screen",
+  "go": "go|updates",
+  "prep": "",
+  "st": "better",
+  "what": "ما الذي يتغيّر عليك، والحجم، والخطوة التالية وحدها",
+  "why": "بلا أرقام تقنية"
+ },
+ {
+  "id": "update-auto-download",
+  "go": "go|updates",
+  "prep": "",
+  "st": "same",
+  "what": "مفتاح يُحفظ فوراً، ويعمل على Wi-Fi فقط",
+  "why": "القاعدة نفسها"
+ },
+ {
+  "id": "update-prompt",
+  "go": "sheet|seupd",
+  "prep": "",
+  "st": "better",
+  "what": "لا يظهر وسط الجولة ولا فوق الدخول. صف في التجهيز والإغلاق فقط",
+  "why": "كان يقاطع العمل"
+ },
+ {
+  "id": "update-install-permission",
+  "go": "go|permissions",
+  "prep": "",
+  "st": "same",
+  "what": "يُطلب عند أول تثبيت، والتنزيل يبقى محفوظاً إن رُفض",
+  "why": "لا يعيد التنزيل"
+ },
+ {
+  "id": "update-forced",
+  "go": "seLaunch|forced",
+  "prep": "",
+  "st": "owner",
+  "what": "شاشة توضح السبب، وتسمح بإكمال أبواب الجولة الحالية أولاً",
+  "why": "غير موجود اليوم ويحتاج قرار المالك"
+ },
+ {
+  "id": "ota-group",
+  "go": "go|updates",
+  "prep": "",
+  "st": "merged",
+  "what": "لا قسم له، وتحديث التطبيق مكان واحد",
+  "why": "لا يظهر لأحد في التطبيق اليوم"
+ },
+ {
+  "id": "notifications",
+  "go": "go|notifications",
+  "prep": "",
+  "st": "better",
+  "what": "جديدة ثم سابقة، وكل إشعار يفتح مكانه",
+  "why": "قائمة واحدة دون لوحات"
+ },
+ {
+  "id": "round-changes",
+  "go": "go|notifications",
+  "prep": "",
+  "st": "merged",
+  "what": "تغييرات الجولة ضمن الجديدة، وعلى بطاقة الطلب نفسه",
+  "why": "يراها حيث يعمل"
+ },
+ {
+  "id": "notice-filters",
+  "go": "go|notifications",
+  "prep": "",
+  "st": "merged",
+  "what": "الأيقونة والعنوان يكفيان، والجديدة أولاً",
+  "why": "القائمة قصيرة ولا تحتاج تصنيفات"
+ },
+ {
+  "id": "notice-card",
+  "go": "go|notifications",
+  "prep": "",
+  "st": "better",
+  "what": "لمسة واحدة تفتح العملية وتعلّمه مقروءاً",
+  "why": "بدل فتح ثم ضغط آخر"
+ },
+ {
+  "id": "notice-read-all",
+  "go": "go|notifications",
+  "prep": "",
+  "st": "same",
+  "what": "زر «قرأتها كلها» أعلى القائمة",
+  "why": "لا يحذف شيئاً"
+ },
+ {
+  "id": "notice-enable-device",
+  "go": "go|settings",
+  "prep": "S.se.notif='off'",
+  "st": "better",
+  "what": "يظهر أعلى الإعدادات وفي «ينتظرك» فقط حين تكون متوقفة",
+  "why": "كان يظهر وهو مفعّل"
+ },
+ {
+  "id": "device-push",
+  "go": "seLaunch|notif",
+  "prep": "",
+  "st": "sim",
+  "what": "شاشة قفل الهاتف بإشعار مبلغه مخفي",
+  "why": "لا يقرأ المبلغ من يرى الهاتف"
+ },
+ {
+  "id": "push-order-open",
+  "go": "seLaunch|notif;;seNtOpen",
+  "prep": "",
+  "st": "better",
+  "what": "يقول «بعد الفتح يظهر الطلب 52» ثم يفتحه بعد البصمة",
+  "why": "كانت الضغطة تضيع خلف القفل"
+ },
+ {
+  "id": "push-exchange-open",
+  "go": "go|notifications",
+  "prep": "",
+  "st": "better",
+  "what": "يفتح مهمة التبديل نفسها، وينتظر إن كان القفل مغلقاً",
+  "why": "ولا يقاطع حفظاً جارياً"
+ },
+ {
+  "id": "push-other-tap",
+  "go": "go|notifications",
+  "prep": "",
+  "st": "better",
+  "what": "كل إشعار يفتح عمليته",
+  "why": "كانت أنواع منها لا تفتح شيئاً"
+ },
+ {
+  "id": "permission-camera",
+  "go": "go|permissions",
+  "prep": "",
+  "st": "same",
+  "what": "السبب مكتوب، ويُطلب عند أول مسح",
+  "why": "من يرفض يكتب الرقم بيده"
+ },
+ {
+  "id": "prefs-directory",
+  "go": "go|settings",
+  "prep": "",
+  "st": "better",
+  "what": "عشرة أقسام بقيمها الحالية ونقطة على ما لم يُحفظ",
+  "why": "دليل واحد بدل شاشتين"
+ },
+ {
+  "id": "prefs-strip",
+  "go": "go|prefs|cards",
+  "prep": "",
+  "st": "merged",
+  "what": "الدخول المباشر إلى القسم من البحث أو من مكان العمل",
+  "why": "شكل واحد للشاشة نفسها"
+ },
+ {
+  "id": "prefs-search",
+  "go": "go|settings",
+  "prep": "queueMicrotask(()=>{K.scr().ui.q='سحب';K.up()})",
+  "st": "better",
+  "what": "نتيجة البحث هي المفتاح نفسه، يغيّره دون فتح قسم",
+  "why": "أقصر طريق للتغيير"
+ },
+ {
+  "id": "prefs-look",
+  "go": "go|prefs|look",
+  "prep": "",
+  "st": "better",
+  "what": "أربع بطاقات حقيقية بألوانها، وحجم النص على بطاقة حقيقية",
+  "why": "يرى قبل أن يختار"
+ },
+ {
+  "id": "theme-reveal",
+  "go": "go|prefs|look;;seSet|theme|sun",
+  "prep": "",
+  "st": "same",
+  "what": "اضغط «احفظ التغيير» فتنفتح الألوان من مكان إصبعه",
+  "why": "وتتوقف مع الحركة المخففة"
+ },
+ {
+  "id": "prefs-nav",
+  "go": "go|navbar",
+  "prep": "",
+  "st": "better",
+  "what": "يلمس الخانة في الشريط نفسه ثم يختار ما فيها",
+  "why": "بلا شرح مكتوب"
+ },
+ {
+  "id": "nav-editor-picker",
+  "go": "go|navbar;;seSlot|3",
+  "prep": "",
+  "st": "better",
+  "what": "كل الوجهات ظاهرة، وما هو في الشريط يتبادل المكان",
+  "why": "لا تكرار ولا نافذة ثانية"
+ },
+ {
+  "id": "nav-presets",
+  "go": "go|navbar",
+  "prep": "",
+  "st": "same",
+  "what": "التوصيل والقبض والمستودع والبائع",
+  "why": "البائع يظهر حين يكون الربح مفعّلاً"
+ },
+ {
+  "id": "prefs-cards",
+  "go": "go|prefs|cards",
+  "prep": "",
+  "st": "better",
+  "what": "البطاقات الحقيقية ثابتة في الأعلى وتتغيّر مع كل خيار، وتُسحب للتجربة",
+  "why": "يرى كم طلباً يظهر في الشاشة"
+ },
+ {
+  "id": "prefs-orders",
+  "go": "go|prefs|order;;seOpen|lo|in_delivery",
+  "prep": "",
+  "st": "better",
+  "what": "كل حالة بترتيبها وشكلها في صف واحد، والتجربة على ثلاث مناطق",
+  "why": "الترتيب محفوظ لكل حالة"
+ },
+ {
+  "id": "prefs-followup",
+  "go": "go|prefs|wa",
+  "prep": "",
+  "st": "better",
+  "what": "خط زمني يبيّن متى يصل كل تذكير، ويُحفظ مع بقية التغييرات",
+  "why": "كانت له قاعدة حفظ مختلفة"
+ },
+ {
+  "id": "prefs-whatsapp",
+  "go": "go|prefs|wa",
+  "prep": "",
+  "st": "better",
+  "what": "الرسالة كما تصل إلى الزبون تحت النص مباشرة، وتُفتح جاهزة والإرسال منه",
+  "why": "العبارة القديمة توهم بإرسال تلقائي"
+ },
+ {
+  "id": "prefs-delivery",
+  "go": "go|prefs|door",
+  "prep": "",
+  "st": "better",
+  "what": "زر التسليم الحقيقي بالطريقة المختارة، يجرّبه في مكانه",
+  "why": "يعرف الفرق بيده لا بالقراءة"
+ },
+ {
+  "id": "prefs-sale",
+  "go": "go|prefs|sale",
+  "prep": "S.prefs.profit=true;S.prefs.saleMargin='10'",
+  "st": "better",
+  "what": "حساب حقيقي على منتج يختاره: سعر الإدارة وربحه وما يدفعه الزبون",
+  "why": "السقف يظهر برقمه"
+ },
+ {
+  "id": "prefs-sale-products",
+  "go": "go|prefs|sale",
+  "prep": "",
+  "st": "better",
+  "what": "رف صغير يتغيّر مع كل خيار",
+  "why": "يرى الشكل قبل الحفظ"
+ },
+ {
+  "id": "prefs-money",
+  "go": "go|privacy",
+  "prep": "",
+  "st": "better",
+  "what": "المبلغ والإشعار نفسهما يتغيّران فوق المفتاح، ومعهما البصمة والقفل",
+  "why": "الوصف القديم كان يعد ببصمة في شاشة أخرى"
+ },
+ {
+  "id": "prefs-shipping",
+  "go": "go|ship-settings",
+  "prep": "",
+  "st": "merged",
+  "what": "صف في الإعدادات يفتح شاشة الشحن الكاملة بالمواعيد والرسوم",
+  "why": "حقيقة واحدة لا نسختان"
+ },
+ {
+  "id": "prefs-pickup-template",
+  "go": "go|ship-settings",
+  "prep": "",
+  "st": "merged",
+  "what": "الرسالة في إعدادات الشحن مع معاينتها",
+  "why": "مكان واحد لكل ما يخص الشحن"
+ },
+ {
+  "id": "prefs-bar",
+  "go": "go|prefs|look",
+  "prep": "S.seD={ts:1.15}",
+  "st": "better",
+  "what": "تغيير واحد يُحفظ بضغطة واحدة، والزهرة تضيء بتلة ذهبية لكل تغيير",
+  "why": "لا مراجعة لتغيير واحد يراه أمامه"
+ },
+ {
+  "id": "prefs-review",
+  "go": "go|settings;;sheet|serev",
+  "prep": "S.seD={ts:1.15,dens:'dense',fuLevel:'heavy'}",
+  "st": "same",
+  "what": "قبل وبعد لكل تغيير مع تراجع، وتنبيه إن كانت السلة تتأثر",
+  "why": "ودون اتصال يقول ما الذي يُحفظ الآن وما الذي ينتظر"
+ },
+ {
+  "id": "prefs-leave",
+  "go": "go|settings;;back",
+  "prep": "S.seD={ts:1.15,dens:'dense'}",
+  "st": "same",
+  "what": "يحفظ ويخرج، أو يخرج دون حفظ، أو يبقى. ومن خرج يستطيع إعادتها",
+  "why": "يحرس الرجوع والشريط والخروج"
+ },
+ {
+  "id": "prefs-reset",
+  "go": "go|settings;;sheet|sereset",
+  "prep": "S.prefs.ts=1.3;S.prefs.dens='dense'",
+  "st": "better",
+  "what": "يختار الأقسام التي تعود، ثم يراجعها قبل الحفظ",
+  "why": "بعيد عن الخروج وبلون مختلف"
+ },
+ {
+  "id": "prefs-applied-toast",
+  "go": "go|settings",
+  "prep": "queueMicrotask(()=>{K.do('seSet|ts|1.15');K.do('seOk')})",
+  "st": "better",
+  "what": "يسمّي ما حُفظ ومعه «تراجع»",
+  "why": "تأكيد يفيد إن أخطأ"
+ },
+ {
+  "id": "preview-tools",
+  "go": "go|updates",
+  "prep": "",
+  "st": "merged",
+  "what": "أداة فريق لا تظهر للكابتن",
+  "why": "ليست في التطبيق المنشور"
+ },
+ {
+  "id": "legacy-account",
+  "go": "tab|account",
+  "prep": "",
+  "st": "merged",
+  "what": "حسابي الجديد يغطيها",
+  "why": "احتياط قديم لا يظهر لأحد"
+ },
+ {
+  "id": "legacy-ledger",
+  "go": "go|ledger",
+  "prep": "",
+  "st": "merged",
+  "what": "حركات العهدة تغطيه",
+  "why": "احتياط قديم لا يظهر لأحد"
+ },
+ {
+  "id": "legacy-more",
+  "go": "tab|account",
+  "prep": "",
+  "st": "merged",
+  "what": "الرابط القديم يفتح حسابي",
+  "why": "للتوافق فقط"
+ },
+ {
+  "id": "legacy-prefs-keys",
+  "go": "go|prefs|order",
+  "prep": "",
+  "st": "merged",
+  "what": "ترتيب كل حالة يغني عنها",
+  "why": "لا استخدام لها اليوم"
+ },
+ {
+  "id": "legacy-session-import",
+  "go": "seLaunch|cold",
+  "prep": "",
+  "st": "same",
+  "what": "يبقى داخلاً بعد التحديث دون أن يلاحظ شيئاً",
+  "why": "خلفية بلا واجهة"
+ }
+]

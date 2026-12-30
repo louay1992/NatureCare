@@ -1,0 +1,14 @@
+/* ===== Closing: one number on the leaf, and how it was reached on the paper ===== */
+.lfd .sayl{font-size:var(--f17);line-height:1.5;color:var(--onl2)}.ownd{padding-top:14px!important}.ownd .mon{padding-top:0}.ownd .mon b{font-size:min(calc(56px*min(var(--ts),1.1)),15.4cqw)}.ownd .mon.l7 b{font-size:min(calc(47px*min(var(--ts),1.1)),13cqw)}.ownd p b{color:#fff;font-variant-numeric:normal}.ownd .who+.sayl{padding-top:16px}
+.lnk.dl{color:#fff;padding:0 12px!important}
+.stm{padding-block:10px 14px}.stm .tot dd{font-size:min(var(--f20),7.6cqw);font-weight:800}@container app (min-width:780px){.stm .tot dd{font-size:min(var(--f20),25px)}}
+/* his notes: each kind is a note, each count a number he changes with a thumb */
+.cnt{display:flex;align-items:center;gap:14px;min-height:70px;padding:7px 0}.bnk{width:88px;height:48px;border-radius:12px;display:grid;place-items:center;font-size:20px;font-weight:700;color:var(--primary);background:var(--tint);position:relative;flex:none;direction:ltr;transition:background-color var(--feed) linear,color var(--feed) linear}.bnk::before{content:"";position:absolute;inset:5px;border-radius:8px;box-shadow:inset 0 0 0 1.5px currentColor;opacity:.2}.bnk.on{background:var(--now);color:#fff}
+.cnt .grow{font-size:var(--f15)}.cnt .grow b{font-size:var(--f17)}.cnt .stp input{width:46px;text-align:center;font-weight:700;font-size:var(--f20)!important;background:none;border:0;min-height:48px;padding:0;direction:ltr}.cnt .stp input:focus{outline:2px solid var(--action);border-radius:12px}.cnt .stp input::placeholder{color:var(--muted);font-weight:400}
+/* expected, counted, and what lies between */
+.tri{display:grid!important;grid-template-columns:1fr 1fr 1.15fr;width:100%;background:var(--wash)!important;border-radius:24px;overflow:hidden;text-align:start;padding:5px!important;gap:4px}.tri span{padding:10px 12px;min-width:0;line-height:1.5}.tri small{display:block;font-size:var(--f13);color:var(--muted)}.tri b{font-size:var(--f17);white-space:nowrap}.tri .mny i{display:none}.tri>span:last-child{border-radius:20px 20px 20px 7px}.tri .neg{background:var(--redf)}.tri .neg :is(b,small){color:var(--red)}.tri .pos{background:var(--warnf)}.tri .pos :is(b,small){color:var(--warn)}.tri .ok{background:var(--ok)}.tri .ok :is(b,small){color:var(--green)}
+@container app (max-width:345px){.tri span{padding:9px 8px}.bnk{width:74px;height:44px;font-size:18px}.cnt{gap:10px}.cnt .stp input{width:38px}}
+.app[data-big=on] .tri{grid-template-columns:1fr 1fr}.app[data-big=on] .tri>span:last-child{grid-column:1/-1}.app[data-big=on] .cnt{flex-wrap:wrap}
+
+.lst>.cnt{padding-inline:16px 10px}
+@container app (max-width:374px){.app[data-big=on] .cnt .grow>.mu{visibility:hidden;white-space:nowrap;max-width:0;overflow:hidden;display:block}}
