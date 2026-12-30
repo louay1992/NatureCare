@@ -45,16 +45,16 @@ export function Stub({ no, tone = "", dense, onPress, label, testID }: { no: str
 /** What else is to be known about the order, under its place: a change, a time, something missing. */
 export type OrderLine = { icon: string; text: React.ReactNode; tone?: "warn" | "quiet" | "bad" | "info"; key?: string };
 export type OrderRowProps = {
-  no: string | number; name: NameParts | string; place?: string; /** What he takes there, or the word that stands for it. */ amount?: string; amountColor?: string;
+  no: string | number; name: NameParts | string; place?: string; /** What he takes there, or the word that stands for it. */ amount?: string; /** What he does with it, small before it: «حصّل», «أعطه». */ amountWord?: string; amountColor?: string;
   tone?: NumberTone; lines?: OrderLine[]; /** In the dense view: signs beside the amount instead of lines. */ marks?: React.ReactNode; dense?: boolean; done?: boolean; tools?: React.ReactNode; /** Inside the line, under its words: what is in it. */ extra?: React.ReactNode; /** Under the line, beside its number: its own buttons. */ children?: React.ReactNode;
   onPress?: () => void; onLongPress?: () => void; onNumber?: () => void; label?: string; testID?: string; selected?: boolean; style?: StyleProp<ViewStyle>;
 };
 /** One order, one line of the page. Pressing it opens the order; its number goes straight to the customer. */
-export function OrderRow({ no, name, place, amount, amountColor, tone = "", lines, marks, dense, done, tools, extra, children, onPress, onLongPress, onNumber, label, testID, selected, style }: OrderRowProps) {
+export function OrderRow({ no, name, place, amount, amountWord, amountColor, tone = "", lines, marks, dense, done, tools, extra, children, onPress, onLongPress, onNumber, label, testID, selected, style }: OrderRowProps) {
   const c = useLeaf(), { width } = useWindowDimensions(), letters = useLetters(), gap = width <= 345 ? 8 : width <= 374 ? 11 : 14;
   // Large letters on a narrow phone: the amount goes under the name instead of breaking it.
   const under = !!amount && letters * 345 > width * 1.12;
-  const money = !!amount && <L size={17} weight={700} color={amountColor ?? (tone === "stop" ? c.red : tone === "wait" ? c.warn : tone === "free" ? c.info : tone === "done" ? c.green : tone === "off" ? c.muted : c.text)} end={!under} style={{ flexShrink: 0, minWidth: under ? 0 : 74, fontVariant: ["tabular-nums"] }}>{amount}</L>;
+  const money = !!amount && <L size={17} weight={700} color={amountColor ?? (tone === "stop" ? c.red : tone === "wait" ? c.warn : tone === "free" ? c.info : tone === "done" ? c.green : tone === "off" ? c.muted : c.text)} end={!under} style={{ flexShrink: 0, minWidth: under ? 0 : 74, fontVariant: ["tabular-nums"] }}>{!!amountWord && <L size={13} weight={600} color={c.muted}>{amountWord + "\u00a0"}</L>}{amount}</L>;
   const words = (
     <View style={{ flex: 1, minWidth: 0 }}>
       <View style={[rtlRow, { alignItems: "flex-start", gap: 8 }]}>

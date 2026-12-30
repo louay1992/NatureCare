@@ -913,19 +913,24 @@ async function unfoldQuick(page, id) {
       await page.getByTestId("telecom-phone").fill("٠٩٩٩٠٠٠١١١");
       await page.getByTestId("telecom-amount-100").click();
       await page.getByTestId("telecom-review").click();
-      await page.getByText("المطلوب بعد الإضافة").waitFor();
+      await page.getByText("تحصّل منه الآن").waitFor();
       const confirm=page.getByTestId("telecom-confirm");
       assert.match(await confirm.innerText(),/113/);
       await page.screenshot({path:path.join(out,"captain-telecom.png")});
+      // The cash is in his hand when he says so by holding; a touch sends nothing.
       await confirm.click();
-      await page.getByText("بانتظار التأكيد").waitFor();
+      await page.waitForTimeout(300);
+      assert.equal(calls.filter(c=>c.path.endsWith("/captain_telecom_reserve")).length,0);
+      await confirm.click({delay:3250});
+      await page.getByText("بانتظار تأكيد الشركة").waitFor();
       ops34.ledger = [113,-113].map((amount, i) => ({
         seq: 90+i, at: now(), kind: "telecom", title: "خدمات الاتصالات", amount, currency: "ل.س",
         direction: i ? "out" : "in", before: i ? 113 : 0, after: i ? 0 : 113, source: "live", status: "posted"
       }));
       telecomRow.status="reject";
-      await page.getByText("أُلغي المبلغ المضاف إلى عهدتك.").waitFor();
-      await page.getByRole("button", { name: "كشف الحركات", exact: true }).click();
+      await page.getByText("أعد لصاحب الخط").waitFor();
+      await page.getByText("زادت ثم عادت كما كانت").waitFor();
+      await page.getByTestId("telecom-statement").click();
       await page.getByTestId("ledger-row-90").waitFor();
       await page.getByTestId("ledger-row-91").waitFor();
       assert.equal(calls.filter(c => c.path.endsWith("/captain_custody_log")).at(-1).body.p_kind, "telecom");
@@ -2158,7 +2163,7 @@ async function unfoldQuick(page, id) {
     );
     await page.getByTestId("delivery-receipt").waitFor();
     await page.screenshot({ path: path.join(out, "delivery-receipt.png") });
-    await page.getByRole("button", { name: "إغلاق", exact: true }).click();
+    await page.getByTestId("receipt-close").click();
     await page.getByTestId("delivery-receipt").waitFor({ state: "detached" });
     await page.getByTestId("tab-account").click();
     await page
@@ -2312,16 +2317,20 @@ async function unfoldQuick(page, id) {
     const oldCatalogReads = calls.filter(c => c.path.endsWith("/captain_catalog")).length;
     const selections = () => calls.filter(c => c.path.endsWith("/captain_sale_selection"));
     const oldSelections = selections().length;
-    await page.getByTestId("tab-sale").click();
+    // «من الكيس» in the bar, then «بيع خاص».
+    await page.getByTestId("bar-flower").click();
+    await page.getByTestId("bag-sale").click();
     await page.getByTestId("sale-directory").waitFor();
     assert.equal(await page.locator('[data-testid^="sale-product-"]').count(), 0);
     assert.equal(await page.getByText("الكل", { exact: true }).count(), 0);
     assert.equal(await page.locator('[data-testid^="sale-category-"]').count(), 2);
     assert.equal(calls.filter(c => c.path.endsWith("/captain_catalog")).length, oldCatalogReads);
     assert.equal(selections().length, oldSelections, "opening a sale loads the directory only");
+    await page.getByTestId("sale-find").click();
     await page.getByTestId("sale-search").fill("٦٢٩١٠٤١٥٠٠٢١٣");
     await page.getByTestId("sale-product-p3").waitFor();
     await page.getByTestId("sale-search").fill("");
+    await page.getByRole("button", { name: "العودة من البحث", exact: true }).click();
     await page.getByTestId("sale-directory").waitFor();
     await page.getByTestId("sale-category-0").click();
     await page.getByTestId("sale-product-p1").waitFor();
@@ -2331,13 +2340,21 @@ async function unfoldQuick(page, id) {
     await page.getByTestId("sale-product-p1").click();
     await page.getByTestId("sale-product-p1").click();
     await page.getByTestId("sale-cart").click();
-    await page.getByTestId("cart-profit-p1").fill("6000");
-    await page.getByTestId("cart-total").getByText("62,000 ل.س").waitFor();
-    await page.getByTestId("cart-profit-p1").fill("2500");
-    await page.getByTestId("cart-total").getByText("55,000 ل.س").waitFor();
+    // His profit is his alone: it is opened by him, and written in a window of its own.
+    const totalIs = (figure) => page.waitForFunction((want) => document.querySelector('[data-testid="cart-total"]')?.textContent.includes(want), figure);
+    const gain = async (figure) => {
+      await page.getByTestId("cart-gain-p1").click();
+      await page.getByTestId("cart-profit-p1").fill(figure);
+    };
+    await page.getByTestId("cart-mine").click();
+    await gain("6000");
+    await page.getByTestId("cart-gain-save").click();
+    await page.getByTestId("cart-gain-window").waitFor({ state: "detached" });
+    await totalIs("62,000");
+    await gain("2500");
     const cartViewport = page.viewportSize();
-    // Keep the focused profit input and the unique total and action available
-    // when the usable height falls to that of a phone with its keyboard open.
+    // Keep the focused profit input and its action available when the usable
+    // height falls to that of a phone with its keyboard open.
     await page.setViewportSize({ width: 320, height: 416 });
     await page.getByTestId("cart-profit-p1").focus();
     await page.waitForFunction(() => {
@@ -2347,12 +2364,14 @@ async function unfoldQuick(page, id) {
         return rect && rect.top >= 0 && rect.bottom <= innerHeight + 1 &&
           rect.left >= 0 && rect.right <= innerWidth + 1 && el.scrollWidth <= el.clientWidth + 1;
       };
-      return inside("cart-submit") && inside("cart-total") && inside("cart-footer");
+      return inside("cart-profit-p1") && inside("cart-gain-save");
     });
-    assert.equal(await page.getByTestId("cart-submit").count(), 1);
     await page.screenshot({path: path.join(out, "sale-cart-small.png")});
     await page.setViewportSize(cartViewport);
-    await page.getByTestId("cart-profit-p1").blur();
+    await page.getByTestId("cart-gain-save").click();
+    await page.getByTestId("cart-gain-window").waitFor({ state: "detached" });
+    await totalIs("55,000");
+    assert.equal(await page.getByTestId("cart-submit").count(), 1);
     await page.screenshot({ path: path.join(out, "sale-cart.png") });
     await page.getByTestId("sale-quote").click();
     const publicQuote=page.getByTestId("customer-quote");
@@ -2361,17 +2380,17 @@ async function unfoldQuick(page, id) {
     assert.match(await publicQuote.innerText(),/55,000/);
     await publicQuote.getByRole("button",{name:"عودة للسلة"}).click();
     await page.getByTestId("cart-submit").click();
-    await page.getByTestId("private-section").waitFor();
+    // The sale is written down: its own page asks for the money and the hand-over.
+    await page.getByTestId("sale-done").waitFor();
     await page.getByTestId("private-order-1300").waitFor();
     const sale = calls.find((c) => c.path.endsWith("/captain_sale_submit"));
     assert.deepEqual(sale.body.p_items, [{ product_id: "p1", qty: 2, profit: 2500 }]);
     await page.screenshot({ path: path.join(out, "private-section.png") });
-    await page.getByTestId("private-deliver-1300").click();
-    await page.getByTestId("confirm-delivery-hold").getByText("اسحب لتأكيد التسليم", { exact: true }).waitFor();
-    await swipe("confirm-delivery-hold", 1);
-    await page.getByTestId("private-section").waitFor({ state: "detached", timeout: 5000 });
-    await page.getByTestId("delivery-receipt").waitFor();
-    await page.getByRole("button", { name: "إغلاق", exact: true }).click();
+    await page.getByTestId("private-deliver-1300").getByText("اسحب لتأكيد التسليم", { exact: true }).waitFor();
+    await swipe("private-deliver-1300", 1);
+    await page.getByTestId("sale-new").waitFor({ timeout: 5000 });
+    await page.getByTestId("sale-close").click();
+    await page.getByTestId("sale-done").waitFor({ state: "detached" });
     // Back to a three-second hold for the rest of the journey.
     await openPrefs("delivery");
     await page.getByRole("radio", { name: "3 ثوانٍ", exact: true }).click();
@@ -2379,7 +2398,7 @@ async function unfoldQuick(page, id) {
     await leavePrefs();
     await page.getByTestId("tab-account").click();
     await page.getByRole("button", { name: "أرباحي الخاصة", exact: true }).click();
-    await page.getByTestId("private-profit").getByText("5,000 ل.س").waitFor();
+    await page.waitForFunction(() => document.querySelector('[data-testid="private-profit"]')?.textContent.includes("5,000"));
     await page.screenshot({ path: path.join(out, "private-profits.png") });
     // ---- Captain 3.1.0 motions ----
     // «⋯» opens the order's context menu; its actions do what the card's own buttons do.

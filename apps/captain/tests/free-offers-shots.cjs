@@ -262,7 +262,7 @@ const pack = (print, body, cap) => `<svg xmlns="http://www.w3.org/2000/svg" view
       await page.getByTestId("dashboard-screen").waitFor({ timeout: 20000 });
 
       // 4. The private sale.
-      await page.getByTestId("tab-sale").click();
+      await page.getByTestId("bar-flower").click(); await page.getByTestId("bag-sale").click();
       await openCategory(page, "العناية بالبشرة");
       await page.getByTestId("sale-product-p1").waitFor();
       if (phase === 5) {
@@ -288,8 +288,7 @@ const pack = (print, body, cap) => `<svg xmlns="http://www.w3.org/2000/svg" view
         await page.getByTestId("sale-cart").click();
         await page.getByTestId("cart-basket").waitFor();
         await page.waitForTimeout(500);
-        const headline = await page.getByTestId("cart-basket-headline").textContent();
-        assert.match(headline, /^بقي .+ للحصول على هدية مجانية مميزة$/);
+        assert.match(await page.getByTestId("cart-basket").textContent(), /^بقي .+ ليحصل الزبون على هدية/);
         assert.equal(await page.getByTestId("cart-basket-offer").count(), 0, "no suggestion below the first tier");
         await page.getByTestId("cart-basket").scrollIntoViewIfNeeded();
         await shot("05-sale-cart-progress"); await fits("cart");
@@ -297,20 +296,18 @@ const pack = (print, body, cap) => `<svg xmlns="http://www.w3.org/2000/svg" view
         await page.getByTestId("cart-line-p4").getByRole("button", { name: /^زيادة / }).first().click();
         await page.waitForTimeout(150);
         await page.getByTestId("cart-line-p4").getByRole("button", { name: /^زيادة / }).first().click();
-        // While the fill holds at the end, the card says the basket is eligible; then the words toward the next gift.
-        if (!v.reduced) await page.getByTestId("cart-basket-headline").filter({ hasText: "قيمة السلة مؤهلة للحصول على هدية مجانية مميزة" }).first().waitFor({ timeout: 1500 });
         // The gift is a suggestion (owner, 7 December 2026): nothing is added until he picks one.
         const offer = page.getByTestId("cart-basket-offer");
         await offer.waitFor();
         assert.equal(await page.getByTestId("cart-basket-gift").count(), 0, "no gift is added on its own");
-        assert.equal(await page.getByTestId("cart-basket-offer-title").textContent(), "قيمة السلة مؤهلة للحصول على هدية مجانية مميزة");
+        await offer.getByText("اختر هدية للزبون", { exact: true }).waitFor();
         const total = await page.getByTestId("cart-total").textContent();
         await offer.scrollIntoViewIfNeeded();
         await shot("06-sale-cart-reached-moment", 220);
         await shot("06b-sale-cart-eligible");
-        assert.match(await page.getByTestId("cart-basket-headline").textContent(), /^بقي .+ لهدية مجانية أكبر$/);
-        // «أضف هدية» opens the eligible gifts under the card; a pick joins at 0 and leaves the total as it was.
-        await page.getByTestId("cart-basket-offer-add").click();
+        assert.match(await page.getByTestId("cart-basket").textContent(), /^بقي .+ لهدية مجانية أكبر$/);
+        // It opens the eligible gifts in a window; a pick joins at 0 and leaves the total as it was.
+        await offer.click();
         await page.getByTestId("cart-basket-gifts").waitFor();
         await page.getByTestId("cart-basket-gifts").scrollIntoViewIfNeeded();
         await shot("06c-sale-cart-gift-list", 260); await fits("gift list");
@@ -321,26 +318,30 @@ const pack = (print, body, cap) => `<svg xmlns="http://www.w3.org/2000/svg" view
         await page.getByTestId("cart-basket-gift").scrollIntoViewIfNeeded();
         await shot("06d-sale-cart-gift-picked", 380);
         // Removing it leaves the order as it was; the suggestion stays until the sale is sent.
-        await page.getByTestId("cart-basket-offer-remove").click();
+        await page.getByTestId("cart-basket-gift").getByRole("button", { name: "أزل الهدية", exact: true }).click();
         await page.getByTestId("cart-basket-gift").waitFor({ state: "detached" });
         assert.equal(await page.getByTestId("cart-total").textContent(), total, "removing the gift changes nothing either");
-        await page.getByTestId("cart-basket-offer-add").click();
+        await offer.click();
         await page.getByTestId("cart-basket-gifts-p7").click();
         await page.getByTestId("cart-basket-gift").getByText("زيت الأرغان 30 مل").first().waitFor();
         await page.getByTestId("cart-submit").click();
-        await page.getByText(/أُنشئ الطلب الخاص #7001 مع هدية السلة: زيت الأرغان 30 مل/).first().waitFor();
+        await page.getByText(/سُجّل البيع 7001 مع هدية السلة: زيت الأرغان 30 مل/).first().waitFor();
         await shot("07-sale-done", 200);
         const sent = submits.at(-1).p_items;
         assert.ok(sent.every((it) => it.product_id !== "p7"), "the gift is never sent as a line");
         assert.deepEqual(sent.filter((it) => it.basket_gift), [{ basket_gift: "p7" }], "the pick goes as one basket_gift item");
+        // The fixture's orders never bring the new sale: its page says that it stands, and is left by its own arrow.
+        await page.getByTestId("sale-late").waitFor({ timeout: 12000 });
+        await page.getByTestId("sale-done").getByRole("button", { name: "رجوع", exact: true }).click();
+        await page.getByTestId("sale-done").waitFor({ state: "detached" });
         // A cart with the discounted toner is offered no gift (owner, 8 December 2026): the card names the offer.
-        await page.getByTestId("tab-sale").click();
+        // He is back on the sale's own page.
         await openCategory(page, "العناية بالبشرة");
         await page.getByTestId("sale-product-p1").waitFor();
         await addToSale(page, catalog(false), ["p1", "p4", "p4", "p4", "p4"], v.reduced ? 150 : 500);
         await page.getByTestId("sale-cart").click();
         await page.getByTestId("cart-basket-blocked").waitFor();
-        assert.equal(await page.getByTestId("cart-basket-blocked-line").textContent(), "هدية السلة لا تُجمع مع أي عرض آخر، وفي هذا الطلب عرض «خصم ماء الورد».");
+        assert.equal(await page.getByTestId("cart-basket-blocked").textContent(), "هدية السلة لا تُجمع مع أي عرض آخر، وفي هذا الطلب عرض «خصم ماء الورد».");
         assert.equal(await page.getByTestId("cart-basket").count(), 0, "no bar toward a gift the sale cannot take");
         assert.equal(await page.getByTestId("cart-basket-offer").count(), 0, "and nothing to pick");
         await page.getByTestId("cart-basket-blocked").scrollIntoViewIfNeeded();

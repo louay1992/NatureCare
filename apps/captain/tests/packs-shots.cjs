@@ -243,7 +243,7 @@ function warehouse() {
       await page.waitForTimeout(400);
 
       // 7. The private sale: a sachet whose next piece opens a box says so, quietly.
-      await page.getByTestId("tab-sale").click();
+      await page.getByTestId("bar-flower").click(); await page.getByTestId("bag-sale").click();
       await openCategory(page, "المتممات الغذائية");
       await page.getByTestId("sale-product-sachet-tea").waitFor();
       assert.equal(await page.getByTestId("sale-opens-box-sachet-tea").count(), 0, "13 open sachets cover the next piece");

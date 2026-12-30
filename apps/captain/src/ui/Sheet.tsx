@@ -58,8 +58,8 @@ export function Sheet({ title, detail, ownFrame = false, children, onClose, clos
   /** No layout glide: the frame and its parts take a new size at once. For a sheet that holds its height and fades the
    *  content that changes (the web draws a gliding frame by scaling its content, which distorts it for a few frames). */
   steady?: boolean;
-  /** A full scrolling task supplies its own header, scroller and action bar. */
-  ownFrame?: boolean;
+  /** A full scrolling task supplies its own header, scroller and action bar. "page": it is a page of the kit, which keeps off the phone's edges by itself. */
+  ownFrame?: boolean | "page";
   /** "details": a page of its own, in from the side. "leaf": the same, and it draws its own head and ground with the kit's LeafPage or PaperPage. */
   edge?: boolean | "details" | "leaf";
   outlineClose?: boolean;
@@ -221,7 +221,7 @@ export function Sheet({ title, detail, ownFrame = false, children, onClose, clos
   );
   // A page that draws itself asks the frame for its way back and the phone's edges, as every page of the shell does.
   const pageFrame = useMemo(() => ({ top: insets.top, bottom: insets.bottom, root: false, bar: false, back: () => latestAsk.current(), backLabel: closeLabel === "إغلاق" ? "رجوع" : closeLabel }), [insets.top, insets.bottom, closeLabel]);
-  const body = edge === "leaf" ? <View style={{ height: panelHeight }}><PageFrameProvider value={pageFrame}>{children}</PageFrameProvider></View> : ownFrame ? <View style={{ height: panelHeight, paddingTop: page ? insets.top : 0, paddingBottom: insets.bottom }}>{children}</View> : (
+  const body = edge === "leaf" ? <View style={{ height: panelHeight }}><PageFrameProvider value={pageFrame}>{children}</PageFrameProvider></View> : ownFrame ? <View style={{ height: panelHeight, paddingTop: page && ownFrame !== "page" ? insets.top : 0, paddingBottom: ownFrame === "page" ? 0 : insets.bottom }}>{children}</View> : (
     <>
       {head}
       {/* The list and the footer carry their own moves over the same 200ms as the frame, so when the sheet changes
