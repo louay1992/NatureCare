@@ -33,7 +33,7 @@ type GalleryProps = {
   /** Goes back inside the page first; false when the page itself is to be left. */ innerBack: React.RefObject<(() => boolean) | null>;
   cartAnchor: React.RefObject<React.ElementRef<typeof View> | null>;
   onAdd: (p: CatalogProduct, from: Rect | null) => void; onChange: (p: CatalogProduct, count: number) => void; onCart: () => void;
-  onSales: () => void; onSale: (order: Order) => void; onProfits: () => void; onRepeat: (order: Order) => void; /** Opens one product's stock and its movements; without it the product's window does not offer them. */ onMoves?: (productId: string) => void; onSettings: () => void;
+  onSales: () => void; onSale: (order: Order) => void; onProfits: () => void; onRepeat: (order: Order) => void; /** Opens one product's stock and its movements; without it the product's window does not offer them. */ onMoves?: (productId: string, product: CatalogProduct) => void; onSettings: () => void;
   onRetry: () => void; onPrefs: (change: Partial<Preferences>) => void; notify: (message: string, error?: boolean) => void;
 };
 
@@ -204,7 +204,7 @@ export function SaleGallery(props: GalleryProps) {
             }} />
         </Modal>
       )}
-      {focus && <ProductWindow p={focus} count={inCart(focus.id)} currency={currency} withProfit={withProfit} starred={favourites.has(focus.id)} canStar={!!saved} onStar={() => void favourite(focus.id)} onMoves={onMoves && (() => { setOpen(""); onMoves(focus.id); })} offline={offline}
+      {focus && <ProductWindow p={focus} count={inCart(focus.id)} currency={currency} withProfit={withProfit} starred={favourites.has(focus.id)} canStar={!!saved} onStar={() => void favourite(focus.id)} onMoves={onMoves && (() => { setOpen(""); onMoves(focus.id, focus); })} offline={offline}
         category={focus.category ?? category ?? undefined} onAdd={() => onAdd(focus, null)} onChange={(n) => onChange(focus, n)} onCart={() => { setOpen(""); onCart(); }} onClose={() => setOpen("")} />}
       {menu && <SaleMenu {...props} waits={waits.length} last={again} canRepeat={!!products && !offline && !pieces} onClose={() => setMenu(false)} />}
     </PageFrameProvider>

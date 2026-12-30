@@ -25,7 +25,7 @@ const LATEST: Query = { mode: "moves", aspect: "all", status: "all", reference: 
 
 export function StockItem({ item, low, levels, live, readonly, owner, pack, onPacks, onOther, onClose, onRestock, onSupply, onSell, onGive, onAsk }: {
   item: StockRow; low: number; levels: boolean; live: boolean; readonly: boolean; owner: string;
-  pack?: PackState; onPacks: () => void; /** Opens the other one of a box and its sachets. */ onOther: (which: "box" | "sachet", pack: PackState) => void;
+  pack?: PackState; /** Opens «علب وظروف» in the place of this page, or over it. */ onPacks: () => void; /** Opens the other one of a box and its sachets. */ onOther: (which: "box" | "sachet", pack: PackState) => void;
   onClose: () => void; onRestock?: () => void; onSupply?: (product: string) => void; onSell?: (product: string) => void; onGive?: (product: Wanted) => void; onAsk?: (product: Wanted) => void;
 }) {
   const c = useLeaf(), toast = useToast(), { width } = useWindowDimensions(), counts = useAuditEnabled(), revision = useLiveRevision("stock", live), away = useRef<(() => void) | null>(null);
@@ -61,7 +61,7 @@ export function StockItem({ item, low, levels, live, readonly, owner, pack, onPa
           {!!pack && !!side && !!other && (
             <Part title="علب وظروف">
               <Rows>
-                <Row icon="unpack" title={`${countAr(pack.box.on_hand, BOXES)} و${countAr(pack.sachet.on_hand, SACHETS_OPEN)}`} note={`في العلبة ${countAr(pack.size, SACHETS)}`} onPress={leave(onPacks)} />
+                <Row icon="unpack" title={`${countAr(pack.box.on_hand, BOXES)} و${countAr(pack.sachet.on_hand, SACHETS_OPEN)}`} note={`في العلبة ${countAr(pack.size, SACHETS)}`} onPress={onPacks} />
                 <Row icon={other === "box" ? "box" : "pack"} title={side.name} note={other === "box" ? "العلبة المغلقة نفسها" : "الظرف الذي يخرج من العلبة"} onPress={() => onOther(other, pack)} />
               </Rows>
             </Part>

@@ -2362,6 +2362,15 @@ async function unfoldQuick(page, id) {
     await page.screenshot({ path: path.join(out, "sale-gallery.png") });
     await page.getByTestId("sale-product-p1").click();
     await page.getByTestId("sale-product-p1").click();
+    // «رصيده وحركاته»: the product's own page of the stock lies over the sale, which stays where he stood with its cart.
+    const basket = await page.getByTestId("sale-cart").innerText();
+    await page.getByTestId("sale-open-p1").click();
+    await page.getByTestId("sale-moves").click();
+    await page.getByTestId("stock-movements").waitFor();
+    await page.getByTestId("sheet-panel").getByRole("button", { name: "إغلاق", exact: true }).first().click();
+    await page.getByTestId("sheet-panel").waitFor({ state: "detached" });
+    await page.getByTestId("sale-product-p1").waitFor();
+    assert.equal(await page.getByTestId("sale-cart").innerText(), basket, "reading a product's movements leaves the cart as it was");
     await page.getByTestId("sale-cart").click();
     // His profit is his alone: it is opened by him, and written in a window of its own.
     const totalIs = (figure) => page.waitForFunction((want) => document.querySelector('[data-testid="cart-total"]')?.textContent.includes(want), figure);

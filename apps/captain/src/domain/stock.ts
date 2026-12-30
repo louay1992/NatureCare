@@ -93,6 +93,13 @@ export function rowFromStock(s: Stock, low: number): StockRow {
     state: stockState(available, low), image: s.image ?? null,
   };
 }
+/** What another page (the sale) knows of a product when it asks for its page in the stock. */
+export type NamedProduct = { id: string; name: string; category?: string | null; image?: string | null; barcode?: string | null };
+/** His own row of it. The saved stock lists what is with him, so a product that is not there is not with him. */
+export function productRow(stock: Stock[], low: number, product: NamedProduct): StockRow {
+  const own = stock.find((x) => x.product_id === product.id), row = rowFromStock(own ?? { product_id: product.id, qty: 0, products: { name: product.name } }, low);
+  return { ...row, barcode: row.barcode ?? product.barcode ?? null, category: row.category ?? product.category ?? null, image: row.image ?? product.image ?? null };
+}
 function matches(r: StockRow, f: StockFilters) {
   const code = f.barcode ? normalizeBarcode(f.barcode) : "";
   if (code && r.barcode !== code) return false;
