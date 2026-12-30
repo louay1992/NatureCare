@@ -9,6 +9,7 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs/promises");
 const path = require("node:path");
 const http = require("node:http");
+const { dressPrefs } = require("./pref-steps.cjs");
 // A quick action past the first three folds behind «المزيد» unless it has waiting work (8 December 2026): open the fold
 // when the action is not on screen.
 async function unfoldQuick(page, id) {
@@ -28,8 +29,8 @@ const variants = {
   "360-night": { width: 360, theme: "night" },
   "360-large": { width: 360, theme: "cedar", font: "large", full: true },
   "390-reduced": { width: 390, theme: "cedar", reduced: true },
-  "360-dense": { width: 360, theme: "cedar", density: "مكثّفة (4 طلبات)", listOnly: true },
-  "390-comfortable": { width: 390, theme: "cedar", density: "مريحة (طلبان)", listOnly: true },
+  "360-dense": { width: 360, theme: "cedar", density: "كشف", listOnly: true },
+  "390-comfortable": { width: 390, theme: "cedar", density: "مريح", listOnly: true },
   // The celebration with motion on: frames through the flight and a recording of the whole confirmation.
   motion: { width: 390, theme: "cedar", motion: true },
 };
@@ -184,17 +185,7 @@ const variants = {
       await page.getByTestId("dashboard-screen").waitFor({ timeout: 20000 });
       // The look of this run, through the app's own preferences.
       if (v.theme !== "cedar" || v.font || v.density) {
-        await page.getByTestId("tab-account").click();
-        await page.getByTestId("account-preferences").click();
-        await page.getByTestId("pref-sections").waitFor();
-        if (v.theme !== "cedar") await page.getByTestId("theme-" + v.theme).click();
-        if (v.font) await page.getByRole("radio", { name: "حجم النص كبير", exact: true }).click();
-        if (v.density) { await page.getByTestId("pref-sections").getByRole("radio", { name: /^البطاقات/ }).click(); await page.getByRole("radio", { name: v.density, exact: true }).click(); }
-        await page.getByTestId("changes-bar").getByRole("button", { name: "مراجعة التغييرات", exact: true }).click();
-        await page.getByTestId("prefs-review-apply").click();
-        await page.getByTestId("prefs-review").waitFor({ state: "detached" });
-        await page.getByRole("button", { name: /^رجوع إلى / }).first().click();
-        await page.getByTestId("pref-sections").waitFor({ state: "detached" });
+        await dressPrefs(page, v);
         await page.getByTestId("tab-home").click();
       }
       await page.getByTestId("home-invest-deposits").waitFor();

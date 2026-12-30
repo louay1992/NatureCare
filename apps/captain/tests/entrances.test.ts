@@ -22,6 +22,7 @@ const reviewed: Reviewed[] = [
   [captain + "PeerMotion.tsx", "PeerAmount", "reveal", 1, "read from its first frame: it starts at 0.72"],
   [captain + "PeerMotion.tsx", "PeerRecipientMark", "selection", 1, "a mark that follows a state; the name stands beside it"],
   [captain + "PlusMark.tsx", "PlusMark", "rise", 1, "decoration: the mark's petals"],
+  [captain + "SettingBlocks.tsx", "Motion", "at", 1, "a trial he asks for: the bag crosses the row and comes back; lost, it stands where it was, beside «جرّبها»"],
   [captain + "ShippingBadge.tsx", "JourneyBar", "v", 1, "bars that fill by width; the stage is written beside them"],
   [captain + "ShippingCamera.tsx", "ShippingCamera", "flash", 1, "decoration: the white flash of a photo"],
   [captain + "ShippingMotion.tsx", "ShippingGlyph", "t", 4, "decoration: the drawing of a state whose title and buttons stand under it"],

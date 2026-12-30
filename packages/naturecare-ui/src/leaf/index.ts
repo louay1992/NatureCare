@@ -6,7 +6,7 @@ export { POUNDS, QUIET, amountParts, sizeWithin, widthOf } from "./figures";
 export { alpha, float, glow, lift, mix, toneOf, useLeaf, type LeafColors, type LeafTone } from "./colors";
 export { L, LeafIcon, quietAmounts, useLetters, type LeafWeight } from "./text";
 export { Lit, Squeeze, useSqueeze } from "./press";
-export { Bill, BillTotal, Chip, Count, Facts, Ground, IconTile, Keys, Note, Progress, RoundButton, Row, Rows, Section, StateWord, useOnGround, type Fact, type Key, type RowProps, type Segment as LeafSegment } from "./Rows";
+export { Bill, BillTotal, Chip, Count, Facts, Ground, IconTile, Keys, Note, Petal, Progress, RoundButton, Row, Rows, Section, StateWord, useOnGround, type Fact, type Key, type RowProps, type Segment as LeafSegment } from "./Rows";
 export { Segments, Strip } from "./Tabs";
 export { GroundToneProvider, LeafGround, groundOf, useDew, useGroundTone, type Dew, type GroundTone, type LeafArt } from "./Ground";
 export { DayFlower, PaleFlower } from "./Flower";

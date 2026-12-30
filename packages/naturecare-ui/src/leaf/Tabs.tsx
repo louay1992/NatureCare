@@ -11,6 +11,7 @@ import { lift, mix, useLeaf } from "./colors";
 import { useDew } from "./Ground";
 import { useOnGround, type Segment } from "./Rows";
 import { PANEL, isBig, leaf } from "./shape";
+import { widthOf } from "./figures";
 import { springOf } from "./spring";
 import { L, useLetters } from "./text";
 
@@ -36,7 +37,7 @@ function CountAfter({ n, color }: { n: number; color: string }) {
 export function Segments<K extends string>({ items, value, onChange, label, role = "tab", disabled, style, testID }: {
   items: Segment<K>[]; value: K; onChange: (key: K) => void; label?: string; role?: "tab" | "radio"; disabled?: boolean; style?: StyleProp<ViewStyle>; testID?: string;
 }) {
-  const c = useLeaf(), ground = useOnGround(), reduced = useReduceMotion(), big = isBig(useLetters());
+  const c = useLeaf(), ground = useOnGround(), reduced = useReduceMotion(), letters = useLetters(), big = isBig(letters);
   const [width, setWidth] = useState(0);
   const index = Math.max(0, items.findIndex((item) => item.key === value)), slot = width / Math.max(1, items.length);
   const at = useRef(new Animated.Value(0)).current, placed = useRef(false);
@@ -48,7 +49,10 @@ export function Segments<K extends string>({ items, value, onChange, label, role
     run.start();
     return () => run.stop();
   }, [to, slot, reduced, at]);
-  const tall = big && items.length >= 3 && items.some((item) => item.count != null);
+  const led = items.some((item) => item.lead), tall = led || (big && items.length >= 3 && items.some((item) => item.count != null));
+  // A word is never broken: where the letters are large the names are drawn at the size that keeps the longest one whole.
+  const most = slot && slot < 76 ? 13 : 15, longest = Math.max(...items.flatMap((item) => item.label.split(" ")).map(widthOf)) * 1.12,
+    size = slot ? Math.max(9, Math.min(most, Math.floor((slot - (slot < 76 ? 6 : 14)) / (longest * letters)))) : most;
   return (
     <View testID={testID} accessibilityRole={role === "radio" ? "radiogroup" : "tablist"} accessibilityLabel={label} onLayout={(event) => setWidth(event.nativeEvent.layout.width - 8)}
       style={[rtlRow, { padding: 4, backgroundColor: ground ? mix(c.tint, c.wash, 0.7) : c.wash }, leaf("track"), style]}>
@@ -60,8 +64,9 @@ export function Segments<K extends string>({ items, value, onChange, label, role
             {...(role === "radio" ? { "aria-checked": on, accessibilityState: { checked: on, disabled: !!(disabled || item.disabled) } } : { "aria-selected": on, accessibilityState: { selected: on, disabled: !!(disabled || item.disabled) } })}
             style={({ pressed }) => [{ flex: 1, minWidth: 0, minHeight: tall ? 58 : 48, alignItems: "center", justifyContent: "center", gap: tall ? 0 : 6, flexDirection: tall ? "column" : "row-reverse", paddingHorizontal: slot && slot < 76 ? 2 : 6,
               backgroundColor: pressed && !on ? c.pressed : "transparent", opacity: item.disabled ? 0.45 : 1 }, leaf("key")]}>
+            {item.lead?.(on ? c.primary : c.muted)}
             {/* Not selectable: a quick double tap on the web would otherwise highlight the word. */}
-            <L center selectable={false} numberOfLines={2} size={slot && slot < 76 ? 13 : 15} weight={on ? 700 : 400} color={on ? c.primary : c.muted} style={{ lineHeight: undefined }}>{item.label}</L>
+            <L center selectable={false} numberOfLines={2} size={size} weight={on ? 700 : 400} color={on ? c.primary : c.muted} style={{ lineHeight: undefined }}>{item.label}</L>
             {item.count != null && <CountAfter n={item.count} color={c.primary} />}
           </Pressable>
         );

@@ -5,6 +5,6 @@ const day: string[] = [];
 const money: string[] = [];
 const goods: string[] = [];
 const shipping: string[] = [];
-const rest: string[] = ["hub", "notifications", "profile"];
+const rest: string[] = ["hub", "notifications", "profile", "preferences"];
 const own = new Set<string>([...day, ...money, ...goods, ...shipping, ...rest]);
 export const drawsItself = (screen: string) => own.has(screen);

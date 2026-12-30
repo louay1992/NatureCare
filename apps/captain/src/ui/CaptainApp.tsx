@@ -72,7 +72,7 @@ import { HouseToolsProvider, NEWS_OVER_BAR, NEWS_OVER_EDGE, OldPage, Shell } fro
 import { drawsItself } from "./ownPages";
 import { FinanceCenter, LedgerScreen as CustodyLedger, StatementScreen } from "./Finance";
 import { RoundCloseScreen, roundLeft, useRoundClosed } from "./RoundClose";
-import { FollowupPreferences } from "./FollowupPrefs";
+import { innerBack } from "./InnerPages";
 import { Doorway } from "./Stops";
 import { Opening } from "./Opening";
 import { SignOut } from "./SignOut";
@@ -162,7 +162,7 @@ import { CallReminderSheet, DecisionSheet, OutcomeSheet, PostponeSheet, Revision
 import { ManagedPaymentSheet } from "./ManagedPaymentSheet";
 import { PaymentConfirmSheet, PaymentMethodSheet } from "./PaymentSheets";
 import type { PaymentResult } from "../services/api";
-import { damascusDay, followupsByOrder, groupByArea, unseen, isDue, isPostponedAway, type Decision, type Followup, type Operations } from "../domain/operations34";
+import { damascusDay, followupsByOrder, groupByArea, unseen, isDue, isPostponedAway, type CaptainSettings, type Decision, type Followup, type Operations } from "../domain/operations34";
 import { messageFor } from "../domain/whatsapp";
 import { FlashFrame } from "./motion";
 import { orderLink } from "../domain/orderNotice";
@@ -211,7 +211,6 @@ type Screen =
   | "stock-transfers"
   | "peer-transfers"
   | "ledger"
-  | "settings"
   | "preferences"
   | "diagnostics"
   | "notifications"
@@ -259,6 +258,8 @@ type Overlay =
   // Sham Cash (20261202150000): confirm a prepaid payment (also when a delivery waits for it), or change the method.
   | { kind: "payment"; order: Order; forDelivery?: boolean; priceMode?: undefined }
   | { kind: "payment-method"; order: Order; priceMode?: undefined };
+/** His account keeps nothing of his own yet. */
+const NO_SETTINGS: CaptainSettings = {};
 const opsKinds = ["call", "postpone", "outcome", "decision", "whatsapp", "revision"];
 interface Confirmation {
   title: string;
@@ -298,7 +299,7 @@ function AppContent() {
   const { release } = updates;
   const path = usePathname();
   const route = path.slice(1);
-  const screen: Screen = route === "more" ? "account" : (
+  const screen: Screen = route === "more" ? "account" : route === "settings" ? "preferences" : (
     [
       "orders",
       "account",
@@ -308,7 +309,6 @@ function AppContent() {
       "stock-transfers",
       "peer-transfers",
       "ledger",
-      "settings",
       "preferences",
       "diagnostics",
       "notifications",
@@ -352,7 +352,7 @@ function AppContent() {
     [overlay, setOverlay] = useState<Overlay | null>(null),
     [confirmation, setConfirmation] = useState<Confirmation | null>(null),
     [ledger, setLedger] = useState<"orders" | "pay" | "fees">("orders"),
-    [toast, setToast] = useState<{ text: string; error: boolean } | null>(null),
+    [toast, setToast] = useState<{ text: string; error: boolean; icon?: string; action?: { label: string; onPress: () => void }; /** Said from above: the foot of the page is busy. */ high?: boolean; /** What it offers belongs to the page that said it, and goes with it. */ here?: boolean } | null>(null),
     [diagnostic, setDiagnostic] = useState<Diagnostic | null>(null),
     [diagBusy, setDiagBusy] = useState(false),
     [otaBusy, setOtaBusy] = useState(false),
@@ -652,6 +652,8 @@ function AppContent() {
   const [roundWas] = useState(roundLeft);
   const roundClosed = useRoundClosed(data?.owner);
   const [prefTab,setPrefTab]=useState<SettingSection|undefined>(undefined);
+  // The setting he searched for, the section that stood open when he went to one of the phone's pages, and where he left each of them.
+  const [prefLight, setPrefLight] = useState<string | undefined>(), [prefWas] = useState(() => new Map<"open", SettingSection | null>()), [prefPlaces] = useState(() => new Map<string, number>());
   const [preferencesBack, setPreferencesBack] = useState<Screen>("account");
   const [updatesBack, setUpdatesBack] = useState<Screen>("preferences");
   const [ringBack, setRingBack] = useState<Screen>("preferences");
@@ -720,8 +722,11 @@ function AppContent() {
       return;
     }
     if (to === "sale" && screen!=="preferences") setSaleBack(screen);
-    if (to === "preferences" && screen !== "preferences") {
-      setPrefTab(screen==="sale"?"sale":screen==="account"?"look":undefined);
+    if (to === "preferences" && screen !== "preferences" && kind !== "back") {
+      setPrefTab(screen==="sale"?"sale":undefined);
+      setPrefLight(undefined);
+      prefWas.clear();
+      prefPlaces.clear();
       setPreferencesBack(screen);
     }
     if (to === "updates" && screen !== "updates") {
@@ -764,7 +769,7 @@ function AppContent() {
   const navigateBack = (to: Screen) => navigate(to, "back");
   useEffect(() => {
     if (!toast) return;
-    const t = setTimeout(() => setToast(null), 3600);
+    const t = setTimeout(() => setToast(null), toast.action ? 6000 : 3600);
     return () => clearTimeout(t);
   }, [toast]);
   useEffect(() => {
@@ -881,6 +886,7 @@ function AppContent() {
     if (screen === "telecom" && telecomBack.current?.()) return true;
     if (screen === "round" && (roundBusy.current || roundInnerBack.current?.())) return true;
     if (!before) return false;
+    if (innerBack()) return true;
     const leave = () => setScreen(before, "back");
     if (screen === "preferences" && prefsGuard.current?.(leave)) return true;
     leave();
@@ -1597,7 +1603,7 @@ function AppContent() {
     navigate("notifications");
   };
   // Whether this phone lets the app notify him; asked where it is said (the sections, the notices, the settings), and again when he comes back.
-  const phoneNotices = usePhoneNotices(!!data && (screen === "hub" || screen === "notifications" || screen === "preferences" || screen === "settings"));
+  const phoneNotices = usePhoneNotices(!!data && (screen === "hub" || screen === "notifications" || screen === "preferences"));
   const savedAt = data ? (data.keptAt ?? data.savedAt) : undefined;
   /** A notice, touched: what it is about. */
   const openNotice = (way: NoticeWay, notice?: Notice) => {
@@ -2571,7 +2577,7 @@ function AppContent() {
     else if (screen === "hub")
       page = (
         <Hub query={hubQuery} onQuery={findAction} onOpen={openSection} onSettings={() => navigate("preferences")}
-          onSetting={(setting) => { navigate("preferences"); setPrefTab(setting.section); }}
+          onSetting={(setting) => { navigate("preferences"); setPrefTab(setting.section); setPrefLight(setting.id); }}
           onWay={(way) => (way === "sign-out" ? setLeaving({ settings: 0 }) : way === "shipping" ? (navigate("preferences"), setPrefTab("shipping")) : way === "permissions" ? navigate("diagnostics") : navigate(way))}
           can={{ shipping: showShip, messages: !!ops, lock: biometric.available() }}
           bar={myTabs.map((id) => tabCatalog[id].label).join("، ")} onBar={() => { navigate("preferences"); setPrefTab("nav"); }}
@@ -2688,59 +2694,17 @@ function AppContent() {
       );
     else if (screen === "preferences")
       page = (
-        <PreferencesScreen
-          start={prefTab as never} currency={currency} cart={cart}
-          security={()=>navigate("settings")} profile={()=>navigate("profile")}
-          signOut={()=>setConfirmation({title:"تسجيل الخروج",message:"هل تريد الخروج من حسابك؟",label:"نعم، خروج",danger:true,work:()=>signOut()})}
-          preview={destination=>navigate(destination)}
-          value={prefs}
+        <PreferencesScreen value={prefs} start={prefTab} light={prefLight} was={{ section: prefWas.get("open") ?? null, places: prefPlaces }} onSection={(section) => { prefWas.set("open", section); }}
           // The shipping keys are saved by their own cards (the reminder message, the mode switch, the reminded marks), so the
           // draft never writes back a stale copy of them.
           save={(next) => { const { pickupReminderTemplate: _t, pickupReminded: _r, ordersMode: _m, ...rest } = next; return model.savePreferences(rest).then(()=>{setCart(lines=>previewCart(lines,prefs,next));}); }}
-          onBack={() => go(preferencesBack, "back")}
-          onGuard={setPrefsGuard}
-          followups={ops ? (order) => <FollowupPreferences order={order} settings={ops.settings || {}} captain={data.captain.name} onSaved={(st) => patchOps((x) => ({ ...x, settings: st }))} /> : undefined}
+          account={ops ? ops.settings || NO_SETTINGS : undefined} saveAccount={async (patch) => { const next = await api.saveSettings(patch); patchOps((x) => ({ ...x, settings: next })); }} online={!model.readonly}
           shipping={showShip ? <ShippingSettings prefs={prefs} readonly={model.readonly} onSave={(c) => model.savePreferences(c)} /> : undefined}
-          backLabel={
-            preferencesBack === "sale" ? "رجوع إلى البيع" : preferencesBack === "home"
-              ? "رجوع إلى اليوم"
-              : preferencesBack === "orders"
-                ? "رجوع إلى الطلبات"
-                : preferencesBack === "settings"
-                  ? "رجوع إلى الأمان والتحديثات"
-                  : preferencesBack === "hub"
-                    ? "رجوع إلى الأقسام"
-                    : "رجوع إلى حسابي"
-          }
-        />
-      );
-    else if (screen === "settings")
-      // Settings as three groups: the app, the security of this phone, and the account (signing out is the one red row).
-      page = (
-        <ScrollView contentContainerStyle={s.content} testID="settings-screen">
-          <BackBar label="رجوع إلى الأقسام" onPress={() => navigateBack("hub")} title="الأمان والتحديثات" />
-          <PrefGroup order={0} title="التطبيق">
-            <PrefAction icon={<Icon name="sliders" size={18} color={colors.primary} />} title="تفضيلات الكابتن" detail="المظهر والتنقل والبطاقات والطلبات والتسليم" onPress={() => navigate("preferences")} />
-            <PrefAction icon={<Icon name="bell" size={18} color={colors.primary} />} title="الإشعارات وفحص الاتصال" detail="تأكد أن الإشعارات تصل إلى هذا الهاتف"
-              onPress={() => { navigate("diagnostics"); setDiagnostic(null); }} />
-            {ring.supported && <PrefAction testID="settings-ring" icon={<Icon name="motorcycle" size={18} color={colors.primary} />} title="رنين الطلب السريع" detail="يرن دقيقة كاملة حتى تقبل أو تعتذر"
-              onPress={() => navigate("ring")} />}
-            <PrefAction icon={<Icon name="refresh" size={18} color={colors.primary} />} title="تحديث التطبيق" detail={release ? "إصدار أحدث متاح للتثبيت" : "أنت على آخر إصدار متاح"}
-              value={appVersion} badge={release ? 1 : 0} onPress={() => navigate("updates")} />
-          </PrefGroup>
-          {biometric.available() && (
-            <PrefGroup order={1} title="الأمان على هذا الهاتف">
-              <PrefRow icon={<Icon name="lock" size={18} color={colors.primary} />} title="الدخول بالبصمة" detail="يفتح التطبيق ببصمتك بدل كلمة المرور. يُلغى عند الخروج أو تغيير بصمات الجهاز.">
-                <FlexSwitch testID="pref-biometric" label="الدخول بالبصمة على هذا الجهاز" value={bioOwner === owner && !!owner} onChange={(v) => void toggleBiometric(v)} />
-              </PrefRow>
-            </PrefGroup>
-          )}
-          <PrefGroup order={2} title="الحساب">
-            <PrefRow icon={<Icon name="user" size={18} color={colors.primary} />} title={data.captain.name} detail={captainContactLine} />
-            <PrefAction testID="sign-out" tone="danger" icon={<Icon name="logout" size={18} color={colors.red} />} title="تسجيل الخروج" detail="تحتاج كلمة المرور للدخول مجدداً"
-              onPress={() => setConfirmation({ title: "تسجيل الخروج", message: "هل تريد الخروج من حسابك؟", label: "نعم، خروج", danger: true, work: () => signOut() })} />
-          </PrefGroup>
-        </ScrollView>
+          captain={data.captain.name} currency={currency} cart={cart} packing={(by) => pickingCount(rows, by)} say={(text, more) => setToast({ text, error: false, ...more, here: true })}
+          lock={biometric.available() ? { on: bioOwner === owner && !!owner, turn: toggleBiometric, now: () => setBioLocked(true) } : null}
+          phone={{ off: phoneNotices.off, ring: ring.supported, version: appVersion, found: release?.versionName, me: [data.captain.name, data.captain.phone].filter(Boolean).join("، ") }}
+          onTurnOn={() => void enablePush(false).then(phoneNotices.again)} onWay={(way) => navigate(way === "permissions" ? "diagnostics" : way)} onSignOut={(settings) => setLeaving({ settings })}
+          onGuard={setPrefsGuard} onGone={() => setToast((was) => (was?.here && was.action ? null : was))} />
       );
     else if (screen === "ring")
       page = <RingScreen backLabel={backLabelTo(ringBack)} onBack={() => navigateBack(ringBack)} enable={() => enablePush(false)} />;
@@ -2749,7 +2713,7 @@ function AppContent() {
       // (permission, Firebase in this build, the account binding) as a row with its own state.
       page = (
         <ScrollView contentContainerStyle={s.content} testID="diagnostics-screen">
-          <BackBar label="رجوع إلى الأمان والتحديثات" onPress={() => navigateBack("settings")} title="الإشعارات وفحص الاتصال" />
+          <BackBar label="رجوع إلى الأمان والتحديثات" onPress={() => navigateBack("preferences")} title="الإشعارات وفحص الاتصال" />
           <Text style={s.muted}>تصل إشعارات الطلبات إلى هذا الهاتف وحسابك فقط، وتفتح الطلب المرتبط بها.</Text>
           <PrefGroup order={0} title="الإشعارات على هذا الهاتف">
             <PrefAction testID="diag-enable" icon={<Icon name="bell" size={18} color={colors.primary} />} title="تفعيل إشعارات الجهاز" detail="يطلب الإذن ويربط هذا الهاتف بحسابك"
@@ -3212,9 +3176,9 @@ function AppContent() {
       <Animated.View testID="bell-indicator" style={{ transform: [{ rotate: shake.interpolate({ inputRange: [-1, 1], outputRange: ["-24deg", "24deg"] }) }] }}><Icon name="bell" size={24} color={place ? "#fff" : colors.primary} /></Animated.View>
     </PageTool>;
     const hub = <PageTool key="hub" testID="open-hub" icon="grid" label="كل الأقسام" onPress={() => navigate("hub")} />;
-    const settings = <PageTool key="settings" testID="account-preferences" icon="sliders" label="تفضيلات الكابتن" onPress={() => { navigate("preferences"); setPrefTab("look"); }} />;
+    const settings = <PageTool key="settings" testID="account-preferences" icon="sliders" label="تفضيلات الكابتن" onPress={() => navigate("preferences")} />;
     if (drawsItself(screen)) return <HouseToolsProvider key={pageId} value={{ bell, hub, settings }}>{page}</HouseToolsProvider>;
-    return <OldPage key={pageId} bare={["telecom", "preferences", "sale"].includes(screen)} title={pageNames[arranging ? "arrange" : screen]} tools={screen === "account" ? [settings, bell, hub] : place ? [bell, hub] : undefined}
+    return <OldPage key={pageId} bare={["telecom", "sale"].includes(screen)} title={pageNames[arranging ? "arrange" : screen]} tools={screen === "account" ? [settings, bell, hub] : place ? [bell, hub] : undefined}
       strip={showSwitcher ? orderSwitcher : undefined}>{page}</OldPage>;
   };
   return (
@@ -3395,8 +3359,8 @@ function AppContent() {
         <ArrangeHint kind={arrangeHint.kind} at={arrangeHint.at} bottom={insets.bottom + 150} />
         {/* On the pages of money the custody and its falling amount stand at the foot: the word comes from above there. Always across from
             the card of a fast order that rings. */}
-        <LeafToast news={news} at={(ringOffer ? !overlay : overlay) || ["withdrawals", "invest-deposits", "shipping-accounts", "payment-requests"].includes(screen) ? "head" : "foot"}
-          inset={(ringOffer ? !overlay : overlay) || ["withdrawals", "invest-deposits", "shipping-accounts", "payment-requests"].includes(screen) ? insets.top + 10 : insets.bottom + (place ? NEWS_OVER_BAR : NEWS_OVER_EDGE)} />
+        <LeafToast news={news} at={toast?.high || (ringOffer ? !overlay : overlay) || ["withdrawals", "invest-deposits", "shipping-accounts", "payment-requests"].includes(screen) ? "head" : "foot"}
+          inset={toast?.high || (ringOffer ? !overlay : overlay) || ["withdrawals", "invest-deposits", "shipping-accounts", "payment-requests"].includes(screen) ? insets.top + 10 : insets.bottom + (place ? NEWS_OVER_BAR : NEWS_OVER_EDGE)} />
         {updatePrompt && release && (
           <Sheet title="تحديث جديد متاح" onClose={dismissUpdate}>
             <ApkUpdate
