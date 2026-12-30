@@ -467,6 +467,11 @@ function AppContent() {
   const fast = useExpress({ disabled: model.readonly || !data, active: screen === "home" || screen === "orders" || overlay?.kind === "day" || !!stop, refresh: () => void refreshControl.onRefresh?.() }), offered = fast.offered;
   const work = useMemo(() => ownWork((data?.orders || []).filter((o) => !isPrivate(o)), offered), [data?.orders, offered]);
   useEffect(() => { onOffer.current = offered.split(","); }, [offered]);
+  // The reading that says so may come after the page of the order has opened, as from a notice that opened the app: the page gives way to the offer.
+  const early = stop && offered.split(",").includes(stop.order.id) ? stop.order.id : "";
+  useEffect(() => {
+    if (early) queueMicrotask(() => { setStop(null); setTop({ kind: "day", day: { kind: "offer", id: early } }); });
+  }, [early]);
   const privateOrders = useMemo(() => privateOpen(data?.orders || []), [data?.orders]);
   // The shipping officer: a captain with shipping orders or shipping areas also sees «طلبات الشحن», a screen of its own
   // beside «طلبات التوصيل» (the choice is remembered in his preferences).
@@ -488,7 +493,9 @@ function AppContent() {
   // The customer replies follow the live channel: re-read on each Express signal, and a 15-minute safety read while it
   // is covered (15 s otherwise, as before).
   const liveExpress = useLiveExpress();
-  const customerReplies = useOrderReplies((deliveryVisible || screen==="home" || !!stop || overlay?.kind==="reply" || overlay?.kind==="call-result") && !config.quickPreview && !model.gate && !model.stopped ? data?.captain.id : undefined, String(data?.notifications[0]?.id) + ":" + liveExpress.tick, api.orderReplies, { every: liveExpress.period, paused:model.readonly });
+  // What was read stays known on every page: only the reading rests where nothing shows it.
+  const watchesReplies = deliveryVisible || screen === "home" || screen === "hub" || !!stop || overlay?.kind === "reply" || overlay?.kind === "call-result";
+  const customerReplies = useOrderReplies(!config.quickPreview && !model.gate && !model.stopped ? data?.captain.id : undefined, String(data?.notifications[0]?.id) + ":" + liveExpress.tick, api.orderReplies, { every: liveExpress.period, paused: model.readonly || !watchesReplies });
   const [introTouched, setIntroTouched] = React.useState(false);
   const latestChanges=useRoundUpdates(data,customerReplies||undefined);
   const shippingOnline = Boolean(data) && !model.readonly && showShip;
@@ -573,9 +580,9 @@ function AppContent() {
     if (!opening) return;
     return () => { queueMicrotask(() => setBaseline(null)); };
   }, [opening]);
-  // What he was given and has not looked at yet counts on the bar until he opens the list of new orders.
+  // What he was given and has not looked at yet counts on the bar until he opens the list of new orders. A fast one he accepted himself.
   const newKey = current.filter((o) => o.status === "assigned" && !isShipping(o)).map((o) => o.id).join(","), looking = deliveryVisible && filter === "assigned" && !freshOrders.length, [seenNew, setSeenNew] = useState<ReadonlySet<string> | null>(null);
-  const unseenNew = seenNew && newKey ? newKey.split(",").filter((id) => !seenNew.has(id)).length : 0, loaded = !!data && !opening;
+  const unseenNew = seenNew && newKey ? newKey.split(",").filter((id) => !seenNew.has(id) && !fast.job(id)).length : 0, loaded = !!data && !opening;
   useEffect(() => {
     if (loaded && (!seenNew || (looking && unseenNew))) queueMicrotask(() => setSeenNew(new Set(newKey.split(","))));
   }, [loaded, seenNew, looking, unseenNew, newKey]);

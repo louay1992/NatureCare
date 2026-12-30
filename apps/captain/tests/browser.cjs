@@ -82,6 +82,7 @@ const prefSteps = require("./pref-steps.cjs");
   let loseReceiptResponse=true;
   const confirmationOnly = process.env.CAPTAIN_CONFIRMATION_ONLY === "1";
   let quickCountEnabled = true, expressShift = null, peerTransfer = null;
+  let customerAsks = {}; // what the customer of the first order asked for from the page of her order
   const telecomOnly = process.env.CAPTAIN_TELECOM_ONLY === "1";
   const telecomOwner = "fa112233-0000-4444-8111-000000000001";
   const telecomVersion = "fa112233-0000-4444-8111-000000000002";
@@ -362,7 +363,7 @@ const prefSteps = require("./pref-steps.cjs");
     else if (p.endsWith("/marketer_register_provinces"))
       result = [{ id: "warehouse-province", name: "حمص" }, { id: "order-province", name: "دمشق" }];
     else if (p.endsWith("/working_orders")) {
-      const loaded = owner === "u1" ? orders : [];
+      const loaded = owner === "u1" ? (ringing ? ringing.mine(orders) : orders) : [];
       if (orderReadBarrier) await orderReadBarrier;
       result = loaded;
     } else if (p.endsWith("/rest/v1/orders"))
@@ -447,7 +448,7 @@ const prefSteps = require("./pref-steps.cjs");
       assert.deepEqual(body, { p_captain: true });
       result = ringing ? ringing.replies() : confirmationOnly ? { [id]: {
         approval:"pending",first_opened:null,last_opened:null,decision_at:null,issue:null,
-        review:false,can_share:true,required:true,consent:false,revision:3,timeline:[{event:"registered",at:base.created_at}],
+        review:false,can_share:true,required:true,consent:false,revision:3,timeline:[{event:"registered",at:base.created_at}],...customerAsks,
       }} : {};
     } else if (confirmationOnly && p.endsWith("/express_order_link")) {
       assert.equal(body.p_order,id);
@@ -943,6 +944,7 @@ const prefSteps = require("./pref-steps.cjs");
       // the order is put back as it was for the journeys after it.
       await require("./dispatch-journey.cjs")({page,id,calls,out,base,fixture:{
         quickCount: enabled => { quickCountEnabled = enabled; },
+        asks: patch => { customerAsks = patch; },
         // Orders of no consequence, only to make the list long; 0 takes them out again.
         more: count => { orders = [...orders.filter(o => !o.id.startsWith("50000000-")), ...Array.from({ length: count }, (_, n) => (
           { ...base, id: "50000000-0000-0000-0000-" + String(n + 1).padStart(12, "0"), order_no: 1500 + n, customer_name: "زبونة القائمة " + (n + 1), customer_phone: "0944000" + (500 + n) }))]; },

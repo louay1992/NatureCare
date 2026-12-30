@@ -36,6 +36,21 @@ module.exports = async ({ page, id, calls, out, base, fixture }) => {
   await close("rapid-settings");
   assert.deepEqual(calls.filter(c => c.path.endsWith("/express_captain") && c.body.p_action === "shift")
     .map(c => c.body.p_data.areas), [["a1"], ["a1", "a2"], []]);
+  // Who asked for something is counted here as on the round's page, though he has left it.
+  assert.doesNotMatch(await ui("hub-follow").innerText(), /ينتظر/);
+  fixture.asks({ approval: "confirmed", decision_at: new Date().toISOString(), readiness: "call" });
+  await ui("tab-home").click();
+  await page.reload();
+  await ui("need-replies").waitFor();
+  await ui("tab-account").click();
+  await ui("open-hub").click();
+  await ui("hub-follow").getByText("زبون ينتظر", { exact: true }).waitFor();
+  fixture.asks({});
+  await ui("tab-home").click();
+  await page.reload();
+  await ui("dashboard-screen").waitFor();
+  await ui("tab-account").click();
+  await ui("open-hub").click();
   await ui("hub-follow").click();
   await ui("customer-followup").getByText("لا أحد ينتظر ردّاً منك", { exact: true }).waitFor();
   await ui("customer-followup").getByRole("button", { name: "رجوع", exact: true }).click();

@@ -1,5 +1,6 @@
 // The ring of a fast order while the app is open (29 December 2026), on the phone of ring-phone.cjs: the card over every page, the answer from
-// the card and from the order's own page, what ends an offer without him, and the page that checks and tries the ring.
+// the card and from the offer's own window, what ends an offer without him, and the page that checks and tries the ring. As on the server, an
+// order that is offered to him has his name from that moment, and is his work only once he has accepted it.
 // Runs with CAPTAIN_RING_ONLY=1 against the local, intercepted fixtures of browser.cjs.
 const assert = require("node:assert/strict");
 const path = require("node:path");
@@ -18,8 +19,14 @@ module.exports = async ({ page, id, out, calls, errors, fixture }) => {
   const touch = async (key) => { await ui(key).waitFor(); await page.waitForTimeout(650); await ui(key).click(); };
   const settled = (value) => page.waitForFunction((v) => window.ringPhone.inside === v, value);
 
-  await ui("dashboard-screen").waitFor();
-  await settled(true);
+  const start = async () => { await page.reload(); await ui("dashboard-screen").waitFor(); await settled(true); };
+  const close = (key) => page.getByRole("button", { name: "إغلاق", exact: true }).last().click().then(() => gone(key));
+  /** Is it among his new orders? */
+  const listed = async () => {
+    await ui("tab-orders").click(); await ui("all-statuses").click(); await ui("state-assigned").click(); await gone("filter-list");
+    await page.waitForTimeout(400); const many = await ui("orders-page").getByTestId("order-" + id).count(); await ui("tab-home").click(); await ui("dashboard-screen").waitFor(); return many === 1;
+  };
+  fixture.offer(true); await start();
   const home = page.viewportSize();
 
   // It arrives while he reads another page, stands near the thumb above the bar, and going about the app neither hides nor answers it.
@@ -66,7 +73,7 @@ module.exports = async ({ page, id, out, calls, errors, fixture }) => {
   assert.deepEqual(await heard("answer"), []);
 
   // His two touches in a row are one answer, and the orders are read again.
-  await page.waitForTimeout(650); await forget(); calls.length = 0;
+  await page.waitForTimeout(650); await forget(); calls.length = 0; fixture.accepted();
   await ui("ring-accept").dblclick();
   await ui("ring-card").getByText("يصل قبولك", { exact: true }).waitFor(); await say("طلب سريع في المزة", "أجرتك 30,000 ل.س");
   assert.equal(await ui("ring-accept").count(), 0);
@@ -75,15 +82,23 @@ module.exports = async ({ page, id, out, calls, errors, fixture }) => {
   await page.waitForTimeout(300);
   assert.ok(calls.some((c) => c.path.endsWith("/express_captain")) && calls.some((c) => c.path.endsWith("/working_orders")), "the pages read the order again");
   await touch("ring-open"); await gone("ring-card");
-  await page.getByText("تفاصيل الطلب", { exact: true }).first().waitFor();
+  await ui("order-page").waitFor(); await ui("fast-strip").waitFor();
 
-  // Over a sheet it stands at the top, and the buttons of the sheet stay free.
+  // Over the page of an order it stands above the page's own button, so the number, the amount and the button stay free. Over a window it goes
+  // to the top, because the window has its buttons at the foot.
   await offer({ order: "another" }); await ui("ring-card").waitFor(); await page.waitForTimeout(400);
-  assert.ok((await box("ring-card")).y < 40, "at the top over a sheet"); await shot("over-order");
+  const act = await box("order-act"), low = await box("ring-card");
+  assert.ok(low.y > home.height / 2 && low.y + low.height <= act.y, `above the foot of the page: ${JSON.stringify([low, act])}`); await shot("over-order");
+  await ui("ring-small").click(); await ui("ring-pill").waitFor(); await page.waitForTimeout(350);
+  const pill = await box("ring-pill"); assert.ok(pill.y + pill.height <= act.y && pill.y > low.y);
+  await ui("ring-pill").click(); await ui("ring-card").waitFor();
+  await ui("order-actions").click(); await ui("order-menu").waitFor(); await page.waitForTimeout(700);
+  assert.ok((await box("ring-card")).y < 40, "at the top over a window"); await shot("over-window");
   await touch("ring-ask"); await touch("ring-decline");
   await ui("ring-card").getByText("اعتذرت عنه", { exact: true }).waitFor();
   await gone("ring-card");
-  await page.getByRole("button", { name: "إغلاق", exact: true }).first().click();
+  await close("order-menu");
+  await page.getByRole("button", { name: "رجوع إلى القائمة", exact: true }).click(); await gone("order-window");
 
   // An offer that comes under his finger, or takes the place of the one he has just answered, is not accepted by that touch.
   for (const order of ["came-now", "came-after"]) {
@@ -114,43 +129,50 @@ module.exports = async ({ page, id, out, calls, errors, fixture }) => {
 
   // With a customer it arrives small, so it never covers the payment. The phone rings all the same.
   await ui("tab-home").click(); await forget();
-  await page.getByRole("button", { name: /تم التسليم/ }).first().click(); await page.waitForTimeout(400);
+  await ui("today-primary").click(); await ui("order-page").waitFor(); assert.equal(await ui("face-customer").getAttribute("aria-selected"), "true"); await page.waitForTimeout(400);
   await offer(); await ui("ring-pill").waitFor(); await page.waitForTimeout(350);
   assert.equal(await ui("ring-card").count(), 0); await shot("with-customer");
   await ui("ring-pill").click(); await ui("ring-card").waitFor(); await ui("ring-small").click(); await ui("ring-pill").waitFor();
   await page.evaluate(() => window.ringPhone.end("held")); await ui("ring-card").waitFor(); await say("توقف هذا الطلب", "اعترض الزبون عليه"); await ui("ring-words").click(); await gone("ring-card");
-  fixture.offer(true); await page.reload(); await ui("dashboard-screen").waitFor(); await settled(true);
 
-  // The list of offers has its own buttons: no card over it. The phone is silent with his touch, and rings on when his answer was refused.
-  await offer({ order: fixture.order });
-  await ui("ring-card").waitFor(); await ui("ring-small").click();
-  await page.getByRole("button", { name: /عروض بانتظار قبولك/ }).first().click();
-  await ui("rapid-offers").waitFor(); await gone("ring-pill"); await settled("shows"); assert.equal(await ui("ring-card").count(), 0); await shot("offers");
-  await forget(); fixture.refuse(true);
-  await ui("rapid-offers").getByRole("button", { name: "أقبل الطلب السريع", exact: true }).first().click();
-  await ui("rapid-offers").getByText("انتهى وقت القبول", { exact: false }).first().waitFor();
-  assert.deepEqual((await heard("carry", "settle")).map((c) => c.slice(0, 3)), [["carry", fixture.order, true], ["carry", fixture.order, false]]);
-  await forget(); fixture.refuse(false);
-  await ui("rapid-offers").getByRole("button", { name: "أقبل الطلب السريع", exact: true }).first().click();
-  await page.waitForFunction(() => window.ringPhone.calls.some((c) => c[0] === "dismiss"));
-  assert.deepEqual((await heard("carry", "settle")).map((c) => c.slice(0, 3)), [["carry", fixture.order, true], ["settle", fixture.order, "accepted"]]);
+  // Before he accepts it, the order is no work of his: it stands in the place of the fast delivery alone, though the server has his name on it.
+  fixture.offer(true); await start();
+  await ui("fast-offer-1234").waitFor(); assert.equal(await listed(), false, "an offer is not among his orders");
 
-  // The page of the order, where the card leads him to read it first: his answer stands there, counted and timed as everywhere in the app,
-  // and nothing on it calls a fast order an ordinary one.
-  fixture.offer(true, id); await page.reload(); await ui("dashboard-screen").waitFor(); await settled(true);
+  // The words of the card lead to the offer, never to the page of an order that is not his yet. The offer has its own buttons: no card over it.
   await offer({ order: id }); await ui("ring-card").waitFor(); await ui("ring-words").click();
-  const read = ui("express-captain").filter({ hasText: "بانتظار قبولك" });
-  await read.getByRole("button", { name: "أقبل الطلب السريع", exact: true }).waitFor(); await gone("ring-card");
-  const terms = await read.innerText();
-  assert.ok(terms.includes("المزة · قطعتان"), terms); assert.match(terms, /القبول حتى \d{1,2}:\d\d/); assert.doesNotMatch(terms, /[٠-٩]/);
-  assert.equal(await ui("order-way").innerText(), "سريع"); await shot("order");
-  // Another offer over this page, which fills the screen: above the page's own buttons, so its title and its amount stay free.
+  await ui("fast-offer-page").waitFor(); await gone("ring-card"); await settled("shows");
+  assert.equal(await ui("order-page").count() + await ui("ring-pill").count(), 0);
+  const terms = await ui("fast-offer-page").innerText();
+  assert.ok(terms.includes("المزة") && terms.includes("قطعتان"), terms); assert.match(terms, /اقبله قبل \d{1,2}:\d\d/); assert.doesNotMatch(terms, /[٠-٩]/); await shot("offer");
+  // Another offer over this window: at its top, and the buttons of this one stay free.
   await offer({ order: "another" }); await ui("ring-card").waitFor(); await page.waitForTimeout(400);
-  const foot = await page.getByRole("button", { name: "تغيير الحالة", exact: true }).last().boundingBox(), over = await box("ring-card");
-  assert.ok(over.y > home.height / 2 && over.y + over.height <= foot.y, `above the foot of the page: ${JSON.stringify([over, foot])}`); await shot("over-page");
-  await ui("ring-small").click(); await ui("ring-pill").waitFor(); await page.waitForTimeout(350);
-  const pill = await box("ring-pill"); assert.ok(pill.y + pill.height <= foot.y && pill.y > over.y);
-  fixture.offer(false); await page.reload(); await ui("dashboard-screen").waitFor(); await settled(true);
+  const over = await box("ring-card"); assert.ok(over.y < 40 && over.y + over.height < (await box("fast-accept")).y, JSON.stringify(over)); await shot("over-offer");
+  await page.evaluate(() => window.ringPhone.end("gone")); await page.waitForTimeout(300); await ui("ring-words").click(); await gone("ring-card");
+
+  // The phone is silent with his touch, and rings on when his answer was refused. What he accepted is his: its page opens by itself.
+  await offer({ order: id }); await forget(); fixture.refuse(true);
+  await ui("fast-accept").click();
+  await ui("fast-offer-page").getByText("انتهى وقت القبول", { exact: false }).first().waitFor();
+  assert.deepEqual((await heard("carry", "settle")).map((c) => c.slice(0, 3)), [["carry", id, true], ["carry", id, false]]);
+  await forget(); fixture.refuse(false);
+  await ui("fast-accept").click();
+  await page.waitForFunction(() => window.ringPhone.calls.some((c) => c[0] === "dismiss"));
+  assert.deepEqual((await heard("carry", "settle")).map((c) => c.slice(0, 3)), [["carry", id, true], ["settle", id, "accepted"]]);
+  await ui("order-page").waitFor(); await gone("fast-offer-window"); await ui("fast-strip").waitFor(); assert.match(await ui("order-page").innerText(), /1234/);
+  await page.getByRole("button", { name: "رجوع إلى القائمة", exact: true }).click(); await gone("order-window");
+  assert.doesNotMatch(await ui("tab-orders").innerText(), /\d/, "what he accepted himself is no news on the bar");
+  assert.equal(await listed(), true, "it is his once he has accepted it");
+
+  // Declined in its own window: it leaves the round's page, and nothing of it enters his orders.
+  fixture.offer(true); await start();
+  await ui("fast-offer-1234").click(); await ui("fast-offer-page").waitFor(); await ui("fast-decline").click();
+  await ui("toast").getByText("اعتذرت عن العرض", { exact: false }).waitFor(); await gone("fast-offer-window"); await gone("fast-offer-1234");
+  await ui("express-settings").waitFor(); assert.equal(await listed(), false);
+  // The phone rings for an offer that has gone by the time he opens it: the app asks first, then says so.
+  await offer({ order: "another" }); await ui("ring-card").waitFor(); await ui("ring-words").click();
+  await ui("fast-gone").getByText("انتهى هذا العرض", { exact: true }).waitFor(); await page.getByRole("button", { name: "عد إلى جولتك", exact: true }).click(); await gone("fast-offer-window");
+  await start();
 
   // The page of the ring: from the settings of the fast orders, everything ready, and a trial that reaches nobody.
   await ui("express-settings").click(); await ui("ring-entry").click(); await ui("ring-ready").waitFor();
@@ -167,8 +189,9 @@ module.exports = async ({ page, id, out, calls, errors, fixture }) => {
 
   // A phone that will not ring says so where he turns the offers on, and leads to what mends it.
   await page.evaluate(() => Object.assign(window.ringPhone.ready, { notices: "off", page: false, free: false, volume: 0.1, hush: true, start: true }));
-  await page.getByRole("button", { name: /^رجوع إلى / }).first().click();
-  await ui("ring-warning").waitFor(); assert.match(await ui("ring-warning").innerText(), /هاتفك لن يرن/); await ui("ring-warning").click();
+  await page.getByRole("button", { name: /^رجوع إلى / }).first().click(); await gone("ring-screen");
+  await ui("express-settings").getByText("هاتفك لن يرن", { exact: true }).waitFor(); await ui("express-settings").click();
+  assert.match(await ui("ring-entry").innerText(), /هاتفك لن يرن\s+الإشعارات متوقفة/); await ui("ring-entry").click();
   await ui("ring-ready").waitFor(); await ui("ring-row-notices").waitFor();
   assert.ok(await ui("ring-try").isDisabled()); await shot("not-ready");
   assert.equal(await ui("ring-fix-page").getAttribute("aria-label"), "أصلحه: الظهور فوق شاشة القفل");
@@ -184,27 +207,29 @@ module.exports = async ({ page, id, out, calls, errors, fixture }) => {
   for (const does of ["accept", "ask"]) { const b = await box("ring-" + does); assert.ok(b.height >= 48 && b.x >= narrow.x && b.x + b.width <= narrow.x + narrow.width); }
   await shot("narrow"); await page.setViewportSize(home);
   assert.deepEqual(errors, []);
-  console.log("PASS Captain ring of a fast order: over every page, one answer, lost replies, the order's own page, and the check of the phone");
+  console.log("PASS Captain ring of a fast order: over every page, one answer, lost replies, the offer's own window, his only once accepted, and the check of the phone");
 };
 
-/** The one fast order that waits for him, for the part that answers from the app's own list. */
+/** The one fast order that is offered to him: one of the orders the server already lists under his name. */
 module.exports.fixture = () => {
-  let on = false, refused = false, phase = "offered", job = "";
-  const order = "00000000-0000-0000-0000-0000000000f1", at = (min) => new Date(Date.now() + min * 60000).toISOString();
+  let phase = "", refused = false;
+  const order = "00000000-0000-0000-0000-000000000001", at = (min) => new Date(Date.now() + min * 60000).toISOString();
   const response = { approval: "none", review: false, can_share: false, required: false, consent: false, revision: 1, timeline: [] };
   return {
-    order, /** `as`: one of the orders he already has in his list. */ offer: (to, as = order) => { on = to; job = as; phase = "offered"; }, refuse: (to) => { refused = to; },
+    offer: (to) => { phase = to ? "offered" : ""; }, /** The phone answered for him. */ accepted: () => { phase = "accepted"; }, refuse: (to) => { refused = to; },
     /** What the customers of his own orders answered: nobody yet. */
-    replies: () => on && job !== order ? { [job]: response } : {},
+    replies: () => (phase && phase !== "passed" ? { [order]: response } : {}),
+    /** Declined, it goes to another captain and leaves his orders. */
+    mine: (rows) => (phase === "passed" ? rows.filter((row) => row.id !== order) : rows),
     /** Null: refused, with the server's own words. */
     express(body) {
       if (body.p_action === "accept" || body.p_action === "decline") {
         assert.equal(body.p_data.order, order);
         if (refused) return null;
-        phase = "accepted";
+        phase = body.p_action === "accept" ? "accepted" : "passed";
       } else assert.equal(body.p_action, "read");
       return { now: at(0), earned: 0, areas: [{ id: "a1", name: "المزة", close: 1440 }], shift: { areas: ["a1"], until_at: at(120) },
-        jobs: !on ? [] : [{ id: job, number: 3040, area: "المزة", pieces: 2, phase, approval: "none", required: false,
+        jobs: !phase || phase === "passed" ? [] : [{ id: order, number: 1234, area: "المزة", pieces: 2, phase, approval: "none", required: false,
           response, reply: at(5), start: at(20), due: at(60),
           fee: 30000, base: 15000, factor: 2, alert: 5, urgent: 2, travel: 40, total: 102500 }] };
     },
