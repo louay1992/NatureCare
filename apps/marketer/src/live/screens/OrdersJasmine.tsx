@@ -4,7 +4,7 @@ import { LinearGradient } from "expo-linear-gradient";
 import { ChevronLeft, Eye, EyeOff, Ellipsis, MapPin, PanelsTopLeft, Rows3, Search, SlidersHorizontal, UsersRound } from "lucide-react-native";
 import Svg, { Path } from "react-native-svg";
 import { CountBadge, inputFontSize, readFreeLineOffer } from "@naturecare/ui";
-import { useCorners, usePalette, useTextScale } from "../../design/Theme";
+import { useCorners, usePalette, useTextScale, useThemeName } from "../../design/Theme";
 import { JasmineIcon } from "../../design/JasmineIcon";
 import { continuous, font, shadow } from "../../design/tokens";
 import { Txt } from "../../design/kit";
@@ -28,6 +28,14 @@ import { useStableCallback } from "../stable";
 
 export type JewelName = React.ComponentProps<typeof JasmineIcon>["name"];
 export const cream = "#fffef6", honey = "#f6d993", pine = "#133a28", mist = "#e4efda";
+// The approved deep green belongs to the green palettes. In the others the same surfaces take the palette's own band and
+// the inks measured on it (palettes.ts).
+export function useBand() {
+  const c = usePalette(), theme = useThemeName();
+  return theme === "nature" || theme === "night"
+    ? { ground: ["#062f20", "#0b452d", "#135a39"] as const, key: ["#1f6043", "#083421"] as const, cream, honey, mist }
+    : { ground: [c.heroFrom, c.heroTo] as const, key: [c.heroTo, c.heroFrom] as const, cream: c.onHero, honey: c.heroAccent, mist: c.onHero };
+}
 export const tap = { opacity: 0.76 };
 export function Label({ size = 13, bold = false, color, children, style, ...props }: {
   size?: number; bold?: boolean; color?: string; children: React.ReactNode; style?: StyleProp<TextStyle>;
@@ -48,6 +56,7 @@ export function Toolbar({ wallet, customers, hidden, setHidden, density, setDens
   const c = usePalette(), scale = useTextScale(), { width } = useWindowDimensions();
   const tight = (width - (showsWebRefresh() ? 44 : 0)) / scale < 340;
   const [focused, setFocused] = useState(false);
+  const band = useBand();
   const tick = useFeedback(), Privacy = hidden ? EyeOff : Eye, DensityIcon = density === "compact" ? PanelsTopLeft : Rows3;
   return <View style={{ paddingHorizontal: 14, backgroundColor: c.ivory, gap: 1 }}>
     <View style={[s.line, { minHeight: 45 }]}>
@@ -76,7 +85,7 @@ export function Toolbar({ wallet, customers, hidden, setHidden, density, setDens
         {!!query && <SearchClear query={query} clear={() => setQuery("")} />}
       </Pressable>
       <Pressable accessibilityRole="button" accessibilityLabel={filtersLabel(active)} onPress={openFilters} style={({ pressed }) => pressed && tap}>
-        <LinearGradient colors={["#1f6043","#083421"]} style={[s.tool,{ borderRadius: 15 }]}><SlidersHorizontal size={20} color={cream} /></LinearGradient>
+        <LinearGradient colors={band.key} style={[s.tool,{ borderRadius: 15 }]}><SlidersHorizontal size={20} color={band.cream} /></LinearGradient>
         <CountBadge count={active} testID="orders-filter-count" style={{ position: "absolute", top: -5, left: -4 }} />
       </Pressable>
       <Pressable accessibilityRole="button" accessibilityLabel={density === "compact" ? "عرض المنتجات والعنوان" : "عرض مختصر"}
@@ -111,9 +120,10 @@ export function OrderArt() {
 }
 
 export function OrderCover({ order, shipping, progress = false }: { order: Order; shipping?: ShippingOrder; progress?: boolean }) {
+  const { ground, cream, honey } = useBand();
   const route = trackingRoute(order.status as TrackingStatus, shipping?.stage ?? undefined, order.attempt_result);
   const status = shipping ? shippingBadgeLabel(shipping) : orderStatusLabel(order.status, order.attempt_result);
-  return <LinearGradient colors={["#062f20","#0b452d","#135a39"]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0.55 }} style={s.cover}>
+  return <LinearGradient colors={ground} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0.55 }} style={s.cover}>
     <OrderArt />
     <View style={[s.line,{ gap: 10 }]}>
       <View style={s.flex}>
@@ -148,7 +158,7 @@ export function OrderImage({ item, products, size }: { item?: Order["items"][num
 export function OrderLines({ order, products, shipping, green, compact, selectable }: {
   order: Order; products?: OrderProducts; shipping?: ShippingOrder; green?: boolean; compact?: boolean; selectable?: boolean;
 }) {
-  const c = usePalette();
+  const c = usePalette(), { cream, honey, mist } = useBand();
   return <View style={{ gap: 3 }}>
     {(compact ? order.items.slice(0,1) : order.items).map((item,i) => <View key={i} style={[s.line,{ gap: 6 }]}>
       {green && <OrderImage item={item} products={products} size={26} />}
@@ -166,7 +176,7 @@ export function OrderLines({ order, products, shipping, green, compact, selectab
 
 export function HistoryCard({ order, shipping, products, density, open, more, hidden, label, children, waiting, pinned }: {
   order: Order; shipping?: ShippingOrder; products?: OrderProducts; density: Density; open: () => void;
-  more?: () => void; hidden: boolean; label: string; children?: React.ReactNode; waiting?: string; pinned?: boolean;
+  more?: () => void; hidden: boolean; label: string; children?: React.ReactNode; waiting?: boolean; pinned?: boolean;
 }) {
   const c = usePalette(), reduced = useReducedMotionSetting(), corners = useCorners();
   const dx = useSharedValue(0);
@@ -223,11 +233,11 @@ export function HistoryCard({ order, shipping, products, density, open, more, hi
           <Label size={12} tone="soft">{[order.area || order.province, itemCount(order)].filter(Boolean).join(" · ")}</Label>
         </View>
         <View style={{ alignItems:"flex-start", maxWidth: "42%", gap: 2 }}>
-          <StateBadge meaning={m} align="start" label={shipping ? shippingBadgeLabel(shipping) : waiting || orderStatusLabel(order.status,order.attempt_result)} />
+          <StateBadge meaning={m} align="start" label={shipping ? shippingBadgeLabel(shipping) : orderStatusLabel(order.status,order.attempt_result)} />
           <Label size={12} tone="soft">{isolateLtr("#"+order.order_no)}</Label>
         </View>
       </View>
-      <View style={[s.line,{ justifyContent:"space-between", flexWrap: "wrap", marginTop: 4 }]}>
+      <View style={[s.line,{ justifyContent:"space-between", flexWrap: "wrap", columnGap: 12, rowGap: 2, marginTop: 4 }]}>
         <Label size={12} color={ink}>{pinned ? "مثبّت · " : ""}{["no_answer","closed"].includes(order.status) ? "تعذّر التواصل · راجعي وقت الاستلام" : ""}</Label>
         <View style={[s.line,{columnGap:4,flexWrap:"wrap"}]}>
           <Label testID={`order-moment-${order.id}`} size={12} tone="soft">{when}</Label>
@@ -237,7 +247,7 @@ export function HistoryCard({ order, shipping, products, density, open, more, hi
       {children}
       <View nativeID={Platform.OS === "web" ? summaryId : undefined}>
         {density === "detailed" && <View style={[s.rule,{borderColor:c.line}]}><OrderLines order={order} products={products} shipping={shipping} /></View>}
-        <View style={[s.line,{ borderTopWidth:1, borderColor:c.line, marginTop:7, minHeight:45, columnGap:12, flexWrap:"wrap", paddingLeft:more ? 34 : 0 }]}>
+        <View style={[s.line,{ borderTopWidth:1, borderColor:c.line, marginTop:7, minHeight:45, columnGap:12, rowGap:4, paddingVertical:6, flexWrap:"wrap", paddingLeft:more ? 34 : 0 }]}>
           {outcome && shipping ? <ShippingOutcome shipping={shipping} /> : <>
             <Label tone="soft" size={12}>الإجمالي <Label size={13} bold numeric>{total}</Label></Label>
             <Label tone="soft" size={12}>{profitLabel} <Label size={13} bold numeric>{profit}</Label></Label>
@@ -275,7 +285,7 @@ const s = StyleSheet.create({
   tool:{ width:44,minHeight:44,alignItems:"center",justifyContent:"center" },
   walletTarget:{ minHeight:44,minWidth:44,alignItems:"center",justifyContent:"center" },
   wallet:{ ...rtlRow, borderRadius:22, gap:5, minHeight:34, paddingHorizontal:9, borderWidth:0.6 },
-  input:{ flex:1,minWidth:0,padding:0,fontFamily:font.regular,textAlign:"right",writingDirection:"rtl" },
+  input:{ flex:1,minWidth:0,padding:0,...(Platform.OS === "web" ? { outlineStyle:"none" } as unknown as TextStyle : {}),fontFamily:font.regular,textAlign:"right",writingDirection:"rtl" },
   search:{ ...rtlRow, flex:1, minWidth:0, minHeight:44, gap:6, paddingHorizontal:12, borderWidth:1, borderRadius:15, ...continuous },
   indicator:{position:"absolute",bottom:0,left:0,right:0,height:3,borderRadius:4},
   art:{ position:"absolute", left:"-12%",top:-22,width:"68%",height:"117%",opacity:0.17 },

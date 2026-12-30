@@ -8,18 +8,17 @@ export type PrizeCopy = {
   actionLabel: string;
   kind?: "credit" | "gift" | "discount";
 };
+export type PrizeOutcome = { ok: true; result?: string } | { ok: false; error?: string };
 export type PrizeHandlers = {
-  onReceive: () => Promise<boolean>;
-  onUse: () => Promise<boolean>;
+  onReceive: () => Promise<PrizeOutcome>;
+  onUse: () => Promise<PrizeOutcome>;
   onSave: () => void;
   onClose: () => void;
   onReceipt: () => void;
   busy: boolean;
-  result?: string;
-  error: string;
 };
 export type Init = PrizeCopy & { type: "init"; theme: "original" | "jasmine"; sound: boolean; reduce: boolean };
-export type PrizeMessage = Init | { type: "result"; ok: boolean; result?: string; error?: string };
+export type PrizeMessage = Init | ({ type: "result" } & PrizeOutcome);
 export type SurfaceProps = {
   initial: Init;
   ready: () => void;
@@ -67,17 +66,16 @@ export function connectPrize(props: SurfaceProps, send: (msg: PrizeMessage) => v
     }
     if (!((action === "receive" && phase === "paper") || (action === "use" && phase === "received"))) return;
     busy = true;
-    let ok = false;
+    let reply: PrizeOutcome = { ok: false };
     try {
-      ok = await (action === "receive" ? p.onReceive() : p.onUse());
+      reply = await (action === "receive" ? p.onReceive() : p.onUse());
     } catch {
       /* The host displays an error and re-reads ambiguous writes. */
     }
     if (stopped()) return;
-    if (ok) phase = action === "receive" ? "received" : "used";
+    if (reply.ok) phase = action === "receive" ? "received" : "used";
     busy = false;
-    const latest = props.current();
-    send({ type: "result", ok, error: ok ? undefined : latest.error, result: latest.result });
+    send({ type: "result", ...reply });
   }
   return { handle, stop };
 }

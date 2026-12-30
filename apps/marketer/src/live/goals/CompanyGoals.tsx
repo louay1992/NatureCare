@@ -26,7 +26,7 @@ import { ToolRow } from "./parts";
 
 type Props = {
   data?: Programme | null; now: number; hidden: boolean; busy: boolean; stale: boolean;
-  loading: boolean; error: string;
+  loading: boolean; error: string; prizeOpen: boolean;
   browse: GoalBrowse; requested?: string;
   onRetry: () => void; onClaim: (goal: Goal) => void; onTrack: () => void; onVouchers: () => void;
   onVoucher: (voucher: GoalVoucher) => void;
@@ -97,7 +97,7 @@ export function CompanyGoals(p: Props) {
       {p.requested && !p.loading && !goals.some((g) => g.id === p.requested) && <Banner tone="neutral" message="الهدف غير متاح الآن. راجعي قسائمكِ وجوائزكِ أدناه." />}
       {p.error && <Banner tone="warning" message="تعذّر التحديث. نعرض آخر قراءة لأهداف الشركة." action={{ title: "إعادة المحاولة", onPress: p.onRetry }} />}
       {goals.length ?
-        <GoalDeck items={goals.map(preview)} {...p.browse} onOpen={open} testID="company-goals-gallery" dialogOpen={!!selected} /> :
+        <GoalDeck items={goals.map(preview)} {...p.browse} onOpen={open} testID="company-goals-gallery" dialogOpen={!!selected || p.prizeOpen} /> :
         <StatePanel icon={<Trophy size={28} color={c.goldInk} />} title="لا أهداف نشطة الآن"
           body="تظهر هنا أهداف الشركة المتاحة لكِ عند نشرها." testID="company-goals-empty" />}
       <ToolRow standalone icon={TicketPercent} title="قسائمي" detail={saved ? "لديكِ قسيمة محفوظة، استخدميها الآن" : "راجعي قسائم الأهداف وصلاحيتها"} testID="company-goal-vouchers" onPress={p.onVouchers} />

@@ -1,7 +1,14 @@
 import type { TeamLayout } from "../../storefront/teamAccess.ts";
 
 export type Anchor = { x: number; y: number };
-export type JasmineDock = { page: "account" | "orders" | "home" | "team"; plus: Anchor; team: Anchor };
+export type JasmineDock = { page: "account" | "orders" | "home" | "team"; plus: Anchor; team: Anchor; away?: boolean };
+
+const HOME_TOP = 98, HOME_FLOOR = 16;
+/** The home flower sits in a row that scrolls. While its place is under the header or below the screen it leaves with
+ *  it: held at the edge, it covered the button that stood there (a phone on its side, 740x410). */
+export const homeSeat = (y: number, height: number) => ({
+  y: Math.max(HOME_TOP, Math.min(height - HOME_FLOOR, y)), away: y < HOME_TOP || y > height - HOME_FLOOR,
+});
 
 export function dockLayout({ team: { x, y } }: JasmineDock, width: number, height: number): TeamLayout {
   const d = Math.max(0, Math.min(108, (width - 112) / 2));

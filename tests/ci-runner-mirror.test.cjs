@@ -25,13 +25,13 @@ Components: main universe restricted multiverse
 Signed-By: /usr/share/keyrings/ubuntu-archive-keyring.gpg`;
 
 // A runner whose curl answers by host: 'fast' succeeds, 'slow' times out at the speed limit (28), 'down' cannot
-// connect (7). apt (through sudo) logs its arguments and copies the source list it was given.
-function runner(t,{azure,archive}){
+// connect (7). «packages» is how the runner's mirror serves a package, when that differs from its index. apt (through sudo) logs its arguments and copies the source list it was given.
+function runner(t,{azure,archive,packages=azure}){
  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'nc-mirror-'));
  t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
  const put=(file,content,mode=0o700)=>{fs.mkdirSync(path.dirname(path.join(dir,file)),{recursive:true});fs.writeFileSync(path.join(dir,file),content,{mode});};
- const code={fast:0,slow:28,down:7};
- put('curl',`#!/bin/bash\necho "$*" >>curl.log\ncase "$*" in *azure.archive.ubuntu.com*) exit ${code[azure]};; *archive.ubuntu.com*) exit ${code[archive]};; esac\nexit 9\n`);
+ const code={fast:0,slow:28,down:7,missing:22};
+ put('curl',`#!/bin/bash\necho "$*" >>curl.log\ncase "$*" in *azure.archive.ubuntu.com*/pool/*) exit ${code[packages]};; *azure.archive.ubuntu.com*) exit ${code[azure]};; *archive.ubuntu.com*) exit ${code[archive]};; esac\nexit 9\n`);
  put('sleep','#!/bin/bash\nexit 0\n');
  put('python3','#!/bin/bash\n[[ "$*" == *libpulse.so.0* && -f pulse ]]\n');
  put('sudo',`#!/bin/bash
@@ -86,4 +86,20 @@ test('both mirrors slow: the first one is kept, with a warning',t=>{
  assert.equal(r.read('used.sources'),sources);
  assert.match(res.stderr,/::warning::.*slow/i);
  assert.doesNotMatch(r.read('apt.log'),weakened);
+});
+
+test('a mirror that is fast for its index and slow for packages is slow',t=>{
+ // 29 December 2026: the index came at 9 MB/s and the packages at 67 kB/s, and three jobs were cut off at their time limit.
+ const r=runner(t,{azure:'fast',packages:'slow',archive:'fast'});
+ const res=r.run();
+ assert.equal(res.status,0,res.stderr);
+ assert.doesNotMatch(r.read('used.sources'),/azure\.archive/);
+ assert.ok(r.read('curl.log').trim().split('\n').every(x=>/--max-time/.test(x)),'every probe is bounded');
+});
+
+test('a sample package that is not there says nothing about the speed: the index decides',t=>{
+ const r=runner(t,{azure:'fast',packages:'missing',archive:'fast'});
+ const res=r.run();
+ assert.equal(res.status,0,res.stderr);
+ assert.equal(r.read('used.sources'),sources);
 });

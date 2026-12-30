@@ -14,7 +14,7 @@ export type ButtonState = "idle" | "saving" | "success" | "error";
  * ignored. Reduced motion gets the same states without movement.
  */
 export function StateButton({
-  label, savingLabel = "جارٍ الحفظ…", doneLabel = "تم", icon, onPress, disabled, outline, danger, testID,
+  label, savingLabel = "جارٍ الحفظ…", doneLabel = "تم", icon, onPress, before, disabled, outline, danger, testID,
 }: {
   label: string;
   savingLabel?: string;
@@ -22,6 +22,8 @@ export function StateButton({
   icon?: string;
   /** Resolves when the server accepted; throws to show the failure state. */
   onPress: () => Promise<unknown>;
+  /** Asked first: false leaves the button as it is (a question opened instead). */
+  before?: () => boolean;
   disabled?: boolean;
   outline?: boolean;
   danger?: boolean;
@@ -45,7 +47,7 @@ export function StateButton({
   const fill = outline ? colors.card : danger ? colors.red : colors.action;
   const ink = outline ? (danger ? colors.red : colors.primary) : "#fff";
   const run = async () => {
-    if (flight.current || disabled) return;
+    if (flight.current || disabled || before?.() === false) return;
     if (reset.current) clearTimeout(reset.current);
     shake.setValue(0);
     flight.current = true;

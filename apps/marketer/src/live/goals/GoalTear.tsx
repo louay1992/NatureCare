@@ -10,7 +10,8 @@ import { useStableCallback } from "../stable";
 import { useWebBack } from "../web/history";
 import type { Init, PrizeCopy, PrizeHandlers } from "./tear/protocol";
 
-const Surface = React.lazy(() => import("./tear/GoalSurface"));
+// React.lazy retains rejected imports. Each opening and retry owns its own attempt.
+const createSurface = () => React.lazy(() => import("./tear/GoalSurface"));
 class SceneBoundary extends React.Component<{ children: React.ReactNode; failed: () => void }> {
   state = { failed: false };
   static getDerivedStateFromError() {
@@ -47,6 +48,12 @@ export function GoalTear(props: PrizeCopy & PrizeHandlers) {
   });
   useWebBack(true, close);
   const [status, setStatus] = useState<"loading" | "ready" | "failed">("loading");
+  const [Surface, setSurface] = useState(createSurface);
+  const retry = () => {
+    if (props.busy) return;
+    setSurface(createSurface);
+    setStatus("loading");
+  };
   const ready = useCallback(() => setStatus("ready"), []);
   const failed = useCallback(() => setStatus("failed"), []);
   useEffect(() => {
@@ -71,6 +78,7 @@ export function GoalTear(props: PrizeCopy & PrizeHandlers) {
             <Txt tone="onHero" accessibilityRole="alert">
               تعذّر عرض الجائزة. راجعي حالتها في «أهدافي».
             </Txt>
+            {!changed && <Button title="إعادة المحاولة" onPress={retry} disabled={props.busy} />}
             <Button title="العودة إلى أهدافي" onPress={close} disabled={props.busy} />
           </View>
         ) : (

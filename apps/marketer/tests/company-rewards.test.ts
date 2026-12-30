@@ -2,8 +2,8 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import type { Goal, GoalVoucher, Programme, Reward } from "../src/live/programme.ts";
 import {
-  companyNotice, currentCompanyGoals, giftAvailable, goalDescription, livePrize,
-  nextCompanyTick, prizeDeadline, tearable, voucherAvailable,
+  companyNotice, currentCompanyGoals, giftAvailable, giftUnavailableReason, showGoalGift, goalDescription, livePrize,
+  nextCompanyTick, otherVoucherOrder, prizeDeadline, tearable, voucherAvailable,
 } from "../src/live/goals/companyRewards.ts";
 import { companyPreview } from "../src/live/goals/goalViews.ts";
 
@@ -51,6 +51,24 @@ test("no receipt action for unavailable, already requested or ineligible gifts, 
   assert.equal(companyNotice(goal, voucher, now), undefined);
 });
 
+test("acknowledging a gift does not reserve a winner slot, hide its loss or allow a second request", () => {
+  const saved = { ...goal, max_winners: 1, prize_received_at: date(-1000) };
+  assert.equal(showGoalGift(goal, now), true);
+  assert.equal(giftUnavailableReason(saved, now), undefined);
+  const full = { ...saved, winner_available: false };
+  assert.equal(giftAvailable(full, now), false);
+  assert.equal(showGoalGift(full, now), true);
+  assert.match(giftUnavailableReason(full, now)!, /اكتمل عدد/);
+  assert.equal(showGoalGift({ ...full, prize_received_at: null }, now), false);
+  assert.equal(showGoalGift({ ...saved, claim_id: "claim" }, now), false);
+  assert.equal(showGoalGift({ ...saved, prize: null }, now), false);
+  const soldOut = { ...saved, prize: { ...reward, quantity: 0 } };
+  assert.equal(showGoalGift(soldOut, now), true);
+  assert.match(giftUnavailableReason(soldOut, now)!, /نفدت/);
+  assert.match(giftUnavailableReason({ ...saved, eligible: false }, now)!, /شروط/);
+  assert.match(giftUnavailableReason(saved, now + 15 * day)!, /انتهت/);
+});
+
 test("an issued voucher and a linked store prize retain independent receipts", () => {
   const paper = { goalId: goal.id, voucherId: voucher.id, received: false };
   const gift = { goalId: goal.id, rewardId: reward.id, received: false };
@@ -75,6 +93,19 @@ test("manual and older vouchers bypass the tear, used/expired/cancelled vouchers
   assert.equal(voucherAvailable({ ...voucher, state: "used" }, now), false);
   assert.equal(voucherAvailable({ ...voucher, status: "cancelled" }, now), false);
   assert.equal(voucherAvailable(voucher, now + day), false);
+});
+
+test("only a confirmed, different order on this percentage voucher can explain a failed attempt", () => {
+  const spent: GoalVoucher = { ...voucher, kind: "percent", state: "used", status: "used", order_id: "other" };
+  const check = (v: GoalVoucher) => otherVoucherOrder({ vouchers: [v] }, voucher.id, "requested");
+  assert.equal(check(spent), true);
+  assert.equal(check({ ...spent, id: "another" }), false);
+  assert.equal(check({ ...spent, state: "active" }), false);
+  assert.equal(check({ ...spent, order_id: "requested" }), false);
+  assert.equal(check({ ...spent, order_id: null }), false);
+  assert.equal(check({ ...spent, kind: "fixed" }), false);
+  assert.equal(otherVoucherOrder({}, voucher.id, "requested"), false);
+  assert.equal(otherVoucherOrder({ vouchers: [spent] }, voucher.id, null), false);
 });
 
 test("the card shows actual issued terms and masks cash, including bare Arabic figures in a label", () => {

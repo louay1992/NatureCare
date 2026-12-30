@@ -27,7 +27,8 @@
     "plugins": [
       "expo-font",
       "expo-asset",
-      "expo-image"
+      "expo-image",
+      "../../packages/diagnostics-native/gwp-asan.cjs"
     ],
     "experiments": {
       "tsconfigPaths": false

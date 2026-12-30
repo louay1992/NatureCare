@@ -97,9 +97,12 @@ export function GoalDeck({ items, layout, focus, onFocus, onLayoutChange, onOpen
     if (Platform.OS === "web") (node as unknown as HTMLElement).focus?.({ preventScroll: true });
     else AccessibilityInfo.sendAccessibilityEvent(node, "focus");
   }, [layout, returning]);
-  const open = (id: string) => {
+  // A direct receive/join can disable or remove its own button. Return to the
+  // same card or row as for Details, once the last sheet in the flow closes.
+  const open = (id: string, action?: () => void) => {
     setDetail({ id, visible: false });
-    onOpen(id);
+    if (action) action();
+    else onOpen(id);
   };
   if (!items.length) return null;
   const focused = items.find((item) => item.id === focus) ?? items[0];
@@ -121,7 +124,7 @@ export function GoalDeck({ items, layout, focus, onFocus, onLayoutChange, onOpen
           backdropFallback={null} renderBackdrop={() => null}
           renderOverlay={(item, active, guard) => active && item.claim ? (
             <View style={s.overlay} onLayout={(e) => setClaimHeight(e.nativeEvent.layout.height)}>
-              <GoalClaim claim={item.claim} onPress={() => guard(item.claim!.onPress)} />
+              <GoalClaim claim={item.claim} onPress={() => guard(() => open(item.id, item.claim!.onPress))} />
             </View>
           ) : null}
           renderCard={(item, { inner, active, pressed }) => (
@@ -181,7 +184,7 @@ export function GoalDeck({ items, layout, focus, onFocus, onLayoutChange, onOpen
                   </View>
                 </Card>
               </Pressable>
-              {item.claim && <GoalClaim claim={item.claim} onPress={item.claim.onPress} />}
+              {item.claim && <GoalClaim claim={item.claim} onPress={() => open(item.id, item.claim!.onPress)} />}
               </View>
             ))}
           </View>

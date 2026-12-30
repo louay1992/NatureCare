@@ -415,6 +415,8 @@ async function runChallengesReview({ page, shot, fixture }) {
   await has("صار إلكِ مكان معنا").waitFor();
   assert.equal(fixture.switches,1);
   assert.deepEqual(fixture.challenges.map(c=>c.joined),[false,true]);
+  // The switch button no longer exists. Keyboard navigation must resume at the new challenge.
+  await page.locator('[data-testid="team-goals-gallery-card"]:focus').filter({ hasText: "عشرون طلباً في أسبوع" }).waitFor({ timeout: 5000 });
 
   // 6. The target is reached: the orders are checked again and the shares paid at the next run, with no waiting time;
   //    nothing is paid yet.

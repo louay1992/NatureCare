@@ -117,6 +117,29 @@ test('Company goals: accepting a prize and using it are separate operations', as
     assert.ok(card(await read('sup'),id(220)).prize_received_at);
   });
 
+  await t.test('Two receipts do not reserve the last gift. The other seller sees why it cannot be claimed',async()=>{
+    const reward=id(224), key=id(225);
+    await c.raw(`insert into marketer_rewards(id,name,kind,points,quantity,cash,active)
+      values($1,'هدية الفريق','gift',99,5,0,true)`,[reward]);
+    await goal(key,null,reward,1);
+    const opened=card(await receive('m',key,null,reward),key);
+    const other=card(await receive('sup',key,null,reward),key);
+    assert.ok(opened.prize_received_at && other.prize_received_at);
+    assert.equal(other.prize.quantity,5);
+    assert.equal(other.winner_available,true);
+    const recipient={name:'هدى المشرفة',phone:'0933111111',address:'المزة شارع المدارس',expected_revision:other.prize.revision};
+    const claim=(role,n)=>c.call(role,'select marketer_claim_goal($1,$2,$3)',[id(n),key,recipient]);
+    assert.equal(card(await claim('sup',303),key).claim_id,id(303));
+    await assert.rejects(claim('m',304),/اكتمل عدد الفائزات/);
+    const blocked=card(await read('m'),key);
+    assert.equal(blocked.prize_received_at,opened.prize_received_at);
+    assert.equal(blocked.claim_id,null);
+    assert.equal(blocked.winner_available,false);
+    assert.equal(blocked.prize.available_now,true);
+    assert.equal(blocked.prize.quantity,4);
+    assert.equal(await c.count('select count(*) n from naturecare_private.marketer_club_goal_awards where goal_id=$1',[key]),1);
+  });
+
   await t.test('A valid old goal voucher survives 100 newer offers; manual offers never enter this path',async()=>{
     const old = find(initial,percent);
     await c.raw(`insert into naturecare_private.marketer_goal_vouchers(code,member_id,title,kind,value,expires_at,source,reason)

@@ -308,6 +308,18 @@ export const PlusPortal = React.forwardRef<PortalHandle, PlusPortalProps>(functi
   const tossPlan = useRef<TossPlan | null>(null);
   const [tossing, setTossing] = React.useState(false);
   const [held, setHeld] = React.useState(false);
+  /** It is on its way to its place on another screen, by itself: it flies over that screen's rows, and a press there is
+   * theirs, never the flower's. */
+  const seatedOn = props.seated ? props.dock?.page : undefined;
+  const [seenOn, setSeenOn] = React.useState(seatedOn);
+  const [flying, setFlying] = React.useState(false);
+  // Every move starts a new flight, a quick return to the screen it has just left too.
+  if (seenOn !== seatedOn) { setSeenOn(seatedOn); setFlying(true); }
+  const travelling = flying && !reduced && !!seatedOn && seatedOn !== "home";
+  useEffect(() => {
+    const timer = setTimeout(() => setFlying(false), 280);
+    return () => clearTimeout(timer);
+  }, [seatedOn]);
   const onMoving = props.onMoving;
   useEffect(() => {
     if (!onMoving) return;
@@ -765,7 +777,10 @@ export const PlusPortal = React.forwardRef<PortalHandle, PlusPortalProps>(functi
       return;
     }
     if (phase.current === "scene") { restScene(false); schedule(false); }
-    goHome(reduced || (props.seated && props.dock?.page === "home") ? 0 : 260);
+    // On home it moves with the page under it: the word is placed with it, or the flower passes the word in one frame and
+    // holds it below, over «بلاس».
+    if (props.seated && props.dock?.page === "home") { placeNow(); return; }
+    goHome(reduced ? 0 : 260);
   }, [props.dock, props.seated, spot.fx, spot.fy, bounds?.minX, bounds?.maxX, bounds?.minY, bounds?.maxY, props.reserved]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // A layout effect: the mask set for a flight (and cleared at its landing) reaches the mark before the frame that shows
@@ -1142,7 +1157,10 @@ export const PlusPortal = React.forwardRef<PortalHandle, PlusPortalProps>(functi
   const onLeft = at.x < area.width / 2;
   const hidden = visibility === "hidden" || masked || !!props.blocked;
   const farEdge = Math.max(space.sm, props.besideInset ?? 0);
-  const besideBox = props.dock && at.y<78 ? {top:67,left:10,right:Math.max(10,Math.min(151,area.width-162)),height:48} : onLeft ? { left: at.x + LOGO / 2 + space.sm, right: farEdge } : { right: area.width - at.x + LOGO / 2 + space.sm, left: farEdge };
+  // On the Jasmine home the flower stands in the row of shortcuts: a message beside it would cover them, so it goes under
+  // the row while there is room.
+  const under = props.dock?.page === "home" && props.seated && at.y + LOGO / 2 + 78 < area.height;
+  const besideBox = under ? {top:at.y+LOGO/2+26,left:10,right:10,height:48} : props.dock && at.y<78 ? {top:67,left:10,right:Math.max(10,Math.min(151,area.width-162)),height:48} : onLeft ? { left: at.x + LOGO / 2 + space.sm, right: farEdge } : { right: area.width - at.x + LOGO / 2 + space.sm, left: farEdge };
 
   return (
     // Layout-only on purpose: React Native flattens it, so no screen-sized native view ever sits over the content and takes
@@ -1170,7 +1188,7 @@ export const PlusPortal = React.forwardRef<PortalHandle, PlusPortalProps>(functi
         style={[styles.word, wordStyle]}>
         <PlusWord cap={WORD_CAP} bend={1} radius={WORD_ARC} halo={c.surface} relief={relief.word} />
       </Animated.View>
-      <Animated.View testID="portal-logo" collapsable={false} pointerEvents={hidden ? "none" : "auto"}
+      <Animated.View testID="portal-logo" collapsable={false} pointerEvents={hidden || travelling ? "none" : "auto"}
         importantForAccessibility={hidden ? "no-hide-descendants" : "auto"} accessibilityElementsHidden={hidden}
         accessible accessibilityRole="button" accessibilityLabel="NatureCare Plus — المكافآت والنمو"
         accessibilityHint="يفتح مساحة المكافآت. اضغطي مطوّلاً ثم اسحبي لتغيير مكانها."
@@ -1182,7 +1200,7 @@ export const PlusPortal = React.forwardRef<PortalHandle, PlusPortalProps>(functi
           if (name === "moveRight") props.onMoveBy("right");
           if (name === "reset") props.onMoveBy("reset");
         }}
-        onStartShouldSetResponder={() => !hidden}
+        onStartShouldSetResponder={() => !hidden && !travelling}
         onResponderGrant={onGrant} onResponderMove={onMove} onResponderRelease={onRelease}
         onResponderTerminationRequest={() => phase.current === "pressed" || phase.current === "rest"}
         onResponderTerminate={onTerminate}

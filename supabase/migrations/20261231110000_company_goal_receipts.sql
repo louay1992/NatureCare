@@ -1,8 +1,6 @@
 -- Accept a company prize without spending its voucher, charging points,
 -- placing a delivery request or reserving additional stock / winner slots.
 -- The old redemption and fulfilment RPCs remain authoritative for use.
-begin;
-set local lock_timeout = '5s';
 
 -- goal_voucher_public already projects this row for either seller, without
 -- private owner columns. NULL denotes an unopened voucher on a capable server.
@@ -157,4 +155,3 @@ end $$;
 revoke all on function public.marketer_receive_goal_prize(uuid,uuid,uuid) from public,anon,authenticated,service_role;
 grant execute on function public.marketer_receive_goal_prize(uuid,uuid,uuid) to authenticated;
 notify pgrst,'reload schema';
-commit;

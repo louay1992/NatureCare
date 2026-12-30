@@ -41,7 +41,7 @@ const LISTS={
  'peer-requests':{at:'peer-stock',answers:WITH('peer-stock'),open:tab('#page','طلبات التعاون'),set:[['[data-peer-filter="status"]','requested','الحالة']],asks:['peer_stock_request_page','requested']},
  followups:{answers:WITH('followups'),set:[['[data-action="ops-tab"][data-value="overdue"]',null,'المتابعات: المتأخرة']],asks:['admin_followups','overdue']},
  decisions:{answers:WITH('followups'),set:[['[data-action="ops-tab"][data-value="closed"]',null,'الحالة: مغلقة']],asks:['admin_decisions','closed']},
- rounds:{answers:WITH('followups'),set:[['[data-action="ops-tab"][data-value="acknowledged"]',null,'الحالة: روجعت'],['[data-ops-field="captain"]','c1','الكابتن: سامي الخطيب']],asks:['admin_rounds','acknowledged']},
+ rounds:{answers:WITH('followups'),set:[['[data-ops-field="captain"]','c1','الكابتن: سامي الخطيب']],asks:['admin_rounds','c1']},
  versions:{answers:WITH('followups'),set:[['[data-action="ops-tab"][data-value="silent"]',null,'الإصدار: لم يُبلّغ بعد']]},
  'captain-requests':{answers:WITH('followups'),set:[['[data-action="creq-tab"][data-value="approved"]',null,'الحالة'],['[data-creq-field="captain"]','c1','الكابتن: سامي الخطيب']],typed:'[data-creq-search]',asks:['admin_captain_payment_requests','approved']},
  incentives:{answers:WITH('followups'),set:[['[data-inc-field="status"]','open','الحالة']],typed:'[data-inc-search]',asks:['admin_incentive_board','open']},

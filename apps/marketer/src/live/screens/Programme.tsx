@@ -79,7 +79,7 @@ import { SteadyWhilePressed, usePressHeld } from "../SteadyWhilePressed";
 import { nearestStep, plusVisitKey, readVisit, sinceVisit, type NearestStep, type VisitEvent } from "../plus/summary";
 import { InvestIntro } from "../plus/Intros";
 import { GoalGifts, GoalPrizeFlow } from "../goals/GoalPrizeFlow";
-import { giftAvailable, nextCompanyTick, tearable, voucherAvailable, type PrizeTarget } from "../goals/companyRewards";
+import { giftAvailable, nextCompanyTick, otherVoucherOrder, showGoalGift, tearable, voucherAvailable, type PrizeTarget } from "../goals/companyRewards";
 import { CompanyGoals } from "../goals/CompanyGoals";
 import { GoalsHome, forgetGoalsBrowse } from "../goals/GoalsHome";
 import { MyGoals } from "../goals/MyGoals";
@@ -705,6 +705,21 @@ export function ProgrammeScreen({
       if (!verify && e instanceof ServerError && e.definitive) {
         await vault.remove(key).catch(() => {});
         if (mounted.current) setPending(undefined);
+        // The last place may have gone while she entered her address. Only close
+        // a rejected gift form when a fresh read confirms it is no longer actionable.
+        if (claim.goal && mounted.current) {
+          const checked = await rpc<Programme>("marketer_programme").catch(() => null);
+          if (!mounted.current) return;
+          const current = checked?.goals.find((g) => g.id === claim.goal);
+          if (checked && (!giftAvailable(current, Date.now()) || current?.prize?.id !== claim.reward)) {
+            setData(checked);
+            setOffer(undefined);
+            setGoalOffer(undefined);
+            notify(false);
+            toast.show({ title: "تعذّر طلب الهدية", message: e.message, meaning: "problem" });
+            return;
+          }
+        }
       }
       // The sheet stays open with the recipient draft and the message beside the action; the button retries.
       if (mounted.current) { setError((e as Error).message); notify(false); }
@@ -719,7 +734,11 @@ export function ProgrammeScreen({
   }
   // One owner-scoped lock shared with every other programme mutation. A missing reply
   // triggers a read, never a second spend. Only that voucher or gift's receipt counts.
-  async function writeGoalPrize(run: () => Promise<Programme>, confirm: (next: Programme) => boolean) {
+  async function writeGoalPrize(
+    run: () => Promise<Programme>,
+    confirm: (next: Programme) => boolean,
+    mismatch?: (next: Programme) => string | undefined,
+  ): Promise<Programme | false> {
     if (running.current || !mounted.current) return false;
     if (!data || stale || loading) throw Error("حدّثي قسائمكِ للتحقّق من حالتها قبل المتابعة.");
     running.current = true;
@@ -736,9 +755,14 @@ export function ProgrammeScreen({
         next = checked;
       }
       if (!mounted.current) return false;
-      if (!next || !confirm(next)) throw Error("لم نتأكّد من نتيجة العملية. حدّثي قسائمكِ وراجعي حالتها.");
+      if (!next || !confirm(next)) {
+        // Another device can spend a voucher on a different order. Show its current
+        // status immediately, without announcing a credit for this attempt.
+        if (next) setData(next);
+        throw Error((next && mismatch?.(next)) || "لم نتأكّد من نتيجة العملية. حدّثي قسائمكِ وراجعي حالتها.");
+      }
       accept(next);
-      return true;
+      return next;
     } finally {
       running.current = false;
       if (mounted.current) { setBusy(false); setLoading(false); }
@@ -753,14 +777,14 @@ export function ProgrammeScreen({
     const used = voucher;
     setVoucherError("");
     try {
-      let amount: number | undefined;
-      const confirmed = await writeGoalPrize(() => redeemGoalVoucher(used.id, order), (next) => {
-        const done = next.vouchers?.find((v) => v.id === used.id && v.state === "used");
-        if (!done || (done.order_id ?? null) !== order) return false;
-        if (done.amount != null && Number.isFinite(Number(done.amount))) amount = Number(done.amount);
-        return true;
-      });
+      const confirmed = await writeGoalPrize(
+        () => redeemGoalVoucher(used.id, order),
+        (next) => !!next.vouchers?.some((v) => v.id === used.id && v.state === "used" && (v.order_id ?? null) === order),
+        (next) => otherVoucherOrder(next, used.id, order) ? "استُخدمت هذه القسيمة لطلب آخر. لم تُضف قيمة جديدة للطلب المحدّد." : undefined,
+      );
       if (!confirmed || !mounted.current) return;
+      const credit = confirmed.vouchers?.find((v) => v.id === used.id)?.amount;
+      const amount = credit != null && Number.isFinite(Number(credit)) ? Number(credit) : undefined;
       setVoucher(undefined);
       notify(true);
       toast.show({ title: "أُضيفت قيمة القسيمة إلى رصيدك", message: hidden || amount === undefined ? used.code : `${formatMoney(amount)} · ${used.code}`, meaning: "done" });
@@ -786,7 +810,7 @@ export function ProgrammeScreen({
     else setPrize({ goalId: goal.id, rewardId: goal.prize.id, received: !!goal.prize_received_at });
   };
   const showVoucherSheet = useCallback((v: GoalVoucher) => { setPrize(undefined); setVoucherError(""); setVoucher(v); }, []);
-  const availableGifts = data?.goals.filter((g) => giftAvailable(g, now)) ?? [];
+  const visibleGifts = data?.goals.filter((g) => showGoalGift(g, now)) ?? [];
   // Stable callbacks for the memoised cards and rows: they read the latest handlers through a ref updated after render.
   const handlers = useRef({ review, preference, favourites, claims: data?.claims ?? [] });
   useEffect(() => { handlers.current = { review, preference, favourites, claims: data?.claims ?? [] }; });
@@ -931,7 +955,7 @@ export function ProgrammeScreen({
                 rewardsLayout={rewardsLayout ?? "cards"} onRewardsLayout={(next) => onRewardsLayout?.(next)} rewardFocus={shownFocus} onRewardFocus={setRewardFocus}
                 viewport={rewardsViewport} scrollBy={scrollPageBy}
                 historyFilter={historyFilter} setHistoryFilter={setHistoryFilter} offers={offers} favourites={favourites} days={days}
-                goalGifts={availableGifts.length ? <GoalGifts goals={availableGifts} hidden={hidden} disabled={busy || !!pending || loading || stale || !!error} onClaim={claimGoal} /> : null}
+                goalGifts={visibleGifts.length ? <GoalGifts goals={visibleGifts} now={now} hidden={hidden} disabled={busy || !!pending || loading || stale || !!error} onClaim={claimGoal} /> : null}
                 fresh={fresh} arrived={arrived} onReview={onReview} onFavourite={onFavourite} onClaim={onClaim} onUseVoucher={onUseVoucher} onArrived={onArrived}
                 onLevel={() => choose("rewards", "level")} onClearTarget={() => void preference("target", null)}
                 onSectionsLayout={(y) => { layout.current.sections = y; }}
@@ -957,7 +981,7 @@ export function ProgrammeScreen({
                 ? <SupervisorChallenges owner={owner} hidden={hidden} refreshKey={goalsTick} browse={browse}
                     walletLock={walletLock} requireVerification={requireVerification} onFundsChanged={onChange} />
                 : <TeamChallenges owner={owner} hidden={hidden} now={now} refreshKey={goalsTick} quiet={quiet} browse={browse} />;
-              return <CompanyGoals onVoucher={onUseVoucher} data={data} now={now} hidden={hidden} stale={stale} loading={loading} error={error}
+              return <CompanyGoals prizeOpen={!!prize || !!voucher || (!!offer && !!goalOffer)} onVoucher={onUseVoucher} data={data} now={now} hidden={hidden} stale={stale} loading={loading} error={error}
                 busy={busy || !!pending} browse={browse} requested={id}
                 onRetry={() => void refresh()} onClaim={claimGoal} onTrack={() => go("rewards", "claims")} onVouchers={() => go("rewards", "vouchers")} />;
             }} />}

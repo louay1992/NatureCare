@@ -18,7 +18,23 @@ export const homeTaskLabels = { pricing: "تسعير إضافات الكابتن
 export type HomeTaskKind = keyof typeof homeTaskLabels;
 export const homeTaskKinds = Object.keys(homeTaskLabels) as HomeTaskKind[];
 
+/** «حركة البطاقات والعدّاد» of the Jasmine home, chosen on the home itself and kept with the account's preferences. */
+export const homeTransitions = ["leaf", "slide", "dissolve", "original"] as const;
+export const homeRolls = ["default", "brisk", "meter", "polished", "still"] as const;
+export type HomeMotion = { transition: (typeof homeTransitions)[number]; roll: (typeof homeRolls)[number]; drum: boolean };
+export function readHomeMotion(input?: Partial<HomeMotion> | null): HomeMotion {
+  return {
+    transition: homeTransitions.find((key) => key === input?.transition) ?? "leaf",
+    roll: homeRolls.find((key) => key === input?.roll) ?? "polished",
+    drum: input?.drum !== false,
+  };
+}
+/** Whether the saved cards' density is her own choice. Every save used to write the default «compact» with it, so only
+ *  «detailed» proves a choice when the save does not say. */
+export const densityWasChosen = (chosen: boolean | undefined, density: string | undefined) => chosen ?? density === "detailed";
+
 export type StorefrontOptions = {
+  homeMotion: HomeMotion;
   liveTracking: boolean;
   trackingProfit: boolean;
   trackingNotes: boolean;
@@ -47,6 +63,7 @@ export type StorefrontOptions = {
 
 export function readStorefrontOptions(input?: Partial<StorefrontOptions>): StorefrontOptions {
   return {
+    homeMotion: readHomeMotion(input?.homeMotion),
     liveTracking: input?.liveTracking !== false,
     trackingProfit: input?.trackingProfit === true,
     trackingNotes: input?.trackingNotes === true,

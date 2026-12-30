@@ -38,8 +38,30 @@ export function giftAvailable(goal: Goal | undefined, now: number) {
     (!reward.ends_at || Date.parse(reward.ends_at) > now) && goalClaimAction(goal, now) === "claim";
 }
 
+/** A receipt records acknowledgement, not a reservation. Keep it visible when another
+ * seller takes the last slot. After a successful request the claim history takes over. */
+export function showGoalGift(goal: Goal, now: number) {
+  return giftAvailable(goal, now) || (!!goal.prize_received_at && !!goal.prize && !goal.claim_id);
+}
+
+export function giftUnavailableReason(goal: Goal, now: number) {
+  if (giftAvailable(goal, now)) return;
+  if (goal.winner_available === false) return "اكتمل عدد الفائزات قبل تأكيد طلب هديتكِ.";
+  if (prizeDeadline(goal) <= now) return "انتهت مهلة طلب الهدية.";
+  if (goal.prize && goal.prize.quantity <= 0) return "نفدت الكمية المتاحة من هذه الهدية.";
+  if (goal.eligible === false || goal.prize?.eligible === false || goal.progress < goal.target)
+    return "لم تعد شروط استحقاق الهدية مكتملة.";
+  return "الهدية غير متاحة للطلب حالياً.";
+}
+
 export function voucherAvailable(voucher: GoalVoucher | undefined, now: number) {
   return !!voucher && voucher.state === "active" && usableStatus(voucherStatus(voucher, now));
+}
+
+/** A missing order or an unconfirmed state is not evidence that a different order was credited. */
+export function otherVoucherOrder(data: Pick<Programme, "vouchers">, id: string, order: string | null) {
+  const receipt = data.vouchers?.find((v) => v.id === id);
+  return !!order && receipt?.kind === "percent" && receipt.state === "used" && !!receipt.order_id && receipt.order_id !== order;
 }
 
 /** A null receipt is an explicit server capability. Older responses omit the field. */

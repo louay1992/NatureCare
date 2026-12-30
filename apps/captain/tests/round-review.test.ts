@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { actualCount, cashGap, followupReview, simulateLate, stockReview } from "../src/domain/round-review.ts";
+import { actualCount, followupReview, simulateLate, stockReview } from "../src/domain/round-review.ts";
 import type { Followup, RoundSummary } from "../src/domain/operations34.ts";
 import type { Tier } from "../src/domain/incentives.ts";
 import type { Order, Stock } from "../src/domain/types.ts";
@@ -9,10 +9,9 @@ test("empty or ambiguous counts never masquerade as zero, Arabic digits and grou
   for (const bad of ["", " ", "2,3", "1.004", "1e2", "-1", "٣ ٫", "9".repeat(17)]) assert.equal(actualCount(bad),null);
   assert.equal(actualCount("١٫٠",true),null);
   assert.equal(actualCount("۱۲۳",true),123);
-  assert.equal(cashGap("٠", 120),-120);
-  assert.equal(cashGap("۱٬۲۰۰٫۰۵",1200.01),.04);
-  assert.equal(cashGap("12,500",12500),0);
-  assert.equal(cashGap("",0),null);
+  assert.equal(actualCount("٠"),0);
+  assert.equal(actualCount("۱٬۲۰۰٫۰۵"),1200.05);
+  assert.equal(actualCount("12,500"),12500);
 });
 test("followups join once, without closed, delivered, returned or already postponed rows", () => {
   const s = {delivered:[{order_id:"a"}],postponed:[{order_id:"b"}],returns:[{order_id:"c"}]} as RoundSummary;

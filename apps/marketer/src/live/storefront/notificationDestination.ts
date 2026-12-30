@@ -1,8 +1,11 @@
+import type { TicketRef } from "../plus/unified/ticket.ts";
+
 export type NotificationDestination = { kind: "order" | "pickup"; id: string } | { kind: "activity" }
   /** An investment push (investment migration: `/marketer.html?invest=1`): the investment hub, behind the wallet lock. */
   | { kind: "invest" }
   | { kind: "team-follow"; notice: string; binding: string }
   | { kind: "company-goal"; id: string }
+  | ({ kind: "plus-ticket" } & TicketRef)
   /** A new club tier. The push link keeps the server's word (`club=goals`); the app opens «مكافآتي» › «مستواي» and
    * celebrates `celebrate` (a tier id) unless this phone already did. */
   | { kind: "club"; tab: "goals"; celebrate?: number }
@@ -26,6 +29,12 @@ export function notificationDestination(value: unknown, supervisorWebBinding?: s
     if (!["/marketer", "/marketer.html"].includes(url.pathname)) return null;
     // Android has a separate intent listener. The shared web app passes a
     // supervisor binding only for a scoped notification, never a plain link.
+    if (url.searchParams.has("plus_ticket") || url.searchParams.has("plus_campaign")) {
+      const id = url.searchParams.get("plus_campaign"), uid = url.searchParams.get("plus_ticket");
+      return id && uid && uuid.test(id) && uuid.test(uid) && value.startsWith("/marketer") && !url.hash &&
+        url.searchParams.get("notification") === "1" && [...url.searchParams.keys()].length === 3
+        ? { kind: "plus-ticket", id: id.toLowerCase(), uid: uid.toLowerCase() } : null;
+    }
     const notice = url.searchParams.get("team_notice");
     if (notice !== null) {
       return supervisorWebBinding && uuid.test(supervisorWebBinding) && uuid.test(notice) &&

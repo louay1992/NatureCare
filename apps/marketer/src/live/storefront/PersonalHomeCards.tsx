@@ -1,15 +1,17 @@
 // «تخصيص بطاقات الرئيسية»: which panels take turns on the home's stage, in which order, the monthly goal, and whether
 // a panel with something happening now («الأهم أولاً») moves ahead of the rest. Nothing is saved before she reviews
 // the changes (DraftSheet). The panels themselves are drawn by StagePanels on the stage (HomeStage).
-import React, { useMemo } from "react";
-import { draftProblem, useDraft } from "@naturecare/ui";
+// The choices open only once her saved ones are read: until then the sheet shows their places, or why they could not be
+// read, so the default order is never saved over hers.
+import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { draftProblem, SkeletonBlock, SkeletonRegion, useDraft } from "@naturecare/ui";
 import { StyleSheet, View } from "react-native";
 import {
   ArrowDown, ArrowUp, Award, ChartNoAxesColumnIncreasing, ClipboardList, Crown, Gift, Megaphone, PartyPopper, ReceiptText, Repeat2,
   Sparkles, Tag, Target, TrendingUp, Truck, Wallet, Zap, type LucideIcon,
 } from "lucide-react-native";
 import Animated, { LinearTransition, ReduceMotion } from "react-native-reanimated";
-import { Button, Field, Txt } from "../../design/kit";
+import { Banner, Button, Field, Txt } from "../../design/kit";
 import { FlexSwitch as Switch } from "../../design/FlexSwitch";
 import { font, space, touch } from "../../design/tokens";
 import { usePalette, themedStyles } from "../../design/Theme";
@@ -28,14 +30,21 @@ export const homeCardIcons: Record<PersonalCard, LucideIcon> = {
   campaigns: Megaphone, deals: Tag, pickup: ReceiptText, bestseller: Crown, repeat: Repeat2, occasion: PartyPopper, invest: TrendingUp, arrivals: Sparkles,
 };
 
-export function HomeCardSettings({ current, close, onSaved }: {
+export type SavedCardsRead = "loading" | "ready" | "failed";
+
+export function HomeCardSettings({ current, read, reload, close, onSaved }: {
   current: HomeLayout;
+  /** Where the read of her saved panels stands; `current` is hers only once it is ready. */
+  read: SavedCardsRead;
+  reload: () => void;
   close: () => void;
   onSaved: (value: HomeLayout) => void;
 }) {
   const color = usePalette();
   const styles = useStyles();
-  const applied = useMemo<HomeCardsDraft>(() => ({ cards: current.cards, goal: current.goal?.toString() ?? "", smart: current.smart }), [current]);
+  const ready = read === "ready";
+  // A new object once they are read, even when what she saved is the default order.
+  const applied = useMemo<HomeCardsDraft>(() => ({ cards: current.cards, goal: current.goal?.toString() ?? "", smart: ready ? current.smart : true }), [current, ready]);
   const layout = useDraft(applied, homeCardFields, {
     fallbackError: "تعذّر حفظ بطاقاتك. تحقّقي من الاتصال وحاولي من جديد.",
     save: async ({ cards, goal, smart }) => {
@@ -48,8 +57,20 @@ export function HomeCardSettings({ current, close, onSaved }: {
       onSaved(next);
     },
   });
-  const { draft, busy } = layout;
+  const { draft, busy, discard } = layout;
   const cards = draft.cards;
+  // The draft starts from her saved panels in the same paint they open in, so what arrives never counts as a change:
+  // `unread` is the draft the sheet opened with before they were known, and the choices never show it.
+  const [unread] = useState(ready ? null : draft);
+  const open = ready && draft !== unread;
+  useLayoutEffect(() => { if (ready && draft === unread) discard(); }, [ready, draft, unread, discard]);
+  // Opened after a read that failed: read again at once instead of showing her an old failure.
+  const failedBefore = useRef(read === "failed");
+  useEffect(() => {
+    if (!failedBefore.current) return;
+    failedBefore.current = false;
+    reload();
+  }, [reload]);
   // «متحرّك وتفاعلي»: a mark of her cards in her order, lifting the slots that really change (and back on discard).
   const animatedIcons = useIconStyle() === "animated";
   const ordered = [...cards, ...personalCards.filter((card) => !cards.includes(card))];
@@ -62,6 +83,9 @@ export function HomeCardSettings({ current, close, onSaved }: {
   return (
     <DraftSheet title="تخصيص بطاقات الرئيسية" draft={layout} onClose={close} applyTitle="حفظ ترتيب البطاقات"
       idle="اختاري البطاقات ورتّبيها؛ لا يُحفظ شيء قبل مراجعة التغييرات."
+      waiting={open ? undefined : read === "failed"
+        ? <Banner tone="warning" message="تعذّر تحميل بطاقاتك المحفوظة. تحقّقي من الاتصال وأعيدي المحاولة." action={{ title: "إعادة المحاولة", onPress: reload }} />
+        : <SavedCardsTemplate />}
       visual={animatedIcons ? (change, side) => change.key === "cards" || change.key === "order"
         ? <CardSlotsMark chosen={side === "before" ? applied.cards : cards} all={personalCards} size={26} color={color.brand} testID={`brand-card-slots-${side}`} /> : null : undefined}>
       {animatedIcons ? <View style={styles.intro}>
@@ -107,7 +131,27 @@ export function HomeCardSettings({ current, close, onSaved }: {
   );
 }
 
+/** The sheet's rows while her saved panels are read: a switch, a name and its line, at the height of the real rows. */
+function SavedCardsTemplate() {
+  const styles = useStyles();
+  return (
+    <SkeletonRegion label="جارٍ تحميل بطاقاتك">
+      {personalCards.map((key) => (
+        <View key={key} style={styles.setting}>
+          <SkeletonBlock width={58} height={34} radius={17} />
+          <View style={[styles.flex, styles.lines]}>
+            <SkeletonBlock width="45%" height={14} />
+            <SkeletonBlock width="75%" height={11} />
+          </View>
+          <View style={styles.iconSlot}><SkeletonBlock width={19} height={19} radius={6} /></View>
+        </View>
+      ))}
+    </SkeletonRegion>
+  );
+}
+
 const useStyles = themedStyles((color) => StyleSheet.create({
+  lines: { gap: space.xs, alignItems: "flex-end" },
   setting: { ...rtlRow, minHeight: touch + 12, gap: space.sm, borderBottomWidth: 1, borderColor: color.line, paddingVertical: space.xs },
   smart: { backgroundColor: color.brandSoft, borderRadius: 16, borderBottomWidth: 0, paddingHorizontal: space.sm, marginBottom: space.xs },
   title: { fontFamily: font.bold },

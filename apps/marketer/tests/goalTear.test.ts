@@ -24,14 +24,13 @@ function fixture(received = false) {
     failed: () => calls.push("failed"),
     current: () => ({
       busy: false,
-      error: "error",
       onReceive: async () => {
         calls.push("receive");
-        return ok;
+        return ok ? { ok: true } : { ok: false, error: "رفض" };
       },
       onUse: async () => {
         calls.push("use");
-        return ok;
+        return ok ? { ok: true, result: "أُضيف 25,000 ل.س" } : { ok: false, error: "رفض" };
       },
       onSave: () => calls.push("save"),
       onReceipt: () => calls.push("receipt"),
@@ -75,4 +74,16 @@ test("save, reopen without a new tear, and ignore late answers after unmount", a
 test("accept only a local goal surface, including the Android opaque origin", () => {
   for (const url of ["", "about:blank", "null", undefined]) assert.ok(isPrizeDocument(url));
   for (const url of ["https://example.com", "about:blank.example", "file:///local"]) assert.equal(isPrizeDocument(url), false);
+});
+
+test("a reply carries the operation's own amount or error without another render", async () => {
+  const p = fixture(true);
+  await p.handle("ready");
+  await p.handle("use");
+  p.confirm();
+  await p.handle("use");
+  assert.deepEqual(p.replies, [
+    { type: "result", ok: false, error: "رفض" },
+    { type: "result", ok: true, result: "أُضيف 25,000 ل.س" },
+  ]);
 });

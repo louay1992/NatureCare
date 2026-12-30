@@ -41,6 +41,11 @@ permissions:
 concurrency:
   group: marketer-check-${{ github.ref }}
   cancel-in-progress: true
+# A silent download of the repository is cut off after a minute; actions/checkout then tries again (three times in all).
+env:
+  GIT_HTTP_LOW_SPEED_LIMIT: '1000'
+  GIT_HTTP_LOW_SPEED_TIME: '60'
+
 jobs:
   # A push that changes none of the files this check reads (its paths filter above, plus the CI files) since it last
   # passed on the pull request does not run it again (owner's decision, 6 December 2026; scripts/ci/check-gate.cjs).
@@ -282,6 +287,17 @@ jobs:
               # Team challenges (invitation and countdown, joining, shared track and estimated share, results and receipt, the supervisor from draft to announcement)
               REVIEW_CHALLENGES=1 VIEWPORT_WIDTH=390 VIEWPORT_HEIGHT=844 node tests/e2e/web-journey.cjs dist out/shots/review-challenges
               REVIEW_CHALLENGES=1 DESIGN_THEME=night DESIGN_TEXT_SIZE=larger REDUCED_MOTION=1 VIEWPORT_WIDTH=360 VIEWPORT_HEIGHT=640 node tests/e2e/web-journey.cjs dist out/shots/review-challenges-night
+          - group: goal-prizes
+            title: 'Goal prize loading, rejected receipts, redemption and gift availability on short screens'
+            runs: |
+              REVIEW_GOAL_PRIZES=1 VIEWPORT_WIDTH=390 VIEWPORT_HEIGHT=844 node tests/e2e/web-journey.cjs dist out/shots/goal-prizes
+              REVIEW_GOAL_PRIZES=1 DESIGN_THEME=night REDUCED_MOTION=1 VIEWPORT_WIDTH=360 VIEWPORT_HEIGHT=640 node tests/e2e/web-journey.cjs dist out/shots/goal-prizes-night
+          - group: jasmine
+            title: 'The Jasmine look: home, orders, account, the original look and back'
+            runs: |
+              REVIEW_JASMINE=1 VIEWPORT_WIDTH=390 VIEWPORT_HEIGHT=844 node tests/e2e/web-journey.cjs dist out/shots/jasmine
+              REVIEW_JASMINE=1 DESIGN_THEME="وردي وسماوي" DESIGN_TEXT_SIZE=larger REDUCED_MOTION=1 VIEWPORT_WIDTH=320 VIEWPORT_HEIGHT=690 node tests/e2e/web-journey.cjs dist out/shots/jasmine-320
+              REVIEW_JASMINE=1 VIEWPORT_WIDTH=740 VIEWPORT_HEIGHT=410 node tests/e2e/web-journey.cjs dist out/shots/jasmine-landscape
           - group: icons
             title: 'Icon style and icon style on the account'
             runs: |

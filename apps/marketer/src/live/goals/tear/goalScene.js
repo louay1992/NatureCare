@@ -147,7 +147,7 @@ const markup = `<style>*{box-sizing:border-box}button,select,summary{font:inheri
 #phone .delivery i svg{width:28px;height:28px}
 #phone .plus{font-family:WordGoal,Georgia,serif;font-weight:700;direction:ltr}
 #phone em{font-style:normal}
-#phone .actions button{min-height:51px;line-height:1.55;font-size:15px}
+#phone .actions button{min-height:58px;line-height:1.55;font-size:15px}
 #phone .actions button:first-child{border:1px solid #ffdf894d;background:#f8cd6514}
 #phone .actions button:last-child{min-width:76px}
 #phone #fine{font-size:13px;font-weight:700;color:#fce5a4}
@@ -173,7 +173,8 @@ const markup = `<style>*{box-sizing:border-box}button,select,summary{font:inheri
 @keyframes rise{from{transform:translateY(12px);opacity:0}}
 #phone.reduced *,#phone.reduced *::after,#phone.reduced *::before{animation:none!important;transition:none!important}
 @media(min-width:520px){#phone{border-radius:28px;height:min(calc(100dvh - 26px),920px)}}
-@media(max-height:600px){#phone{overflow-y:auto}#stage{top:56px;transform:translateX(-50%) scale(var(--sx));transform-origin:top center}#toolbar{position:absolute}#phone:after{display:block;content:'';height:calc(58px + 720px * var(--sx))}}
+#goalScroll{position:absolute;inset:0;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain}
+#stageClip{position:relative;overflow:hidden;height:100%;min-height:calc(58px + 720px * var(--sx))}
 #party{position:absolute;inset:0;pointer-events:none;z-index:10;width:100%;height:100%}
 #after{top:496px;left:22px;right:22px;gap:7px;z-index:14}
 #choices,#complete{width:100%;display:flex;flex-direction:column;align-items:center;gap:6px}
@@ -190,17 +191,22 @@ const markup = `<style>*{box-sizing:border-box}button,select,summary{font:inheri
 .primary.received{background:#e2f1e2;cursor:default;color:#0b4b2f;opacity:1;box-shadow:inset 0 0 0 1px #b3d3bd}
 .primary.received:active{transform:none}
 #phone #waiting{z-index:15}
-#phone #save,#phone #now,#phone #seeReceipt,#phone #leave{position:relative;z-index:15}
-@media(min-height:600px) and (max-height:740px){#toolbar{inset:5px 8px auto}#toolbar button{height:40px;min-height:40px}}
+#phone #save,#phone #now,#phone #seeReceipt,#phone #leave{position:relative;z-index:15;min-height:58px}
 #phone{position:absolute;inset:0;border:none;outline:none;padding:0;max-height:100%;height:100%;background:#092f23}
 #phone #toolbar{direction:rtl}
 .delivery{min-width:0;max-width:60%}.delivery>div,.values{min-width:0}.values{max-width:40%}
 #name,#progress,.values>*{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%;display:block}
 #phone #now{font-size:14px;line-height:1.55}
 #phone #sound[hidden]{display:none}
-#phone #notice{position:absolute;bottom:6px;left:8px;right:8px;background:#fff2dc;color:#703707;padding:10px 12px;border-radius:12px;line-height:1.5;font-size:14px;max-height:86px;overflow:auto;z-index:32}
-@media(max-height:600px){#phone{overflow:auto}}
-</style><div dir="rtl" id="phone" role="group" aria-label="استلام قسيمة الهدف"><div id="stage">
+#phone #notice{position:absolute;top:calc(max(9px,env(safe-area-inset-top)) + 52px);left:8px;right:8px;background:#fff2dc;color:#703707;padding:10px 12px;border-radius:12px;line-height:1.5;font-size:14px;max-height:min(86px,22%);overflow:auto;overflow-wrap:anywhere;z-index:18}
+/* In landscape the rejection takes the place of the headline. Keep the
+   voucher, its validity and the receipt controls in the same position. */
+@media(max-height:500px){
+  #notice:not([hidden])~#goalScroll #award h2,
+  #notice:not([hidden])~#goalScroll #award p,
+  #notice:not([hidden])~#goalScroll #paper h2{opacity:0!important}
+}
+</style><div dir="rtl" id="phone" role="group" aria-label="استلام قسيمة الهدف"><div role="alert" id="notice" hidden></div><div id="goalScroll"><div id="stageClip"><div id="stage">
  <div id="garden" aria-hidden="true"><div class="aurora"></div><div class="beams"></div><div class="orbit"></div><div class="orbit two"></div></div>
  <div id="filigree" aria-hidden="true" hidden></div>
 <svg id="thread" viewBox="0 0 390 720" fill="none" aria-hidden="true" hidden>
@@ -239,11 +245,11 @@ const markup = `<style>*{box-sizing:border-box}button,select,summary{font:inheri
 </div>
 <canvas id="party" aria-hidden="true"></canvas>
  <canvas id="fx" aria-hidden="true" width="780" height="1440"></canvas>
-</div>
+</div></div></div>
 
 <div id="toolbar"><button id="paperClose" aria-label="إغلاق" title="إغلاق"><i data-icon="close"></i></button><button id="sound" aria-label="كتم الصوت" aria-pressed="true" title="كتم الصوت"><i data-icon="volume"></i></button></div>
 <div id="live" class="sr" aria-live="polite" aria-atomic="true"></div>
-<div hidden><img id="sprout" src="${art.jasmine}" alt=""><img id="petal" src="${art.petal}" alt=""></div><div role="alert" id="notice" hidden></div></div>`;
+<div hidden><img id="sprout" src="${art.jasmine}" alt=""><img id="petal" src="${art.petal}" alt=""></div></div>`;
 export function mountGoal(root, send) {
   root.innerHTML = markup;
   let closed = false,
@@ -500,9 +506,20 @@ export function mountGoal(root, send) {
   function announce(t) {
     $("live").textContent = t;
   }
+  // Only the scaled paper scrolls. Its oversized glow is clipped before it
+  // reaches this viewport, and the toolbar and error remain stationary.
+  function showActions() {
+    const viewport = $("goalScroll");
+    // Leave the bottom margin below the fold on short screens, keeping the
+    // confirmed amount above the coupon in view as well as both actions.
+    if (viewport.scrollHeight > viewport.clientHeight) {
+      viewport.scrollTop = Math.max(0, Math.ceil(29 + 680 * sx - viewport.clientHeight));
+    }
+  }
   function resize() {
     sx = Math.min($("phone").clientWidth / 390, Math.max(568, $("phone").clientHeight - 58) / 720);
     $("phone").style.setProperty("--sx", sx);
+    showActions();
   }
 
   const observer = new ResizeObserver(resize);
@@ -1062,7 +1079,8 @@ export function mountGoal(root, send) {
     );
     $("now").querySelector("span").textContent = option.actionLabel;
     $("award").querySelector("h2").textContent = "مبروك، استلمتِ جائزتكِ!";
-    $("awardText").textContent = gift() ? "اطلبي الهدية الآن أو احفظي قسيمتها" : "استخدميها الآن أو احتفظي بها في «قسائمي»";
+    if (gift()) $("fine").textContent = "تُحجز الهدية عند تأكيد طلبها فقط";
+    $("awardText").textContent = gift() ? "تُحجز الهدية عند تأكيد طلبها فقط" : "استخدميها الآن أو احتفظي بها في «قسائمي»";
     display("choices", true);
     display("complete", false);
   }
@@ -1074,6 +1092,7 @@ export function mountGoal(root, send) {
     else openTicket();
     $("notice").textContent = reply.error || "تعذّر تأكيد العملية. تحققي من حالة الجائزة في سجلّكِ.";
     display("notice", true);
+    if (!received) query("[data-op=cut]").focus({ preventScroll: true });
   }
   function reopen() {
     clearVisual();
@@ -1083,8 +1102,9 @@ export function mountGoal(root, send) {
     tornFlat();
     position(195, 424, 0.955, -3.8);
     $("award").querySelector("h2").textContent = "قسيمتكِ محفوظة";
-    $("awardText").textContent = option.validity;
+    $("awardText").textContent = gift() ? "تُحجز الهدية عند تأكيد طلبها فقط" : option.validity;
     $("save").innerHTML = "<i>" + icon("inbox") + "</i>حفظ في قسائمي";
+    showActions();
     $("now").focus({ preventScroll: true });
   }
 
@@ -1097,6 +1117,7 @@ export function mountGoal(root, send) {
     display("after", false);
     display("waiting", true);
     $("wtext").textContent = option.kind === "credit" ? "جارٍ إضافة القيمة إلى الرصيد…" : "جارٍ فتح تفاصيل الاستخدام…";
+    showActions();
     sfx("slot", 0.75);
     const request = ask("use"),
       token = gen;
@@ -1128,14 +1149,15 @@ export function mountGoal(root, send) {
     tornFlat();
     display("waiting", false);
     $("award").querySelector("h2").textContent = reply.result || "تمّ استخدام القسيمة";
-    $("awardText").textContent = option.value;
-    announce($("award").querySelector("h2").textContent + " " + option.value);
+    $("awardText").textContent = "راجعي التفاصيل في إيصال الاستلام";
+    announce($("award").querySelector("h2").textContent);
     display("after", true);
     display("complete", true);
     sfx("land", 0.79);
     burst(195, 406, 19);
     busy = false;
     lock(false);
+    showActions();
     $("seeReceipt").focus({ preventScroll: true });
   }
   function openTicket() {
@@ -1145,6 +1167,7 @@ export function mountGoal(root, send) {
     orient();
     setCut(0, true);
     ["voucher", "coupon", "tearHelp", "seam", "tearTouch"].forEach((k) => display(k, true));
+    showActions();
     announce("اسحبي على الخط أو اختاري استلام بلمسة. بعد الشقّ يمكنكِ استخدام القسيمة أو حفظها.");
     sfx("appear", 0.76);
     const parts = all("#paper h2,#paper .item,#fine");
@@ -1212,6 +1235,7 @@ export function mountGoal(root, send) {
     state = "waiting";
     display("waiting", true);
     $("wtext").textContent = "جارٍ تأكيد الاستلام…";
+    showActions();
 
     display("notice", false);
     const request = ask("receive");
@@ -1298,6 +1322,7 @@ export function mountGoal(root, send) {
     display("after", true);
     busy = false;
     lock(false);
+    showActions();
     $("now").focus({ preventScroll: true });
   }
   function orient() {
