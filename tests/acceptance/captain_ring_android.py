@@ -36,7 +36,7 @@ from urllib.request import Request, urlopen
 from uuid import uuid4
 import zipfile
 
-from ui_hierarchy import close_emulator_dialog, parse_hierarchy, typed_arrives
+from ui_hierarchy import close_emulator_dialog, parse_hierarchy, type_in_focus
 
 API = os.environ['API_URL']
 DB = os.environ['DB_URL']
@@ -558,8 +558,7 @@ def prepare():
     for name, value in (('رقم الموبايل', PHONE), ('كلمة المرور', PASSWORD)):
         tap(name, 90, field=True)
         time.sleep(1)
-        shell(f'input text {value}')
-        assert typed_arrives(read, value, time.sleep), f'«{name}» did not take what was typed'
+        type_in_focus(value, adb=adb, dump=read, sleep=time.sleep, label=name, clear=30)
         if re.search(r'mInputShown=true|mImeWindowVis=3', shell('dumpsys input_method')):
             shell('input keyevent KEYCODE_BACK')
     tap('تسجيل الدخول')
