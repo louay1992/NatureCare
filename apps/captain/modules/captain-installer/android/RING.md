@@ -46,6 +46,8 @@ after it (`ring_claims`). His only phone always rings, and an app that stays ope
 - A service that leaves before it has shown a card takes the whole app with it, so one whose offer is already gone shows a card first
   (`RingService.finish`).
 - `USER_PRESENT` comes from the part of the phone that draws the lock, which is another app to Android: its receiver has to be an exported one.
+- Android closes an app behind the captain and keeps its window in the list of recent apps. That window starts again from its first intent, and the
+  link of «افتح الطلب» comes before React listens. `plugins/with-latest-link.js` keeps it on the window, for this notice and every other one.
 - An app gets one broadcast at a time. Without the service a touch of the card stays open while his answer is on its way, so that the phone does not
   stop the app, but never for more than seven seconds: the next touch and a withdrawal wait behind it (`Ringer.hold`).
 - Android 14 and later let the captain refuse the full-screen page: he then gets a card that rings. The page «رنين الطلب السريع» says so.

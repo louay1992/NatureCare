@@ -832,7 +832,8 @@ def declined_over_another_app():
 
 
 def swept_away():
-    """He sweeps the card aside: it comes back and goes on ringing, because only his answer ends it. One touch on «أقبل الطلب» makes the order his, and «افتح الطلب» leads him to it."""
+    """He sweeps the card aside: it comes back and goes on ringing, because only his answer ends it. One touch on «أقبل الطلب» makes the order his, and «افتح الطلب» leads him to it, although the phone had closed the app behind him."""
+    closed()
     another_app()
     order = offered(150)
     wait('the ring', rings, 25)
