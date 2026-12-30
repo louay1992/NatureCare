@@ -21,6 +21,7 @@ const reviewed: Reviewed[] = [
   [captain + "PeerMotion.tsx", "PeerAmount", "reveal", 1, "read from its first frame: it starts at 0.72"],
   [captain + "PeerMotion.tsx", "PeerRecipientMark", "selection", 1, "a mark that follows a state; the name stands beside it"],
   [captain + "PlusMark.tsx", "PlusMark", "rise", 1, "decoration: the mark's petals"],
+  [captain + "SettingBlocks.tsx", "Motion", "at", 1, "a trial he asks for: the bag crosses the row and comes back; lost, it stands where it was, beside «جرّبها»"],
   [captain + "ShippingBadge.tsx", "JourneyBar", "v", 1, "bars that fill by width; the stage is written beside them"],
   [captain + "ShippingCamera.tsx", "ShippingCamera", "flash", 1, "decoration: the white flash of a photo"],
   [captain + "ShippingMotion.tsx", "ShippingGlyph", "t", 4, "decoration: the drawing of a state whose title and buttons stand under it"],
@@ -32,7 +33,6 @@ const reviewed: Reviewed[] = [
   [captain + "StockScreen.tsx", "SearchBar", "clear", 1, "a mark that follows what is typed: the cross that empties the search"],
   [captain + "StockScreen.tsx", "Hint", "v", 1, "decoration: the picture of an empty state; its words and button are outside"],
   [captain + "Supply.tsx", "Check", "v", 1, "a mark that follows a state: the row's tick"],
-  [captain + "motion.tsx", "UpdateBanner", "pulse", 1, "decoration: a halo in a loop behind the banner"],
   [captain + "primitives.tsx", "Motion", "a", 1, "has its own deadline (duration + 120 ms) and settles when the app comes back"],
 ];
 const folders = ["apps/captain/src"];

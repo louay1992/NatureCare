@@ -5,5 +5,6 @@ function normalize(value: string) {
 }
 export function matchesEntry(query: string, ...words: (string | undefined)[]) {
   const title = normalize(words.join(" "));
-  return normalize(query).split(/\s+/).every(word => title.includes(word));
+  // «الجرد» finds «جرد» and the other way round.
+  return normalize(query).split(/\s+/).every(word => title.includes(word.length > 4 ? word.replace(/^ال/, "") : word));
 }

@@ -20,14 +20,21 @@ export type BarTab = { key: string; label: string; icon: string; count?: number;
 export type BarStyle = "classic" | "compact" | "orb";
 const measures = (kind: BarStyle, width: number) => (kind === "compact" ? { height: 60, rise: 30, wide: width <= 345 ? 74 : 84, flower: 64 } : { height: 68, rise: 43, wide: width <= 345 ? 70 : 78, flower: width <= 345 ? 64 : 70 });
 
+/** Where the flower of the bar stands: how large it is, and how far its middle is over the phone's own edge. It is in the middle of the width. */
+export function flowerPlace(kind: BarStyle, width: number) {
+  const m = measures(kind, width);
+  return { size: m.flower, up: m.rise + m.height + 12 - m.flower / 2 };
+}
+
 /** The room the bar takes at the foot of a page, without the phone's own edge: what is last on a page ends above it. */
 export const BAR_ROOM = 92;
 
-export function LeafBar({ tabs, active, onChange, flower, inset = 0, kind = "classic", hidden }: {
+export function LeafBar({ tabs, active, onChange, flower, inset = 0, kind = "classic", hidden, picking, testID = "bottom-bar" }: {
   tabs: BarTab[]; active?: string; onChange: (key: string) => void;
   flower: { lit: number; label: string; name: string; onPress: () => void; count?: number; testID?: string };
   /** The phone's own edge under it. */ inset?: number; kind?: BarStyle;
   /** Under a page that lies over the places: it leaves downwards, and comes back up. */ hidden?: boolean;
+  /** The bar where he arranges it: the slot he touched is gold, and waits for what he puts in it. */ picking?: boolean; testID?: string;
 }) {
   const c = useLeaf(), reduced = useReduceMotion(), { width } = useWindowDimensions();
   const m = measures(kind, width), [wide, setWide] = useState(0), [words, setWords] = useState<Record<string, number>>({});
@@ -56,16 +63,16 @@ export function LeafBar({ tabs, active, onChange, flower, inset = 0, kind = "cla
   }, [hidden, reduced, away]);
   const press = useSqueeze(false, 0.94), r = m.flower / 2;
   const circle = { x: 6 + (tabs.length - half) * slot + m.wide / 2, y: r - m.rise, r };
-  const ground = orb ? c.navy : c.bar, quiet = orb ? "rgba(255,255,255,0.82)" : c.muted, chosen = orb ? "#FFFFFF" : c.primary;
+  const ground = orb ? c.navy : c.bar, quiet = orb ? "rgba(255,255,255,0.82)" : c.muted, chosen = picking ? c.onAccent : orb ? "#FFFFFF" : c.primary;
   const total = m.rise + m.height + 12 + inset;
   return (
     <Animated.View pointerEvents={hidden ? "none" : "box-none"} accessibilityElementsHidden={hidden} importantForAccessibility={hidden ? "no-hide-descendants" : "auto"}
       style={{ position: "absolute", left: 0, right: 0, bottom: 0, height: total, paddingHorizontal: 12, alignItems: "center", transform: [{ translateY: away.interpolate({ inputRange: [0, 1], outputRange: [0, total + 20] }) }] }}>
       <View pointerEvents="box-none" style={{ width: "100%", maxWidth: 520, height: m.rise + m.height }}>
-        <View testID="bottom-bar" onLayout={(event) => setWide(event.nativeEvent.layout.width)} accessibilityRole="tablist" accessibilityLabel="الأقسام"
+        <View testID={testID} onLayout={(event) => setWide(event.nativeEvent.layout.width)} accessibilityRole="tablist" accessibilityLabel="الأقسام"
           style={[{ position: "absolute", left: 0, right: 0, top: m.rise, height: m.height, borderRadius: 30, borderBottomLeftRadius: 11, boxShadow: `0px 2px 5px ${alpha(c.shadow, 0.1)}, 0px 14px 18px ${alpha(c.shadow, 0.2)}` }]}>
           {wide > 0 && <Svg width={wide} height={m.height} style={{ position: "absolute", left: 0, top: 0 }} pointerEvents="none"><Path d={barOutline(wide, m.height, circle)} fill={ground} /></Svg>}
-          {to !== null && <Animated.View pointerEvents="none" style={[{ position: "absolute", left: 0, top: 8, bottom: 8, width: lens, backgroundColor: orb ? "rgba(255,255,255,0.17)" : c.tint, transform: [{ translateX: at }] }, leaf("key")]} />}
+          {to !== null && <Animated.View pointerEvents="none" style={[{ position: "absolute", left: 0, top: 8, bottom: 8, width: lens, backgroundColor: picking ? c.accent : orb ? "rgba(255,255,255,0.17)" : c.tint, transform: [{ translateX: at }] }, leaf("key")]} />}
           {wide > 0 && tabs.map((tab, i) => {
             const on = tab.key === active;
             return (

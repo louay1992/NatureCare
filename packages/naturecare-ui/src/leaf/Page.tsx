@@ -58,6 +58,8 @@ export function PageHead({ title, sub, tools, middle, back, backLabel, titleTest
   const count = React.Children.toArray(tools).length, most = titleSize(width, letters, big, count), move = usePageMove();
   // A name that would not stand whole beside its tools is smaller from the start: the web and older phones do not shrink it themselves.
   const size = (big && title ? sizeWithin(widthOf(title) * 1.12, Math.min(width, 600) - side * 2 - count * 52, most) : most) / letters;
+  // A page that is only its own picture (the sign-in) has no head: the phone's own edge stays free.
+  if (!go && !title && !middle && !sub && !count) return <View testID={testID} style={{ height: frame.top }} />;
   return (
     <Animated.View testID={testID} style={{ paddingTop: frame.top, opacity: onLeaf && move ? move.words : 1 }}>
       <View style={[rtlRow, { gap: 8, minHeight: big && height <= 700 ? 58 : 60, paddingTop: big ? 8 : 6, paddingBottom: 6, paddingHorizontal: side, alignItems: big ? "flex-start" : "center" }]}>

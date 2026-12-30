@@ -112,3 +112,36 @@ export async function checkReleaseFeeds(
     controller.abort();
   }
 }
+
+// ── What the captain reads of an update (design approved 29 December 2026): where it stands, and the one next step. ──
+export interface UpdateNow {
+  /** An Android phone with the published app. */ supported: boolean; version: string; release: Release | null;
+  checking: boolean; downloading: boolean; installing: boolean; progress: number; isReady: boolean; problem: string;
+  /** Which of the two did not work: bringing the file, or opening the phone's own window for it. */ failed: "" | "download" | "install";
+  /** The last search did not reach the list of releases. */ unread: boolean;
+}
+export type UpdateMain = { does: "search" | "download" | "install" | "none"; label: string; kind?: "second"; icon?: string; busy?: boolean; disabled?: boolean };
+export interface UpdateLook { icon: string; tone: "good" | "bad"; title: string; sub: string; main: UpdateMain; /** The file comes down. */ progress?: number; size?: string }
+
+const megabytes = (bytes: number) => `${Math.max(1, Math.round(bytes / 1048576))}\u00a0م.ب`;
+export function updateLook(n: UpdateNow): UpdateLook {
+  const r = n.release;
+  if (!n.supported) return { icon: "refresh", tone: "good", title: `الإصدار ${n.version}`, sub: "تصل التحديثات إلى التطبيق على هاتف أندرويد", main: { does: "none", label: "" } };
+  if (!r) {
+    if (n.checking) return { icon: "refresh", tone: "good", title: "نبحث عن تحديث", sub: `الإصدار ${n.version}`, main: { does: "search", label: "نبحث الآن", kind: "second", busy: true } };
+    if (n.unread) return { icon: "hourglass", tone: "good", title: "تعذّر البحث عن تحديث", sub: "افحص اتصالك ثم أعد المحاولة. تطبيقك يعمل كالمعتاد.", main: { does: "search", label: "ابحث من جديد", icon: "refresh" } };
+    return { icon: "checkc", tone: "good", title: "أنت على آخر إصدار", sub: `الإصدار ${n.version}`, main: { does: "search", label: "ابحث عن تحديث", kind: "second", icon: "refresh" } };
+  }
+  const size = megabytes(r.size);
+  if (n.isReady) return { icon: "checkc", tone: "good", title: `الإصدار ${r.versionName} جاهز للتثبيت`, sub: "تحقّقنا من سلامة الملف", main: { does: "install", label: n.installing ? "نفتح نافذة التثبيت" : "ثبّت التحديث", icon: "check", busy: n.installing } };
+  if (n.downloading) return { icon: "inbound", tone: "good", title: `ننزّل الإصدار ${r.versionName}`, sub: "تابع عملك، لا يتوقف شيء", progress: n.progress, size, main: { does: "download", label: `جارٍ التنزيل \u2066${n.progress}%\u2069`, disabled: true } };
+  if (/سلامة|صالح/.test(n.problem)) return { icon: "unavailable", tone: "bad", title: "الملف وصل ناقصاً", sub: "حذفناه ولم نثبّت شيئاً. نزّله من جديد.", main: { does: "download", label: "نزّله من جديد", icon: "inbound" } };
+  // The file is still on the phone: taking it again only checks it.
+  if (n.problem) return n.failed === "install"
+    ? { icon: "shield", tone: "good", title: "لم تُفتح نافذة التثبيت", sub: "الملف محفوظ على هاتفك. تأكد من إذن تثبيت التحديثات، ثم أعد المحاولة.", main: { does: "download", label: "أعد المحاولة", icon: "refresh" } }
+    : { icon: "replyWait", tone: "good", title: "توقّف التنزيل", sub: "لم يكتمل الملف ولم نثبّت شيئاً. نزّله من جديد حين يستقر اتصالك.", main: { does: "download", label: "نزّله من جديد", icon: "inbound" } };
+  return { icon: "inbound", tone: "good", title: `الإصدار ${r.versionName} متاح`, sub: `الحالي ${n.version}`, size, main: { does: "download", label: `نزّل التحديث، ${size}`, icon: "inbound" } };
+}
+
+/** The notes of a release, a line for each change, without the marks they were written with. */
+export const noteLines = (notes: string) => notes.split(/\r?\n/).map((line) => line.replace(/^\s*(?:[•·*–-]|\d+[.)])\s+/, "").trim()).filter(Boolean);
