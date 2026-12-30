@@ -39,11 +39,9 @@ import {
   SafeAreaProvider,
   useSafeAreaInsets,
 } from "react-native-safe-area-context";
-import { StatusBar } from "expo-status-bar";
 import * as Clipboard from "expo-clipboard";
 import * as Haptics from "expo-haptics";
 import * as Updates from "expo-updates";
-import * as SplashScreen from "expo-splash-screen";
 import { useFonts } from "expo-font";
 import {
   Icon,
@@ -95,7 +93,7 @@ import { GoneSheet, who } from "./WindowParts";
 import { reminderMoment, statusSaved, type Reminder } from "../domain/order-windows";
 import { StockScreen } from "./StockScreen";
 import { PreferencesScreen } from "./Preferences";
-import { basketChosen, basketGift, RefreshStrip, readBasket, readBasketTiers, readOrderTiers, FeetProvider, LeafToast, makeFeet, NetStrip, PageTool, litLeaves, type BasketTier, type Kept, type OrderTier, WIDE, type BarStyle } from "@naturecare/ui";
+import { basketChosen, basketGift, drawPhoneBars, usePhoneBars, RefreshStrip, readBasket, readBasketTiers, readOrderTiers, FeetProvider, LeafToast, makeFeet, NetStrip, PageTool, litLeaves, type BasketTier, type Kept, type OrderTier, WIDE, type BarStyle } from "@naturecare/ui";
 import { NotificationsPage } from "./Notifications";
 import { Hub } from "./Hub";
 import { ProfilePage } from "./Profile";
@@ -171,6 +169,8 @@ import { useExchangeNotice } from "../services/useExchangeNotice";
 import type { ExchangeNotice } from "../domain/exchangeNotice";
 import { push } from "../services/push";
 import { ring } from "../services/ring";
+import { drawBars } from "../services/native";
+import { liftFirstWindow } from "./firstWindow";
 import { RingLayer, useRingOffer } from "./RingLayer";
 import { RingScreen } from "./RingScreen";
 import { appVersion } from "../services/updates";
@@ -437,6 +437,9 @@ function AppContent() {
   // His four places, and the page that stands now: one of them on the leaf, or a page that lies over them with a way back.
   const myTabs = parseTabs(prefs.navTabs, prefs.privateProfit);
   const place = isPlace(screen, myTabs), pageId = placeOf(screen, myTabs);
+  // Before any page speaks for itself: the leaf of the start and of the lock, or his paper.
+  const under = colors.dark || !data || model.gate || model.stopped || bioLocked ? "light" : "dark";
+  usePhoneBars(under, under);
   const active = activeTab(screen, myTabs), [from, setFrom] = useState<TabId | undefined>(active);
   if (active && active !== from) setFrom(active);
   const badgeFor = (id: string) => (id === "orders" ? unseenNew : id === "withdrawals" ? data?.withdrawals?.open.length || 0 : 0);
@@ -1815,7 +1818,7 @@ function AppContent() {
       const byArea = orderBy(groupByArea(listed, ops?.areas, ops?.provinces), (g) => g.key, parseIdList(prefs.areaOrder)), ahead = filter === "in_delivery" && day.route.pinned ? byArea.find((g) => g.orders.some((o) => o.id === day.route.pinned)) : undefined;
       page = (
         <OrdersPage key={settingsOwner} handle={listRef} day={day} prefs={prefs} switcher={showShip ? { dot: shippingNeedsYou > 0, onShipping: () => chooseMode("shipping") } : undefined}
-          filter={filter} counts={counts} onFilter={setFilter} query={query} onQuery={setQuery} find={findOrders} recent={opened.flatMap((id) => work.find((o) => o.id === id && !isShipping(o)) ?? [])}
+          filter={filter} counts={counts} onFilter={setFilter} query={query} onQuery={setQuery} onKeep={(words) => setQuery((open) => (open === null ? null : words))} find={findOrders} recent={opened.flatMap((id) => work.find((o) => o.id === id && !isShipping(o)) ?? [])}
           orders={listed} groups={ahead ? [ahead, ...byArea.filter((g) => g !== ahead)] : byArea} lens={lens} replies={customerReplies || undefined} waiting={freshOrders.length} onWaiting={applyFresh} left={gone?.id}
           collapsed={prefs.collapsedAreas} onCollapsed={(collapsedAreas) => model.savePreferences({ collapsedAreas })} flash={flash} onTouching={setScrolling} onView={() => setOverlay({ kind: "orders-view" })} onStates={() => setOverlay({ kind: "states" })}
           onAreas={() => openDay({ kind: "areas" })} onBags={() => openDay({ kind: "bags" })} sales={privateOrders.length} onSales={() => setOverlay({ kind: "my-sales" })} fresh={counts.assigned || 0} refresh={refreshControl}
@@ -2440,6 +2443,7 @@ function AppContent() {
       <KitBridge topInset={insets.top} place={newsPlace} quiet={saying} onShow={hush}><FeetProvider value={feet}>
       <View
         ref={root}
+        onLayout={liftFirstWindow}
         collapsable={false}
         onTouchStart={() => setIntroTouched(true)}
         testID={"captain-theme-" + prefs.theme}
@@ -2452,9 +2456,6 @@ function AppContent() {
           paddingRight: insets.right,
         }}
       >
-        <StatusBar
-          style={colors.dark || place || !data || model.gate || model.stopped || bioLocked ? "light" : "dark"}
-        />
         <PreviewTools locked={model.busy||confirming||Boolean(overlay||confirmation)}/>
         {(model.loading && !data) || model.stopped || model.gate ? (
           <Doorway stopped={model.stopped} gate={model.gate} kept={!!data} refresh={refreshData} onEnter={() => setLeaving({ settings: 0, password: true })} onLeave={() => setLeaving({ settings: 0 })} />
@@ -2568,16 +2569,13 @@ function AppContent() {
     </UiContext.Provider>
   );
 }
-void SplashScreen.preventAutoHideAsync().catch(() => {});
+drawPhoneBars(drawBars);
 export default function CaptainApp({
   children,
 }: {
   children?: React.ReactNode;
 }) {
   const [fontsReady, fontError] = useFonts(fontFiles);
-  useEffect(() => {
-    if (fontsReady || fontError) void SplashScreen.hideAsync().catch(() => {});
-  }, [fontsReady, fontError]);
   if (!fontsReady && !fontError) return null;
   return (
     <SafeAreaProvider>

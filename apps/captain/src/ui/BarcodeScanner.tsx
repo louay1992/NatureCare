@@ -12,10 +12,9 @@
 // NatureCare identity and RTL by hand; reduced motion keeps every state without the line, the lock and the swaps.
 import React, { useCallback, useContext, useEffect, useRef, useState } from "react";
 import { AccessibilityInfo, Animated, AppState, Keyboard, KeyboardAvoidingView, Linking, Modal, Platform, Pressable, StyleSheet, View, TextInput } from "react-native";
-import { StatusBar } from "expo-status-bar";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import * as Haptics from "expo-haptics";
-import { alpha, duration, ease, Field, isBig, L, landRun, leaf, LeafButton, LeafIcon, NatureCareUIProvider, useLeaf, useLetters, useUITheme } from "@naturecare/ui";
+import { alpha, duration, ease, Field, isBig, L, landRun, leaf, LeafButton, LeafIcon, marksOnPaper, NatureCareUIProvider, useLeaf, useLetters, usePhoneBars, useUITheme } from "@naturecare/ui";
 import { settled } from "@naturecare/ui/src/leaf/spring";
 import { BarcodeCamera, cameraSupported, useCameraAccess, type CameraAccess, type CodeBox } from "./BarcodeCamera";
 import { UiContext, useMotion } from "./base";
@@ -186,6 +185,7 @@ const NIGHT = leafOf(palettes.night);
 
 function Camera({ title = "مسح باركود", hint, onCode, onClose }: ScannerProps) {
   const c = useLeaf(), insets = useSafeAreaInsets(), big = isBig(useLetters()), motion = useMotion();
+  usePhoneBars(marksOnPaper(c.dark), marksOnPaper(c.dark));
   const { prefs } = useContext(UiContext);
   const { access, request } = useCameraAccess();
   const [failed, setFailed] = useState(false), [mount, setMount] = useState(0), [torch, setTorch] = useState(false);
@@ -342,7 +342,6 @@ function Camera({ title = "مسح باركود", hint, onCode, onClose }: Scanne
   const round = { width: 48, height: 48, borderRadius: 24, alignItems: "center" as const, justifyContent: "center" as const };
   return (
     <Modal visible transparent onRequestClose={close}>
-      <StatusBar style="light" />
       <Animated.View testID="barcode-scanner" accessibilityViewIsModal onAccessibilityEscape={close} style={[StyleSheet.absoluteFill, { backgroundColor: c.bg, opacity: a.interpolate({ inputRange: [0, 0.4, 1], outputRange: [0, 1, 1] }), transform: [{ translateY: a.interpolate({ inputRange: [0, 1], outputRange: [90, 0] }) }] }]}>
         <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : "height"} style={{ flex: 1, paddingTop: insets.top, paddingBottom: insets.bottom + 14, width: "100%", maxWidth: 520, alignSelf: "center" }}>
           <View style={{ flexDirection: "row-reverse", alignItems: "center", gap: 12, minHeight: 64, paddingHorizontal: 12 }}>

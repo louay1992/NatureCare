@@ -2,7 +2,6 @@
 // page of it. What the server knows of a trial order is its pieces and where it stands.
 import React, { useEffect, useRef, useState } from "react";
 import { KeyboardAvoidingView, Platform, View } from "react-native";
-import { StatusBar } from "expo-status-bar";
 import { CodeField, Field, HoldButton, L, LeafButton, Note, PageScroll, PaperPage, Quantity, RoundButton, Row, Rows, Section, StateWord, useLeaf } from "@naturecare/ui";
 import { PIECES, countAr } from "../domain/arabic";
 import { EdgeFrame } from "./Stops";
@@ -171,7 +170,6 @@ export default function TrainingAccess({ onExit }: { onExit: () => void }) {
   }[step];
   return (
     <EdgeFrame back={step === "code" ? again : leave} backLabel={step === "code" ? "رجوع إلى الرقم" : "اخرج من التدريب"}>
-      <StatusBar style={c.dark ? "light" : "dark"} />
       <KeyboardAvoidingView style={{ flex: 1 }} behavior="padding" enabled={Platform.OS !== "web"}>
         <PaperPage testID="training" title={title} foot={foot}
           fixed={<Note icon="info" tone="info">بيئة تدريب. لا طلب حقيقي ولا مال هنا.</Note>}

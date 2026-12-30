@@ -66,14 +66,25 @@ function Lighted({ on, children }: { on: boolean; children: React.ReactNode }) {
   return <View><Animated.View pointerEvents="none" style={[{ position: "absolute", top: 0, bottom: 0, left: -8, right: -8, backgroundColor: c.tint }, leaf("small"), style]} />{children}</View>;
 }
 
+/** What lies under the search keeps the last thing it showed: no letter draws the whole list again, and closing the search does. */
+class Under extends React.Component<{ still: boolean; children: React.ReactNode }> {
+  shouldComponentUpdate(next: { still: boolean }) { return !(this.props.still && next.still); }
+  render() { return this.props.children; }
+}
+
 export type ListHandle = { /** Brings an order of the list into view. */ to: (id: string) => void; top: () => void };
-export function OrdersPage({ day, prefs, switcher, filter, counts, onFilter, query, onQuery, find, recent, orders, groups, lens, replies, waiting, onWaiting, collapsed, onCollapsed, flash, handle, onTouching, onView, onStates, onAreas, onBags, sales, onSales, fresh, dense: denseHint, left, refresh }: {
+export function OrdersPage({ day, prefs, switcher, filter, counts, onFilter, query, onQuery, onKeep, find, recent, orders, groups, lens, replies, waiting, onWaiting, collapsed, onCollapsed, flash, handle, onTouching, onView, onStates, onAreas, onBags, sales, onSales, fresh, dense: denseHint, left, refresh }: {
   day: Day; prefs: Preferences; /** Delivery and shipping, when he has both. */ switcher?: { dot: boolean; onShipping: () => void };
-  filter: OrderFilter; counts: Record<string, number>; onFilter: (key: OrderFilter) => void; /** null: he is not searching. */ query: string | null; onQuery: (query: string | null) => void; find: (query: string) => Order[]; /** Opened last, the newest first. */ recent: Order[];
+  filter: OrderFilter; counts: Record<string, number>; onFilter: (key: OrderFilter) => void; /** null: he is not searching. */ query: string | null; onQuery: (query: string | null) => void; /** The words he leaves the page with. */ onKeep: (query: string | null) => void; find: (query: string) => Order[]; /** Opened last, the newest first. */ recent: Order[];
   orders: Order[]; /** The same orders by area, in his order of the areas. */ groups: Groups; lens: Lens; replies?: Record<string, OrderReply>; waiting: number; onWaiting: () => void;
   collapsed: string; onCollapsed: (keys: string) => Promise<unknown>; flash: string | null; handle: React.Ref<ListHandle>; onTouching: (touching: boolean) => void; onView: () => void; onStates: () => void; onAreas: () => void; onBags: () => void;
   /** His own sales that he has not handed over yet. */ sales: number; onSales: () => void; /** New orders he has not started. */ fresh: number; dense?: { onShow: () => void; onHide: () => void }; /** The order that has just left this list: its line still stands where it was. */ left?: string; refresh?: PageRefresh;
 }) {
+  // What he writes belongs to this page: a letter draws what it finds and nothing else of the app, which keeps the words for when he comes back.
+  const [asked, ask] = useState(query), [given, setGiven] = useState(query), last = useRef({ asked, onKeep });
+  if (given !== query) { setGiven(query); ask(query); }
+  useEffect(() => { last.current = { asked, onKeep }; });
+  useEffect(() => () => last.current.onKeep(last.current.asked), []);
   const c = useLeaf(), tick = useTick(), dense = prefs.cardDensity === "dense", shape: Shape = dense ? "dense" : orderLayout(lens), live = isLive(filter), hidden = prefs.hideBalance, list = useRef<FlatList<ListRow>>(null), rowsNow = useRef<ListRow[]>([]), first = useRef({ index: 0, order: "" }), letters = useLetters();
   // The first line in view: a fold from a name that stands over its passing orders starts from it, and another view of the list comes back to it.
   const onSeen = useCallback(({ viewableItems }: { viewableItems: { index?: number | null; item?: unknown }[] }) => {
@@ -136,7 +147,7 @@ export function OrdersPage({ day, prefs, switcher, filter, counts, onFilter, que
   const empty = emptyWords(filter, fresh), searching = query !== null;
   return (
     <PaperPage testID="orders-page" title={searching || switcher ? undefined : "الطلبات"} back={searching ? () => onQuery(null) : undefined} backLabel={searching ? "أغلق البحث" : undefined}
-      middle={searching ? <SearchField testID="orders-search" label="ابحث في كل الحالات" placeholder="رقم أو اسم أو هاتف أو منطقة" value={query} onChange={onQuery} autoFocus /> : switcher ? <TitlePair label="نوع الطلبات" value="delivery" onChange={() => switcher.onShipping()} items={[{ key: "delivery", label: "توصيل", testID: "mode-delivery" }, { key: "shipping", label: "شحن", dot: switcher.dot, testID: "mode-shipping" }]} /> : undefined}
+      middle={searching ? <SearchField testID="orders-search" label="ابحث في كل الحالات" placeholder="رقم أو اسم أو هاتف أو منطقة" value={asked ?? ""} onChange={ask} autoFocus /> : switcher ? <TitlePair label="نوع الطلبات" value="delivery" onChange={() => switcher.onShipping()} items={[{ key: "delivery", label: "توصيل", testID: "mode-delivery" }, { key: "shipping", label: "شحن", dot: switcher.dot, testID: "mode-shipping" }]} /> : undefined}
       tools={searching ? undefined : [
         <PageTool key="find" testID="orders-find" icon="search" label="ابحث في كل الحالات" onPress={() => onQuery("")} />,
         <PageTool key="bags" testID="orders-picking" icon="unpack" label={day.bags ? `تجهيز الأكياس، بقي ${day.bags}` : "تجهيز الأكياس، كلها جاهزة"} count={day.bags || undefined} onPress={onBags} />,
@@ -144,7 +155,7 @@ export function OrdersPage({ day, prefs, switcher, filter, counts, onFilter, que
       ]}
       strip={searching ? undefined : <Strip onLeaf label="حالات الطلبات" items={tabs} value={filter} onChange={onFilter} end={<States onPress={onStates} />} />}>
       <View style={{ flex: 1 }}>
-        <PageList refresh={refresh}>
+        <Under still={searching}><PageList refresh={refresh}>
           <FlatList
             ref={list} testID="orders-list" data={rows} keyExtractor={(row: ListRow) => row.key} extraData={[prefs, replies, folding, flash, own, day]} accessibilityElementsHidden={searching} importantForAccessibility={searching ? "no-hide-descendants" : "auto"}
             showsVerticalScrollIndicator={false} removeClippedSubviews={false} windowSize={9} initialNumToRender={9} maxToRenderPerBatch={8} maintainVisibleContentPosition={folding ? undefined : { minIndexForVisible: 0 }}
@@ -159,9 +170,9 @@ export function OrdersPage({ day, prefs, switcher, filter, counts, onFilter, que
             ListEmptyComponent={<Empty icon={empty.icon} title={empty.title} detail={empty.detail} testID="orders-empty">{empty.start && <LeafButton size="small" kind="second" label="اعرض الجديدة" onPress={() => onFilter("assigned")} />}</Empty>}
             CellRendererComponent={Cell} renderItem={({ item, index }: { item: ListRow; index: number }) => draw(item, index)}
           />
-        </PageList>
+        </PageList></Under>
         {!searching && waiting > 0 && <News key="news" count={waiting} onPress={onWaiting} slim={dense} />}
-        {searching && <Found query={query} find={find} recent={recent} onQuery={onQuery} line={(o) => day.line(o, { place: [o.status === "in_delivery" && day.known(o).postpone ? "مؤجل" : stateOf(o.status).label, rowPlace(o, day.area(o), { withArea: true })].filter(Boolean).join("، "), look: { ...day.look, density: "compact", items: false } })} />}
+        {searching && <Found query={asked ?? ""} find={find} recent={recent} onQuery={ask} day={day} />}
       </View>
     </PaperPage>
   );
@@ -180,9 +191,14 @@ function States({ onPress }: { onPress: () => void }) {
   return <Squeeze testID="all-statuses" accessibilityRole="button" accessibilityLabel="كل الحالات" onPress={onPress} hitSlop={6} face={{ width: 44, height: 48, alignItems: "center", justifyContent: "center" }}><LeafIcon name="chev" size={21} color="#FFFFFF" /></Squeeze>;
 }
 
+/** An order that is found by the next letter too stays as it is. */
+const FoundLine = React.memo(function FoundLine({ order: o, day }: { order: Order; day: Day }) {
+  return day.line(o, { place: [o.status === "in_delivery" && day.known(o).postpone ? "مؤجل" : stateOf(o.status).label, rowPlace(o, day.area(o), { withArea: true })].filter(Boolean).join("، "), look: { ...day.look, density: "compact", items: false } });
+});
+
 /** The search lies over the list, which keeps its place under it. */
-function Found({ query, find, recent, onQuery, line }: { query: string; find: (query: string) => Order[]; recent: Order[]; onQuery: (query: string) => void; line: (order: Order) => React.ReactNode }) {
-  const c = useLeaf(), asked = query.trim(), hits = asked ? find(asked) : [];
+function Found({ query, find, recent, onQuery, day }: { query: string; find: (query: string) => Order[]; recent: Order[]; onQuery: (query: string) => void; day: Day }) {
+  const c = useLeaf(), asked = query.trim(), hits = asked ? find(asked) : [], line = (o: Order) => <FoundLine key={o.id} order={o} day={day} />;
   return (
     <View testID="orders-found" style={{ position: "absolute", top: 0, bottom: 0, left: 0, right: 0, zIndex: 7, backgroundColor: c.bg }}>
       <PageScroll keyboardDismissMode="on-drag">

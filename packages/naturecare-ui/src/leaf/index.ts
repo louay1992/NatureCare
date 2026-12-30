@@ -33,3 +33,5 @@ export { InPlace } from "./InPlace";
 export { LeafDial } from "./Dial";
 export { AreaHead, FoldCell, useFolding, type FanLeaf, type Folding } from "./Area";
 export { WordMark } from "./WordMark";
+export { SameLayout } from "./SameLayout";
+export { drawPhoneBars, marksOnPaper, usePhoneBars, type Marks } from "./phoneBars";

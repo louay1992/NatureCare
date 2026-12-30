@@ -2,9 +2,8 @@
 // with its count, the count he adds with, and the part of a sale that is for him alone.
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Animated, Image, Modal, Pressable, TextInput, View, type ImageSourcePropType } from "react-native";
-import { StatusBar } from "expo-status-bar";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { Amount, Bill, Facts, L, LeafIcon, PageFrameProvider, Row, Rows, landRun, leaf, useDew, useGutter, useLeaf, useLetters, useOnGround, useRoom, type Fact } from "@naturecare/ui";
+import { Amount, Bill, Facts, L, LeafIcon, PageFrameProvider, Row, Rows, landRun, leaf, marksOnPaper, useDew, useGutter, useLeaf, useLetters, useOnGround, usePhoneBars, useRoom, type Fact } from "@naturecare/ui";
 import { useUITheme } from "@naturecare/ui/src/theme";
 import { settled } from "@naturecare/ui/src/leaf/spring";
 import { ascii } from "../../domain/model";
@@ -27,11 +26,11 @@ export function OverPage({ onClose, closeRef, locked = false, onLocked, backLabe
 }) {
   const insets = useSafeAreaInsets(), { colors } = useTheme(), own = useRef<(() => void) | null>(null), close = closeRef ?? own;
   const why = useRef(onLocked);
+  usePhoneBars(onLeaf ? "light" : marksOnPaper(colors.dark), marksOnPaper(colors.dark));
   useEffect(() => { why.current = onLocked; });
   const frame = useMemo(() => ({ top: insets.top, bottom: insets.bottom, root: false, bar: false, back: () => { if (locked) why.current?.(); else close.current?.(); }, backLabel: backLabel ?? "رجوع" }), [insets.top, insets.bottom, locked, backLabel, close]);
   return (
     <Sheet title="" edge="details" ownFrame="page" onClose={onClose} closeRef={close} closeDisabled={locked} testID={testID}>
-      <StatusBar style={onLeaf || colors.dark ? "light" : "dark"} />
       <PageFrameProvider value={frame}><View style={{ flex: 1, backgroundColor: colors.bg }}>{children}</View></PageFrameProvider>
     </Sheet>
   );

@@ -96,6 +96,7 @@ module.exports = {
       "../../packages/diagnostics-native/gwp-asan.cjs",
       "expo-router",
       "expo-font",
+      "./plugins/with-first-window.js",
       [
         "expo-splash-screen",
         {

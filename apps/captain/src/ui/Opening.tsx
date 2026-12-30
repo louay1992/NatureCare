@@ -3,7 +3,7 @@
 // order that rings, or a screen reader ends it at once, and with reduced motion it is not played at all.
 import React, { useEffect, useRef, useState } from "react";
 import { AccessibilityInfo, Animated, Easing, StyleSheet, View, useWindowDimensions } from "react-native";
-import { DayFlower, WIDE, WordMark, flowerPlace, landRun, railFlower, springOf, type BarStyle } from "@naturecare/ui";
+import { DayFlower, WIDE, WordMark, flowerPlace, landRun, marksOnPaper, railFlower, springOf, usePhoneBars, type BarStyle } from "@naturecare/ui";
 import { native } from "@naturecare/ui/src/motion";
 import { useAnimatedValue } from "./animation";
 import { useMotion, useTheme } from "./base";
@@ -23,6 +23,8 @@ export function Opening({ bar, tabs, lit, hurry, top, bottom }: {
   const [stage, setStage] = useState<"bloom" | "land" | "gone">(() => (played ? "gone" : "bloom")), [open, setOpen] = useState(0);
   const at = useAnimatedValue(0), name = useAnimatedValue(0), target = useRef(lit);
   const shown = stage !== "gone" && motion;
+  const paper = shown && stage === "bloom" ? marksOnPaper(colors.dark) : undefined;
+  usePhoneBars(paper, paper);
   useEffect(() => { played = true; }, []);
   useEffect(() => { target.current = lit; }, [lit]);
   // It rises a little as it opens, and leaves room for the name under it.

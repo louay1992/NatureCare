@@ -2,22 +2,23 @@
 // amounts stand even where he hides his own.
 import React, { useEffect, useState } from "react";
 import { Animated, Easing, Image, Modal, ScrollView, View, useWindowDimensions } from "react-native";
-import { StatusBar } from "expo-status-bar";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { Amount, DayFlower, L, LeafButton, LeafGround, useLeaf, type BasketChoice } from "@naturecare/ui";
+import { Amount, DayFlower, L, LeafButton, LeafGround, marksOnPaper, useLeaf, usePhoneBars, type BasketChoice } from "@naturecare/ui";
 import { native } from "@naturecare/ui/src/motion";
 import { countAr, PIECES } from "../../domain/arabic";
 import { money } from "../../domain/model";
 import { saleLine } from "../../domain/offers";
 import type { CartLine } from "../../domain/operations";
-import { useMotion, useTheme } from "../primitives";
+import { useMotion } from "../primitives";
 import { pictureOf } from "./parts";
 import { useAnimatedValue } from "../animation";
 import { Wordmark } from "./Wordmark";
 
 export function CustomerView({ lines, withProfit, currency, gift, discount, total, onClose }: { lines: CartLine[]; withProfit: boolean; currency: string; gift: BasketChoice | null; discount: number; total: number; onClose: () => void }) {
-  const c = useLeaf(), { colors } = useTheme(), insets = useSafeAreaInsets(), motion = useMotion(), { width } = useWindowDimensions(), few = lines.length < 5, picture = few ? 62 : 50;
+  const c = useLeaf(), insets = useSafeAreaInsets(), motion = useMotion(), { width } = useWindowDimensions(), few = lines.length < 5, picture = few ? 62 : 50;
   const [flip, setFlip] = useState(false), turn = useAnimatedValue(0);
+  // Turned towards the customer, the amount on its leaf stands at the head of the phone.
+  usePhoneBars(flip ? "light" : marksOnPaper(c.dark), marksOnPaper(c.dark));
   useEffect(() => {
     if (!motion) { turn.setValue(flip ? 1 : 0); return; }
     const run = Animated.timing(turn, { toValue: flip ? 1 : 0, duration: 420, easing: Easing.bezier(0.3, 0, 0.2, 1), useNativeDriver: native, isInteraction: false });
@@ -37,7 +38,6 @@ export function CustomerView({ lines, withProfit, currency, gift, discount, tota
   );
   return (
     <Modal visible animationType={motion ? "fade" : "none"} statusBarTranslucent navigationBarTranslucent onRequestClose={onClose}>
-      <StatusBar style={flip || colors.dark ? "light" : "dark"} />
       <View testID="customer-quote" accessibilityViewIsModal style={{ flex: 1, backgroundColor: c.bg }}>
         <Animated.View style={{ flex: 1, paddingTop: insets.top + 8, paddingBottom: 10, transform: [{ rotate: turn.interpolate({ inputRange: [0, 1], outputRange: ["0deg", "180deg"] }) }] }}>
           <View style={{ alignItems: "center", gap: 4 }}>

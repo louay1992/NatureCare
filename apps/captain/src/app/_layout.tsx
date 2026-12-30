@@ -4,6 +4,7 @@ import { Slot, router, useSegments } from "expo-router";
 import CaptainApp from "../ui/CaptainApp";
 import { CrashPage } from "../ui/CrashPage";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
+import { SameLayout } from "@naturecare/ui";
 export default function RootLayout() {
   // Report the route template (e.g. "screen_order_[id]"), never the concrete path with its identifiers.
   const segments=useSegments() as string[];
@@ -12,9 +13,9 @@ export default function RootLayout() {
   return (
     // Drag-to-reorder (order lists) needs the gesture root around the whole app.
     <GestureHandlerRootView style={{ flex: 1 }}>
-      <DiagnosticBoundary page={(again)=><CrashPage onAgain={again} onHome={()=>{router.replace("/");again();}} />}><CaptainApp>
+      <SameLayout><DiagnosticBoundary page={(again)=><CrashPage onAgain={again} onHome={()=>{router.replace("/");again();}} />}><CaptainApp>
         <Slot />
-      </CaptainApp></DiagnosticBoundary>
+      </CaptainApp></DiagnosticBoundary></SameLayout>
     </GestureHandlerRootView>
   );
 }

@@ -5,7 +5,7 @@ import { Animated, Easing, Keyboard, KeyboardAvoidingView, PanResponder, Platfor
 import Reanimated, { LinearTransition } from "react-native-reanimated";
 import { LinearGradient } from "expo-linear-gradient";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { PageFrameProvider, RAIL_ROOM, RoundButton, SHEET, alpha, landRun, springOf, useFoot, usePageFrame } from "@naturecare/ui";
+import { PageFrameProvider, RAIL_ROOM, RoundButton, SHEET, alpha, landRun, marksOnPaper, springOf, useFoot, usePageFrame, usePhoneBars } from "@naturecare/ui";
 import { claimsSheetDrag, fingerTrail, grabbedOffset, pullSpeed, sheetLeave, sheetLetGo, sheetPull } from "@naturecare/ui/src/sheetDrag";
 import { settled } from "@naturecare/ui/src/leaf/spring";
 import { useAnimatedValue } from "./animation";
@@ -74,6 +74,7 @@ export function Sheet({ title, detail, ownFrame = false, children, onClose, clos
 }) {
   const { s, colors, side } = useTheme();
   const motion = useMotion(), page = edge === "details" || edge === "leaf";
+  usePhoneBars(undefined, page ? undefined : marksOnPaper(colors.dark));
   const closing = useRef(false), panel = useRef<React.ElementRef<typeof View>>(null);
   const { height, width } = useWindowDimensions(), insets = useSafeAreaInsets();
   /** 1 open, 0 away. */

@@ -3,9 +3,8 @@
 // Both stand in a Modal, so they lie over the bottom bar, and a passing word shows over them.
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { Animated, KeyboardAvoidingView, Modal, Platform, StyleSheet, View, useWindowDimensions } from "react-native";
-import { StatusBar } from "expo-status-bar";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { FeetProvider, PageFrameProvider, ToastLayer, landRun, makeFeet, type Frame } from "@naturecare/ui";
+import { FeetProvider, PageFrameProvider, ToastLayer, landRun, makeFeet, marksOnPaper, usePhoneBars, type Frame } from "@naturecare/ui";
 import { settled } from "@naturecare/ui/src/leaf/spring";
 import { useAnimatedValue } from "./animation";
 import { useMotion, useTheme } from "./base";
@@ -33,6 +32,7 @@ export function InnerPage({ children, onClose, onBack, closeRef, label = "إغل
 }) {
   const { colors } = useTheme(), motion = useMotion(), { width } = useWindowDimensions(), insets = useSafeAreaInsets();
   const a = useAnimatedValue(motion ? 0 : 1), moves = useRef(motion), [own, shine] = useState<boolean>(), inside = useRef<(() => boolean | void) | null>(null), light = own ?? given, leaving = useRef<(() => void) | null>(null), closing = useRef(false), done = useRef(onClose), asks = useRef(onBack);
+  usePhoneBars(light ? "light" : marksOnPaper(colors.dark), marksOnPaper(colors.dark));
   useEffect(() => { done.current = onClose; asks.current = onBack; });
   useEffect(() => {
     if (!moves.current) return () => leaving.current?.();
@@ -55,7 +55,6 @@ export function InnerPage({ children, onClose, onBack, closeRef, label = "إغل
   const inner = useMemo<Inner>(() => ({ shine, hold: (ask) => { inside.current = ask; return () => { if (inside.current === ask) inside.current = null; }; }, leave }), [leave]);
   return (
     <Modal visible transparent onRequestClose={back}>
-      <StatusBar style={light || colors.dark ? "light" : "dark"} />
       <View style={StyleSheet.absoluteFill} accessibilityViewIsModal onAccessibilityEscape={back}>
         <Animated.View style={[StyleSheet.absoluteFill, { backgroundColor: colors.scrim, opacity: a }]} />
         <Animated.View testID={testID} style={[StyleSheet.absoluteFill, { overflow: "hidden", backgroundColor: light ? colors.leaf : colors.bg, opacity: a.interpolate({ inputRange: [0, 0.35, 1], outputRange: [0, 1, 1] }), transform: [{ translateX: a.interpolate({ inputRange: [0, 1], outputRange: [-Math.min(width, 460), 0] }) }] }]}>

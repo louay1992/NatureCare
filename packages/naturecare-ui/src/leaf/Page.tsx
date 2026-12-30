@@ -9,6 +9,7 @@ import { rtlRow } from "../internal";
 import { native } from "../motion";
 import { BAR_ROOM, BarMelt } from "./Bar";
 import { useKeptPlace, usePageFrame, useRoom, useShellTone } from "./frame";
+import { marksOnPaper, usePhoneBars } from "./phoneBars";
 import { PullDown, type PullProps } from "./Pull";
 import { usePageMove } from "./Stack";
 import { DewButton } from "./Button";
@@ -182,6 +183,7 @@ export function PageList({ refresh, children }: { refresh?: PageRefresh; childre
 export function PaperPage({ strip, fixed, foot, children, testID, refresh, ...head }: HeadProps & { strip?: React.ReactNode; fixed?: React.ReactNode; foot?: React.ReactNode; refresh?: PageRefresh; children: React.ReactNode }) {
   const c = useLeaf(), frame = usePageFrame(), side = useGutter(), ends = usePageEnds(), move = usePageMove(), { under } = ends, atTop = useCallback(() => !under, [under]);
   useShellTone("");
+  usePhoneBars(frame.root ? "light" : marksOnPaper(c.dark), marksOnPaper(c.dark));
   const list = refresh ? <PullDown {...refresh} atTop={atTop}>{children}</PullDown> : children;
   const top = (
     <OnLeafProvider value={frame.root}>
@@ -231,9 +233,12 @@ export function LeafPage({ lead, action, after, children, tone = "", ground, tes
   // How far the lead goes before it stands still: until its foot is in view over the bar.
   const over = Math.max(0, high - (view - dock - (frame.bar ? 30 : 24))), most = Math.max(0, full - view);
   const kept = useKeptPlace(), move = usePageMove(), y = useRef(0), report = useRef(onScroll);
+  // The phone's keys lie on the leaf until the paper has come up under them.
+  const [drawn, setDrawn] = useState(false), need = high - view + frame.bottom / 2, needed = useRef(need);
   useShellTone(tone);
-  useEffect(() => { report.current = onScroll; }, [onScroll]);
-  const events = useMemo(() => Animated.event([{ nativeEvent: { contentOffset: { y: at } } }], { useNativeDriver: native, listener: (event: Scrolled) => { y.current = event.nativeEvent.contentOffset.y; kept.onScroll(event); report.current?.(y.current); } }), [at, kept]);
+  usePhoneBars("light", foot || need <= 0 || drawn ? marksOnPaper(c.dark) : "light");
+  useEffect(() => { report.current = onScroll; needed.current = need; setDrawn(y.current >= need); }, [onScroll, need]);
+  const events = useMemo(() => Animated.event([{ nativeEvent: { contentOffset: { y: at } } }], { useNativeDriver: native, listener: (event: Scrolled) => { y.current = event.nativeEvent.contentOffset.y; setDrawn(y.current >= needed.current); kept.onScroll(event); report.current?.(y.current); } }), [at, kept]);
   const both = useCallback((node: React.ElementRef<typeof ScrollView> | null) => { kept.attach(node); if (typeof scrollRef === "function") scrollRef(node); else if (scrollRef) scrollRef.current = node; }, [kept, scrollRef]);
   const atTop = useCallback(() => y.current <= 1, []);
   const hold = at.interpolate({ inputRange: [0, Math.max(1, over), Math.max(1, over) + 10000], outputRange: [0, 0, 10000], extrapolateLeft: "extend" });
@@ -302,6 +307,7 @@ export function LeafPage({ lead, action, after, children, tone = "", ground, tes
 /** A moment that is the whole screen, on the leaf: one thing in its middle, and what he does about it at the foot. */
 export function LeafScreen({ children, foot, top, tone = "", ground = true, testID }: { children: React.ReactNode; foot?: React.ReactNode; top?: React.ReactNode; tone?: GroundTone; ground?: boolean; testID?: string }) {
   const frame = usePageFrame();
+  usePhoneBars("light", "light");
   return (
     <GroundToneProvider value={tone}>
       <OnLeafProvider value>

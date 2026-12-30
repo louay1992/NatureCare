@@ -189,9 +189,9 @@ function Log({ flow, rpc }: Shared) {
   const paged = !!cursor || !!older, seeking = !!filter.query || !!filter.status;
   const head = (
     <View style={{ gap: 12, paddingBottom: 6 }}>
-      <SearchField testID="telecom-search" label="ابحث في السجل" placeholder="الرقم أو الخدمة أو رقم العملية" value={filter.query} onChange={(query) => setFilter({ ...filter, query })} />
+      <SearchField testID="telecom-search" label="ابحث في السجل" placeholder="الرقم أو الخدمة أو رقم العملية" value={filter.query} onChange={(query) => setFilter((was) => ({ ...was, query }))} />
       <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" accessibilityRole="radiogroup" accessibilityLabel="الحالة" style={{ marginHorizontal: -side, transform: [{ scaleX: -1 }] }} contentContainerStyle={{ paddingHorizontal: side, gap: 8 }}>
-        {STATES.map(([key, label]) => <View key={label} style={{ transform: [{ scaleX: -1 }] }}><Chip role="radio" testID={"telecom-state-" + (key ?? "all")} label={label} on={filter.status === key} onPress={() => setFilter({ ...filter, status: key })} /></View>)}
+        {STATES.map(([key, label]) => <View key={label} style={{ transform: [{ scaleX: -1 }] }}><Chip role="radio" testID={"telecom-state-" + (key ?? "all")} label={label} on={filter.status === key} onPress={() => setFilter((was) => ({ ...was, status: key }))} /></View>)}
       </ScrollView>
       {seeking && paged && <L size={13} color={c.muted}>البحث في هذه الصفحة من السجل فقط.</L>}
       {failed && <Note alert icon="info" tone="bad" title="لم يتحدّث السجل" action={<LeafButton size="small" kind="second" icon="refresh" label="أعد المحاولة" onPress={() => flow.retry((n) => n + 1)} />}>{page ? "ما تراه آخر ما وصل." : "تحقّق من الاتصال، ثم أعد المحاولة."}</Note>}

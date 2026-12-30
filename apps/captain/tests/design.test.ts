@@ -105,3 +105,15 @@ test("every page of the app draws its head with the kit", () => {
   const headless = pages.filter((name) => { const file = fileOf(name); return !file || !/<(?:PaperPage|LeafPage|LeafScreen)\b/.test(fs.readFileSync(path.join(import.meta.dirname, "../src/ui", file + ".tsx"), "utf8")); });
   assert.deepEqual(headless, []);
 });
+
+// React Native lays a page out by an older rule than the browser does: a piece that may grow, in a parent without a height of its own, took the
+// whole height that was left. On the phone the sign-in page lost its fields that way, and no browser could show it.
+test("the whole app is laid out on the phone by the rules of the browser it is tried in", () => {
+  const root = screens().find((x) => x.name.endsWith("_layout.tsx"))!.text;
+  assert.match(root, /<GestureHandlerRootView[^>]*>\s*<SameLayout>[\s\S]*<\/SameLayout>\s*<\/GestureHandlerRootView>/);
+});
+
+test("only the page in front says how the phone draws its clock and its keys", () => {
+  const found = screens().filter((x) => /expo-status-bar|\bStatusBar\b/.test(x.text)).map((x) => x.name);
+  assert.deepEqual(found, [], "usePhoneBars says it to the phone, in every window of the app");
+});

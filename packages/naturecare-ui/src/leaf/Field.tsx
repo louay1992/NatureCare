@@ -1,6 +1,6 @@
 // What he writes in. A field is the only thing of the design with an edge: an edge means «write here». Its name stands over it, what helps or
 // what is wrong stands under it, in words.
-import React, { useEffect, useRef, useState } from "react";
+import React, { startTransition, useEffect, useOptimistic, useRef, useState } from "react";
 import { AccessibilityInfo, Animated, Easing, Pressable, TextInput, View, type StyleProp, type TextInputProps, type ViewStyle } from "react-native";
 import { rtlRow } from "../internal";
 import { native } from "../motion";
@@ -40,16 +40,18 @@ export function Field({ label, name, help, error, wrong, figures, ltr, optional,
   );
 }
 
-/** Looks for something in the page under it. `quiet`: a page that is a search first (every section, the settings) shows it as a leaf, and its edge comes when he writes. */
+/** Looks for something in the page under it. `quiet`: a page that is a search first (every section, the settings) shows it as a leaf, and its edge comes when he writes.
+ *  What he writes stands in it at once; what is found follows when the phone has a moment, so that no letter waits for a long list. */
 export function SearchField({ value, onChange, label, placeholder, testID, autoFocus, end, onSubmit, quiet, ref }: { quiet?: boolean; value: string; onChange: (text: string) => void; label: string; placeholder?: string; testID?: string; autoFocus?: boolean; end?: React.ReactNode; onSubmit?: () => void; ref?: Written }) {
-  const c = useLeaf(), theme = useUITheme(), scale = theme.textScale ?? 1, [on, setOn] = useState(false);
+  const c = useLeaf(), theme = useUITheme(), scale = theme.textScale ?? 1, [on, setOn] = useState(false), [written, show] = useOptimistic(value);
+  const write = (text: string) => startTransition(() => { show(text); onChange(text); });
   return (
     <View style={[rtlRow, { minHeight: 50, paddingRight: 16, paddingLeft: 4, gap: 8, borderWidth: 1.5, borderColor: on ? c.action : quiet ? "transparent" : c.field, backgroundColor: quiet && !on ? c.wash : c.bg, boxShadow: on ? `0px 0px 0px 4px ${alpha(c.action, 0.16)}` : undefined }, leaf("track")]}>
       <LeafIcon name="search" size={21} color={c.muted} />
-      <TextInput ref={ref} testID={testID} accessibilityLabel={label} placeholder={placeholder ?? label} placeholderTextColor={c.muted} selectionColor={c.action} value={value} onChangeText={onChange} autoFocus={autoFocus} returnKeyType="search" onSubmitEditing={onSubmit}
+      <TextInput ref={ref} testID={testID} accessibilityLabel={label} placeholder={placeholder ?? label} placeholderTextColor={c.muted} selectionColor={c.action} value={written} onChangeText={write} autoFocus={autoFocus} returnKeyType="search" onSubmitEditing={onSubmit}
         onFocus={() => setOn(true)} onBlur={() => setOn(false)}
         style={{ flex: 1, minWidth: 0, minHeight: 46, padding: 0, color: c.text, fontSize: 16 * scale, fontFamily: theme.font.regular, textAlign: "right", writingDirection: "rtl", ...({ outlineStyle: "none" } as object) }} />
-      {!!value && <Pressable accessibilityRole="button" accessibilityLabel="مسح البحث" onPress={() => onChange("")} style={({ pressed }) => ({ width: 44, height: 44, alignItems: "center", justifyContent: "center", opacity: pressed ? 0.6 : 1 })}><LeafIcon name="x" size={19} color={c.muted} /></Pressable>}
+      {!!written && <Pressable accessibilityRole="button" accessibilityLabel="مسح البحث" onPress={() => write("")} style={({ pressed }) => ({ width: 44, height: 44, alignItems: "center", justifyContent: "center", opacity: pressed ? 0.6 : 1 })}><LeafIcon name="x" size={19} color={c.muted} /></Pressable>}
       {end}
     </View>
   );

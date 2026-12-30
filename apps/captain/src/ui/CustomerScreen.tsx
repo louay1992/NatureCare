@@ -4,7 +4,7 @@ import React, { useEffect, useMemo, useState } from "react";
 import { Animated, ScrollView, StyleSheet, View, useWindowDimensions } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import makeQr from "qrcode-generator";
-import { DayFlower, L, landRun, LeafButton, LeafCard, WordMark, sizeWithin, useLeaf, useLetters, widthOf } from "@naturecare/ui";
+import { DayFlower, L, landRun, LeafButton, LeafCard, marksOnPaper, WordMark, sizeWithin, useLeaf, useLetters, usePhoneBars, widthOf } from "@naturecare/ui";
 import { QrCode } from "@naturecare/ui/src/QrCode";
 import { adminPayment, awaitingPayment, cashDue, walletPaid } from "../domain/model";
 import { isFreeItem } from "../domain/offers";
@@ -27,6 +27,7 @@ function matrixOf(value: string) {
 export function CustomerScreen({ onClose, closeRef }: { onClose: () => void; closeRef: React.MutableRefObject<(() => void) | null> }) {
   const { order: o, gate, hand, picture } = useStop(), c = useLeaf(), insets = useSafeAreaInsets(), { width, height } = useWindowDimensions(), low = height <= 700, narrow = width <= 345, few = o.order_items.length < 5, [turned, setTurned] = useState(false), motion = useMotion(), [seen] = useState(() => new Animated.Value(motion ? 0 : 1));
   const bill = billOf(o), shown = mayShow(gate, o, hand), done = o.status === "delivered", side = width <= 345 ? 16 : 20;
+  usePhoneBars(marksOnPaper(c.dark), marksOnPaper(c.dark));
   useEffect(() => { closeRef.current = onClose; return () => { closeRef.current = null; }; });
   useEffect(() => { if (!motion) return; return landRun(Animated.timing(seen, { toValue: 1, duration: 200, useNativeDriver: true }), () => seen.setValue(1), 200); }, [motion, seen]);
   const line = (label: string, value: string, tone?: string) => <View key={label} accessible accessibilityLabel={`${label}: ${value}`} style={{ flexDirection: "row-reverse", justifyContent: "space-between", gap: 14, paddingVertical: 7 }}><L size={16} color={c.muted}>{label}</L><L size={16} weight={600} color={tone}>{value}</L></View>;

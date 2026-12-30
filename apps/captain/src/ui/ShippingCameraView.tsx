@@ -3,7 +3,7 @@
 import React from "react";
 import { Image, Modal, Pressable, View, useWindowDimensions } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { L, LeafButton, LeafIcon, OnLeafProvider, useLeaf } from "@naturecare/ui";
+import { L, LeafButton, LeafIcon, OnLeafProvider, useLeaf, usePhoneBars } from "@naturecare/ui";
 import type { CapturedPhoto } from "./ShippingCamera";
 
 /** Behind a lens nothing has a colour of its own. */
@@ -14,6 +14,7 @@ export function CameraPage({ children, view, foot, onClose, testID }: {
   /** In the middle: the paper, or why there is none. */ children?: React.ReactNode; /** Under everything: what the lens sees. */ view?: React.ReactNode; foot: React.ReactNode; onClose: () => void; testID?: string;
 }) {
   const insets = useSafeAreaInsets(), { width } = useWindowDimensions(), side = width <= 345 ? 16 : 20;
+  usePhoneBars("light", "light");
   return (
     <Modal visible animationType="fade" statusBarTranslucent onRequestClose={onClose}>
       <OnLeafProvider value>

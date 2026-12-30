@@ -218,7 +218,9 @@ export function phone({ platform = "android", reduced = false, stands = {} }: { 
     },
     /** Calls `event` on every piece that listens for it. */
     fire(event: string, ...sent: unknown[]) { const all: Item[] = []; const gather = (i: Item) => { if (i.rn?.props[event]) all.push(i); i.childNodes.forEach(gather); }; gather(body); gather(over);
-      act(() => all.forEach((i) => (i.rn!.props[event] as (...sent: unknown[]) => void)(...sent))); },
+      // An event that the native side follows still tells those who listen for it.
+      type Heard = (...sent: unknown[]) => void;
+      act(() => all.forEach((i) => { const heard = i.rn!.props[event] as Heard | { __getHandler(): Heard }; (typeof heard === "function" ? heard : heard.__getHandler())(...sent); })); },
     /** Tells every piece that asks for its size that it has one. */
     layout(height: number) { this.fire("onLayout", { nativeEvent: { layout: { x: 0, y: 0, width: 300, height } } }); },
     press(text: string) { const hit = find1((i) => !!i.rn?.props.onPress && (i.textContent.includes(text) || i.rn.props.testID === text || i.rn.props.accessibilityLabel === text), body) ?? find1((i) => !!i.rn?.props.onPress && (i.textContent.includes(text) || i.rn.props.testID === text || i.rn.props.accessibilityLabel === text), over);
