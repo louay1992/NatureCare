@@ -760,6 +760,23 @@ def one_after_the_other():
     silent('his refusal')
 
 
+def folded_and_opened():
+    """He goes back from the page to the lock, and opens his phone: the card shows itself over his first screen, still ringing, and takes his answer there."""
+    sleeps()
+    order = offered(150)
+    on_page()
+    shell('input keyevent KEYCODE_BACK')
+    wait('the lock screen', lambda: front()[0] != PAGE)
+    assert front()[1] and world.phase(order) == 'offered', 'going back answered for him'
+    opens()
+    wait('the card over what he opened', heads_up, 8)
+    goes_on('opening the phone')
+    picture('folded-1-the-card')
+    press(0)
+    wait('his acceptance on the server', lambda: world.phase(order) == 'accepted', 12)
+    silent('his acceptance')
+
+
 def without_the_page():
     """He never let the app open a page by itself, which Android 14 and later leave to him: the dark phone rings all the same, and once he lights it the card stands on its lock. A touch on it opens the page there, and he answers without opening the phone."""
     closed()
@@ -962,7 +979,7 @@ def the_page_takes_over():
 
 PARTS = {
     'minute': (whole_minute, the_phone_rings, the_page_takes_over),
-    'answers': (accepted_by_the_leaf, declined_after_the_question, withdrawn, without_network, one_after_the_other, without_the_page),
+    'answers': (accepted_by_the_leaf, declined_after_the_question, withdrawn, without_network, one_after_the_other, folded_and_opened, without_the_page),
     'open': (declined_over_another_app, swept_away, left_by_the_home_button, in_the_app, out_of_the_app, nothing_new, notices_off),
 }
 LOCKED = PART != 'open'
