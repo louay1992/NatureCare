@@ -150,7 +150,8 @@ async function runIconsReview({ page, shot, out, fixture }) {
   const cartButton = () => page.getByRole("button", { name: /^السلة/ }).first();
   const bellBadge = () => testId("brand-badge-bell");
   const bagBadge = () => testId("brand-badge-bag");
-  const toastGone = () => page.getByText("اعتُمدت التغييرات", { exact: true }).waitFor({ state: "hidden", timeout: 8000 });
+  // `first`: two saves close together each have their own toast, and this waits for the last of them.
+  const toastGone = () => page.getByText("اعتُمدت التغييرات", { exact: true }).first().waitFor({ state: "hidden", timeout: 8000 });
   const sharp = require("sharp");
   const ink = night ? "#e8f0ea" : "#14301f";
   const ground = night ? "#0f1611" : "#ffffff";
@@ -449,9 +450,11 @@ async function runIconsReview({ page, shot, out, fixture }) {
     await heading("مراجعة التغييرات").waitFor();
   };
   // The save's toast covers the header. Wait for it to come here: `toastGone` alone returned before it had appeared, and
-  // the baseline of the header was a picture of the toast (run 52836690391).
+  // the baseline of the header was a picture of the toast (run 52836690391). An earlier save's toast (choosing the original
+  // design right before) goes first, so the one seen here is this save's (run 52850557954 found both on the screen).
   const apply = async () => {
     await review();
+    await toastGone();
     await button("اعتماد المظهر").click();
     await page.getByText("اعتُمدت التغييرات", { exact: true }).waitFor({ state: "visible" });
   };
