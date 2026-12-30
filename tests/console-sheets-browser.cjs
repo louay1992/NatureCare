@@ -4,13 +4,15 @@ const test=require('node:test'),assert=require('node:assert/strict');
 const {open,PHONE}=require('./console-live-harness.cjs');
 const FILTERS='.popover[data-popover=filters]',PANEL=FILTERS+'>.popover-panel',MORE='#sidebar',MENU='.tabbar [data-action=menu]';
 
-/** A finger: down(x,y), move(y) by steps with their time, up(). Real touches, through the browser. */
+/** A finger: down(x,y), move(y) by steps with their time, rest(ms), up(). Real touches, through the browser. Each carries the
+ *  time it is meant to have: on a busy machine the steps arrive late, and a quick pull would otherwise be read as a slow one. */
 async function finger(page){
- const cdp=await page.context().newCDPSession(page);let x=0,y=0;
- const send=(type,points)=>cdp.send('Input.dispatchTouchEvent',{type,touchPoints:points});
+ const cdp=await page.context().newCDPSession(page);let x=0,y=0,clock=0;
+ const send=(type,points)=>cdp.send('Input.dispatchTouchEvent',{type,touchPoints:points,timestamp:clock/1000});
  return {
-  down:async(a,b)=>{x=a;y=b;await send('touchStart',[{x,y}]);},
-  move:async(to,ms=200)=>{const from=y,steps=Math.max(1,Math.round(ms/16)),t=Date.now();for(let i=1;i<=steps;i++){y=from+(to-from)*i/steps;await send('touchMove',[{x,y}]);const left=t+ms*i/steps-Date.now();if(left>0)await page.waitForTimeout(left);}},
+  down:async(a,b)=>{x=a;y=b;clock=Math.max(clock,Date.now());await send('touchStart',[{x,y}]);},
+  move:async(to,ms=200)=>{const from=y,steps=Math.max(1,Math.round(ms/16)),t=Date.now(),began=clock;for(let i=1;i<=steps;i++){y=from+(to-from)*i/steps;clock=began+ms*i/steps;await send('touchMove',[{x,y}]);const left=t+ms*i/steps-Date.now();if(left>0)await page.waitForTimeout(left);}},
+  rest:async ms=>{await page.waitForTimeout(ms);clock+=ms;},
   up:()=>send('touchEnd',[]),
  };
 }
@@ -26,7 +28,7 @@ test('the filters follow the finger one to one, come back from a short pull and 
  assert.ok(slack>8&&slack<=30,'it starts with it: '+slack);near(await top(page,PANEL)-rest,60+slack,1,'the sheet under the finger');
  const shade=await page.locator(FILTERS+'>summary').evaluate(n=>Number(getComputedStyle(n,'::before').opacity));
  assert.ok(shade<.98&&shade>.5,'the shade goes with it: '+shade);
- await page.waitForTimeout(120);await f.up();
+ await f.rest(120);await f.up();
  near(await still(page,PANEL),rest,1,'home again');
  assert.equal(await page.locator(FILTERS).evaluate(n=>n.open),true);
  await f.down(...at);await f.move(780,300);await f.up();
@@ -38,7 +40,7 @@ test('a short quick pull closes, a pull up gives way and comes back',async t=>{
  assert.ok(up>8&&up<80,'it gives way less than the finger goes: '+up);
  const under=await page.locator(PANEL).evaluate(n=>[getComputedStyle(n).boxShadow,getComputedStyle(n).backgroundColor]);
  assert.ok(under[0].includes(under[1]+' 0px '),'its own colour goes on under it: '+under);
- await page.waitForTimeout(120);await f.up();near(await still(page,PANEL),rest,1,'home again');
+ await f.rest(120);await f.up();near(await still(page,PANEL),rest,1,'home again');
  assert.equal(await page.locator(PANEL).evaluate(n=>n.style.boxShadow),'');
  await f.down(...at);await f.move(at[1]+130,48);await f.up();
  await page.waitForFunction(s=>!document.querySelector(s).open,FILTERS);
@@ -110,7 +112,7 @@ test('with reduced motion the sheet stands or is gone, and still follows the fin
  const page=await open(t,'orders',{size:PHONE,options:{reducedMotion:'reduce'}}),f=await finger(page);
  await page.locator(FILTERS+'>summary').click();const rest=await top(page,PANEL),at=await head(page,PANEL+' .popover-sheet-head b');near(await still(page,PANEL),rest,0,'there at once');
  await f.down(...at);await f.move(at[1]+100,200);assert.ok(await top(page,PANEL)>rest+60);
- await page.waitForTimeout(120);await f.up();await page.waitForTimeout(34);near(await top(page,PANEL),rest,1,'back at once');
+ await f.rest(120);await f.up();await page.waitForTimeout(34);near(await top(page,PANEL),rest,1,'back at once');
  await f.down(...at);await f.move(780,200);await f.up();await page.waitForTimeout(50);assert.equal(await page.locator(FILTERS).evaluate(n=>n.open),false);
 });
 test('on a desktop the same head pulls nothing',async t=>{

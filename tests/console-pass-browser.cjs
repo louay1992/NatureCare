@@ -66,8 +66,8 @@ const parts=page=>{const sheet=page.locator('#sheet');return {sheet,line:page.lo
  async until(n,of){for(let i=1;i<n;i++){await this.at(i,of);await page.clock.runFor(500);await this.press('لاحقًا');}await this.at(n,of);await page.clock.runFor(500);}};};
 const sheetIsShut=page=>page.waitForFunction(()=>!document.querySelector('#sheet').open);
 const focused=page=>page.evaluate(()=>{const e=document.activeElement;return e.dataset.action||e.id||(e.hasAttribute('data-pass-line')?'line':e.nodeName);});
-// After the window closes the browser gives the focus back by itself, and the page's answer to the closing puts it right a moment later.
-const backAt=(page,at)=>page.waitForFunction(at=>document.activeElement.matches(at),at);
+/** The window is shut a moment before its close event, and that event is what gives the keyboard its place back. */
+const focusComes=(page,to)=>page.waitForFunction(to=>document.activeElement.matches(to),to);
 const more=async(page,p,name)=>{const b=p.foot.getByRole('button',{name,exact:true});if(await b.isVisible())return b.click();await p.press('إجراءات أخرى');await page.locator('#order-more').getByRole('button',{name,exact:true}).click();};
 const signal=(page,section,kind,id)=>page.evaluate(x=>window.signal(...x),[section,kind,id]);
 // How each kind is decided in its own window, and what is sent.
@@ -115,7 +115,7 @@ for(const [name,size] of [['phone',PHONE],['desktop',DESK]])test(`${name}: each 
  assert.match(await plain(end),/لا قرار ينتظر الآن .* ما أُنجز رد على كابتن 1 دفعة أو مصروف اعتُمد 1 دفعة أو مصروف رُفض 1 تعديل سعر اعتُمد 1 طلب قبض أُسند إلى كابتن 1 طلب أُسند إلى كابتن 1 عضوية فُعّلت 1 يحتاج متابعة لا قرارًا منتجات منخفضة المخزون 4 كباتن عليهم مستحقات 3$/);
  // The flower opens once: none of its parts repeats.
  assert.equal(await end.locator('.nc-bloom').evaluate(e=>[...e.children].every(i=>getComputedStyle(i).animationIterationCount==='1')&&!e.matches('.nc-wait')),true);
- assert.equal((await written(page)).length,7);await p.press('العودة إلى الرئيسية');await sheetIsShut(page);await p.line.getByText('المرور مفتوح').waitFor({state:'detached'});assert.equal(await plain(p.line),'لا قرارات تنتظر الآن');await backAt(page,'[data-pass-line]');assert.equal(await p.start.count(),0);
+ assert.equal((await written(page)).length,7);await p.press('العودة إلى الرئيسية');await sheetIsShut(page);await p.line.getByText('المرور مفتوح').waitFor({state:'detached'});assert.equal(await plain(p.line),'لا قرارات تنتظر الآن');await focusComes(page,'[data-pass-line]');assert.equal(await p.start.count(),0);
 });
 
 test('a press that comes twice decides nothing more',async t=>{
@@ -286,7 +286,7 @@ test('from the keyboard: no movement, the title and the result are read, and the
  await p.sheet.getByRole('button',{name:'لاحقًا'}).press('Enter');await p.at(2,7);assert.equal(await focused(page),'sheet-title');assert.match(await p.sheet.locator('.live-said').or(page.locator('.live-said')).first().textContent(),/2 من 7/);await page.clock.runFor(500);assert.deepEqual(await moves(),[]);
  // The same step with the pointer has its movement, once.
  await p.press('لاحقًا');await p.at(3,7);await page.waitForTimeout(60);assert.ok((await moves()).includes('pass-in'));
- await page.keyboard.press('Escape');await sheetIsShut(page);await backAt(page,'[data-action=pass-start]');
+ await page.keyboard.press('Escape');await sheetIsShut(page);await focusComes(page,'[data-action=pass-start]');
  await moves();await page.emulateMedia({reducedMotion:'reduce'});await p.start.click();await p.at(1,7);await page.clock.runFor(500);await p.press('لاحقًا');await p.at(2,7);await page.waitForTimeout(60);assert.deepEqual(await moves(),[]);
 });
 

@@ -8,6 +8,11 @@ permissions:
 concurrency:
   group: naturecare-owner-health-monitor
   cancel-in-progress: false
+# A silent download of the repository is cut off after a minute; actions/checkout then tries again (three times in all).
+env:
+  GIT_HTTP_LOW_SPEED_LIMIT: '1000'
+  GIT_HTTP_LOW_SPEED_TIME: '60'
+
 jobs:
   monitor:
     if: github.repository == 'louay1992/NatureCare' && github.ref == 'refs/heads/main' && vars.NC_HEALTH_WATCH_ENABLED == 'true'
