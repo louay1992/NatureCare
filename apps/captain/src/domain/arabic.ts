@@ -8,6 +8,7 @@ export interface CountForms {
 }
 export const PIECES: CountForms = { one: "قطعة واحدة", two: "قطعتان", few: "قطع", many: "قطعة" };
 export const ORDERS: CountForms = { one: "طلب واحد", two: "طلبان", few: "طلبات", many: "طلبًا" };
+export const NEW_ORDERS: CountForms = { one: "طلب جديد واحد", two: "طلبان جديدان", few: "طلبات جديدة", many: "طلبًا جديدًا" };
 export const PRODUCTS: CountForms = { one: "منتج واحد", two: "منتجان", few: "منتجات", many: "منتجًا" };
 
 /** The count with its noun. The last two digits decide past 100 (103 منتجات, 111 قطعة). */

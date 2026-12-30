@@ -88,12 +88,12 @@ export function hiddenDestinations(tabs: TabId[], privateProfit: boolean): TabId
 }
 
 /** Where Back leads from a screen with a fixed parent, the head's arrow and the phone's button alike.
- *  Screens whose way back depends on how they were opened (sale, supply, preferences, updates) are not here.
+ *  Screens whose way back depends on how they were opened (sale, supply, preferences) are not here.
  *  `null` on «الجولة»: back leaves the app. */
 export function backTarget(screen: string): string | null {
   if (screen === "home") return null;
   if (screen === "stock-invoices" || screen === "stock-transfers") return "stock";
-  if (screen === "diagnostics" || screen === "ring") return "settings";
+  if (["diagnostics", "permissions", "ring", "updates", "profile"].includes(screen)) return "preferences";
   // «الإعدادات» and the team destinations open from «كل الأقسام».
   if (screen === "settings" || screen === "club-rewards" || screen === "incentives") return "hub";
   if (screen === "incentive-orders") return "incentives";
@@ -106,8 +106,8 @@ export function backTarget(screen: string): string | null {
 /** Where a money screen opened from the day, «حسابي», «كل الأقسام» or the orders goes back to, its header and the phone's
  *  back button alike («إيداعات المحفظة», «الشحن والتسوية»); from the statement of his round, back to it; from anywhere
  *  else, «حسابي». */
-export function openedFrom(screen: string): "home" | "account" | "hub" | "orders" | "round" {
-  return screen === "home" || screen === "hub" || screen === "orders" || screen === "round" ? screen : "account";
+export function openedFrom(screen: string): "home" | "account" | "hub" | "orders" | "round" | "notifications" {
+  return screen === "home" || screen === "notifications" || screen === "hub" || screen === "orders" || screen === "round" ? screen : "account";
 }
 
 /** What a page that lies over the places is called, in its head. */
@@ -116,7 +116,7 @@ export const pageNames: Record<string, string> = {
   "peer-transfers": "عمليات بين الكباتن", supply: "طلب بضاعة", exchanges: "التبديل والإرجاع", "club-rewards": "جوائز Plus", "invest-deposits": "إيداعات المحفظة",
   "payment-requests": "تسجيل دفعة", incentives: "حوافز التوصيل", "incentive-orders": "الطلبات المؤثرة", "shipping-accounts": "حسابات الشحن", withdrawals: "طلبات القبض",
   profits: "أرباحي", "stock-invoices": "الفواتير", "stock-transfers": "المناقلات", stock: "المخزون", orders: "الطلبات", account: "حسابي", home: "الجولة",
-  settings: "الأمان والتحديثات", preferences: "الإعدادات", diagnostics: "الإشعارات وفحص الاتصال", ring: "رنين الطلب السريع", updates: "تحديث التطبيق", sale: "بيع خاص", arrange: "رتّب طلباتك",
+  settings: "الإعدادات", preferences: "الإعدادات", diagnostics: "وصول الإشعارات", permissions: "أذونات الهاتف", notifications: "الإشعارات", profile: "بطاقتي", ring: "رنين الطلب السريع", updates: "تحديث التطبيق", sale: "بيع خاص", arrange: "رتّب طلباتك",
 };
 /** The way back, named after where it leads. */
 export const backLabel = (to: string | null | undefined): string => (to ? `رجوع إلى ${pageNames[to] ?? "الجولة"}` : "رجوع");

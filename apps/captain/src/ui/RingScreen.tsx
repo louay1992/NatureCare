@@ -1,17 +1,14 @@
 // «رنين الطلب السريع»: whether this phone will ring for a fast order, what is wrong when it will not, and the tone he hears. He tries it here
 // with the phone locked, before the first real order.
 import React, { useEffect, useState } from "react";
-import { Animated, Modal, Pressable, ScrollView, View } from "react-native";
-import { duration, Landing, PrefAction, PrefGroup, PrefRow, StateGlyph, ToastLayer, useToast } from "@naturecare/ui";
-import { pressTo } from "@naturecare/ui/src/motion";
+import { Modal, View } from "react-native";
+import { Chip, Ground, L, Landing, LeafButton, LeafPage, PageScroll, PaperPage, Row, Rows, Section, ToastLayer, useLeaf, useToast } from "@naturecare/ui";
 import { RingLeaf } from "@naturecare/ui/src/RingLeaf";
-import { useAnimatedValue } from "./animation";
-import { Band } from "./FieldKit";
-import { BackBar, Button, Empty, FlexSwitch, Icon, Sheet, Text, useMotion, useTheme } from "./primitives";
 import { countAr } from "../domain/arabic";
-import { when } from "../domain/operations34";
 import { entry, ringRows, type RingFix, type RingRow } from "../domain/ring";
+import { ago } from "../domain/stand";
 import { ring, useRing, useRingReady, type RingChoices } from "../services/ring";
+import { Empty, Sheet } from "./primitives";
 
 const TONES: { id: RingChoices["tone"]; label: string }[] = [{ id: "bloom", label: "تفتّح" }, { id: "bell", label: "جرس" }, { id: "beat", label: "نبض قوي" }];
 const WAIT = 6000;
@@ -19,27 +16,20 @@ const SECONDS = { one: "ثانية واحدة", two: "ثانيتين", few: "ث�
 
 /** Leads to the page from wherever he turns the fast orders on, and says whether the phone rings. */
 export function RingEntry({ onPress, badOnly = false, testID = "ring-entry" }: { onPress: () => void; /** Only when the phone will not ring. */ badOnly?: boolean; testID?: string }) {
-  const { colors } = useTheme();
   const { ready } = useRingReady();
   if (!ready) return null;
   const e = entry(ready);
   if (badOnly && e.state !== "stop") return null;
-  const color = e.state === "stop" ? colors.red : e.state === "warn" ? colors.warning : colors.primary;
-  return (
-    <Landing style={{ borderWidth: 1, borderColor: e.state === "stop" ? colors.red : colors.border, borderRadius: 16, overflow: "hidden", backgroundColor: colors.card }}>
-      <PrefAction testID={testID} icon={<Icon name={e.state === "stop" ? "unavailable" : "bell"} size={18} color={color} />} title={e.title} detail={e.detail} onPress={onPress} />
-    </Landing>
-  );
+  return <Landing><Row testID={testID} icon="bell" tone={e.state === "stop" ? "bad" : e.state === "warn" ? "warn" : undefined} title={e.title} note={e.detail} onPress={onPress} /></Landing>;
 }
 
-const stateIcon = { ok: "check", warn: "info", stop: "unavailable", look: "eye" } as const;
+const mark = { ok: { icon: "check" }, warn: { icon: "unavailable", tone: "warn" }, stop: { icon: "unavailable", tone: "warn" }, look: { icon: "eye", tone: "plain" } } as const;
 
-export function RingScreen({ backLabel, onBack, enable }: {
-  backLabel: string; onBack: () => void;
+export function RingScreen({ enable }: {
   /** Asks for the permission and ties the phone to his account; fails when he refused before. */
   enable: () => Promise<void>;
 }) {
-  const { colors, s } = useTheme();
+  const c = useLeaf();
   const toast = useToast();
   const { ready, read } = useRingReady();
   const now = useRing();
@@ -77,74 +67,57 @@ export function RingScreen({ backLabel, onBack, enable }: {
   };
 
   if (!ring.supported) return (
-    <ScrollView contentContainerStyle={s.content} testID="ring-screen">
-      <BackBar label={backLabel} onPress={onBack} title="رنين الطلب السريع" />
-      <Empty title="الرنين يعمل على هاتف أندرويد" detail="افتح تطبيق الكابتن على هاتفك ليرن عند وصول طلب سريع." icon="bell" />
-    </ScrollView>
+    <PaperPage title="رنين الطلب السريع" titleTestID="page-title" testID="ring-screen">
+      <PageScroll><Empty title="الرنين يعمل على هاتف أندرويد" detail="افتح تطبيق الكابتن على هاتفك ليرن عند وصول طلب سريع." icon="bell" /></PageScroll>
+    </PaperPage>
   );
   const deaf = !!ready && ready.notices !== "on";
   return (
     <>
-      <ScrollView contentContainerStyle={s.content} testID="ring-screen">
-        <BackBar label={backLabel} onPress={onBack} title="رنين الطلب السريع" />
-        <Band style={{ paddingVertical: 16, paddingHorizontal: 18 }}>
-          <View style={[s.row, { gap: 16 }]}>
-            <RingLeaf beat={beat} />
+      <LeafPage title="رنين الطلب السريع" titleTestID="page-title" testID="ring-screen"
+        foot={now && "soon" in now ? <Countdown onStop={() => ring.stopTrial()} />
+          : <LeafButton testID="ring-try" icon="bell" label="جرّب الرنين والهاتف مقفل" disabled={!ready || deaf || waiting} onPress={() => void tryOut()} />}
+        lead={
+          <View style={{ flexDirection: "row-reverse", alignItems: "center", gap: 20, paddingTop: 4, minHeight: 104 }}>
+            <RingLeaf height={100} beat={beat} />
             <View style={{ flex: 1, minWidth: 0, gap: 4 }}>
-              <Text accessibilityRole="header" style={{ color: "#fff", fontWeight: "700", fontSize: 19, lineHeight: 29 }}>{deaf ? "هاتفك لن يرن الآن" : "يرن دقيقة كاملة حتى تجيب"}</Text>
-              <Text style={{ color: "rgba(255,255,255,0.94)", fontSize: 14.5, lineHeight: 23 }}>{deaf ? "أصلح ما في الأسفل أولاً، ثم جرّبه."
-                : "ولو كان الهاتف مقفلاً والتطبيق مغلقاً. لا يوقفه إلا قبولك أو اعتذارك."}</Text>
+              <L size={22} weight={700} color="#FFFFFF" accessibilityRole="header">{deaf ? "هاتفك لن يرن الآن" : "يرن دقيقة كاملة حتى تجيب"}</L>
+              <L size={14} color="#FFFFFF">{deaf ? "أصلح ما في الأسفل أولاً، ثم جرّبه." : "ولو كان الهاتف مقفلاً والتطبيق مغلقاً. لا يوقفه إلا قبولك أو اعتذارك."}</L>
             </View>
           </View>
-        </Band>
-
-        {ready && (
-          <PrefGroup order={0} title="هل هاتفك جاهز؟" testID="ring-ready">
-            {ringRows(ready).map((row) => {
-              const color = row.state === "ok" ? colors.green : row.state === "stop" ? colors.red : row.state === "warn" ? colors.warning : colors.primary;
-              return (
-                <PrefRow key={row.key} testID={"ring-row-" + row.key} icon={<Icon name={stateIcon[row.state]} size={18} color={color} />} title={row.title} detail={row.detail}>
-                  {row.fix && <Button testID={"ring-fix-" + row.key} style={{ minWidth: 76, flexShrink: 0 }} compact outline={row.state === "look"} disabled={busy} label={row.fix.label} about={row.title} onPress={() => void fix(row)} />}
-                </PrefRow>
-              );
-            })}
-          </PrefGroup>
-        )}
-
-        {now && "soon" in now ? <Countdown onStop={() => ring.stopTrial()} /> : (
-          <View style={{ gap: 7 }}>
-            <Button testID="ring-try" icon="bell" label="جرّب الرنين والهاتف مقفل" disabled={!ready || deaf || waiting} onPress={() => void tryOut()} />
-            {choices?.tried ? (
-              <Landing key={choices.tried} testID="ring-tried" accessibilityLiveRegion="polite" style={[s.row, { gap: 7, justifyContent: "center" }]}>
-                <StateGlyph meaning="done" size={20} />
-                <Text style={{ color: colors.green, fontWeight: "700", fontSize: 14, flexShrink: 1 }}>وصل الرنين في آخر تجربة: {when(choices.tried)}</Text>
-              </Landing>
-            ) : <Text style={[s.muted, { textAlign: "center" }]}>تجربة على هاتفك وحده، ولا تصل إلى أحد.</Text>}
-          </View>
-        )}
-
-        {choices && (
-          <PrefGroup order={1} title="النغمة" caption="المس النغمة لتسمعها.">
-            <View style={{ padding: 12 }}>
-              <View accessibilityRole="radiogroup" accessibilityLabel="النغمة" style={[s.row, { gap: 8 }]}>
-                {TONES.map((t) => <ToneButton key={t.id} label={t.label} testID={"ring-tone-" + t.id} chosen={choices.tone === t.id}
-                  onPress={() => { change({ tone: t.id }); ring.hear(t.id); setBeat((n) => n + 1); }} />)}
-              </View>
+        }>
+        <View style={{ paddingBottom: 24 }}>
+          {ready && <>
+            <Section title="هل هاتفك جاهز؟" first />
+            <Rows testID="ring-ready">
+              {ringRows(ready).map((row) => (
+                <Row key={row.key} testID={"ring-row-" + row.key} {...mark[row.state]} title={row.title} note={row.detail}
+                  end={row.fix ? <LeafButton testID={"ring-fix-" + row.key} size="small" kind="second" label={row.fix.label} name={`${row.fix.label}: ${row.title}`} disabled={busy} onPress={() => void fix(row)} /> : undefined} />
+              ))}
+            </Rows>
+          </>}
+          {choices && <>
+            <Section title="النغمة" />
+            <View accessibilityRole="radiogroup" accessibilityLabel="النغمة" style={{ flexDirection: "row-reverse", flexWrap: "wrap", gap: 8 }}>
+              {TONES.map((t) => <Chip key={t.id} role="radio" testID={"ring-tone-" + t.id} label={t.label} on={choices.tone === t.id} onPress={() => { change({ tone: t.id }); ring.hear(t.id); setBeat((n) => n + 1); }} />)}
             </View>
-            <PrefRow title="يرن والهاتف صامت" detail={choices.loud ? "للطلب السريع وحده" : "يهتز فقط والهاتف صامت"}>
-              <FlexSwitch testID="ring-loud" label="يرن والهاتف صامت" value={choices.loud} onChange={(loud) => change({ loud })} />
-            </PrefRow>
-            <PrefRow title="يهتز مع الرنين">
-              <FlexSwitch testID="ring-shake" label="يهتز مع الرنين" value={choices.shake} onChange={(shake) => change({ shake })} />
-            </PrefRow>
-          </PrefGroup>
-        )}
-      </ScrollView>
+            <L size={13} color={c.muted} style={{ marginTop: 8 }}>المس النغمة لتسمعها.</L>
+            <Ground style={{ marginTop: 12 }}>
+              <Row testID="ring-loud" title="يرن والهاتف صامت" note={choices.loud ? "للطلب السريع وحده" : "يهتز فقط والهاتف صامت"} label="يرن والهاتف صامت" mark="switch" on={choices.loud} onPress={() => change({ loud: !choices.loud })} />
+              <Row testID="ring-shake" title="يهتز مع الرنين" mark="switch" on={choices.shake} onPress={() => change({ shake: !choices.shake })} />
+            </Ground>
+            {choices.tried ? <Landing key={choices.tried} testID="ring-tried" accessibilityLiveRegion="polite" style={{ marginTop: 8 }}><L size={13} color={c.muted}>آخر تجربة {ago(choices.tried)}، ووصل الرنين.</L></Landing>
+              : <L size={13} color={c.muted} style={{ marginTop: 8 }}>التجربة على هاتفك وحده، ولا تصل إلى أحد.</L>}
+          </>}
+        </View>
+      </LeafPage>
       {mend?.fix && (
-        <Modal visible transparent onRequestClose={() => setMend(null)}><Sheet edge testID="ring-mend" title={mend.fix.title!} onClose={() => setMend(null)}>
-          <Text style={{ fontSize: 15.5, lineHeight: 25 }}>{mend.fix.text}</Text>
-          <Button testID="ring-settings" label="افتح الإعدادات" onPress={() => { const what = mend.key as RingFix; setMend(null); void open(what); }} />
-          <Button outline label="رجوع" onPress={() => setMend(null)} />
+        <Modal visible transparent onRequestClose={() => setMend(null)}><Sheet testID="ring-mend" title={mend.fix.title!} onClose={() => setMend(null)}
+          footer={<>
+            <LeafButton testID="ring-settings" label="افتح الإعدادات" onPress={() => { const what = mend.key as RingFix; setMend(null); void open(what); }} />
+            <LeafButton kind="text" label="ليس الآن" onPress={() => setMend(null)} />
+          </>}>
+          <L>{mend.fix.text}</L>
         </Sheet><ToastLayer /></Modal>
       )}
     </>
@@ -153,7 +126,6 @@ export function RingScreen({ backLabel, onBack, enable }: {
 
 /** He has until the end of it to lock the phone. */
 function Countdown({ onStop }: { onStop: () => void }) {
-  const { colors, s } = useTheme();
   const [end] = useState(() => performance.now() + WAIT);
   const [left, setLeft] = useState(WAIT / 1000);
   useEffect(() => {
@@ -161,26 +133,12 @@ function Countdown({ onStop }: { onStop: () => void }) {
     return () => clearInterval(timer);
   }, [end]);
   return (
-    <Landing accessibilityRole="alert" accessibilityLiveRegion="assertive" style={[s.card, { gap: 10, alignItems: "center" }]}>
-      <Text style={{ fontWeight: "700", fontSize: 18, color: colors.primary, textAlign: "center" }}>أقفل الهاتف الآن</Text>
-      <Text importantForAccessibility="no" testID="ring-count" style={{ fontSize: 15, textAlign: "center", fontVariant: ["tabular-nums"] }}>يرن بعد {countAr(left, SECONDS)}</Text>
-      <Button testID="ring-stop" style={{ minWidth: 150 }} outline compact label="إلغاء التجربة" onPress={onStop} />
-    </Landing>
-  );
-}
-
-function ToneButton({ label, chosen, onPress, testID }: { label: string; chosen: boolean; onPress: () => void; testID: string }) {
-  const { colors } = useTheme();
-  const motion = useMotion();
-  const dip = useAnimatedValue(1);
-  return (
-    <Animated.View style={{ flex: 1, transform: [{ scale: dip }] }}>
-      <Pressable testID={testID} accessibilityRole="radio" accessibilityLabel={label} aria-checked={chosen} accessibilityState={{ checked: chosen }} onPress={onPress}
-        onPressIn={() => pressTo(dip, 0.96, duration.press, !motion)} onPressOut={() => pressTo(dip, 1, duration.feedback, !motion)}
-        style={{ minHeight: 48, borderRadius: 14, borderCurve: "continuous", alignItems: "center", justifyContent: "center", paddingHorizontal: 6, borderWidth: 1.5,
-          borderColor: chosen ? colors.action : colors.border, backgroundColor: chosen ? colors.action : colors.card }}>
-        <Text style={{ fontWeight: "700", fontSize: 14.5, textAlign: "center", color: chosen ? "#fff" : colors.primary }}>{label}</Text>
-      </Pressable>
-    </Animated.View>
+    <>
+      <Landing accessibilityRole="alert" accessibilityLiveRegion="assertive" style={{ alignItems: "center", paddingVertical: 6 }}>
+        <L size={20} weight={700} style={{ textAlign: "center" }}>أقفل الهاتف الآن</L>
+        <L importantForAccessibility="no" testID="ring-count" style={{ textAlign: "center" }}>يرن بعد {countAr(left, SECONDS)}</L>
+      </Landing>
+      <LeafButton testID="ring-stop" kind="second" label="إلغاء التجربة" onPress={onStop} />
+    </>
   );
 }

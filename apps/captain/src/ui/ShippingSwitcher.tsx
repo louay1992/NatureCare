@@ -1,9 +1,9 @@
-// «توصيل / شحن» for a captain who is also the shipping officer, plus the two motion pieces the shipping screens share: DirectionalSwap (a screen
-// or step that enters from the side it came from) and Collapsible (a section that opens and closes by height). Right to left: the first part
-// stands on the right, so going to the second slides the new screen in from the left. Reduced motion (the app's or the system's) swaps at once.
+// The two motion pieces the shipping screens share: DirectionalSwap (a step that enters from the side it came from) and Collapsible (a section
+// that opens and closes by height). Right to left: the first step stands on the right, so going to the second slides it in from the left.
+// Reduced motion (the app's or the system's) swaps at once.
 import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Animated, Platform, View } from "react-native";
-import { TitlePair, ease } from "@naturecare/ui";
+import { ease } from "@naturecare/ui";
 import { landTiming } from "@naturecare/ui/src/landTiming";
 import { useMotion } from "./primitives";
 import { useAnimatedValue } from "./animation";
@@ -11,16 +11,6 @@ import RAnimated, { Easing as REasing, useAnimatedStyle, useReducedMotion, useSh
 
 const native = Platform.OS !== "web";
 export type OrdersMode = "delivery" | "shipping";
-
-/** «توصيل / شحن» for the page of the delivery orders while it does not draw its own head; the shipping page draws the pair itself. A petal stands
- *  on «شحن» while a parcel waits for him. */
-export function ShippingSwitcher({ mode, onChange, shippingUrgent = 0 }: { mode: OrdersMode; onChange: (m: OrdersMode) => void; deliveryCount?: number; shippingCount?: number; shippingUrgent?: number }) {
-  return (
-    <View testID="orders-switcher" style={{ flex: 1, minWidth: 0 }}>
-      <TitlePair label="نوع الطلبات: توصيل أو شحن" value={mode} onChange={onChange} items={[{ key: "delivery", label: "توصيل", testID: "switch-delivery" }, { key: "shipping", label: "شحن", dot: shippingUrgent > 0, testID: "switch-shipping" }]} />
-    </View>
-  );
-}
 
 /**
  * A screen, step or card that arrives from the side it came from: a higher `index` than before enters from the left
@@ -51,11 +41,6 @@ export function DirectionalSwap({ index, children, distance = 28, flex = false }
     </Animated.View>
   );
 }
-
-/** The orders area's own swap: delivery is step 0, shipping step 1. */
-export const ModeStage = ({ mode, children }: { mode: OrdersMode; children: React.ReactNode }) => (
-  <DirectionalSwap flex index={mode === "delivery" ? 0 : 1} distance={14}>{children}</DirectionalSwap>
-);
 
 /**
  * A group that opens and closes by height, on the UI thread (Reanimated): open 180 ms, close 150 ms, both with the strong

@@ -1,443 +1,273 @@
-// Captain 3.4 sheets: «ذكّرني أتصل», postponement and its follow-up result, the WhatsApp message after no answer or a
-// closed phone, a request for an administration decision, and the edit comparison of an order.
-import React, { useMemo, useRef, useState } from "react";
-import { Animated, Linking, Pressable, ScrollView, TextInput, View } from "react-native";
+// The windows of what happens between him and the customer: a call to make later, an agreed date, how a follow-up ended, a message after no
+// answer, a decision he asks of the administration, and what was changed on an order while he had it.
+import React, { useEffect, useRef, useState } from "react";
+import { Linking, View } from "react-native";
 import * as Clipboard from "expo-clipboard";
 import { randomUUID } from "expo-crypto";
-import { Icon, Sheet, Text, useMotion, useTheme, StatusBadge } from "./primitives";
-import { useAnimatedValue } from "./animation";
-import { StateButton } from "./StateButton";
-import { cashDue, money, walletPaid } from "../domain/model";
+import { Field, L, LeafButton, Note, Quantity, Row, Rows, Section, useLeaf } from "@naturecare/ui";
+import { countAr } from "../domain/arabic";
+import { money } from "../domain/model";
 import type { Order } from "../domain/types";
 import {
-  callChoices, clock, damascus, damascusDay, decisionReasons, fieldLabels, fromDamascus, postponeChoices, postponeReasons, reminderChoices,
-  shiftDay, validateCall, validatePostpone, when, windowLabel,
-  type CaptainSettings, type Change, type Decision, type DecisionReason, type Followup, type PostponeReason,
+  callChoices, clock, dayLabel, decisionReasons, fieldLabels, postponeChoices, postponeReasons, reminderChoices, validateCall,
+  type CaptainSettings, type Decision, type DecisionReason, type Followup, type PostponeReason,
 } from "../domain/operations34";
-import { defaultTemplates, fill, messageFor, unresolved, waLink, waNumber, type MessageKind } from "../domain/whatsapp";
+import { actorOf, offHours, postponeNeeds, revisionFacts } from "../domain/order-windows";
+import { sayTime, windowSay } from "../domain/pick-time";
+import { ago } from "../domain/stand";
+import { messageProblem, readyMessage, waLink, type MessageKind } from "../domain/whatsapp";
 import { api } from "../services/api";
 import { ListLoading } from "./Loading";
+import { Sheet } from "./Sheet";
+import { Choices, Foot, Part, SaveButton, Said, TimePicker, afterDone, useSave, useSpots, who } from "./WindowParts";
 
-/** A chip that can be chosen; the chosen one fills. */
-function Choice({ label, on, onPress, disabled, hint, testID }: { label: string; on: boolean; onPress: () => void; disabled?: boolean; hint?: string; testID?: string }) {
-  const { colors } = useTheme();
-  return (
-    <Pressable
-      testID={testID}
-      accessibilityRole="radio"
-      accessibilityState={{ checked: on, disabled }}
-      accessibilityLabel={hint ? label + "، " + hint : label}
-      disabled={disabled}
-      onPress={onPress}
-      style={({ pressed }) => ({
-        minHeight: 44, paddingHorizontal: 14, borderRadius: 22, justifyContent: "center", borderWidth: on ? 2 : 1,
-        borderColor: on ? colors.action : colors.border, backgroundColor: on ? colors.soft : colors.card, opacity: disabled ? 0.45 : pressed ? 0.75 : 1,
-      })}
-    >
-      <Text style={{ fontWeight: on ? "700" : "400", fontSize: 14, color: on ? colors.primary : colors.text }}>{label}</Text>
-      {!!hint && disabled && <Text style={{ fontSize: 11, lineHeight: 18, color: colors.muted }}>{hint}</Text>}
-    </Pressable>
-  );
-}
+const HOURS = { one: "ساعة واحدة", two: "ساعتان", few: "ساعات", many: "ساعة" };
+const later = (minutes: number) => new Date(Date.now() + minutes * 60_000);
+const Quiet = ({ children }: { children: string }) => { const c = useLeaf(); return <L color={c.muted}>{children}</L>; };
 
-/** A date (next seven days) and a time (hour stepper and quarter hours), always showing the actual moment. */
-function WhenPicker({ value, onChange, label }: { value: Date | null; onChange: (d: Date) => void; label: string }) {
-  const { colors, s } = useTheme();
-  const [opened] = useState(() => new Date().getTime());
-  const today = damascusDay(opened);
-  const v = value ? damascus(value) : { ...damascus(opened + 3600_000), min: 0 };
-  const day = value ? damascusDay(value) : today;
-  const set = (d: string, h: number, m: number) => {
-    const [y, mo, dd] = d.split("-").map(Number);
-    onChange(fromDamascus(y, mo, dd, ((h % 24) + 24) % 24, m));
-  };
-  const days = Array.from({ length: 7 }, (_, i) => shiftDay(today, i));
-  return (
-    <View style={{ gap: 10 }} accessibilityLabel={label}>
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, flexDirection: "row-reverse" }}>
-        {days.map((d, i) => (
-          <Choice key={d} label={i === 0 ? "اليوم" : i === 1 ? "غداً" : `${d.slice(8)}/${Number(d.slice(5, 7))}`} on={d === day} onPress={() => set(d, v.h, v.min)} />
-        ))}
-      </ScrollView>
-      <View style={[s.row, { gap: 10, justifyContent: "space-between" }]}>
-        <View style={[s.row, { gap: 6 }]}>
-          <Pressable accessibilityRole="button" accessibilityLabel="ساعة أبكر" onPress={() => set(day, v.h - 1, v.min)} style={s.iconButton}><Icon name="minus" size={18} /></Pressable>
-          <Text accessibilityLiveRegion="polite" style={{ fontWeight: "700", fontSize: 20, minWidth: 92, textAlign: "center", fontVariant: ["tabular-nums"] }}>
-            {value ? clock(value) : "—"}
-          </Text>
-          <Pressable accessibilityRole="button" accessibilityLabel="ساعة أبعد" onPress={() => set(day, v.h + 1, v.min)} style={s.iconButton}><Icon name="plus" size={18} /></Pressable>
-        </View>
-        <View style={[s.row, { gap: 4 }]}>
-          {[0, 15, 30, 45].map((m) => (
-            <Pressable key={m} accessibilityRole="radio" accessibilityState={{ checked: v.min === m && !!value }} accessibilityLabel={`الدقيقة ${m}`}
-              onPress={() => set(day, v.h, m)}
-              style={{ minWidth: 40, minHeight: 40, borderRadius: 12, alignItems: "center", justifyContent: "center", backgroundColor: v.min === m && value ? colors.action : colors.soft }}>
-              <Text style={{ fontSize: 13, fontWeight: "700", color: v.min === m && value ? "#fff" : colors.text }}>{String(m).padStart(2, "0")}</Text>
-            </Pressable>
-          ))}
-        </View>
-      </View>
-    </View>
-  );
-}
-
-function Preview({ icon, children }: { icon: string; children: React.ReactNode }) {
-  const { colors, s } = useTheme();
-  return (
-    <View style={[s.row, { gap: 10, backgroundColor: colors.soft, borderRadius: 16, padding: 12 }]}>
-      <Icon name={icon} size={20} color={colors.primary} />
-      <View style={{ flex: 1, minWidth: 0 }}>{children}</View>
-    </View>
-  );
-}
-
-// ───────── «ذكّرني أتصل» ─────────
+// ───────── «ذكّرني أن أتصل» ─────────
 export function CallReminderSheet({ order, current, onClose, onSaved }: {
   order: Order; current?: Followup; onClose: () => void; onSaved: (f: Followup | null) => void;
 }) {
-  const { colors, s } = useTheme();
-  const [mode, setMode] = useState<"15" | "30" | "60" | "custom">(current ? "custom" : "15");
-  const [custom, setCustom] = useState<Date | null>(current ? new Date(current.due_at) : null);
-  const [error, setError] = useState("");
-  const request = useRef(randomUUID());
-  const choices = callChoices();
-  const at = mode === "custom" ? custom : choices.find((c) => c.key === mode)!.at;
-  const problem = validateCall(at);
+  const save = useSave(), request = useRef(randomUUID());
+  // A reminder that is still ahead opens on its time; one that has rung is asked for anew.
+  const [ahead] = useState(() => (current && Date.parse(current.due_at) > Date.now() ? new Date(current.due_at) : null));
+  const [mode, setMode] = useState<"15" | "30" | "60" | "custom">(ahead ? "custom" : "30"), [custom, setCustom] = useState<Date | null>(ahead);
+  const choices = callChoices(), at = mode === "custom" ? custom : choices.find((c) => c.key === mode)!.at, problem = validateCall(at);
   return (
-    <Sheet title={current ? "تعديل موعد الاتصال" : "ذكّرني أتصل"} onClose={onClose} footer={
-      <View style={{ gap: 8 }}>
-        {!!error && <Text accessibilityRole="alert" style={{ color: colors.red }}>{error}</Text>}
-        <StateButton testID="call-save" label={current ? "حفظ الموعد" : "ذكّرني"} icon="hourglass" disabled={!!problem} doneLabel="سيذكّرك التطبيق"
-          onPress={async () => {
-            setError("");
-            try {
-              const f = await api.setCallReminder(order.id, at!, request.current, current?.version);
-              setTimeout(() => onSaved(f), 700);
-            } catch (e) { setError((e as Error).message); request.current = randomUUID(); throw e; }
+    <Sheet title="ذكّرني أن أتصل" detail={who(order)} onClose={onClose} closeDisabled={!!save.run} footer={
+      <Foot error={save.error}>
+        <SaveButton save={save} id="save" testID="call-save" icon="bell" label={problem || (current ? "احفظ الموعد" : "ذكّرني")} soft={!!problem} doneLabel="سنذكّرك"
+          act={async () => {
+            try { const f = await api.setCallReminder(order.id, at!, request.current, current?.version); afterDone(() => onSaved(f)); }
+            catch (e) { request.current = randomUUID(); throw e; }
           }} />
-        {current && (
-          <StateButton outline danger label="إلغاء التذكير" doneLabel="أُلغي التذكير" onPress={async () => {
-            try { await api.cancelFollowup(current.id, current.version); setTimeout(() => onSaved(null), 600); }
-            catch (e) { setError((e as Error).message); throw e; }
-          }} />
-        )}
-      </View>
+        {current && <SaveButton save={save} id="clear" testID="call-clear" kind="text" label="ألغِ التذكير" doneLabel="أُلغي التذكير" act={async () => { await api.cancelFollowup(current.id, current.version); afterDone(() => onSaved(null)); }} />}
+      </Foot>
     }>
-      <Text style={s.muted}>الطلب #{order.order_no} · {order.customer_name}. التذكير لا يغيّر حالة الطلب.</Text>
-      <View style={[s.row, { gap: 8, flexWrap: "wrap" }]}>
-        {choices.map((c) => <Choice key={c.key} testID={"call-" + c.key} label={c.label} on={mode === c.key} onPress={() => setMode(c.key as "15" | "30" | "60")} />)}
-        <Choice testID="call-custom" label="وقت مخصص" on={mode === "custom"} onPress={() => { setMode("custom"); if (!custom) setCustom(new Date(Date.now() + 3600_000)); }} />
+      <Quiet>يبقى الطلب في «للمتابعة»، ويصعد إلى أعلاها عند الموعد.</Quiet>
+      <View>
+        <Choices label="وقت الاتصال" value={mode} items={[...choices.map((c) => ({ key: c.key, label: c.label, testID: "call-" + c.key })), { key: "custom", label: "وقت محدد", testID: "call-custom" }]}
+          onChange={(key) => { setMode(key as typeof mode); if (key === "custom" && !custom) setCustom(later(60)); }} />
+        {mode === "custom" && custom && <TimePicker label="موعد الاتصال" days={7} value={custom} onChange={setCustom} />}
+        {at && !problem && <Said word="نذكّرك" at={at} testID="call-said" />}
       </View>
-      {mode === "custom" && <WhenPicker label="موعد الاتصال" value={custom} onChange={setCustom} />}
-      <Preview icon="hourglass">
-        <Text style={{ fontWeight: "700" }}>{at ? "سنذكّرك " + when(at) : "اختر الوقت"}</Text>
-        {!!problem && at && <Text style={{ color: colors.red, fontSize: 13 }}>{problem}</Text>}
-        <Text style={[s.muted, { fontSize: 13 }]}>يصلك تنبيه ويظهر الطلب أعلى «لم يتم الرد» عند حلول الموعد.</Text>
-      </Preview>
     </Sheet>
   );
 }
 
-// ───────── «أجّل لوقت متفق عليه» ─────────
-export function PostponeSheet({ order, current, settings, onClose, onSaved }: {
-  order: Order; current?: Followup; settings: CaptainSettings; onClose: () => void; onSaved: (f: Followup) => void;
+// ───────── «أجّل لموعد متفق عليه» ─────────
+export function PostponeSheet({ order, current, settings, onClose, onSaved, onResume }: {
+  order: Order; current?: Followup; settings: CaptainSettings; onClose: () => void; onSaved: (f: Followup) => void; onResume?: () => void;
 }) {
-  const { colors, s } = useTheme();
-  const [opened] = useState(() => new Date().getTime());
-  const quick = useMemo(() => postponeChoices(opened, settings), [opened, settings]);
-  const [reason, setReason] = useState<PostponeReason | null>(current?.reason || null);
-  const [note, setNote] = useState(current?.note || "");
-  const [shared, setShared] = useState(current?.shared_note || "");
-  const [slot, setSlot] = useState<string>(current ? "custom" : "");
-  const [from, setFrom] = useState<Date | null>(current?.deliver_from ? new Date(current.deliver_from) : null);
-  const [length, setLength] = useState(current?.deliver_from && current.deliver_to ? Math.round((new Date(current.deliver_to).getTime() - new Date(current.deliver_from).getTime()) / 3600_000) : 2);
-  const [remindKey, setRemindKey] = useState<string>(current ? "custom" : "hour");
-  const [remindCustom, setRemindCustom] = useState<Date | null>(current ? new Date(current.due_at) : null);
+  const save = useSave(), spots = useSpots(), request = useRef(randomUUID()), [opened] = useState(() => Date.now()), quick = postponeChoices(opened, settings);
+  const [reason, setReason] = useState<PostponeReason | null>(current?.reason || null), [note, setNote] = useState(current?.note || ""), [shared, setShared] = useState(current?.shared_note || "");
+  const [slot, setSlot] = useState<string>(current ? "keep" : ""), [from, setFrom] = useState<Date | null>(current?.deliver_from ? new Date(current.deliver_from) : null);
+  const [length, setLength] = useState(current?.deliver_from && current.deliver_to ? Math.max(1, Math.round((Date.parse(current.deliver_to) - Date.parse(current.deliver_from)) / 3600_000)) : 2);
+  const [remindKey, setRemindKey] = useState<string>(current ? "custom" : "hour"), [remindCustom, setRemindCustom] = useState<Date | null>(current ? new Date(current.due_at) : null);
   const [confirmed, setConfirmed] = useState(!!current?.confirmed);
-  const [error, setError] = useState("");
-  const request = useRef(randomUUID());
-  const to = from ? new Date(from.getTime() + length * 3600_000) : null;
-  const reminders = from ? reminderChoices(from) : [];
-  const remind = remindKey === "custom" ? remindCustom : reminders.find((r) => r.key === remindKey && r.valid)?.at || null;
-  const problem = !reason ? "اختر سبب التأجيل" : reason === "other" && !note.trim() ? "اكتب سبب التأجيل" : validatePostpone(from, to, remind);
-  const conflict = remind && settings.work_start && settings.work_end
-    ? (() => { const p = damascus(remind), m = p.h * 60 + p.min, [a, b] = [settings.work_start!, settings.work_end!].map((x) => Number(x.slice(0, 2)) * 60 + Number(x.slice(3))); return m < a || m > b; })()
-    : false;
+  const to = from ? new Date(from.getTime() + length * 3600_000) : null, reminders = reminderChoices(from ?? new Date(opened + 3 * 86_400_000));
+  const remind = !from ? null : remindKey === "custom" ? remindCustom : reminders.find((r) => r.key === remindKey && r.valid)?.at || null;
+  const need = postponeNeeds({ reason, note, from, to, remind }), outside = !!remind && offHours(remind, settings), marketer = order.order_source !== "captain_sale", before = current?.postpone_count ?? 0;
   return (
-    <Sheet title={current ? "تعديل التأجيل" : "تأجيل الطلب"} onClose={onClose} footer={
-      <View style={{ gap: 8 }}>
-        {!!error && <Text accessibilityRole="alert" style={{ color: colors.red }}>{error}</Text>}
-        <StateButton testID="postpone-save" label="تأكيد التأجيل" icon="hourglass" disabled={!!problem} doneLabel="أُجّل الطلب"
-          onPress={async () => {
-            setError("");
+    <Sheet title="أجّل لموعد متفق عليه" detail={who(order)} onClose={onClose} closeDisabled={!!save.run} scrollRef={spots.scroll} footer={
+      <Foot error={save.error}>
+        <SaveButton save={save} id="save" testID="postpone-save" icon={need ? undefined : "calendar"} label={need?.say ?? "أجّل الطلب"} soft={!!need} onMissing={() => need && spots.lead(need.at, need.say)} doneLabel="أُجّل الطلب"
+          act={async () => {
             try {
               const f = await api.postponeOrder({ order: order.id, reason: reason!, note, shared, from: from!, to: to!, remind: remind!, confirmed, request: request.current, version: current?.version });
-              setTimeout(() => onSaved(f), 700);
-            } catch (e) { setError((e as Error).message); request.current = randomUUID(); throw e; }
+              afterDone(() => onSaved(f));
+            } catch (e) { request.current = randomUUID(); throw e; }
           }} />
-      </View>
+        {current && onResume && <LeafButton kind="text" label="استأنف التوصيل الآن" disabled={!!save.run || !!save.done} onPress={onResume} testID="postpone-resume" />}
+      </Foot>
     }>
-      <Text style={s.muted}>الطلب #{order.order_no} · {order.customer_name} · {walletPaid(order) ? "مدفوع من الرصيد، لا تحصيل نقدي" : money(cashDue(order), "")}</Text>
-      <Text style={{ fontWeight: "700" }}>السبب</Text>
-      <View style={[s.row, { gap: 8, flexWrap: "wrap" }]}>
-        {postponeReasons.map(([k, label]) => <Choice key={k} testID={"reason-" + k} label={label} on={reason === k} onPress={() => setReason(k)} />)}
+      <Part title="السبب" onLayout={spots.spot("reason")}>
+        <Choices label="السبب" value={reason} onChange={(key) => setReason(key as PostponeReason)} items={postponeReasons.map(([key, label]) => ({ key, label, testID: "reason-" + key }))} />
+      </Part>
+      <Part title="متى التوصيل؟" onLayout={spots.spot("slot")}>
+        <Choices label="متى التوصيل؟" value={slot} items={[
+          current?.deliver_from ? { key: "keep", label: "الموعد الحالي", testID: "slot-keep" } : null,
+          ...quick.filter((q) => q.valid).map((q) => ({ key: q.key, label: q.label, testID: "slot-" + q.key })), { key: "custom", label: "موعد آخر", testID: "slot-custom" },
+        ]} onChange={(key) => {
+          setSlot(key);
+          const q = quick.find((x) => x.key === key);
+          if (q) { setFrom(q.from); setLength(Math.max(1, Math.round((q.to.getTime() - q.from.getTime()) / 3600_000))); }
+          else if (key === "keep") setFrom(new Date(current!.deliver_from!));
+          else if (!from) setFrom(new Date(Math.ceil((Date.now() + 86400_000) / 900_000) * 900_000));
+        }} />
+        {slot === "custom" && from && <TimePicker label="بداية فترة التوصيل" days={7} far={60} value={from} onChange={setFrom} />}
+      </Part>
+      <View style={{ flexDirection: "row-reverse", alignItems: "center", justifyContent: "space-between", gap: 12, marginTop: 4 }}>
+        <View style={{ flex: 1, minWidth: 0 }}><L weight={700}>مدة الفترة</L><Small>{countAr(length, HOURS)}</Small></View>
+        <Quantity label="مدة الفترة بالساعات" value={length} min={1} max={4} onChange={setLength} />
       </View>
-      {(reason === "other" || note) && (
-        <TextInput accessibilityLabel="ملاحظة داخلية للتأجيل" placeholder="ملاحظة لك وللإدارة" placeholderTextColor={colors.muted} value={note} onChangeText={setNote} maxLength={500} style={s.input} />
-      )}
-      <Text style={{ fontWeight: "700" }}>موعد التوصيل الجديد</Text>
-      <View style={[s.row, { gap: 8, flexWrap: "wrap" }]}>
-        {quick.map((q) => (
-          <Choice key={q.key} testID={"slot-" + q.key} label={q.label} on={slot === q.key} disabled={!q.valid} hint={q.why}
-            onPress={() => { setSlot(q.key); setFrom(q.from); setLength(Math.max(1, Math.round((q.to.getTime() - q.from.getTime()) / 3600_000))); }} />
-        ))}
-        <Choice testID="slot-custom" label="تاريخ مخصص" on={slot === "custom"} onPress={() => { setSlot("custom"); if (!from) setFrom(new Date(Math.ceil((Date.now() + 86400_000) / 900_000) * 900_000)); }} />
-      </View>
-      {slot === "custom" && <WhenPicker label="بداية فترة التوصيل" value={from} onChange={setFrom} />}
-      {from && (
-        <View style={[s.row, { gap: 8 }]}>
-          <Text style={s.muted}>مدة الفترة</Text>
-          {[1, 2, 3, 4].map((h) => <Choice key={h} label={h + " س"} on={length === h} onPress={() => setLength(h)} />)}
-        </View>
-      )}
-      <Text style={{ fontWeight: "700" }}>ذكّرني للتواصل مع الزبون</Text>
-      <View style={[s.row, { gap: 8, flexWrap: "wrap" }]}>
-        {reminders.map((r) => <Choice key={r.key} testID={"remind-" + r.key} label={r.label} on={remindKey === r.key} disabled={!r.valid} hint="فات وقته" onPress={() => setRemindKey(r.key)} />)}
-        <Choice testID="remind-custom" label="وقت مخصص" on={remindKey === "custom"} onPress={() => { setRemindKey("custom"); if (!remindCustom && from) setRemindCustom(new Date(from.getTime() - 2 * 3600_000)); }} />
-      </View>
-      {remindKey === "custom" && <WhenPicker label="موعد التذكير" value={remindCustom} onChange={setRemindCustom} />}
-      <Pressable accessibilityRole="switch" accessibilityState={{ checked: confirmed }} onPress={() => setConfirmed(!confirmed)}
-        style={[s.row, { gap: 10, minHeight: 48, borderRadius: 14, paddingHorizontal: 12, backgroundColor: confirmed ? colors.successFill || colors.soft : colors.soft }]}>
-        <Icon name={confirmed ? "checkc" : "hourglass"} size={20} color={confirmed ? colors.green : colors.muted} />
-        <Text style={{ flex: 1, fontWeight: "700" }}>{confirmed ? "الموعد مؤكد مع الزبون" : "موعد مقترح — يحتاج تنسيقاً"}</Text>
-      </Pressable>
-      <TextInput accessibilityLabel="ملاحظة للمسوّقة" placeholder="ملاحظة تراها المسوّقة (اختياري)" placeholderTextColor={colors.muted} value={shared} onChangeText={setShared} maxLength={500} style={s.input} />
-      <Preview icon="hourglass">
-        <Text style={{ fontWeight: "700" }}>{from && to ? "التوصيل " + windowLabel(from.toISOString(), to.toISOString()) : "اختر موعد التوصيل"}</Text>
-        {remind && <Text>والتذكير {when(remind)}</Text>}
-        {!!problem && <Text style={{ color: colors.red, fontSize: 13 }}>{problem}</Text>}
-        {conflict && !problem && <Text style={{ color: colors.warning, fontSize: 13 }}>موعد التذكير خارج ساعات عملك؛ سيصلك في وقته كما اخترت.</Text>}
-      </Preview>
+      <Rows ground><Row title="الموعد مؤكد مع الزبون" note={confirmed ? undefined : "يظهر «موعد مقترح» حتى تنسّقه"} mark="switch" on={confirmed} onPress={() => setConfirmed(!confirmed)} testID="postpone-confirmed" /></Rows>
+      <Part title="ذكّرني أن أتصل قبله" onLayout={spots.spot("remind")}>
+        <Choices label="ذكّرني أن أتصل قبله" value={remindKey} items={[
+          ...reminders.map((r) => ({ key: r.key, label: r.key === "hour" ? "بساعة" : "بيوم", disabled: !!from && !r.valid, hint: from && !r.valid ? "فات وقته" : undefined, testID: "remind-" + r.key })), { key: "custom", label: "وقت آخر", testID: "remind-custom" },
+        ]} onChange={(key) => { setRemindKey(key); if (key === "custom" && !remindCustom) setRemindCustom(new Date((from?.getTime() ?? Date.now() + 86400_000) - 2 * 3600_000)); }} />
+        {remindKey === "custom" && remindCustom && <TimePicker label="موعد التذكير" days={7} far={60} value={remindCustom} onChange={setRemindCustom} />}
+      </Part>
+      <View onLayout={spots.spot("note")}><Field label={reason === "other" ? "اكتب السبب" : "ملاحظة لك وللإدارة"} accessibilityLabel="ملاحظة داخلية للتأجيل" value={note} onChangeText={setNote} maxLength={500} testID="postpone-note" /></View>
+      {marketer && <Field label="ملاحظة تراها المسوّقة" accessibilityLabel="ملاحظة للمسوّقة" placeholder="اختياري، مثلاً: الزبون مسافر حتى السبت" value={shared} onChangeText={setShared} maxLength={500} testID="postpone-shared" />}
+      {from && to && !need && remind && <Note icon="calendar" tone={outside ? "warn" : "good"} title={`التوصيل ${windowSay(from, to)}`} testID="postpone-said">{`ونذكّرك بالاتصال ${sayTime(remind)}${outside ? "، وهو خارج ساعات عملك، ويصلك في وقته كما اخترت" : ""}.`}</Note>}
+      {before >= 2 && <Note icon="info">{`أُجّل هذا الطلب ${countAr(before, { one: "مرة", two: "مرتين", few: "مرات", many: "مرة" })} من قبل. تكرار التأجيل يصل إلى الإدارة لتراجعه.`}</Note>}
     </Sheet>
   );
 }
+function Small({ children }: { children: string }) { const c = useLeaf(); return <L size={13} color={c.muted}>{children}</L>; }
 
-// ───────── Result of a follow-up ─────────
-export function OutcomeSheet({ order, followup, onClose, onSaved, onResume }: {
-  order: Order; followup: Followup; onClose: () => void; onSaved: (f: Followup) => void; onResume: () => void;
+// ───────── «نتيجة المتابعة» ─────────
+export type Outcome = "agreed" | "no_answer" | "call_again" | "cancel_requested";
+export function OutcomeSheet({ order, followup, initial = null, onClose, onSaved, onResume }: {
+  order: Order; followup: Followup; /** What he said already, coming back from the call. */ initial?: Outcome | null; onClose: () => void; onSaved: (f: Followup, outcome?: Outcome) => void; onResume: () => void;
 }) {
-  const { colors, s } = useTheme();
-  const [outcome, setOutcome] = useState<"agreed" | "no_answer" | "call_again" | "cancel_requested" | null>(null);
-  const [next, setNext] = useState<Date | null>(() => new Date(new Date().getTime() + 3600_000));
-  const [note, setNote] = useState("");
-  const [error, setError] = useState("");
-  const needsNext = outcome === "no_answer" || outcome === "call_again";
+  const save = useSave(), spots = useSpots(), [outcome, setOutcome] = useState(initial), [mode, setMode] = useState("60"), [next, setNext] = useState(() => later(60)), [note, setNote] = useState("");
+  const again = outcome === "no_answer" || outcome === "call_again", dated = followup.kind === "postpone" && !!followup.deliver_from, moment = mode === "custom" ? next : later(Number(mode)), problem = again ? validateCall(moment) : "";
+  // The answer closes the reminder or confirms the time, and nothing else: the order itself goes back to the round when he starts it.
+  const [opened] = useState(() => Date.now()), agreed = !dated ? { title: "اتفقنا على التسليم", note: order.status === "in_delivery" ? "ينتهي التذكير، والطلب في جولتك" : "ينتهي التذكير، وتعيده إلى الجولة بعدها" }
+    : { title: "اتفقنا على الموعد", note: Date.parse(followup.deliver_from!) > opened ? `يبقى مؤجلاً حتى ${sayTime(followup.deliver_from!)}، ويصير مؤكداً` : "حان وقته. إن أراده الآن فاستأنف التوصيل" };
+  const line = (key: Outcome, title: string, small: string) => <Row key={key} title={title} note={small} mark="radio" on={outcome === key} disabled={!!save.run} onPress={() => { save.clear(); setOutcome(key); }} testID={"outcome-" + key} />;
   return (
-    <Sheet title="نتيجة المتابعة" onClose={onClose} footer={
-      <View style={{ gap: 8 }}>
-        {!!error && <Text accessibilityRole="alert" style={{ color: colors.red }}>{error}</Text>}
-        <StateButton label="حفظ النتيجة" disabled={!outcome || (needsNext && !next)} onPress={async () => {
-          try { const f = await api.followupOutcome(followup.id, outcome!, note, needsNext ? next : null, followup.version); setTimeout(() => onSaved(f), 600); }
-          catch (e) { setError((e as Error).message); throw e; }
-        }} />
-        <StateButton outline label="ذكّرني بعد 15 دقيقة" icon="hourglass" doneLabel="سنذكّرك" onPress={async () => {
-          try { const f = await api.snoozeFollowup(followup.id, 15); setTimeout(() => onSaved(f), 500); } catch (e) { setError((e as Error).message); throw e; }
-        }} />
-        {followup.kind === "postpone" && <StateButton outline label="استأنف التوصيل الآن" icon="truck" onPress={async () => { onResume(); }} />}
-      </View>
+    <Sheet title="نتيجة المتابعة" detail={who(order)} onClose={onClose} closeDisabled={!!save.run} scrollRef={spots.scroll} footer={
+      <Foot error={save.error}>
+        <SaveButton save={save} id="save" testID="outcome-save" icon="check" label={problem || (outcome === "cancel_requested" ? "سجّل ثم راجع الإلغاء" : "احفظ النتيجة")} soft={!outcome || !!problem} onMissing={() => spots.lead("what", "اختر ما حدث")} doneLabel="حُفظت النتيجة"
+          act={async () => { const f = await api.followupOutcome(followup.id, outcome!, note, again ? moment : null, followup.version); afterDone(() => onSaved(f, outcome!)); }} />
+        <SaveButton save={save} id="snooze" testID="outcome-snooze" kind="text" label="ذكّرني بعد 15 دقيقة" doneLabel="سنذكّرك" act={async () => { const f = await api.snoozeFollowup(followup.id, 15); afterDone(() => onSaved(f)); }} />
+        {followup.kind === "postpone" && <LeafButton kind="text" label="استأنف التوصيل الآن" disabled={!!save.run || !!save.done} onPress={onResume} testID="outcome-resume" />}
+      </Foot>
     }>
-      <Text style={s.muted}>الطلب #{order.order_no} · {order.customer_name}. فتح الهاتف أو واتساب لا يسجّل نتيجة.</Text>
-      {followup.kind === "postpone" && <Text>التوصيل {windowLabel(followup.deliver_from!, followup.deliver_to)} · {followup.confirmed ? "مؤكد" : "مقترح"}</Text>}
-      <View style={[s.row, { gap: 8, flexWrap: "wrap" }]}>
-        <Choice label="تم الاتفاق" on={outcome === "agreed"} onPress={() => setOutcome("agreed")} />
-        <Choice label="لم يرد" on={outcome === "no_answer"} onPress={() => setOutcome("no_answer")} />
-        <Choice label="يحتاج اتصالاً آخر" on={outcome === "call_again"} onPress={() => setOutcome("call_again")} />
-        <Choice label="طلب الإلغاء" on={outcome === "cancel_requested"} onPress={() => setOutcome("cancel_requested")} />
-      </View>
-      {needsNext && <WhenPicker label="موعد الاتصال التالي" value={next} onChange={setNext} />}
-      <TextInput accessibilityLabel="ملاحظة النتيجة" placeholder="ملاحظة (اختياري)" placeholderTextColor={colors.muted} value={note} onChangeText={setNote} maxLength={300} style={s.input} />
+      <Quiet>فتح الهاتف أو واتساب لا يسجّل نتيجة.</Quiet>
+      <View onLayout={spots.spot("what")}><Rows ground role="radiogroup" label="ماذا حدث؟">
+        {line("agreed", agreed.title, agreed.note)}
+        {line("no_answer", "لم يرد", "نذكّرك مرة أخرى")}
+        {line("call_again", "يحتاج اتصالاً آخر", "نذكّرك مرة أخرى")}
+        {line("cancel_requested", "يريد الإلغاء", "تسجيل الرغبة لا يلغي الطلب. الإلغاء خطوة تالية بسبب")}
+      </Rows></View>
+      {again && <Part title="الاتصال التالي">
+        <Choices label="الاتصال التالي" value={mode} items={[{ key: "15", label: "بعد 15 دقيقة", testID: "next-15" }, { key: "60", label: "بعد ساعة", testID: "next-60" }, { key: "custom", label: "وقت محدد", testID: "next-custom" }]} onChange={setMode} />
+        {mode === "custom" && <TimePicker label="موعد الاتصال التالي" days={7} value={next} onChange={setNext} />}
+        {!problem && <Said word="نذكّرك" at={moment} />}
+      </Part>}
+      {!!outcome && <Field label="ملاحظة لك وللإدارة" accessibilityLabel="ملاحظة النتيجة" value={note} onChangeText={setNote} maxLength={300} testID="outcome-note" />}
     </Sheet>
   );
 }
 
-// ───────── WhatsApp after no answer / phone off ─────────
+// ───────── «رسالة واتساب» ─────────
 export function WhatsAppSheet({ onRemind, order, kind, captain, country, settings, onClose, onCustomize }: {
-  onRemind?:()=>void;
+  onRemind?: () => void;
   order: Order; kind: MessageKind; captain: string; country: string; settings: CaptainSettings; onClose: () => void; onCustomize: () => void;
 }) {
-  const { colors, s } = useTheme();
-  const template = (kind === "no_answer" ? settings.wa_no_answer : settings.wa_phone_off) || defaultTemplates[kind];
-  const [text, setText] = useState(() => fill(template, { customer: order.customer_name, captain, orderNo: order.order_no }));
-  const [error, setError] = useState("");
-  const number = waNumber(order.customer_phone, country || "963");
-  const invalid = !text.trim() ? "الرسالة فارغة" : unresolved(text) ? "في الرسالة متغير لم يُستبدل" : !number ? "رقم الزبون غير صالح لواتساب" : "";
-  const open = async () => {
-    if (invalid) { setError(invalid); throw Error(invalid); }
-    const url = waLink(number!, text);
-    try { await Linking.openURL(url); onClose(); }
-    catch { setError("تعذّر فتح واتساب. انسخ الرسالة والرقم وأرسلها يدوياً."); throw Error("wa"); }
-  };
+  const save = useSave(), [ready] = useState(() => readyMessage(order, kind, { captain, country, settings })), [text, setText] = useState(ready.text), number = ready.number, problem = messageProblem(text, number);
   return (
-    <Sheet title="إبلاغ الزبون عبر واتساب؟" onClose={onClose} footer={
-      <View style={{ gap: 8 }}>
-        {!!error && <Text accessibilityRole="alert" style={{ color: colors.red }}>{error}</Text>}
-        {onRemind&&<StateButton outline testID="wa-remind" icon="hourglass" label="ذكّرني بالاتصال" onPress={async()=>onRemind()}/>}
-        <StateButton testID="wa-open" label="فتح واتساب" icon="wa" doneLabel="فُتح واتساب" onPress={open} />
-        <View style={[s.row, { gap: 8 }]}>
-          <View style={{ flex: 1 }}><StateButton outline label="لاحقاً" onPress={async () => onClose()} /></View>
-          <View style={{ flex: 1 }}><StateButton outline label="نسخ الرسالة" doneLabel="نُسخت" onPress={async () => { await Clipboard.setStringAsync(text + (number ? "\n+" + number : "")); }} /></View>
-        </View>
-      </View>
+    <Sheet title="رسالة واتساب" detail={who(order)} onClose={onClose} footer={
+      <Foot error={save.error}>
+        <SaveButton save={save} id="open" testID="wa-open" icon="wa" label="افتح واتساب" doneLabel="فُتح واتساب" act={async () => {
+          if (problem) throw Error(problem);
+          try { await Linking.openURL(waLink(number!, text)); } catch { throw Error("تعذّر فتح واتساب. انسخ الرسالة والرقم وأرسلها يدوياً."); }
+          afterDone(onClose);
+        }} />
+        <LeafButton kind="text" label="لاحقاً" onPress={onClose} testID="wa-later" />
+      </Foot>
     }>
-      <View style={[s.row, { gap: 8, flexWrap: "wrap" }]}>
-        <StatusBadge label={kind === "no_answer" ? "لم يتم الرد" : "الهاتف مغلق"} tone="warning" />
-        <Text style={s.muted}>الطلب #{order.order_no} · {order.customer_name || "زبون"}</Text>
-      </View>
-      <Text style={[s.muted, { fontSize: 13 }]} accessibilityLabel={"رقم الزبون " + (number ? "+" + number : "غير صالح")}>
-        {number ? "إلى +" + number : "لا يوجد رقم صالح"}
-      </Text>
-      <TextInput testID="wa-text" accessibilityLabel="نص الرسالة لهذه المرة" multiline value={text} onChangeText={setText} maxLength={1000}
-        style={[s.input, { minHeight: 170, textAlignVertical: "top", lineHeight: 24, paddingTop: 12 }]} />
-      <Text style={[s.muted, { fontSize: 12 }]}>تعديلك هنا لهذه الرسالة فقط. فتح واتساب لا يعني أن الرسالة أُرسلت.</Text>
-      <Pressable accessibilityRole="link" onPress={onCustomize} style={{ minHeight: 44, justifyContent: "center" }}>
-        <Text style={{ color: colors.primary, fontWeight: "700" }}>تخصيص الرسائل في التفضيلات</Text>
-      </Pressable>
+      <L weight={700} accessibilityLabel={"رقم الزبون " + (number ? "+" + number : "غير صالح")}>{number ? `إلى \u2066${order.customer_phone}\u2069` : "لا يوجد رقم صالح"}</L>
+      <Field testID="wa-text" accessibilityLabel="نص الرسالة لهذه المرة" multiline numberOfLines={8} value={text} onChangeText={(v) => { save.clear(); setText(v); }} maxLength={1000} error={problem && problem !== "رقم الزبون غير صالح لواتساب" ? problem : undefined} />
+      <Note icon="info">يفتح واتساب ومعه النص. الإرسال من هناك، ولا يُسجَّل هنا أنه أُرسل.</Note>
+      <Rows>
+        <Row icon="copy" title="انسخ الرسالة والرقم" onPress={() => void save.go("copy", () => Clipboard.setStringAsync(text + (number ? "\n+" + number : "")))} note={save.done === "copy" ? "نُسخت" : undefined} testID="wa-copy" />
+        {onRemind && <Row icon="bell" title="ذكّرني أن أتصل" onPress={onRemind} testID="wa-remind" />}
+        <Row icon="gear" title="غيّر نص الرسائل" note="في تفضيلات الطلبات" onPress={onCustomize} testID="wa-customize" />
+      </Rows>
     </Sheet>
   );
 }
 
-// ───────── Administration decision ─────────
+// ───────── «اطلب قراراً من الإدارة» ─────────
 export function DecisionSheet({ order, current, onClose, onSaved, onSeen }: {
   order: Order; current?: Decision; onClose: () => void; onSaved: (d: Decision) => void; onSeen: (d: Decision) => void;
 }) {
-  const { colors, s } = useTheme();
-  const [reason, setReason] = useState<DecisionReason | null>(null);
-  const [note, setNote] = useState("");
-  const [error, setError] = useState("");
-  const request = useRef(randomUUID());
-  const motion = useMotion();
-  const glow = useAnimatedValue(current && current.status !== "open" && !current.seen ? 1 : 0);
-  React.useEffect(() => {
-    if (current && current.status !== "open" && !current.seen && motion)
-      Animated.timing(glow, { toValue: 0, duration: 1600, useNativeDriver: false }).start();
-  }, [current, motion, glow]);
-  const reasonLabel = (k: DecisionReason) => decisionReasons.find(([r]) => r === k)?.[1] || k;
+  const c = useLeaf(), save = useSave(), spots = useSpots(), request = useRef(randomUUID()), [reason, setReason] = useState<DecisionReason | null>(null), [note, setNote] = useState("");
+  const open = current?.status === "open", unread = !!current && !open && !current.seen, asks = !current || (!open && !unread), about = (key: DecisionReason) => decisionReasons.find(([r]) => r === key)?.[1] || key;
+  const need = !reason ? { at: "reason", say: "اختر ما يحتاج قراراً" } : !note.trim() ? { at: "note", say: "اشرحه باختصار" } : null;
   return (
-    <Sheet title="بحاجة قرار من الإدارة" onClose={onClose} footer={
-      current && current.status === "open" ? undefined : (
-        <View style={{ gap: 8 }}>
-          {!!error && <Text accessibilityRole="alert" style={{ color: colors.red }}>{error}</Text>}
-          {current && current.status !== "open" && !current.seen && (
-            <StateButton label="اطّلعت على الرد" doneLabel="تم" onPress={async () => { try { onSeen(await api.seenDecision(current.id)); } catch (e) { setError((e as Error).message); throw e; } }} />
-          )}
-          <StateButton outline={!!current} testID="decision-send" label="إرسال للإدارة" icon="msg" doneLabel="أُرسل للإدارة" disabled={!reason || !note.trim()}
-            onPress={async () => {
-              setError("");
-              try { const d = await api.requestDecision(order.id, reason!, note, request.current); setTimeout(() => onSaved(d), 700); }
-              catch (e) { setError((e as Error).message); request.current = randomUUID(); throw e; }
-            }} />
-        </View>
-      )
+    <Sheet title="اطلب قراراً من الإدارة" detail={who(order)} onClose={onClose} closeDisabled={!!save.run} scrollRef={spots.scroll} footer={
+      <Foot error={save.error}>
+        {unread ? <SaveButton save={save} id="seen" testID="decision-seen" icon="check" label="اطّلعت على الرد" doneLabel="تم" act={async () => { onSeen(await api.seenDecision(current!.id)); }} />
+          : asks ? <SaveButton save={save} id="send" testID="decision-send" icon="msg" label="أرسل إلى الإدارة" doneLabel="أُرسل إلى الإدارة" soft={!!need} onMissing={() => need && spots.lead(need.at, need.say)}
+            act={async () => { try { const d = await api.requestDecision(order.id, reason!, note, request.current); afterDone(() => onSaved(d)); } catch (e) { request.current = randomUUID(); throw e; } }} />
+            : <LeafButton kind="second" label="حسناً" onPress={onClose} />}
+      </Foot>
     }>
-      <Text style={s.muted}>الطلب #{order.order_no} · {order.customer_name}</Text>
-      {current && (
-        <Animated.View style={{ gap: 6, padding: 12, borderRadius: 16, borderWidth: 1, borderColor: colors.border,
-          backgroundColor: glow.interpolate({ inputRange: [0, 1], outputRange: [colors.card, colors.soft] }) }}>
-          <View style={[s.row, { justifyContent: "space-between" }]}>
-            <Text style={{ fontWeight: "700" }}>{reasonLabel(current.reason)}</Text>
-            <StatusBadge label={current.status === "open" ? "بانتظار الرد" : current.status === "answered" ? "تم الرد" : "مغلق"} tone={current.status === "open" ? "warning" : "success"} />
-          </View>
-          {!!current.note && <Text>{current.note}</Text>}
-          <Text style={[s.muted, { fontSize: 12 }]}>أُرسل {when(current.created_at)}</Text>
-          {current.answer && (
-            <View style={{ gap: 4, borderTopWidth: 1, borderColor: colors.border, paddingTop: 8 }}>
-              <Text style={{ fontWeight: "700", color: colors.primary }}>رد {current.answered_by || "الإدارة"} · {current.answered_at ? when(current.answered_at) : ""}</Text>
-              <Text>{current.answer}</Text>
-              <Text style={[s.muted, { fontSize: 12 }]}>الاطلاع لا يعني أن المشكلة حُلّت؛ أي تعديل يصل الطلب بمساره المعتمد.</Text>
-            </View>
-          )}
-        </Animated.View>
-      )}
-      {(!current || current.status !== "open") && (
-        <>
-          <Text style={{ fontWeight: "700" }}>{current ? "طلب جديد" : "ما الذي يحتاج قراراً؟"}</Text>
-          <View style={[s.row, { gap: 8, flexWrap: "wrap" }]}>
-            {decisionReasons.map(([k, label]) => <Choice key={k} testID={"decision-" + k} label={label} on={reason === k} onPress={() => setReason(k)} />)}
-          </View>
-          <TextInput testID="decision-note" accessibilityLabel="ملاحظة للإدارة" placeholder="اشرح ما تحتاجه باختصار" placeholderTextColor={colors.muted} multiline value={note} onChangeText={setNote} maxLength={500}
-            style={[s.input, { minHeight: 90, textAlignVertical: "top" }]} />
-        </>
-      )}
+      {current && <Note icon="msg" tone="info" title={open ? `قرار الإدارة مطلوب: ${about(current.reason)}` : "ردّت الإدارة"} testID="decision-current">
+        <View style={{ gap: 4 }}>
+          {!open && !!current.answer && <L>{current.answer}</L>}
+          {!!current.note && <L color={open ? undefined : c.muted}>{open ? current.note : `سألت عن ${about(current.reason)}: ${current.note}`}</L>}
+          <L size={14} color={c.muted}>{open ? `أُرسل ${ago(current.created_at)}، ولم يصل رد بعد.` : [current.answered_by, current.answered_at && ago(current.answered_at)].filter(Boolean).join("، ")}</L>
+          {!open && <L size={14} color={c.muted}>الاطلاع لا يعني أن المشكلة حُلّت. أي تعديل يصل الطلب بمساره المعتمد.</L>}
+        </View>
+      </Note>}
+      {asks && <>
+        <Part title={current ? "سؤال جديد" : "ما الذي يحتاج قراراً؟"} onLayout={spots.spot("reason")}>
+          <Choices label="ما الذي يحتاج قراراً؟" value={reason} onChange={(key) => { save.clear(); setReason(key as DecisionReason); }} items={decisionReasons.map(([key, label]) => ({ key, label, testID: "decision-" + key }))} />
+        </Part>
+        <View onLayout={spots.spot("note")}><Field testID="decision-note" label="اشرحه باختصار" accessibilityLabel="ملاحظة للإدارة" multiline value={note} onChangeText={(v) => { save.clear(); setNote(v); }} maxLength={500} /></View>
+      </>}
     </Sheet>
   );
 }
 
-// ───────── Edits after dispatch ─────────
-function show(v: unknown, currency: string): string {
-  if (v === null || v === undefined || v === "") return "—";
-  if (typeof v === "number") return money(v, currency);
-  if (Array.isArray(v)) return v.map((i: any) => `${i.qty}× ${i.name || "منتج"}`).join("، ") || "—";
-  return String(v);
-}
-export function RevisionSheet({ order, currency, onClose, onAck, conflict }: {
-  order: Order; currency: string; onClose: () => void; onAck: (revision: number) => Promise<void>; conflict?: boolean;
+// ───────── «تعديلات الطلب» ─────────
+const counted = (items: { name: string; qty: number }[]) => items.map((i) => `${i.name} ×${i.qty}`).join("، ");
+const parts = (items: { name: string; qty: number }[]) => items.map((i) => (i.qty > 1 ? `${i.name} ×${i.qty}` : i.name)).join("، و");
+export function RevisionSheet({ order, currency, onClose, onAck, conflict, locked }: {
+  order: Order; currency: string; onClose: () => void; onAck: (revision: number) => Promise<void>; conflict?: boolean; /** A fast order changes at the administration only. */ locked?: boolean;
 }) {
-  const { colors, s } = useTheme();
-  const [data, setData] = useState<Awaited<ReturnType<typeof api.orderRevisions>> | null>(null);
-  const [error, setError] = useState("");
-  React.useEffect(() => {
+  const c = useLeaf(), save = useSave(), [data, setData] = useState<Awaited<ReturnType<typeof api.orderRevisions>> | null>(null), [error, setError] = useState(""), [again, setAgain] = useState(0);
+  useEffect(() => {
     let alive = true;
-    api.orderRevisions(order.id).then((d) => alive && setData(d)).catch((e) => alive && setError((e as Error).message));
+    api.orderRevisions(order.id).then((d) => { if (alive) { setData(d); setError(""); } }).catch((e) => { if (alive) setError((e as Error).message); });
     return () => { alive = false; };
-  }, [order.id]);
-  const unseenRevs = data ? data.revisions.filter((r) => r.revision > (data.seen ?? 0)) : [];
-  // Fields changed since the captain last confirmed: first value before, latest after.
-  const merged = new Map<string, Change>();
-  for (const r of [...unseenRevs].reverse()) for (const c of r.changes) merged.set(c.field, { field: c.field, before: merged.get(c.field)?.before ?? c.before, after: c.after });
+  }, [order.id, again]);
+  const it = data && revisionFacts(data, (n) => money(n, currency)), bag = it?.bag, work = [bag?.out.length ? `أخرج ${parts(bag.out)} من الكيس ${order.order_no}` : "", bag?.in.length ? `ضع ${parts(bag.in)} في الكيس ${order.order_no}` : ""].filter(Boolean).join("، و");
+  const one = (list?: { qty: number }[]) => (list?.reduce((n, i) => n + i.qty, 0) === 1 ? "القطعة" : "القطع");
+  const did = bag?.out.length && !bag.in.length ? `اطّلعت وأخرجت ${one(bag.out)}` : bag?.in.length && !bag.out.length ? `اطّلعت ووضعت ${one(bag.in)}` : work ? "اطّلعت وعدّلت الكيس" : "اطّلعت على التعديل";
   return (
-    <Sheet title={conflict ? "تغيّر الطلب أثناء التأكيد" : "تعديلات على الطلب"} onClose={onClose} footer={
-      data && data.revision > (data.seen ?? 0) ? (
-        <View style={{ gap: 8 }}>
-          {!!error && <Text accessibilityRole="alert" style={{ color: colors.red }}>{error}</Text>}
-          <StateButton testID="revision-ack" label={conflict ? "راجعت البيانات الجديدة" : "اطّلعت على التعديل"} doneLabel="تم" onPress={async () => {
-            try { await onAck(data.revision); setTimeout(onClose, 500); } catch (e) { setError((e as Error).message); throw e; }
-          }} />
-        </View>
-      ) : undefined
+    <Sheet title={conflict ? "تغيّر الطلب أثناء التأكيد" : "تعديلات الطلب"} detail={who(order)} onClose={onClose} closeDisabled={!!save.run} footer={
+      it?.fresh ? <Foot error={save.error}><SaveButton save={save} id="ack" testID="revision-ack" icon="check" label={did} doneLabel="تم" act={async () => { await onAck(data!.revision); afterDone(onClose); }} /></Foot>
+        : data ? <LeafButton kind="second" label="حسناً" onPress={onClose} /> : undefined
     }>
-      <Text style={s.muted}>الطلب #{order.order_no} · {order.customer_name}{conflict ? " — راجع الفرق ثم أكّد التسليم بالبيانات الجديدة." : ""}</Text>
+      {conflict && <Quiet>لم يُسجَّل التسليم. راجع ما تغيّر، ثم سلّم بالبيانات الجديدة.</Quiet>}
       {!data && !error && <ListLoading label="جارٍ تحميل التعديلات" count={2} lines={1} />}
-      {!!error && !data && <Text style={{ color: colors.red }}>{error}</Text>}
-      {merged.size > 0 && (
-        <View style={{ gap: 8 }}>
-          {[...merged.values()].map((c) => (
-            <View key={c.field} style={{ borderRadius: 14, backgroundColor: colors.card, padding: 10, gap: 4 }}>
-              <Text style={{ fontWeight: "700" }}>{fieldLabels[c.field] || c.field}</Text>
-              <View style={[s.row, { gap: 8, alignItems: "flex-start" }]}>
-                <Text style={{ flex: 1, color: colors.muted, textDecorationLine: "line-through" }}>{show(c.before, currency)}</Text>
-                <Icon name="back" size={16} color={colors.muted} />
-                <Text style={{ flex: 1, fontWeight: "700", color: colors.text }}>{show(c.after, currency)}</Text>
-              </View>
-            </View>
-          ))}
-          <Text style={[s.muted, { fontSize: 12 }]}>الاطلاع لا يعني موافقة مالية أو استبدال البضاعة. إن اختلفت المنتجات عمّا معك فاستخدم «تعديل المنتجات» أو الإسناد.</Text>
+      {!!error && !data && <Note icon="unavailable" tone="bad" alert title="تعذّر تحميل التعديلات" action={<LeafButton size="small" kind="second" icon="refresh" label="أعد المحاولة" onPress={() => { setError(""); setAgain(again + 1); }} />}>{error}</Note>}
+      {!!it?.facts.length && <Note icon="edit" tone="warn" title={`${it.by}${it.at ? ` ${ago(it.at)}` : ""}`} testID="revision-note">
+        <View style={{ gap: 6, marginTop: 4 }}>
+          {it.facts.filter((f) => f.field !== "items" || !work).map((f) => <Change key={f.field} label={f.label} before={f.before} after={f.after} />)}
+          {it.bag.out.length > 0 && <Change label="حُذف" after={counted(it.bag.out)} />}
+          {it.bag.in.length > 0 && <Change label="أُضيف" after={counted(it.bag.in)} />}
+          {it.reasons.map((r) => <Change key={r} label="السبب" after={r} />)}
+          {!!work && <L weight={700} style={{ marginTop: 4 }}>{`${work} قبل التسليم.`}</L>}
         </View>
-      )}
-      {data && data.revisions.length > 0 && (
-        <View style={{ gap: 6 }}>
-          <Text style={{ fontWeight: "700" }}>السجل</Text>
-          {data.revisions.map((r) => (
-            <View key={r.revision} style={{ gap: 2, paddingVertical: 6, borderBottomWidth: 1, borderColor: colors.border }}>
-              <Text style={{ fontSize: 13, fontWeight: "700" }}>
-                مراجعة {r.revision} · {r.actor_kind === "admin" ? "الإدارة" : r.actor_kind === "marketer" ? "المسوّقة" : r.actor_kind === "captain" ? "الكابتن" : "النظام"}: {r.actor_name} · {when(r.at)}
-              </Text>
-              {!!r.reason && <Text style={{ fontSize: 13 }}>السبب: {r.reason}</Text>}
-              <Text style={[s.muted, { fontSize: 13 }]}>{r.changes.map((c) => fieldLabels[c.field] || c.field).join("، ")}</Text>
-            </View>
-          ))}
-        </View>
-      )}
+      </Note>}
+      {!!it?.facts.length && <L size={14} color={c.muted}>الاطلاع لا يعني موافقة مالية أو استبدال البضاعة. {locked ? "إن اختلف ما في الكيس عن الطلب فاطلب قراراً من الإدارة." : "إن اختلف ما في الكيس عن الطلب فعدّل المنتجات أو أسند الطلب."}</L>}
+      {!!data && !data.revisions.length && <Note icon="checkc" tone="good">لا تعديلات على هذا الطلب.</Note>}
+      {!!data?.revisions.length && <View>
+        <Section title="كل التعديلات" tight />
+        {data.revisions.map((r) => (
+          <Row key={r.revision} icon="edit" title={[actorOf(r.actor_kind), r.actor_kind === "captain" ? "" : r.actor_name].filter((x, i, all) => x && all.indexOf(x) === i).join("، ")} end={<L size={13} color={c.muted}>{`${dayLabel(r.at)} ${clock(r.at)}`}</L>}
+            note={[r.changes.map((x) => fieldLabels[x.field] || x.field).join("، "), r.reason && `السبب: ${r.reason}`].filter(Boolean).join(". ")} />
+        ))}
+      </View>}
     </Sheet>
   );
 }
-export { messageFor };
+function Change({ label, before, after }: { label: string; before?: string; after: string }) {
+  const c = useLeaf();
+  return (
+    <View accessible accessibilityLabel={before === undefined ? `${label}: ${after}` : `${label}: كان ${before}، وصار ${after}`} style={{ flexDirection: "row-reverse", gap: 14 }}>
+      <L color={c.muted} style={{ minWidth: 58 }}>{label}</L>
+      <View style={{ flex: 1, minWidth: 0 }}>{before !== undefined && <L size={14} color={c.muted} style={{ textDecorationLine: "line-through" }}>{before}</L>}<L weight={600}>{after}</L></View>
+    </View>
+  );
+}

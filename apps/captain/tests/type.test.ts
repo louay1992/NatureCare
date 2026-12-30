@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import { REACH, WEIGHTS, faceOf, lineOf, sizeWithin, widthOf } from "../src/ui/face.ts";
-import { QUIET, amountParts } from "../../../packages/naturecare-ui/src/leaf/figures.ts";
+import { QUIET, amountParts, crowds, sizeInLines } from "../../../packages/naturecare-ui/src/leaf/figures.ts";
 import { roomStyle, textRoom } from "../../../packages/naturecare-ui/src/textRoom.ts";
 
 /** What a font file says of itself: its line, and the box and the width of single letters. */
@@ -117,4 +117,20 @@ test("no text of the shared kit is drawn past the one that knows the room", () =
     const taken = /import \{([^}]*)\} from "react-native";/.exec(fs.readFileSync(new URL(file, kit), "utf8"))?.[1] ?? "";
     assert.ok(!/(^|[\s,])Text([\s,]|$)/.test(taken), file);
   }
+});
+
+test("an amount that would leave the name one word a line stands under it", () => {
+  // The room beside the number of the order and its call: 230 points on a phone of 390, 180 on one of 320.
+  assert.equal(crowds("9,875,321,500", 17, 230), true);
+  assert.equal(crowds("1,243,120", 17, 180), true);
+  assert.equal(crowds("1,243,120", 17, 230), false);
+  assert.equal(crowds("243,120", 17, 180), false, "an ordinary amount keeps its place at the end of the line");
+});
+
+test("a long name comes down to two lines before it breaks into five, and never under the size that is read at arm's length", () => {
+  // Beside a number of four figures: 163 points of a phone of 390, 133 of one of 320.
+  assert.equal(sizeInLines("سارة أحمد", 133, 2, 25, 19), 25);
+  assert.equal(sizeInLines("عبد الرحمن الدرويش", 163, 2, 25, 19), 24);
+  assert.equal(sizeInLines("عبد الرحمن محمد أحمد الدرويش", 133, 2, 25, 19), 19);
+  assert.equal(sizeInLines("عبد الرحمن الدرويش", 163, 2, 25, 19, 1.15), 21, "his larger letters take of the same room");
 });

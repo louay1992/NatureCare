@@ -19,6 +19,8 @@ interface CaptainNative {
   clearPushBinding(): Promise<boolean>;
   /** Optional on builds before 3.7: masks amounts in system notifications. */
   setNotificationPrivacy?(hideAmounts: boolean): Promise<boolean>;
+  /** Optional on builds before the leaf design: whether the first window of a start stands in the dark. */
+  keepStartTheme?(dark: boolean): Promise<boolean>;
   legacyState(): Promise<{ session?: string | null; signedOut?: boolean; read: boolean }>;
   /** Optional on builds before 3.7: the enabled occasion launcher alias, and switching to another one. */
   currentIcon?(names: string[]): string;
@@ -30,4 +32,9 @@ export const native = Platform.OS === "android"
 /** Applies the captain's notification privacy preference to the native notification service (Android only). */
 export function applyNotificationPrivacy(hideAmounts: boolean) {
   void native?.setNotificationPrivacy?.(hideAmounts).catch(() => {});
+}
+
+/** The window Android draws before the app is there follows the theme the captain chose (Android 12 and later). */
+export function keepStartTheme(dark: boolean) {
+  void native?.keepStartTheme?.(dark).catch(() => {});
 }

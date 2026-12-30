@@ -5,6 +5,8 @@ const FIGURE = 0.708, WORD = 0.62;
 const MARKS: Record<string, number> = { ",": 0.26, ".": 0.26, ":": 0.26, " ": 0.27, "\u00a0": 0.27, "-": 0.38, "−": 0.52, "+": 0.52, "%": 1.01, "•": 0.5 };
 export const POUNDS = "ل.س";
 /** The currency beside a figure is written smaller and lighter than it: the figure is what he reads. */
+/** A figure never stands alone on the next line: «بناء 7» and «9 دقائق» stay whole. */
+export const tied = (text: string) => text.replace(/ (?=\d)/g, "\u00a0").replace(/(\d) (?=[\u0621-\u064a])/g, "$1\u00a0");
 export const QUIET = 0.74;
 /** In the regular weight, at the size it is written with. */
 const POUNDS_WIDE = 2.24 * QUIET;
@@ -21,6 +23,12 @@ export function widthOf(text: string) {
 export function sizeWithin(wide: number, room: number, most: number, letters = 1) {
   return Math.max(11, Math.min(most, Math.floor(room / (wide * letters))));
 }
+
+/** The letter size at which words stand in so many lines of `room`: `most` at best, never under `least`. A line of words is seldom filled to its end. */
+export const sizeInLines = (text: string, room: number, lines: number, most: number, least: number, letters = 1) => Math.max(Math.min(least, most), Math.min(most, Math.floor((room * lines) / (widthOf(text) * 1.25 * letters))));
+
+/** Whether an amount of this letter size would leave a name beside it hardly more than a word a line: it then stands under the name. */
+export const crowds = (amount: string, size: number, room: number) => widthOf(amount) * size > room * 0.45;
 
 /** The currency after a figure (or after the dots that hide one), and nothing else: «ل.س» in a sentence about the currency stays as it is. */
 const AFTER = /[\d•][\u00a0 ]ل\.س/;

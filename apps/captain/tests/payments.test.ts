@@ -28,6 +28,7 @@ test("card words, tags, door address, share text and the customer message follow
   assert.deepEqual(paymentPills({ delivery_mode: "door", payment_method: "shamcash_prepaid", payment_status: "awaiting" }).map((p) => p.key), ["door", "awaiting"]);
   assert.deepEqual(paymentPills({ delivery_mode: "street", payment_method: "cash", payment_status: "due" }), []);
   assert.equal(doorLine({ street: "المزة", building: "12", floor: "3", landmark: "قرب الفرن" }), "المزة، بناء 12، الطابق 3 — قرب الفرن");
+  assert.equal(doorLine({ street: "شارع الجلاء", building: "بناء الياسمين 14", floor: "الطابق الأرضي", apartment: "شقة 2" }), "شارع الجلاء، بناء الياسمين 14، الطابق الأرضي، شقة 2", "a word he wrote himself is not said twice");
   const paid = { ...base, payment_method: "shamcash_prepaid" as const, payment_status: "paid" as const };
   assert.match(orderShareText(paid, "ل.س"), /المطلوب: 0/); assert.match(orderShareText(paid, "ل.س"), /مدفوع مسبقاً بشام كاش/);
   assert.match(decodeURIComponent(whatsapp(paid, "سامي", "", "ل.س", "963")), /مدفوع مسبقاً بشام كاش/);

@@ -12,13 +12,12 @@ import { L, LeafIcon, useLetters } from "./text";
 
 type Written = React.Ref<React.ElementRef<typeof TextInput>>;
 export type FieldProps = Omit<TextInputProps, "style"> & {
-  label?: string; /** Said by a screen reader when nothing is written over the field. */ name?: string; help?: string; error?: string;
-  /** Figures: large, in the middle, from the left. */ figures?: boolean; /** Latin letters and numbers in one word (a waybill): written from the left. */ ltr?: boolean; optional?: boolean; unit?: string; /** Something under it says in words what is wrong here. */ wrong?: boolean;
+  label?: string; /** Said by a screen reader when nothing is written over the field. */ name?: string; help?: string; error?: string; /** Its edge says no, and the words stand elsewhere (two fields refused together). */ wrong?: boolean;
+  /** Figures: large, in the middle, from the left. */ figures?: boolean; /** A number or a secret written from the left, at the size of words. */ ltr?: boolean; optional?: boolean; unit?: string;
   /** Inside the field, at its far end. */ end?: React.ReactNode; icon?: string; style?: StyleProp<ViewStyle>; ref?: Written;
 };
-export function Field({ label, name, help, error, figures, ltr, optional, unit, wrong, end, icon, style, multiline, onFocus, onBlur, editable = true, ref, ...input }: FieldProps) {
+export function Field({ label, name, help, error, wrong, figures, ltr, optional, unit, end, icon, style, multiline, onFocus, onBlur, editable = true, ref, ...input }: FieldProps) {
   const c = useLeaf(), theme = useUITheme(), scale = theme.textScale ?? 1, phone = Math.min(1.2, useLetters() / scale), [on, setOn] = useState(false), [room, setRoom] = useState(0);
-  const latin = ltr && !!input.value;
   // An amount stands whole: in a narrow field, or with large letters, it is written smaller and never loses a figure at the edge.
   const figure = figures && room > 8 ? sizeWithin(widthOf(input.value || input.placeholder || "0"), room - 4, 24, scale * phone) : 24;
   const edge = error || wrong ? c.red : on ? c.action : c.field, size = (figures ? figure : 16) * scale;
@@ -26,13 +25,13 @@ export function Field({ label, name, help, error, figures, ltr, optional, unit, 
     <View style={style}>
       {!!label && <L weight={700} style={{ marginBottom: 6 }}>{label}{optional ? <L color={c.muted} size={13}>{"، اختياري"}</L> : null}</L>}
       <View style={[rtlRow, { minHeight: multiline ? 92 : 54, borderRadius: FIELD, borderWidth: 1.5, borderColor: edge, backgroundColor: editable ? c.bg : c.wash, paddingHorizontal: 16, gap: 10, alignItems: multiline ? "flex-start" : "center",
-        boxShadow: on ? `0px 0px 0px 4px ${alpha(error ? c.red : c.action, 0.16)}` : undefined }]}>
+        boxShadow: on ? `0px 0px 0px 4px ${alpha(error || wrong ? c.red : c.action, 0.16)}` : undefined }]}>
         {!!icon && <LeafIcon name={icon} size={21} color={c.muted} />}
         <TextInput {...input} ref={ref} multiline={multiline} editable={editable} accessibilityLabel={input.accessibilityLabel ?? name ?? label} accessibilityHint={error || help}
           placeholderTextColor={c.muted} selectionColor={c.action} maxFontSizeMultiplier={figures ? 1.2 : undefined} onLayout={figures ? (event) => { setRoom(event.nativeEvent.layout.width); input.onLayout?.(event); } : input.onLayout}
           onFocus={(event) => { setOn(true); onFocus?.(event); }} onBlur={(event) => { setOn(false); onBlur?.(event); }}
-          style={{ flex: 1, minWidth: 0, minHeight: multiline ? 88 : 50, paddingVertical: multiline ? 12 : 6, paddingHorizontal: 0, color: c.text, fontSize: size, fontFamily: figures || latin ? theme.font.bold : theme.font.regular, fontWeight: "normal",
-            textAlign: figures ? "center" : latin ? "left" : "right", writingDirection: figures || latin ? "ltr" : "rtl", textAlignVertical: multiline ? "top" : "center", lineHeight: multiline ? size * 1.6 : undefined, ...({ outlineStyle: "none" } as object) }} />
+          style={{ flex: 1, minWidth: 0, minHeight: multiline ? 88 : 50, paddingVertical: multiline ? 12 : 6, paddingHorizontal: 0, color: c.text, fontSize: size, fontFamily: figures ? theme.font.bold : theme.font.regular, fontWeight: "normal",
+            textAlign: figures ? "center" : ltr ? "left" : "right", writingDirection: figures || ltr ? "ltr" : "rtl", textAlignVertical: multiline ? "top" : "center", lineHeight: multiline ? size * 1.6 : undefined, ...({ outlineStyle: "none" } as object) }} />
         {!!unit && <L color={c.muted} size={14} style={{ flexShrink: 0 }}>{unit}</L>}
         {end}
       </View>
@@ -41,11 +40,11 @@ export function Field({ label, name, help, error, figures, ltr, optional, unit, 
   );
 }
 
-/** Looks for something in the page under it. */
-export function SearchField({ value, onChange, label, placeholder, testID, autoFocus, end, onSubmit, ref }: { value: string; onChange: (text: string) => void; label: string; placeholder?: string; testID?: string; autoFocus?: boolean; end?: React.ReactNode; onSubmit?: () => void; ref?: Written }) {
+/** Looks for something in the page under it. `quiet`: a page that is a search first (every section, the settings) shows it as a leaf, and its edge comes when he writes. */
+export function SearchField({ value, onChange, label, placeholder, testID, autoFocus, end, onSubmit, quiet, ref }: { quiet?: boolean; value: string; onChange: (text: string) => void; label: string; placeholder?: string; testID?: string; autoFocus?: boolean; end?: React.ReactNode; onSubmit?: () => void; ref?: Written }) {
   const c = useLeaf(), theme = useUITheme(), scale = theme.textScale ?? 1, [on, setOn] = useState(false);
   return (
-    <View style={[rtlRow, { minHeight: 50, paddingRight: 16, paddingLeft: 4, gap: 8, borderWidth: 1.5, borderColor: on ? c.action : c.field, backgroundColor: c.bg, boxShadow: on ? `0px 0px 0px 4px ${alpha(c.action, 0.16)}` : undefined }, leaf("track")]}>
+    <View style={[rtlRow, { minHeight: 50, paddingRight: 16, paddingLeft: 4, gap: 8, borderWidth: 1.5, borderColor: on ? c.action : quiet ? "transparent" : c.field, backgroundColor: quiet && !on ? c.wash : c.bg, boxShadow: on ? `0px 0px 0px 4px ${alpha(c.action, 0.16)}` : undefined }, leaf("track")]}>
       <LeafIcon name="search" size={21} color={c.muted} />
       <TextInput ref={ref} testID={testID} accessibilityLabel={label} placeholder={placeholder ?? label} placeholderTextColor={c.muted} selectionColor={c.action} value={value} onChangeText={onChange} autoFocus={autoFocus} returnKeyType="search" onSubmitEditing={onSubmit}
         onFocus={() => setOn(true)} onBlur={() => setOn(false)}
@@ -92,7 +91,7 @@ export function CodeField({ label, value, onChange, length, error, help, onFull,
 }
 
 /** How many: from the right, fewer, the number, more. */
-export function Quantity({ value, onChange, min = 0, max, label, busy, testID }: { value: number; onChange: (value: number) => void; min?: number; max?: number; label: string; busy?: boolean; testID?: string }) {
+export function Quantity({ value, shown = value.toLocaleString("en-US"), onChange, min = 0, max, label, busy, testID }: { value: number; /** As it is written: «05» of the minutes. */ shown?: string; onChange: (value: number) => void; min?: number; max?: number; label: string; busy?: boolean; testID?: string }) {
   const c = useLeaf();
   const side = (icon: string, name: string, next: number, locked: boolean) => (
     <Pressable accessibilityRole="button" accessibilityLabel={`${name} ${label}`} accessibilityState={{ disabled: locked }} disabled={locked} onPress={() => onChange(next)} testID={testID && `${testID}-${icon}`} hitSlop={{ top: 4, bottom: 4 }}
@@ -101,7 +100,7 @@ export function Quantity({ value, onChange, min = 0, max, label, busy, testID }:
   return (
     <View accessibilityLabel={label} style={[rtlRow, { height: 50, backgroundColor: c.tint, alignSelf: "flex-start" }, leaf("key")]}>
       {side("minus", "إنقاص", value - 1, !!busy || value <= min)}
-      <View testID={testID} accessible accessibilityLabel={`${label}: ${value}`} style={{ minWidth: 44, height: 42, paddingHorizontal: 6, borderRadius: 14, backgroundColor: c.paper, alignItems: "center", justifyContent: "center" }}><L weight={700} size={17} maxFontSizeMultiplier={1.2} style={{ lineHeight: undefined, fontVariant: ["tabular-nums"] }}>{value.toLocaleString("en-US")}</L></View>
+      <View testID={testID} accessible accessibilityLabel={`${label}: ${shown}`} style={{ minWidth: 44, height: 42, paddingHorizontal: 6, borderRadius: 14, backgroundColor: c.paper, alignItems: "center", justifyContent: "center" }}><L weight={700} size={17} maxFontSizeMultiplier={1.2} style={{ lineHeight: undefined, fontVariant: ["tabular-nums"] }}>{shown}</L></View>
       {side("plus", "زيادة", value + 1, !!busy || (max !== undefined && value >= max))}
     </View>
   );

@@ -14,7 +14,6 @@ const stands = {
 };
 const later = new WeakMap<Phone, () => void>();
 const order = { id: "o", order_no: 12, customer_name: "زبون", fulfillment_type: "shipping", shipping_stage: "awaiting_handoff", shipping_company_id: "c", status: "assigned", items_total: 100, delivery_fee: 10, total: 110, collection_fee: 0, payment_method: "cash", items: [] };
-const sale = { id: "s", order_no: 3, total: 100, created_at: "2026-12-22T10:00:00Z", order_items: [{ qty: 1, unit_price: 100, list_price: 90, products: { name: "زيت" } }] };
 const rect = { x: 0, y: 0, width: 40, height: 40 };
 
 endsDone([
@@ -24,12 +23,6 @@ endsDone([
       p.layout(48); p.press("withdrawal-deliver-7"); await answered(p);
       p.press("withdrawal-hold-7");
     } },
-  { name: "a private order that left the cart for its place (PrivateSection)", reads: ["private-order-3", "private-deliver-3"], told: ["landed"],
-    starts: (p, h, _, tell) => { changing(p, false, true, (on) => h(p.use<Kit>(ui + "PrivateSale").PrivateSection as never, { orders: on ? [sale] : [], currency: "ل.س", landing: on ? { id: "s", from: { x: 200, y: 600, width: 40, height: 40 } } : null, onLanded: () => tell("landed"), busy: false, onDeliver: nothing, onOpen: nothing } as never)); },
-    acts: (p) => { turn(p); p.layout(120); } },
-  { name: "a private order delivered: its card leaves (PrivateSection)", gone: ["private-order-3"],
-    starts: (p, h) => { changing(p, [sale], [], (orders) => h(p.use<Kit>(ui + "PrivateSale").PrivateSection as never, { orders, currency: "ل.س", landing: null, onLanded: nothing, busy: false, onDeliver: nothing, onOpen: nothing } as never)) },
-    acts: turn },
   { name: "what happened to the parcel chosen: its own page after the window of choices has left (ShippingSheet)", reads: ["shipping-handover", "shipping-waybill"], gone: ["ماذا حدث مع الزبون؟"],
     starts: (p, h) => p.show(h(p.use<Kit>(ui + "ShippingSheet").ShippingSheet as never, { order, orders: [order], currency: "ل.س", hidden: false, readonly: false, country: "963", template: "", images: {}, start: "events",
       context: { due: {}, reminded: new Set(), matches: new Set(), areas: [], provinces: [] }, companies: { c: { id: "c", name: "شركة" } }, onRun: async () => {}, onCheck: async () => null, onClose: nothing, onReassign: nothing, onReceiptUpdated: nothing, onRemind: nothing,
@@ -42,7 +35,7 @@ endsDone([
     starts: (p, h, _, tell) => { const at = { x: 10, y: 10, color: "#000" }; changing(p, false, true, (on) => h(p.use<Kit>(ui + "ThemeStudio").CircularReveal as never, { at: on ? at : null, onCovered: () => tell("covered"), onDone: () => tell("done") } as never)) },
     acts: turn },
   { name: "a product that flew to the sale's cart (Flight)", told: ["landed"],
-    starts: (p, h, _, tell) => { const Cart = () => { const [flying, setFlying] = p.React.useState(false); later.set(p, () => p.act(() => setFlying(true))); return flying ? h(p.use<Kit>(ui + "PrivateSale").Flight as never, { from: rect, to: rect, label: "زيت", onEnd: () => { tell("landed"); setFlying(false); } } as never) : null; }; p.show(h(Cart)); },
+    starts: (p, h, _, tell) => { const Cart = () => { const [flying, setFlying] = p.React.useState(false); later.set(p, () => p.act(() => setFlying(true))); return flying ? h(p.use<Kit>(ui + "sale/Flight").Flight as never, { from: rect, to: rect, label: "زيت", onEnd: () => { tell("landed"); setFlying(false); } } as never) : null; }; p.show(h(Cart)); },
     acts: (p) => later.get(p)!() },
   { name: "cash that entered his custody: the passing «+» leaves (CustodyFab)", gone: ["custody-gain"],
     starts: (p, h) => { const gain = { id: 1, amount: 50 }; changing(p, false, true, (on) => h(p.use<Kit>(ui + "Odometer").CustodyFab as never, { value: 100, currency: "ل.س", hidden: false, drop: null, gain: on ? gain : null, onPress: nothing } as never)) },

@@ -66,7 +66,7 @@ export type Preferences = {
   askPlan: boolean;
   /** 3.7: where the basket bubble sits (0 top … 1 bottom, on basketSide), and whether its «drag me» hint was seen. */
   basketY: number;
-  basketHintSeen: boolean;
+  denseHintSeen: boolean;
   /** The officer's editable pickup-reminder WhatsApp message ({name} {company} {waybill} {days}); empty = the default text. */
   pickupReminderTemplate: string;
   /** Android: while the barcode scanner is open, holding a volume key works like holding the scan button. */
@@ -120,7 +120,7 @@ export const defaults: Preferences = {
   statusOrder: "",
   askPlan: true,
   basketY: 1,
-  basketHintSeen: false,
+  denseHintSeen: false,
   ordersMode: "delivery",
   pickupReminderTemplate: "",
   pickupReminded: "",
@@ -142,7 +142,7 @@ export function normalizePreferences(raw: unknown): Preferences {
       Object.assign(result, { [key]: value });
     }
   }
-  for (const key of ["swipeOrder", "swipeFast", "saleAvailable", "saleAgain", "saleQuick", "telecomSounds", "haptics", "hideBalance", "hideNotificationAmounts", "autoDownload", "privateProfit", "navPlus", "cardAddress", "cardNote", "cardContacts", "cardItems", "groupArea", "askPlan", "basketHintSeen", "scanVolumeKey"] as const) {
+  for (const key of ["swipeOrder", "swipeFast", "saleAvailable", "saleAgain", "saleQuick", "telecomSounds", "haptics", "hideBalance", "hideNotificationAmounts", "autoDownload", "privateProfit", "navPlus", "cardAddress", "cardNote", "cardContacts", "cardItems", "groupArea", "askPlan", "denseHintSeen", "scanVolumeKey"] as const) {
     const value = values[key];
     if (typeof value === "boolean") result[key] = value;
   }

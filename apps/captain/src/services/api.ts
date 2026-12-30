@@ -3,6 +3,7 @@ import { matchingReceipt, type PickupAttempt, type PostedPickup } from "../domai
 import type { ExchangeTask, ExchangeCommand } from "../domain/exchanges";
 import { diagnostics, attachDiagnosticClient, diagnosticFetch } from "../diagnostics";
 import { expectedFailure } from "../domain/errors";
+import { inOurWords } from "../domain/server-words";
 import "react-native-url-polyfill/auto";
 import { createClient, processLock } from "@supabase/supabase-js";
 import type { Session } from "@supabase/supabase-js";
@@ -120,10 +121,11 @@ function unwrap<T>(result: { data: T | null; error: any; status?: number }): T {
       throw new AccessError("انتهت صلاحية الوصول؛ أعد تسجيل الدخول");
     let detail: any;
     try { detail = result.error.details ? JSON.parse(result.error.details) : undefined; } catch { detail = undefined; }
-    if (detail?.code) throw new ConflictError(result.error.message, detail);
+    const said = inOurWords(result.error.message || "");
+    if (detail?.code) throw new ConflictError(said, detail);
     const state = String(result.error.code);
-    if (state === "NC409" || state === "NC403") throw new RefusalError(result.error.message || "تعذّر تنفيذ العملية", state);
-    throw Error(result.error.message || "تعذّر تنفيذ العملية");
+    if (state === "NC409" || state === "NC403") throw new RefusalError(said || "تعذّر تنفيذ العملية", state);
+    throw Error(said || "تعذّر تنفيذ العملية");
   }
   return result.data as T;
 }
@@ -218,7 +220,7 @@ const methods = {
     return unwrap<{remaining?:number}>(await client.rpc("express_staff",{p_order:order,p_revision:revision,p_action:action,p_data:data}));
   },
   async express(action:string, data:Record<string,unknown>) {
-    return checkExpressSnapshot(unwrap<import("../ui/Express").ExpressSnapshot>(await client.rpc("express_captain",{p_action:action,p_data:data})));
+    return checkExpressSnapshot(unwrap<import("../ui/useExpress").ExpressSnapshot>(await client.rpc("express_captain",{p_action:action,p_data:data})));
   },
   async peerStockRequestContext(provider?: string, search = "") {
     return unwrap<StockRequestContext>(await client.rpc("peer_stock_request_context", { p_provider: provider || null, p_search: search }));
@@ -504,7 +506,7 @@ const methods = {
     const r = await client.rpc("captain_deliver_order", { p_order: order, p_expected_revision: revision, p_note: note.trim() || null });
     if (r.error && (["PGRST202", "42883"].includes(String(r.error.code)) || /could not find the function/i.test(r.error.message || "")))
       throw Error("تعذّر التحقق من نسخة الطلب. راجع حالته قبل إعادة التأكيد ولا تُعِد التحصيل.");
-    const actual = unwrap<{ status: string; revision: number; total?: number; delivered_at?: string }>(r);
+    const actual = unwrap<{ status: string; revision: number; owed?: number; total?: number; delivered_at?: string }>(r);
     if (!actual || actual.status !== "delivered" || actual.revision !== revision ||
         (actual.total !== undefined && Number(actual.total) !== Number(total)))
       throw new ConflictError("راجع حالة الطلب والمبلغ المسجّل قبل أي تحصيل.", { code: "revision_changed", revision: actual?.revision });

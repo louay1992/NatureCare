@@ -1,5 +1,5 @@
 // Web review only. Metro removes this module from every other build. No client, sign-in or persisted state.
-import React, { useState } from "react";
+import React, { useRef, useState } from "react";
 import { Modal, Platform, Pressable, ScrollView, View } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { SafeAreaProvider } from "react-native-safe-area-context";
@@ -8,16 +8,19 @@ import { AnimatedLogo, Landing } from "@naturecare/ui";
 import { creditedAmount, type TsaIntent } from "@naturecare/ui/src/shamCash";
 import type { PaymentRequestRow } from "../domain/payment-requests";
 import { requestRoom } from "../domain/payment-requests";
-import { adminPaymentNote, money } from "../domain/model";
+import { money } from "../domain/model";
 import type { Order } from "../domain/types";
 import { defaults } from "../domain/preferences";
-import { Button, Card, Icon, Sheet, Text, UiContext, useSystemReducedMotion, useTheme } from "../ui/primitives";
+import { Button, Card, Icon, Text, UiContext, useSystemReducedMotion, useTheme } from "../ui/primitives";
 import { KitBridge } from "../ui/KitBridge";
 import { fontFiles } from "../ui/fonts";
 import { PaymentRequestsScreen, type RequestService } from "../ui/PaymentRequests";
 import { ManagedPaymentSheet, type PaymentSimulation } from "../ui/ManagedPaymentSheet";
-import { AtDoor } from "../ui/FieldStop";
-import { DeliveryConfirm } from "../ui/DeliveryConfirm";
+import { HoldToConfirm } from "../ui/DeliveryConfirm";
+import { OrderPage } from "../ui/OrderPage";
+import type { Stop, StopGo } from "../ui/stop";
+import { confirmWords, gateOf } from "../domain/stop";
+import { payName } from "../domain/order-page";
 
 const iso = () => new Date().toISOString();
 const unsupported = async (): Promise<never> => { throw Error("هذه التجربة مخصّصة لشام كاش فقط."); };
@@ -97,7 +100,18 @@ function makeReview() {
   };
 }
 type Demo = ReturnType<typeof makeReview>;
-type Page = "home" | "captain" | "door" | "sale" | "confirm";
+type Page = "home" | "captain" | "door" | "sale";
+
+/** The page of an order at the customer, on a made-up order: only its payment and its hand-over do anything here. */
+function AtCustomer({ order, onClose, onPayment, onDelivered }: { order: Order; onClose: () => void; onPayment: () => void; onDelivered: () => void }) {
+  const close = useRef<(() => void) | null>(null), [opened] = useState(Date.now), [face, onFace] = useState<Stop["face"]>("customer"), [hand, setHand] = useState({}), calm = { out: 0, short: 0, alike: false, away: false }, idle = () => {};
+  const go = { close: onClose, closing: onClose, menu: idle, call: idle, whatsapp: idle, map: idle, code: idle, act: () => onFace("customer"), result: idle, postpone: idle, edit: idle, price: idle, plan: idle, give: idle, decide: idle, outcome: idle, reply: idle, publicNote: idle, ack: async () => {}, payment: onPayment,
+    stock: idle, sources: idle, withdrawGive: idle, withdrawEdit: idle, ask: idle, share: idle, copy: idle, open: idle, read: async () => {}, fill: idle, settle: idle, takeOut: idle, check: idle } satisfies StopGo;
+  const words = confirmWords(order, hand, money, false), known = {}, gate = gateOf(order, known, hand, calm);
+  return <OrderPage closeRef={close} stop={{ order, face, onFace, known, gate, bagged: calm, bag: { order, items: [], out: [], have: 0, all: 0, held: 0, state: "none" }, names: (o) => o.customer_name, money: (n) => money(n), now: opened, readonly: false, busy: false, hide: false, onShow: idle, shown: false,
+    hand, onHand: (patch) => setHand((was) => ({ ...was, ...patch })), sending: "", problem: "", picture: () => null, stock: () => undefined, strip: null, count: { done: 0, all: 1 }, nextLine: () => null, twins: [], mine: () => undefined, canPrice: false, sun: false, onSun: idle,
+    hold: <HoldToConfirm testID="confirm-delivery-hold" prefs={{ ...defaults, deliveryHold: "tap" }} pending={false} pendingLabel="يُسجَّل التسليم" action={words.label} label={words.label} onConfirm={onDelivered} />, go }} />;
+}
 
 function Scenarios({ item, demo, update }: { item: TsaIntent; demo: Demo; update: (next: TsaIntent) => void }) {
   const { colors, s } = useTheme();
@@ -152,9 +166,9 @@ function Review({ toggle }: { toggle: () => void }) {
         </Card>
         <Card style={{ gap: 10 }}>
           <Text style={{ fontWeight: "700", fontSize: 18 }}>طلب البيع #{order.order_no} · {money(order.total)}</Text>
-          <Text>{adminPaymentNote(order)}</Text>
+          <Text>{payName(order)}</Text>
           {delivered ? <Text style={{ color: colors.green, fontWeight: "700" }}>تمّ التسليم التجريبي · تحصيل صفر</Text>
-            : <Button testID="demo-sale" label={paid ? "مراجعة التسليم" : "دفع الزبون عند الباب"} icon="truck" onPress={() => go("door")} />}
+            : <Button testID="demo-sale" label={paid ? "مراجعة التسليم" : "أنا عند الزبون"} icon="truck" onPress={() => go("door")} />}
         </Card>
         <Text style={s.muted}>البيانات افتراضية وتُمسح عند تحديث الصفحة. يمكنك تجربة الدفع والانتظار والتعارض دون حساب أو اتصال بشام كاش.</Text>
         <Button label="بدء تجربة جديدة" icon="refresh" outline onPress={() => { reset(makeReview()); deliver(false); }} />
@@ -163,14 +177,9 @@ function Review({ toggle }: { toggle: () => void }) {
     {page === "captain" && <PaymentRequestsScreen api={demo.api} simulation={simulation} hidden={false} readonly={false}
       currency="ل.س" onBack={home} backLabel="العودة للتجربة" onChanged={() => refresh(n => n + 1)} />}
     {page !== "home" && page !== "captain" && <Modal visible transparent onRequestClose={home}>
-      {page === "door" && <AtDoor simulation order={order} stock={[]} currency="ل.س" onClose={home} blocked={false} locked={false}
-        onPrimary={() => go(paid ? "confirm" : "sale")} onPayment={() => go("sale")} onNote={home} />}
+      {page === "door" && <AtCustomer order={order} onClose={home} onPayment={() => go("sale")} onDelivered={() => { deliver(true); home(); }} />}
       {page === "sale" && <ManagedPaymentSheet source={{ order, onMethod: home }} hidden={false} readonly={false}
         onClose={home} onUpdated={() => refresh(n => n + 1)} request={demo.api.tsaPayment} simulation={simulation} />}
-      {page === "confirm" && paid && <Sheet title="تسليم تجريبي" edge onClose={home}>
-        <DeliveryConfirm order={order} currency="ل.س" prefs={{ ...defaults, deliveryHold: "tap" }}
-          pending={false} error="" onConfirm={() => { deliver(true); home(); }} onCancel={home} />
-      </Sheet>}
     </Modal>}
   </View>;
 }

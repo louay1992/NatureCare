@@ -2,7 +2,7 @@ import { staggeredPoll } from "../../../../packages/naturecare-ui/src/staggeredP
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { AppState } from "react-native";
 import NetInfo from "@react-native-community/netinfo";
-import { applyNotificationPrivacy, native } from "./native";
+import { applyNotificationPrivacy, keepStartTheme, native } from "./native";
 import { reportAppVersion } from "./deviceReport";
 import { isAuthRetryableFetchError, type Session } from "@supabase/supabase-js";
 import { api, client, AccessError, NetworkError } from "./api";
@@ -18,6 +18,7 @@ import {
   leaseAge,
   localSubscriptionExpired,
 } from "../domain/model";
+import { loginProblem, type EntryProblem } from "../domain/entry";
 import type { Snapshot, Subscription } from "../domain/types";
 import {
   defaults,
@@ -104,6 +105,8 @@ export function useCaptain() {
     [opening, setOpening] = useState(false),
     [busy, setBusy] = useState(false),
     [error, setError] = useState(""),
+    // Why the last sign-in did not work; the sign-in says it in its own words.
+    [entry, setEntry] = useState<EntryProblem | null>(null),
     [stopped, setStopped] = useState<Subscription | null>(null),
     [gate, setGate] = useState<Gate | null>(null),
     [prefs, setPrefs] = useState(defaults),
@@ -685,6 +688,8 @@ export function useCaptain() {
   }, []);
   // The native notification service masks amounts unless the captain turned that off (lock-screen privacy).
   useEffect(() => applyNotificationPrivacy(prefs.hideNotificationAmounts), [prefs.hideNotificationAmounts]);
+  const startsDark = snapshot ? prefs.theme === "night" : null;
+  useEffect(() => { if (startsDark !== null) keepStartTheme(startsDark); }, [startsDark]);
   // Management sees which build each captain runs (console → الكباتن → إصدارات التطبيق).
   const owner = snapshot?.owner;
   useEffect(() => { if (!readonly) reportAppVersion(owner); }, [owner, readonly]);
@@ -803,6 +808,7 @@ export function useCaptain() {
     mutation.current = true;
     setBusy(true);
     setError("");
+    setEntry(null);
     try {
       setAccountEpoch(++epoch.current);
       locked.current = true;
@@ -816,8 +822,8 @@ export function useCaptain() {
       await vault.remove("logged-out");
       locked.current = false;
       await refresh();
-    } catch {
-      setError("فشل الدخول: تحقق من رقم الموبايل وكلمة المرور");
+    } catch (e) {
+      setEntry(loginProblem(e, online.current));
     } finally {
       mutation.current = false;
       locked.current = false;
@@ -828,6 +834,7 @@ export function useCaptain() {
   const logout = async () => {
     if (locked.current) return;
     locked.current = true;
+    setEntry(null);
     setBusy(true);
     setAccountEpoch(++epoch.current);
     setPoint(undefined);
@@ -1011,6 +1018,7 @@ export function useCaptain() {
     opening,
     busy,
     error,
+    entry,
     stopped,
     gate,
     prefs,

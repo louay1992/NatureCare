@@ -308,7 +308,7 @@ export function ShippingSection({
       <PaperPage key={place} testID="shipping-screen" refresh={pull}
         back={searching ? stopSearch : undefined} backLabel="رجوع إلى الشحن"
         middle={searching ? <SearchField testID="shipping-search" label="بحث في طلبات الشحن" placeholder="اسم، هاتف، رقم طلب أو بوليصة" value={query} onChange={setQuery} autoFocus={!first.searching} />
-          : <TitlePair label="نوع الطلبات" value="shipping" onChange={onMode} items={[{ key: "delivery", label: "توصيل", dot: deliveryDot, testID: "switch-delivery" }, { key: "shipping", label: "شحن", testID: "switch-shipping" }]} />}
+          : <TitlePair label="نوع الطلبات" value="shipping" onChange={onMode} items={[{ key: "delivery", label: "توصيل", dot: deliveryDot, testID: "mode-delivery" }, { key: "shipping", label: "شحن", testID: "mode-shipping" }]} />}
         tools={searching ? undefined : [
           <PageTool key="search" icon="search" label="بحث في طلبات الشحن" onPress={() => setSearching(true)} testID="shipping-search-open" />,
           <PageTool key="lens" icon="sliders" label="العرض والتصفية" onPress={() => setSheet({ kind: "lens" })} on={filtered} testID="shipping-lens-open" />,

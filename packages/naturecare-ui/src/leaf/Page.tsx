@@ -13,6 +13,7 @@ import { PullDown, type PullProps } from "./Pull";
 import { usePageMove } from "./Stack";
 import { DewButton } from "./Button";
 import { alpha, useLeaf } from "./colors";
+import { sizeWithin, widthOf } from "./figures";
 import { GroundToneProvider, LeafGround, groundOf, useDew, useGroundTone, type GroundTone } from "./Ground";
 import { OnLeafProvider, useOnLeaf } from "./onLeaf";
 import { RoundButton } from "./Rows";
@@ -54,7 +55,11 @@ export type HeadProps = {
 export function PageHead({ title, sub, tools, middle, back, backLabel, titleTestID, testID }: HeadProps) {
   const c = useLeaf(), dew = useDew(), frame = usePageFrame(), onLeaf = useOnLeaf(), { width, height } = useWindowDimensions(), letters = useLetters(), side = gutter(width);
   const go = back === null ? undefined : back ?? frame.back, big = onLeaf && !go;
-  const count = React.Children.toArray(tools).length, size = titleSize(width, letters, big, count) / letters, move = usePageMove();
+  const count = React.Children.toArray(tools).length, most = titleSize(width, letters, big, count), move = usePageMove();
+  // A name that would not stand whole beside its tools is smaller from the start: the web and older phones do not shrink it themselves.
+  const size = (big && title ? sizeWithin(widthOf(title) * 1.12, Math.min(width, 600) - side * 2 - count * 52, most) : most) / letters;
+  // A page that is only its own picture (the sign-in) has no head: the phone's own edge stays free.
+  if (!go && !title && !middle && !sub && !count) return <View testID={testID} style={{ height: frame.top }} />;
   return (
     <Animated.View testID={testID} style={{ paddingTop: frame.top, opacity: onLeaf && move ? move.words : 1 }}>
       <View style={[rtlRow, { gap: 8, minHeight: big && height <= 700 ? 58 : 60, paddingTop: big ? 8 : 6, paddingBottom: 6, paddingHorizontal: side, alignItems: big ? "flex-start" : "center" }]}>
@@ -196,7 +201,7 @@ export function PaperPage({ strip, fixed, foot, children, testID, refresh, ...he
   return (
     <View testID={testID} style={{ flex: 1 }}>
       {top}
-      <Animated.View style={{ flex: 1, minHeight: 0, backgroundColor: c.bg, borderTopLeftRadius: PAPER, borderTopRightRadius: PAPER, overflow: "hidden", transform: move ? [{ translateX: move.paper }] : undefined }}>{body}</Animated.View>
+      <Animated.View testID="page-paper" style={{ flex: 1, minHeight: 0, backgroundColor: c.bg, borderTopLeftRadius: PAPER, borderTopRightRadius: PAPER, overflow: "hidden", transform: move ? [{ translateX: move.paper }] : undefined }}>{body}</Animated.View>
     </View>
   );
 }
@@ -256,7 +261,7 @@ export function LeafPage({ lead, action, after, children, tone = "", ground, tes
           {after}
         </OnLeafProvider>
       </Animated.View>
-      <Animated.View style={[{ flexGrow: 1, zIndex: 1, backgroundColor: c.bg, transform: move ? [{ translateX: move.paper }] : undefined, borderTopLeftRadius: PAPER, borderTopRightRadius: PAPER, boxShadow: "0px -18px 38px -22px rgba(0,26,10,0.6)", paddingTop: 20, paddingHorizontal: side, paddingBottom: 28 + dock }, paperStyle]}>
+      <Animated.View testID="page-paper" style={[{ flexGrow: 1, zIndex: 1, backgroundColor: c.bg, transform: move ? [{ translateX: move.paper }] : undefined, borderTopLeftRadius: PAPER, borderTopRightRadius: PAPER, boxShadow: "0px -18px 38px -22px rgba(0,26,10,0.6)", paddingTop: 20, paddingHorizontal: side, paddingBottom: 28 + dock }, paperStyle]}>
         <View style={{ width: "100%", maxWidth: 760, alignSelf: "center" }}><OnLeafProvider value={false}>{children}</OnLeafProvider></View>
       </Animated.View>
     </Animated.ScrollView>
