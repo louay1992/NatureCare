@@ -17,6 +17,7 @@ const accounts: Record<Side, { name: string; email: string; captainId: string }>
   sender: { name: "سامر العلي — المرسل", email: "demo-sender@example.test", captainId: "00000000-0000-4000-8000-000000007001" },
   receiver: { name: "نور الخطيب — المستلم", email: "demo-receiver@example.test", captainId: "00000000-0000-4000-8000-000000007002" },
 };
+const themeNames: Record<Preferences["theme"], string> = { cedar: "أخضر NatureCare", sun: "الشمس", coast: "أزرق الساحل", night: "ليل عميق" };
 const densityNames: Record<Preferences["cardDensity"], string> = { comfortable: "مريحة", compact: "مدمجة", dense: "كثيفة" };
 const densities = ["comfortable", "compact", "dense"] as const;
 
@@ -140,7 +141,7 @@ function LocalReview({ prefs, setPrefs, fontWarning }: {
       </View>}
       {controls ? <ScrollView style={{ maxHeight: Math.min(220, height * 0.3) }} contentContainerStyle={{ paddingTop: 6, paddingBottom: 8, gap: 8 }}>
         <View style={[s.row, { flexWrap: "wrap", gap: 8 }]}>
-          {themeIds.map(theme => <ReviewControl key={theme} label={theme === "cedar" ? "أخضر NatureCare" : theme === "coast" ? "أزرق الساحل" : "ليل عميق"}
+          {themeIds.map(theme => <ReviewControl key={theme} label={themeNames[theme]}
             onPress={() => setPrefs(value => ({ ...value, theme }))} testID={`review-theme-${theme}`} selected={prefs.theme === theme} busy={busy} />)}
         </View>
         <View style={[s.row, { flexWrap: "wrap", gap: 8 }]}>
@@ -156,7 +157,7 @@ function LocalReview({ prefs, setPrefs, fontWarning }: {
     </View>
     {authId && !busy ? open ? <View style={{ flex: 1, paddingBottom: insets.bottom }}>
       <Feature key={authId + ":" + side + ":" + stamp} captainId={accounts[side].captainId} ownerId={authId} readonly={!online} hidden={prefs.hideBalance}
-        initialKind={kind} onBack={() => setOpen(false)} onChanged={() => {}} />
+        initialKind={stamp ? kind : undefined} onBack={() => setOpen(false)} onChanged={() => {}} />
     </View> : <ScrollView contentContainerStyle={[s.content, { paddingBottom: insets.bottom + 24 }]}>
       <Text style={s.pageTitle}>رحلات المعاينة</Text><Text style={s.muted}>افتح رحلة على الحساب المحدد، ثم بدّل إلى الطرف الآخر لمراجعة الطلب وتأكيده.</Text>
       <ReviewControl label="تحويل مالي لكابتن" onPress={() => { setKind("cash"); setStamp(value => value + 1); setOpen(true); }} testID="review-open-cash" icon="cash" busy={busy} />

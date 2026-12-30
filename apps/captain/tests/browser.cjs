@@ -2027,8 +2027,9 @@ const prefSteps = require("./pref-steps.cjs");
     assert.match(await orderCard.getAttribute("aria-label"), /سُلّم/, "its line stays where it stood and says that it was handed over");
     await page.getByTestId("tab-account").click();
     await page.getByRole("button", { name: "مجموع الطلبات المسلّمة", exact: true }).click();
-    await page.getByText("#1234 — أحمد محمد").waitFor();
+    await page.getByText("الطلب 1234، أحمد محمد", { exact: true }).waitFor();
     await page.screenshot({ path: path.join(out, "full-ledger.png") });
+    await page.getByRole("button", { name: "رجوع إلى حسابي", exact: true }).click();
     await openPrefs("delivery");
     await page.getByRole("radio", { name: "القطع", exact: true }).click();
     // The next pickup payment and private sale confirm with a swipe.
