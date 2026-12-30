@@ -1007,6 +1007,60 @@ const server = http.createServer((q, r) => {
       if(status==="other") await page.getByText("يرجى الاتصال لتحديد موعد جديد",{exact:true}).waitFor();
       await shot("tracking-"+(attempt||status));
     }
+    // An answer that arrives while she presses a row of the index (the campaigns take the products' place) waits for her
+    // finger: the row stays under it, one press opens the card she pressed, and the campaign is there right after.
+    {
+      const feed=/\/marketer_home_card_feed/;
+      let answer; const late=new Promise((resolve)=>{answer=resolve;});
+      await page.route(feed,async(route)=>{await late;await route.fallback();});
+      trackingFeed=[{...live,status:"cancelled",revision:7}];
+      await page.reload();
+      await page.getByRole("button",{name:/^فهرس البطاقات/}).click();
+      const row=page.getByRole("button",{name:"متابعة التوصيل المباشرة",exact:true}), place=async()=>{const box=await row.boundingBox();return box&&[box.x,box.y].map(Math.round);};
+      await row.waitFor();
+      for(let before,still=0;still<3;){const now=JSON.stringify(await place());still=now===before?still+1:0;before=now;await page.waitForTimeout(100);}
+      assert.equal(await page.getByRole("button",{name:"عناية مختارة",exact:true}).count(),0,"the campaign has not arrived yet");
+      const box=await row.boundingBox();
+      await page.mouse.move(box.x+box.width/2,box.y+box.height/2);
+      await page.mouse.down(); await page.waitForTimeout(150);
+      const pressed=await place(); // Under a press the row draws slightly smaller.
+      const arrived=page.waitForResponse(feed); answer(); await arrived; await page.waitForTimeout(400);
+      const during=await place();
+      await page.mouse.up();
+      assert.deepEqual(during,pressed,"the pressed row of the index stays under her finger");
+      await page.getByRole("heading",{name:"أُلغي الطلب",exact:true}).waitFor();
+      await page.getByRole("button",{name:/^فهرس البطاقات/}).click();
+      await page.getByRole("button",{name:"عناية مختارة",exact:true}).waitFor();
+      await page.unroute(feed);
+      console.log("checked: an answer during a press never moves the index");
+    }
+    // The line about prices still being checked comes above the page 1.5 s after it opens: not under her finger either.
+    {
+      const sync=/\/rpc\/catalogue_sync/, notice=page.getByTestId("price-check-notice");
+      let answer; const late=new Promise((resolve)=>{answer=resolve;});
+      await page.route(sync,async(route)=>{await late;await route.fallback();});
+      await page.reload();
+      const opener=page.getByRole("button",{name:/^فهرس البطاقات/}), top=async()=>Math.round((await opener.boundingBox()).y);
+      await opener.waitFor();
+      // On a phone on its side the strip starts under the bottom bar.
+      await opener.evaluate((node)=>node.scrollIntoView({block:"center",behavior:"instant"}));
+      const box=await opener.boundingBox();
+      await page.mouse.move(box.x+box.width/2,box.y+box.height/2);
+      await page.mouse.down(); await page.waitForTimeout(150);
+      const pressed=await top(); await page.waitForTimeout(2500);
+      const during=await top();
+      await page.mouse.up();
+      assert.equal(during,pressed,"the pressed opener of the index stays under her finger");
+      await page.getByRole("button",{name:"متابعة التوصيل المباشرة",exact:true}).waitFor();
+      await notice.waitFor();
+      answer(); await notice.waitFor({state:"detached"});
+      await page.unroute(sync);
+      console.log("checked: the price line never comes under a press");
+      // The settings that follow change the saved cards, so they wait for them to be read.
+      const saved=page.waitForResponse(/\/marketer_home_preferences/);
+      await showTracking(); await saved;
+      await page.getByRole("heading",{name:"أُلغي الطلب",exact:true}).waitFor();
+    }
     await page.getByRole("button",{name:"الإعدادات",exact:true}).click();
     await page.getByRole("button",{name:"تخصيص بطاقات الرئيسية",exact:true}).click();
     await page.getByRole("switch",{name:"متابعة التوصيل المباشرة",exact:true}).click();

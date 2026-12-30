@@ -14,6 +14,7 @@ import { font } from "../../design/tokens";
 import { columnWidth } from "../../design/webColumn";
 import { Button, Txt } from "../../design/kit";
 import { useReducedMotionSetting } from "../../design/motion";
+import { SteadyWhilePressed, usePressHeld } from "../SteadyWhilePressed";
 import { rtlRow, Sheet } from "../storefront/controls";
 import { readHomeMotion, type HomeMotion } from "../storefront/preferences";
 import { homeCardTitles, type PersonalCard } from "../storefront/personalHome";
@@ -102,6 +103,7 @@ export function JasmineStage({ panels, data, actions, index, autoplay, onStep, .
   const setMotion = (change: Partial<HomeMotion>) => actions.motion?.save({ transition, roll, drum, ...change });
   const [turned, turn] = useState(false);
   const reduced = useReducedMotionSetting();
+  const pressHeld = usePressHeld();
   const welcome = panels[index]?.id === "welcome";
   if (!welcome && turned) turn(false);
   const goal = data.layout.cards.includes("goal") ? data.layout.goal : null;
@@ -135,11 +137,15 @@ export function JasmineStage({ panels, data, actions, index, autoplay, onStep, .
       footer={controls => <ControlStrip controls={controls} panel={panels[index]} open={setSheet} canPlay={autoplay && !projecting} />} />
     {sheet === "index" ? <Sheet title="فهرس البطاقات" onClose={close}>
       {customize && <Button title="تخصيص بطاقات الرئيسية" variant="secondary" onPress={customize} />}
-      {panels.map((panel, i) => {
-        const { title, icon } = info(panel);
-        return <HomeLine key={panel.id} name={icon} selected={index === i} title={title}
-          onPress={() => { close(); if (index !== i) onStep(i - index, "button"); }} />;
-      })}
+      {/* A late answer adds or drops cards: while she is pressing, the rows wait, so the one under her finger stays and
+          opens its own card. A held row still turns by the list it was drawn from, so the card is the one she pressed. */}
+      <SteadyWhilePressed held={pressHeld}>
+        {panels.map((panel, i) => {
+          const { title, icon } = info(panel);
+          return <HomeLine key={panel.id} name={icon} selected={index === i} title={title}
+            onPress={() => { close(); if (index !== i) onStep(i - index, "button"); }} />;
+        })}
+      </SteadyWhilePressed>
     </Sheet> : sheet === "motion" ? <Sheet title="حركة البطاقات والعدّاد" onClose={close}>
       {reduced && <Txt kind="small" tone="soft">تقليل الحركة مفعّل على جهازك.</Txt>}
       <Txt style={s.strong}>انتقال البطاقات</Txt>
