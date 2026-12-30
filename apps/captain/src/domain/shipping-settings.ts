@@ -31,7 +31,7 @@ export const whenWords = (a: Pick<ShippingSettingsArea, "pickup_days" | "return_
 
 /** What a company takes: its bands, then the governorates where it differs. */
 export function feesWords(co: FeeSchedule): string {
-  const x = co.exceptions, names = x.map((e) => placeOf(e, x));
+  const x = co.exceptions, places = co.areas?.length ? co.areas : x, names = x.map((e) => placeOf(e, places));
   return tierSummary(co.tiers) + (!x.length ? "" : x.length > 2 ? `، و${x.length} ${x.length <= 10 ? "استثناءات" : "استثناءً"}` : "، واستثناء " + names.join(" و"));
 }
 

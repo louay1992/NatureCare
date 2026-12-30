@@ -1,4 +1,4 @@
-/* Evidence screenshots of the two balances in «حسابي» and of «الشحن والتسوية», on the web export, local fixtures only:
+/* The captain's account with the shipping companies on the web export, driven the way he goes through it, local fixtures only:
  * never a real account. Every answer has the shape of 20261205150000_shipping_captain_accounts (sections 5 and 6).
  * Usage: npm run export:web && node tests/shipping-accounts-shots.cjs [out-dir] [variant ...]
  * Variants (all when none is named): 390-cedar 320-cedar 390-night 360-large 390-reduced. Not part of CI. */
@@ -36,6 +36,8 @@ const variants = {
   const now = () => new Date().toISOString(), ago = (d) => new Date(Date.now() - d * 864e5).toISOString();
   const failures = [];
 
+  /** Bringing a key into view scrolls the page's fixed frame as well, which no finger can do: it is put back before a picture. */
+  const settle = (page) => page.evaluate(() => { for (const e of document.querySelectorAll("div")) if (e.scrollTop && !/auto|scroll/.test(getComputedStyle(e).overflowY)) e.scrollTop = 0; });
   for (const name of wanted) {
     const v = variants[name];
     if (!v) { console.log("unknown variant", name); continue; }
@@ -109,6 +111,7 @@ const variants = {
       days: [{ day: "2026-12-05", delivered: 2 }], recent: ledger.slice().reverse(), backfilled_until: null,
       scopes: { delivery: 350000, shipping: 1544000, shipping_officer: true } };
 
+    const sent = [];
     const context = await browser.newContext({ viewport: { width: v.width, height: 800 }, timezoneId: "Asia/Damascus", deviceScaleFactor: 2, serviceWorkers: "block",
       reducedMotion: v.reduced ? "reduce" : "no-preference" });
     await context.routeWebSocket("**/*", (ws) => ws.close());
@@ -123,6 +126,7 @@ const variants = {
       const missing = () => json(404, { code: "PGRST202", message: "Could not find the function" });
       const fn = p.split("/").pop();
       let result = [];
+      if (p.includes("/rpc/")) sent.push({ fn, body });
       if (p === "/functions/v1/app-diagnostics") return json(202, { accepted: true });
       if (p.endsWith("/token")) result = { access_token: "eyJhbGciOiJIUzI1NiJ9." + Buffer.from(JSON.stringify({ exp: Math.floor(Date.now() / 1000) + 3600, sub: "u1" })).toString("base64url") + ".s", token_type: "bearer",
         expires_in: 3600, expires_at: Math.floor(Date.now() / 1000) + 3600, refresh_token: "r", user: { id: "u1", aud: "authenticated", role: "authenticated", email: "u1@captain.local", app_metadata: {}, user_metadata: {}, created_at: now() } };
@@ -195,132 +199,68 @@ const variants = {
 
     const page = await context.newPage(), errors = [];
     page.on("pageerror", (e) => errors.push(e.message));
-    const shot = async (label, wait = 600) => { await page.waitForTimeout(wait); await page.screenshot({ path: path.join(out, name + "-" + label + ".png") }); console.log("shot", name + "-" + label); };
+    const shot = async (label, wait = 600) => { await page.waitForTimeout(wait); await settle(page); await page.screenshot({ path: path.join(out, name + "-" + label + ".png") }); console.log("shot", name + "-" + label); };
     const fits = async (label) => {
       const wide = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
       if (wide > 1) failures.push(`${name} ${label}: the page is ${wide}px wider than the screen`);
     };
-    const screen = page.getByTestId("shipping-accounts-screen");
+    const one = (id) => page.getByTestId(id).last(), has = async (id) => (await page.getByTestId(id).count()) > 0, calls = (rpc) => sent.filter((c) => c.fn === rpc);
+    const must = (ok, say) => { if (!ok) failures.push(`${name}: ${say}`); };
+    const tap = async (id, wait = 500) => { await one(id).scrollIntoViewIfNeeded().catch(() => {}); await one(id).click(); await page.waitForTimeout(wait); };
+    const type = async (id, text) => { await one(id).fill(text); await page.keyboard.press("Tab"); await page.waitForTimeout(300); };
+    const press = async (label, wait = 700) => { await page.getByRole("button", { name: label }).last().click(); await page.waitForTimeout(wait); };
+    const back = () => press(/^رجوع/), figures = (id) => one(id).evaluate((n) => /\d{1,3}(?:,\d{3})+/.test(n.innerText));
+    /** In from the tool of his shipping list, where he meets the parcels every day. */
+    const enter = async () => {
+      await tap("tab-orders", 900); if (await has("mode-shipping")) await tap("mode-shipping");
+      await tap("shipping-lens-open", 700); await tap("open-shipping-accounts", 900); await page.getByTestId("shipping-companies").waitFor();
+    };
     try {
       await page.goto(origin);
       await page.getByTestId("login-phone").waitFor({ timeout: 20000 });
       await page.getByTestId("login-phone").fill("0991234567"); await page.getByTestId("login-password").fill("fixture-password"); await page.getByTestId("login-submit").click();
       await page.getByTestId("dashboard-screen").waitFor({ timeout: 20000 });
-      if (v.theme !== "cedar" || v.font) {
-        await dressPrefs(page, v);
-        await page.getByTestId("tab-home").click();
-      }
-      // «حسابي»: one total, two balances, and the way into «الشحن والتسوية».
-      await page.getByTestId("tab-account").click();
-      await page.getByTestId("custody-scope-shipping").waitFor();
-      await shot("01-account-two-balances"); await fits("account");
-      await page.getByTestId("custody-scope-shipping").click();
-      await screen.getByTestId("carrier-order-1201").waitFor();
-      await shot("02-shipping-due"); await fits("due");
+      await dressPrefs(page, v);
+      await enter(); await shot("01-account"); await fits("account");
+      await tap("shipping-company-c1", 900); await page.getByTestId("carrier-order-1201").waitFor(); await shot("02-company"); await fits("company");
       if (v.full) {
-        await page.mouse.wheel(0, 600); await shot("03-due-scrolled");
-        await page.mouse.wheel(0, -2000);
-        await screen.getByTestId("shipping-tile-in_flight").click();
-        await screen.getByTestId("carrier-order-1205").waitFor(); await shot("04-in-flight");
-        await screen.getByTestId("shipping-tile-received").click();
-        await screen.getByTestId("carrier-order-1190").waitFor(); await shot("05-received");
-        await screen.getByTestId("carrier-order-1190").click();
-        await page.getByTestId("carrier-order-sheet").waitFor(); await shot("06-order-sheet");
-        await page.getByTestId("carrier-order-payment").click();
-        await page.getByTestId("carrier-payment-sheet").getByTestId("carrier-payment-received").waitFor(); await shot("07-payment-sheet");
-        await page.getByTestId("carrier-void").click(); await page.getByTestId("carrier-void-reason").waitFor(); await shot("08-void-reason");
-        // The void's answer is lost: the sheet says so and can be closed; closing reads the screen again, so the order
-        // the void freed leaves «مقبوضة» and the summary counts it as not collected again.
-        const paySheet = page.getByTestId("carrier-payment-sheet");
-        await page.getByTestId("carrier-void-reason").fill("سُجّلت بالخطأ"); await page.getByTestId("carrier-void-confirm").click();
-        await paySheet.getByText("لم يصل الرد", { exact: false }).waitFor(); await shot("08b-void-reply-lost", 300);
-        await paySheet.getByRole("button", { name: "إغلاق", exact: true }).click(); await paySheet.waitFor({ state: "detached" });
-        await screen.getByTestId("carrier-order-1190").waitFor({ state: "detached" });
-        await screen.getByRole("button", { name: /^لم تُقبض: 5 طلبات/ }).waitFor(); await shot("08c-after-lost-void");
-        // The search finds an order wherever it stands.
-        await screen.getByTestId("shipping-search").fill("1205");
-        await screen.getByTestId("shipping-search-note").waitFor(); await screen.getByTestId("carrier-order-1205").waitFor(); await shot("09-search");
-        await screen.getByTestId("shipping-search-clear").click(); await screen.getByTestId("shipping-search-note").waitFor({ state: "detached" });
-        // A phone typed in groups is searched on its digits; a parcel on its way back reads as such.
-        await screen.getByTestId("shipping-search").fill("0933 0000 1205");
-        await screen.getByTestId("shipping-search-note").waitFor(); await screen.getByTestId("carrier-order-1205").waitFor(); await shot("09b-search-phone");
-        await screen.getByTestId("shipping-search-clear").click(); await screen.getByTestId("shipping-search-note").waitFor({ state: "detached" });
-        await screen.getByTestId("shipping-search").fill("لمى");
-        await screen.getByTestId("carrier-order-1207").waitFor(); await shot("09c-search-returning");
-        await screen.getByTestId("shipping-search-clear").click(); await screen.getByTestId("shipping-search-note").waitFor({ state: "detached" });
-        // The international form finds the phone kept in the local form; a waybill of digits with a dash is found as typed.
-        await screen.getByTestId("shipping-search").fill("+963 933 0000 1205");
-        await screen.getByTestId("shipping-search-note").waitFor(); await screen.getByTestId("carrier-order-1205").waitFor(); await shot("09d-search-international");
-        await screen.getByTestId("shipping-search-clear").click(); await screen.getByTestId("shipping-search-note").waitFor({ state: "detached" });
-        await screen.getByTestId("shipping-search").fill("100-2345");
-        await screen.getByTestId("shipping-search-note").waitFor(); await screen.getByTestId("carrier-order-1206").waitFor(); await shot("09e-search-waybill");
-        await screen.getByTestId("shipping-search-clear").click(); await screen.getByTestId("shipping-search-note").waitFor({ state: "detached" });
-        // A disputed parcel: the notice above the lists opens «معلّمة»; marking a parcel lost and clearing it again.
-        await screen.getByTestId("shipping-flagged").waitFor(); await shot("09f-flagged-notice"); await fits("flagged notice");
-        await screen.getByTestId("shipping-flagged").click(); await screen.getByTestId("carrier-order-1208").waitFor(); await shot("09g-flagged-tab");
-        await screen.getByTestId("shipping-tile-in_flight").click(); await screen.getByTestId("carrier-order-1205").click();
-        const os = page.getByTestId("carrier-order-sheet");
-        await os.getByTestId("carrier-flag").click(); await os.getByTestId("carrier-flag-note").waitFor(); await shot("09h-flag-form");
-        await os.getByTestId("carrier-flag-save").click(); await os.getByText("اختر: ضائع أو متنازع عليه").waitFor(); await shot("09i-flag-errors", 300);
-        await os.getByTestId("carrier-flag-kind-lost").click(); await os.getByTestId("carrier-flag-note").fill("الشركة لا تجد الطرد في فرع حلب");
-        await os.getByTestId("carrier-flag-save").click(); await os.getByTestId("carrier-order-flag").waitFor(); await shot("09j-flagged-sheet", 400); await fits("flagged sheet");
-        await os.getByTestId("carrier-flag-clear").click(); await os.getByTestId("carrier-flag-resolution").fill("وجدته الشركة"); await shot("09k-clear-form", 300);
-        await os.getByTestId("carrier-flag-save").click(); await os.getByTestId("carrier-flag").waitFor();
-        await os.getByRole("button", { name: "إغلاق", exact: true }).first().click(); await os.waitFor({ state: "detached" });
-        // The statement of the companies, as PDF or Excel.
-        await screen.getByTestId("shipping-export").click();
-        const ex = page.getByTestId("carrier-export-sheet");
-        await ex.getByTestId("carrier-export-pdf").waitFor(); await shot("09l-export-sheet"); await fits("export");
-        await ex.getByRole("button", { name: "إغلاق", exact: true }).first().click(); await ex.waitFor({ state: "detached" });
-        await screen.getByTestId("shipping-company-c1").click(); await screen.getByTestId("shipping-tile-due").click();
-        await screen.getByTestId("carrier-order-1202").waitFor(); await shot("10-company-filter");
-        // Recording a payment.
-        await page.getByTestId("shipping-record").click();
-        const rec = page.getByTestId("carrier-record-sheet");
-        await rec.getByTestId("carrier-record-order-1201").waitFor(); await shot("11-record-empty");
-        await rec.getByTestId("carrier-record-save").click(); await shot("12-record-errors", 300);
-        await rec.getByTestId("carrier-record-order-1201").click(); await rec.getByTestId("carrier-record-order-1203").click();
-        await rec.getByTestId("carrier-record-fee-1203").fill("3500");
-        await rec.getByTestId("carrier-record-amount").fill("135000");
-        await rec.getByTestId("carrier-record-match").waitFor();
-        await shot("13-record-filled"); await fits("record");
-        await rec.getByTestId("carrier-record-save").click();
-        // The reply never arrived: everything stays as it was sent, only «تسجيل الدفعة» and closing remain.
-        await rec.getByTestId("carrier-record-resend").waitFor(); await shot("13b-record-resend");
-        if (await rec.getByTestId("carrier-record-amount").isEditable()) failures.push(`${name}: the amount stays editable while a resend is pending`);
-        await rec.getByTestId("carrier-record-save").click();
-        await rec.getByTestId("carrier-receipt").waitFor(); await shot("14-receipt");
-        await rec.getByTestId("carrier-record-done").click(); await rec.waitFor({ state: "detached" });
-        await shot("15-after-record", 900);
-        // The payments: 50 a page, the next page added under the first where he is.
-        await screen.getByTestId("shipping-company-all").click();
-        await screen.getByRole("tab", { name: "الدفعات", exact: true }).click();
-        const more = screen.getByTestId("shipping-payments-more");
-        await more.waitFor(); await more.scrollIntoViewIfNeeded(); await shot("16-payments-more");
-        await more.click(); await screen.getByTestId("carrier-payment-149").waitFor(); await more.waitFor({ state: "detached" });
-        await shot("17-payments-page-2");
-        // Back goes to where the screen was opened from: «حسابي» here, «الإعدادات» from the hub.
-        await page.mouse.wheel(0, -20000);
-        await screen.getByRole("button", { name: "رجوع إلى حسابي", exact: true }).click();
-        await page.getByTestId("custody-scope-shipping").waitFor(); await shot("18-back-to-account");
-        await page.getByTestId("open-hub").click();
-        await page.getByTestId("hub-shipping-accounts").click();
-        await screen.getByRole("button", { name: "رجوع إلى كل الأقسام", exact: true }).click();
-        await page.getByTestId("hub-shipping-accounts").waitFor(); await shot("19-back-to-hub");
-        // A hidden balance hides every amount, in the lists and in the payment being recorded.
-        await page.getByTestId("tab-account").click(); await page.getByTestId("toggle-amounts").click();
-        await page.getByTestId("custody-scope-shipping").click(); await screen.getByTestId("carrier-order-1202").waitFor();
-        await screen.getByRole("tab", { name: "الدفعات", exact: true }).click(); await screen.getByTestId("carrier-payment-3").waitFor(); await shot("20-hidden-payments");
-        await page.getByTestId("shipping-record").click();
-        await rec.getByTestId("carrier-record-company-c1").click(); await rec.getByTestId("carrier-record-order-1202").click();
-        // «= الصافي» would write the masked net in clear in the amount field: not offered while the balance is hidden.
-        await rec.getByTestId("carrier-draft-total").waitFor();
-        if (await rec.getByTestId("carrier-record-match").count()) failures.push(`${name}: «= الصافي» shows while the balance is hidden`);
-        await rec.getByTestId("carrier-record-amount").fill("1"); await rec.getByTestId("carrier-record-date").fill("2026-02-30");
-        await rec.getByTestId("carrier-record-save").click(); await shot("21-hidden-record-bad-date", 300);
-        const leaked = await rec.evaluate((n) => /\d{1,3}(?:,\d{3})+/.test(n.innerText));
-        if (leaked) failures.push(`${name}: an amount shows in the record sheet while the balance is hidden`);
-        await rec.getByRole("button", { name: "إغلاق", exact: true }).first().click(); await rec.waitFor({ state: "detached" });
+        // What waits: the late ones alone, then what is still with the company.
+        await tap("shipping-overdue", 700); must(await has("carrier-order-1202") && !(await has("carrier-order-1201")), "the late filter shows the late ones alone"); await shot("03-late"); await tap("shipping-overdue", 700);
+        await tap("shipping-tab-in_flight", 700); await page.getByTestId("carrier-order-1205").waitFor(); await shot("04-with-the-company");
+        // A parcel of it is marked lost, and the mark is taken off again.
+        await tap("carrier-order-1205", 900); await page.getByTestId("carrier-order-sheet").waitFor(); await shot("05-parcel"); await fits("parcel"); await tap("carrier-flag", 700); await tap("carrier-flag-save"); must(!calls("captain_flag_carrier_order").length, "a mark needs its kind and a note"); await shot("06-mark-asks");
+        await tap("carrier-flag-kind-lost"); await type("carrier-flag-note", "الشركة لا تجد الطرد في فرع حلب"); await tap("carrier-flag-save", 1000); await page.getByTestId("carrier-order-flag").waitFor(); await shot("07-marked"); await fits("marked");
+        await tap("carrier-flag-edit", 700); await tap("carrier-flag-clear", 600); await type("carrier-flag-resolution", "وجدته الشركة"); await shot("08-found-again"); await tap("carrier-flag-save", 1000); must(calls("captain_clear_carrier_flag").length === 1 && !(await has("carrier-order-flag")), "the mark is off");
+        await press(/^إغلاق/);
+        // Its payments: one is cancelled, the answer is lost on the way, and the same press settles it without cancelling twice.
+        await tap("shipping-tab-payments", 700); await tap("carrier-payment-3", 1000); await page.getByTestId("carrier-payment-sheet").waitFor(); await shot("09-payment"); await fits("payment");
+        await tap("carrier-void", 700); await tap("carrier-void-confirm"); must(!calls("captain_void_carrier_payment").length, "a cancelled payment needs its reason"); await shot("10-cancel-asks-why");
+        await type("carrier-void-reason", "سُجّلت بالخطأ"); await tap("carrier-void-confirm", 900); await page.getByTestId("carrier-void-lost").waitFor(); await shot("11-answer-lost"); await tap("carrier-void-confirm", 1400); await shot("12-cancelled");
+        await back(); await tap("shipping-tab-due", 700); must(await has("carrier-order-1190"), "the parcel of a cancelled payment waits again"); await shot("13-waits-again"); await back();
+        // The search finds a parcel wherever it stands: its number, a phone in groups or in the international form, a name, a waybill of digits with a dash.
+        await tap("shipping-search-open");
+        for (const [text, no, label] of [["1205", 1205, "number"], ["0933 0000 1205", 1205, "phone"], ["+963 933 0000 1205", 1205, "international"], ["لمى", 1207, "returning"], ["100-2345", 1206, "waybill"]]) { await one("shipping-search").fill(text); await page.getByTestId("carrier-order-" + no).waitFor({ timeout: 6000 }); await shot("14-search-" + label, 300); }
+        await back();
+        // What has a problem, and the statement as a file.
+        await tap("shipping-flagged", 900); await page.getByTestId("carrier-order-1208").waitFor(); await shot("15-problems"); await fits("problems"); await press(/^إغلاق/); await tap("shipping-export", 900); await page.getByTestId("carrier-export-pdf").waitFor(); await shot("16-statement"); await fits("statement"); await back();
+        // What he received is written: less than expected asks why; the first answer is lost, everything stays as sent, and the same request goes again.
+        await tap("shipping-company-c1", 900); await tap("shipping-record", 1000); await page.getByTestId("carrier-record-order-1201").waitFor(); await shot("17-record"); await tap("carrier-record-save"); must(!calls("captain_record_carrier_payment").length, "a payment needs its parcels"); await shot("18-record-asks");
+        await tap("carrier-record-order-1201"); await tap("carrier-record-order-1203"); await type("carrier-record-fee-1203", "3500"); await type("carrier-record-amount", "135000"); await page.getByTestId("carrier-record-match").waitFor(); await shot("19-less-than-expected"); await fits("record");
+        await page.getByRole("radio", { name: "خصمت الشركة رسوماً أعلى" }).click(); await tap("carrier-record-save", 900); await page.getByTestId("carrier-record-resend").waitFor(); await shot("20-answer-lost"); must(!(await one("carrier-record-amount").isEditable()), "the amount stays as it was sent until the answer comes");
+        await tap("carrier-record-save", 1200); await page.getByTestId("carrier-receipt").waitFor(); const [first, second, more] = calls("captain_record_carrier_payment").map((c) => JSON.stringify(c.body)); must(!!first && first === second && !more, "the same request twice, never a second payment"); await shot("21-recorded");
+        await tap("carrier-record-done", 900); must(!(await has("carrier-order-1201")), "what was paid leaves «لم تُقبض»"); await shot("22-after"); await back();
+        // The payments come fifty at a time; the next ones stand under the first.
+        await tap("shipping-company-c2", 900); await tap("shipping-tab-payments", 900); await tap("shipping-payments-more", 1200); await page.getByTestId("carrier-payment-149").waitFor(); must(!(await has("shipping-payments-more")), "nothing more to read"); await shot("23-older-payments"); await back();
+        // Out to the list he came from, and in again from «كل الأقسام».
+        await back(); await page.getByTestId("shipping-list").waitFor(); await tap("tab-account", 900); await tap("open-hub", 900); await tap("hub-shipping-accounts", 1000); await page.getByTestId("shipping-companies").waitFor(); await back(); must(await has("hub-shipping-accounts"), "back to the sections he came from");
+        // His amounts are hidden: none of them is read anywhere, nor offered in clear while a payment is written.
+        await tap("tab-account", 900); await tap("toggle-amounts", 700); await enter(); must(!(await figures("shipping-accounts-screen")), "an amount shows on the account while amounts are hidden"); await shot("24-hidden");
+        await tap("shipping-company-c1", 900); await tap("shipping-tab-payments", 700); must(!(await figures("shipping-company-page")), "an amount shows on the company's page while amounts are hidden"); await shot("25-hidden-payments");
+        await tap("shipping-record", 1000); await tap("carrier-record-order-1202"); must(!(await has("carrier-record-match")), "the net is offered in clear while amounts are hidden"); await type("carrier-record-amount", "1"); await tap("carrier-record-day-other"); await type("carrier-record-date", "2026-02-30");
+        const before = calls("captain_record_carrier_payment").length; await tap("carrier-record-save"); must(calls("captain_record_carrier_payment").length === before, "a day that does not exist is not sent"); must(!(await figures("carrier-record-sheet")), "an amount shows while a payment is written and amounts are hidden"); await shot("26-hidden-record");
+      } else {
+        await tap("shipping-record", 1000); await page.getByTestId("carrier-record-order-1201").waitFor(); await tap("carrier-record-order-1201"); await type("carrier-record-amount", "81000"); await shot("17-record"); await fits("record"); await back();
+        await tap("shipping-tab-payments", 700); await tap("carrier-payment-3", 1000); await shot("09-payment"); await fits("payment"); await back(); await back(); await tap("shipping-flagged", 900); await shot("15-problems"); await fits("problems");
       }
       if (errors.length) failures.push(`${name}: page errors: ${errors.join(" | ")}`);
     } catch (e) {
