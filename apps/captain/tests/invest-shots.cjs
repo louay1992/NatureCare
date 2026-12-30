@@ -3,22 +3,12 @@
  * Usage: npm run export:web && node tests/invest-shots.cjs [out-dir] [variant ...]
  * Variants (all when none is named): 390-cedar 360-cedar 390-coast 360-coast 390-night 360-night 360-large
  * 390-reduced 360-dense 390-comfortable motion. Not part of CI.
- * `motion` saves frames through the celebration; INVEST_VIDEO=1 also records it (needs Playwright's own ffmpeg build). */
+ * `motion` saves frames through the confirmation; INVEST_VIDEO=1 also records it (needs Playwright's own ffmpeg build). */
 const { chromium } = require("playwright");
 const assert = require("node:assert/strict");
 const fs = require("node:fs/promises");
 const path = require("node:path");
 const http = require("node:http");
-// A quick action past the first three folds behind «المزيد» unless it has waiting work (8 December 2026): open the fold
-// when the action is not on screen.
-async function unfoldQuick(page, id) {
-  const el = page.getByTestId(id);
-  const more = page.getByTestId("quick-actions-more");
-  if (!(await el.count()) && (await more.count()) && (await more.getAttribute("aria-expanded")) !== "true") await more.click();
-  return el;
-}
-
-
 const variants = {
   "390-cedar": { width: 390, theme: "cedar", full: true },
   "360-cedar": { width: 360, theme: "cedar", full: true },
@@ -30,7 +20,7 @@ const variants = {
   "390-reduced": { width: 390, theme: "cedar", reduced: true },
   "360-dense": { width: 360, theme: "cedar", density: "مكثّفة (4 طلبات)", listOnly: true },
   "390-comfortable": { width: 390, theme: "cedar", density: "مريحة (طلبان)", listOnly: true },
-  // The celebration with motion on: frames through the flight and a recording of the whole confirmation.
+  // Motion on: frames through the way back to the list and a recording of the whole confirmation.
   motion: { width: 390, theme: "cedar", motion: true },
 };
 
@@ -169,9 +159,14 @@ const variants = {
     const page = await context.newPage(), errors = [];
     page.on("pageerror", (e) => errors.push(e.message));
     const shot = async (label, wait = 500) => { await page.waitForTimeout(wait); await page.screenshot({ path: path.join(out, name + "-" + label + ".png") }); console.log("shot", name + "-" + label); };
-    const inv = page.getByTestId("invest-deposits-screen"), sheet = page.getByTestId("invest-sheet");
-    const hold = async () => { await sheet.getByTestId("invest-confirm").click({ delay: 3250 }); };
-    const refreshApp = async () => { await page.getByRole("button", { name: "تحديث البيانات", exact: true }).click(); await page.waitForTimeout(700); };
+    const inv = page.getByTestId("invest-deposits-screen"), one = page.getByTestId("invest-page"), receipt = page.getByTestId("invest-receipt");
+    // A deposit is a page of its own: he says what he counted, then holds the button.
+    const take = async (no, full = true) => { await inv.getByTestId("invest-task-" + no).click(); await one.waitFor(); if (full) await one.getByTestId("invest-full").click(); };
+    const hold = async () => { await one.getByTestId("invest-confirm").click({ delay: 3250 }); };
+    const leaveReceipt = async () => { await page.getByTestId("invest-done").click(); await receipt.waitFor({ state: "detached" }); };
+    const backToList = async () => { await page.getByRole("button", { name: "رجوع إلى إيداعات المحفظة", exact: true }).last().click(); await one.waitFor({ state: "detached" }); };
+    const refreshApp = async () => { await page.getByTestId("open-hub").click(); await page.getByRole("button", { name: "تحديث البيانات", exact: true }).click(); await page.waitForTimeout(700); await page.getByTestId("tab-account").click(); };
+    const deposits = async () => { await page.getByTestId("tab-account").click(); await page.getByTestId("quick-invest-deposits").click(); };
     // No horizontal overflow and no clipped label at this width: the page never scrolls sideways.
     const fits = async (label) => {
       const wide = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
@@ -197,9 +192,8 @@ const variants = {
         await page.getByTestId("pref-sections").waitFor({ state: "detached" });
         await page.getByTestId("tab-home").click();
       }
-      await page.getByTestId("home-invest-deposits").waitFor();
       if (v.listOnly) {
-        await page.getByTestId("home-invest-deposits").click();
+        await deposits();
         await inv.getByTestId("invest-task-31").waitFor();
         await shot("01-list"); await fits("list");
         await inv.getByTestId("invest-task-31").scrollIntoViewIfNeeded();
@@ -208,15 +202,13 @@ const variants = {
         continue;
       }
       if (v.motion) {
-        // The whole confirmation with motion on: the sheet, the hold, the receipt and its stamp, then the card leaving,
-        // the amount flying to the counter and the counter rolling up. Frames are taken through the flight.
-        await page.getByTestId("home-invest-deposits").click();
+        // The whole confirmation with motion on: the page, the hold, the receipt, then the way back to a list without the line.
+        await deposits();
         await inv.getByTestId("invest-task-31").waitFor();
         await page.waitForTimeout(900);
-        await inv.getByTestId("invest-collect-31").click();
-        await sheet.getByTestId("invest-confirm").waitFor();
+        await take(31);
         await page.waitForTimeout(600);
-        const box = await sheet.getByTestId("invest-confirm").boundingBox();
+        const box = await one.getByTestId("invest-confirm").boundingBox();
         await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
         await page.mouse.down();
         await page.waitForTimeout(1500); await page.screenshot({ path: path.join(out, "motion-01-holding.png") });
@@ -225,32 +217,30 @@ const variants = {
         await page.mouse.up();
         await page.waitForTimeout(350); await page.screenshot({ path: path.join(out, "motion-02-waiting.png") });
         s.slow = 0;
-        await sheet.getByTestId("invest-receipt").waitFor();
+        await receipt.waitFor();
         await page.waitForTimeout(120); await page.screenshot({ path: path.join(out, "motion-03-receipt-arriving.png") });
-        await page.waitForTimeout(900); await page.screenshot({ path: path.join(out, "motion-04-receipt-stamped.png") });
-        await sheet.getByTestId("invest-done").click();
+        await page.waitForTimeout(900); await page.screenshot({ path: path.join(out, "motion-04-receipt.png") });
+        await page.getByTestId("invest-done").click();
         const frames = [];
         const t0 = Date.now();
-        for (let i = 0; i < 26; i++) { frames.push([Date.now() - t0, await page.screenshot()]); }
+        for (let i = 0; i < 12; i++) { frames.push([Date.now() - t0, await page.screenshot()]); }
         let n = 0;
-        for (const [at, png] of frames) { n++; await fs.writeFile(path.join(out, `motion-05-close-${String(n).padStart(2, "0")}-${at}ms.png`), png); }
-        const seen = { flyer: false };
-        seen.gain = await page.getByTestId("custody-gain").count();
-        console.log("motion frames", frames.length, "over", frames.at(-1)[0], "ms; gain pill present:", seen.gain);
-        await page.waitForTimeout(1800);
+        for (const [at, png] of frames) { n++; await fs.writeFile(path.join(out, `motion-05-back-${String(n).padStart(2, "0")}-${at}ms.png`), png); }
+        console.log("motion frames", frames.length, "over", frames.at(-1)[0], "ms");
+        assert.equal(await inv.getByTestId("invest-task-31").count(), 0);
         await page.screenshot({ path: path.join(out, "motion-06-settled.png") });
-        assert.equal(await page.getByTestId("custody-fab").getAttribute("aria-label").then((t) => t.replace(/[ ‎]/g, " ").replace(/\s+/g, " ")), "عهدتك الآن 550,000 ل.س، افتح حسابي");
-        // The decline wait: the label says what is being recorded while a soft band crosses the button.
-        await inv.getByTestId("invest-collect-34").click();
-        await sheet.getByTestId("invest-decline").click();
-        await sheet.getByRole("radio", { name: "طلبت تأجيل الموعد", exact: true }).click();
+        // While the reason is being recorded the button says so.
+        await take(34, false);
+        await one.getByTestId("invest-decline").click();
+        const step = page.getByTestId("invest-decline-step");
+        await step.getByRole("radio", { name: "طلبت تأجيل الموعد", exact: true }).click();
         s.slow = 1500;
-        await sheet.getByTestId("invest-decline-confirm").click();
+        await step.getByTestId("invest-decline-confirm").click();
         await page.waitForTimeout(500); await page.screenshot({ path: path.join(out, "motion-07-decline-waiting.png") });
         s.slow = 0;
-        await sheet.getByTestId("invest-declined").waitFor();
+        await page.getByTestId("invest-declined").waitFor();
         await page.waitForTimeout(400);
-        await sheet.getByTestId("invest-done").click();
+        await page.getByTestId("invest-done").click();
         await page.waitForTimeout(700);
         const video = page.video();
         await context.close();
@@ -259,143 +249,124 @@ const variants = {
       }
 
       // ───── The ways in ─────
-      await page.getByTestId("home-invest-deposits").scrollIntoViewIfNeeded();
-      await shot("01-home-card"); await fits("home");
       await page.getByTestId("tab-account").click();
-      await (await unfoldQuick(page, "quick-invest-deposits")).waitFor();
-      await shot("02-finance-quick-actions", 900); await fits("finance");
+      await page.getByTestId("quick-invest-deposits").scrollIntoViewIfNeeded();
+      await shot("02-account", 900); await fits("account");
       if (v.full) {
         await page.getByTestId("open-hub").click();
-        await page.getByRole("button",{name:"العمليات المالية",exact:true}).click();
         await page.getByTestId("hub-invest-deposits").scrollIntoViewIfNeeded();
         await shot("03-hub-entry");
+        await page.getByTestId("tab-account").click();
         await page.getByTestId("notifications-button").click();
         await page.getByTestId("sheet-panel").getByRole("button", { name: "إيداعات", exact: true }).click();
         await page.getByTestId("sheet-panel").getByRole("button", { name: "طلب إيداع محفظة NC-DEP-31", exact: true }).click();
         await shot("04-notification");
         await page.getByTestId("sheet-panel").getByRole("button", { name: "عرض إيداعات المحفظة", exact: true }).click();
-      } else await (await unfoldQuick(page, "quick-invest-deposits")).click();
+      } else await page.getByTestId("quick-invest-deposits").click();
 
       // ───── The list ─────
       await inv.getByTestId("invest-task-31").waitFor();
       await shot("05-list", 900); await fits("list");
-      if (v.full) { await page.mouse.move(v.width / 2, 500); await page.mouse.wheel(0, 520); await shot("06-list-scrolled"); await page.mouse.wheel(0, -900); await page.waitForTimeout(300); }
 
-      // ───── Equal amount: review, receipt, custody up ─────
-      await inv.getByTestId("invest-collect-31").click();
-      await sheet.getByTestId("invest-confirm").waitFor();
+      // ───── Equal amount: the page, the receipt, custody up ─────
+      await take(31, false);
+      await shot("06-page"); await fits("page");
+      await one.getByTestId("invest-full").click();
       await shot("07-review"); await fits("review");
-      if (v.full) { await sheet.getByTestId("invest-effect-note").scrollIntoViewIfNeeded(); await shot("08-review-scrolled"); }
+      if (v.full) { await one.getByTestId("invest-flow").scrollIntoViewIfNeeded(); await shot("08-review-scrolled"); }
       await hold();
-      await sheet.getByTestId("invest-receipt").waitFor();
+      await receipt.waitFor();
       await shot("09-receipt", 900); await fits("receipt");
-      if (v.full) { await sheet.getByTestId("invest-receipt-copy").scrollIntoViewIfNeeded(); await shot("10-receipt-scrolled"); }
-      await sheet.getByTestId("invest-done").click();
-      await sheet.waitFor({ state: "detached" });
-      await page.getByTestId("custody-gain").waitFor({ timeout: 4000 });
-      await shot("11-custody-up", v.reduced ? 300 : 150);
-      await page.getByTestId("custody-gain").waitFor({ state: "detached", timeout: 6000 });
+      if (v.full) { await receipt.getByTestId("invest-receipt-copy").scrollIntoViewIfNeeded(); await shot("10-receipt-scrolled"); }
+      await leaveReceipt();
 
       // ───── The console edits the request while he confirms, then he takes less ─────
-      await inv.getByTestId("invest-collect-32").click();
+      await take(32);
       await hold();
-      await sheet.getByTestId("invest-refusal").waitFor();
+      await one.getByTestId("invest-refusal").waitFor();
       await shot("12-stale-changed"); await fits("stale");
-      await sheet.getByTestId("invest-reviewed").click();
-      await sheet.getByTestId("invest-confirm").waitFor();
-      await sheet.getByTestId("invest-received-input").fill("170000");
+      await one.getByTestId("invest-reviewed").click();
+      await one.getByTestId("invest-part").click();
+      await one.getByTestId("invest-received-input").fill("170000");
       await shot("13-difference-needs-reason");
-      await sheet.getByTestId("invest-difference-reason").fill("دفعت 170 ألفاً وتكمل الباقي لاحقاً");
-      await sheet.getByTestId("invest-difference").scrollIntoViewIfNeeded();
+      await one.getByTestId("invest-difference-other").click();
+      await one.getByTestId("invest-difference-reason").fill("دفعت 170 ألفاً وتكمل الباقي لاحقاً");
+      await one.getByTestId("invest-difference").scrollIntoViewIfNeeded();
       await shot("14-difference-with-reason"); await fits("difference");
-      if (v.full) { await sheet.getByTestId("invest-received-input").fill("0"); await shot("15-amount-error");
-        // Above the request: stopped in the field, before anything is sent. Settled (the field left) before the shot.
-        await sheet.getByTestId("invest-received-input").fill("250000"); await sheet.getByTestId("invest-received-input").blur();
-        await sheet.getByTestId("invest-reset-more").waitFor(); await sheet.getByTestId("invest-amount-error").scrollIntoViewIfNeeded(); await page.waitForTimeout(350);
-        await shot("15b-above-request");
-        await sheet.getByTestId("invest-received-input").fill("170000"); }
+      if (v.full) {
+        await one.getByTestId("invest-received-input").fill("0"); await shot("15-amount-error");
+        // Above the request: stopped in the field, before anything is sent.
+        await one.getByTestId("invest-received-input").fill("250000"); await one.getByTestId("invest-received-input").blur();
+        await one.getByTestId("invest-missing").waitFor(); await shot("15b-above-request");
+        await one.getByTestId("invest-received-input").fill("170000");
+      }
       await hold();
-      await sheet.getByTestId("invest-receipt").waitFor();
+      await receipt.waitFor();
       await shot("16-receipt-difference", 900);
-      await sheet.getByTestId("invest-done").click();
-      await sheet.waitFor({ state: "detached" });
-      await page.getByTestId("custody-gain").waitFor({ state: "detached", timeout: 8000 });
+      await leaveReceipt();
 
-      // ───── «تعذّر الاستلام» ─────
-      await inv.getByTestId("invest-collect-34").click();
-      await sheet.getByTestId("invest-decline").click();
-      await sheet.getByTestId("invest-decline-step").waitFor();
+      // ───── «لم أستلم المبلغ» ─────
+      await take(34, false);
+      await one.getByTestId("invest-decline").click();
+      const step = page.getByTestId("invest-decline-step");
+      await step.waitFor();
       await shot("17-decline-empty"); await fits("decline");
-      await sheet.getByRole("radio", { name: "لم تردّ على الاتصال", exact: true }).click();
+      await step.getByRole("radio", { name: "لم تردّ على الاتصال", exact: true }).click();
       await shot("18-decline-reason");
-      await sheet.getByTestId("invest-decline-confirm").click();
-      await sheet.getByTestId("invest-declined").waitFor();
+      await step.getByTestId("invest-decline-confirm").click();
+      await page.getByTestId("invest-declined").waitFor();
       await shot("19-declined");
-      await sheet.getByTestId("invest-done").click();
-      await sheet.waitFor({ state: "detached" });
+      await page.getByTestId("invest-done").click();
+      await page.getByTestId("invest-declined").waitFor({ state: "detached" });
 
       // ───── A lost answer, with the connection gone ─────
-      await inv.getByTestId("invest-collect-37").click();
+      await take(37);
       await hold();
-      await sheet.getByTestId("invest-retry").waitFor();
+      await one.getByTestId("invest-retry").waitFor();
       await shot("20-lost-reply"); await fits("lost reply");
       s.down = false;
-      await sheet.getByTestId("invest-retry").click();
-      await sheet.getByTestId("invest-receipt").waitFor();
-      await sheet.getByTestId("invest-done").click();
-      await sheet.waitFor({ state: "detached" });
-      await page.getByTestId("custody-gain").waitFor({ state: "detached", timeout: 8000 });
+      await one.getByTestId("invest-retry").click();
+      await receipt.waitFor();
+      await leaveReceipt();
       assert.equal(s.confirms, 3, "three receipts recorded, each once");
 
       // ───── What is left: a long name and a large amount with cents; then the finished list ─────
       await shot("21-list-after");
       if (v.full) {
-        await inv.getByTestId("invest-collect-33").click();
-        await sheet.getByTestId("invest-confirm").waitFor();
+        await take(33);
         await shot("22-review-long-name"); await fits("long name");
-        await sheet.getByRole("button", { name: "إغلاق", exact: true }).first().click();
-        await sheet.waitFor({ state: "detached" });
+        await backToList();
       }
-      await inv.getByRole("tab", { name: /^المنتهية/ }).click();
+      await inv.getByTestId("invest-tab-done").click();
       await inv.getByTestId("invest-done-31").waitFor();
       await shot("23-done-list", 900); await fits("done list");
-      await page.mouse.move(v.width / 2, 500); await page.mouse.wheel(0, 600); await shot("24-done-list-scrolled"); await page.mouse.wheel(0, -900);
       await inv.getByTestId("invest-done-20").click();
-      await sheet.getByTestId("invest-receipt-reversed").waitFor();
+      await page.getByTestId("invest-receipt-reversed").waitFor();
       await shot("25-receipt-reversed");
-      await sheet.getByRole("button", { name: "رجوع", exact: true }).click();
-      await sheet.waitFor({ state: "detached" });
+      await page.getByRole("button", { name: "رجوع إلى إيداعات المحفظة", exact: true }).last().click();
+      await page.getByTestId("invest-receipt-reversed").waitFor({ state: "detached" });
       if (v.full) {
         await inv.getByTestId("invest-done-18").click();
-        await sheet.getByTestId("invest-cancelled-note").waitFor();
+        await one.waitFor();
         await shot("26-cancelled-details");
-        await sheet.getByRole("button", { name: "رجوع إلى الإيداعات", exact: true }).click();
-        await sheet.waitFor({ state: "detached" });
-        // A refresh that fails keeps the list and says so in the band.
+        await backToList();
+        // A refresh that fails keeps the list and says so above it.
         s.down = true;
-        await inv.getByTestId("invest-refresh").click();
+        await inv.getByTestId("invest-tab-open").click();
         await inv.getByTestId("invest-refresh-error").waitFor();
-        await page.mouse.wheel(0, -900);
         await shot("27-refresh-failed");
         s.down = false;
-        await inv.getByTestId("invest-refresh").click();
+        await inv.getByTestId("invest-refresh-error").getByRole("button", { name: /^أعد المحاولة/ }).click();
         await inv.getByTestId("invest-refresh-error").waitFor({ state: "detached" });
-      }
 
-      // ───── The money views ─────
-      await page.getByTestId("custody-fab").click();
-      await page.getByTestId("period-total-0").click();
-      await page.getByTestId("summary-invest").waitFor();
-      await page.getByTestId("summary-invest").scrollIntoViewIfNeeded();
-      await shot("28-finance-summary", 900); await fits("finance summary");
-      if (v.full) {
+        // ───── The money views ─────
+        await page.getByTestId("tab-account").click();
         await page.getByTestId("how-formed").click();
         await page.getByTestId("how-waterfall").waitFor();
-        await shot("29-finance-how");
+        await shot("29-finance-how", 900); await fits("how it was counted");
         await page.getByRole("button", { name: "إغلاق", exact: true }).last().click();
         await page.getByTestId("how-waterfall").waitFor({ state: "detached" });
         await page.getByTestId("ledger-all").click();
-        await page.getByTestId("ledger-row-14").waitFor();
         await page.getByTestId("ledger-row-14").scrollIntoViewIfNeeded();
         await shot("30-ledger"); await fits("ledger");
         await page.getByTestId("ledger-row-14").click();
@@ -404,41 +375,40 @@ const variants = {
         await page.getByRole("button", { name: "إغلاق", exact: true }).last().click();
         await page.getByRole("button", { name: "رجوع إلى حسابي", exact: true }).click();
         await page.getByTestId("close-round").click();
-        await page.getByTestId("round-money").waitFor();
         await page.getByTestId("round-money").scrollIntoViewIfNeeded();
         await shot("32-round-money");
         await page.getByRole("button", { name: "رجوع إلى حسابي", exact: true }).click();
 
-        // ───── Empty, offline first load, and a server without the section ─────
+        // ───── Empty, no connection, and a server without the section ─────
         s.rows = s.rows.filter((d) => d.status !== "pending");
-        await (await unfoldQuick(page, "quick-invest-deposits")).click();
+        await deposits();
         await inv.getByTestId("invest-empty").waitFor();
         await shot("33-empty");
-        await inv.getByTestId("invest-back").click();
+        await page.getByRole("button", { name: "رجوع إلى حسابي", exact: true }).click();
         s.down = true;
-        // The snapshot keeps the last page; a fresh visit with no connection shows it with the failure in the band.
-        await (await unfoldQuick(page, "quick-invest-deposits")).click();
+        // The app keeps the last page; a fresh visit with no connection shows it with the failure above it.
+        await deposits();
         await inv.getByTestId("invest-refresh-error").waitFor();
         await shot("34-offline-visit");
-        await inv.getByRole("tab", { name: /^المنتهية/ }).click();
+        await inv.getByTestId("invest-tab-done").click();
         await inv.getByTestId("invest-load-error").waitFor();
         await shot("35-load-error");
         s.down = false;
-        await inv.getByTestId("invest-load-retry").click();
+        await inv.getByTestId("invest-load-error").getByRole("button", { name: /^أعد المحاولة/ }).click();
         await inv.getByTestId("invest-done-31").waitFor();
-        await inv.getByTestId("invest-back").click();
+        await page.getByRole("button", { name: "رجوع إلى حسابي", exact: true }).click();
         // Let the account's own re-read (asked for by the screen) finish before the server "loses" the section.
         await page.waitForTimeout(1200);
-        await (await unfoldQuick(page, "quick-invest-deposits")).waitFor({ timeout: 8000 }).catch(() => { throw new Error("the quick action is gone before the section went missing"); });
+        await page.getByTestId("quick-invest-deposits").waitFor({ timeout: 8000 }).catch(() => { throw new Error("the way in is gone before the section went missing"); });
         s.missing = true;
-        await (await unfoldQuick(page, "quick-invest-deposits")).click();
+        await deposits();
         await inv.getByTestId("invest-unavailable").waitFor();
         await shot("36-older-server");
-        await inv.getByTestId("invest-back").click();
+        await page.getByRole("button", { name: "رجوع إلى حسابي", exact: true }).click();
         await refreshApp();
         await page.waitForTimeout(600);
         assert.equal(await page.getByTestId("quick-invest-deposits").count(), 0, "a server without the section shows no way in");
-        await shot("37-finance-without-section");
+        await shot("37-account-without-section");
       }
       if (errors.length) failures.push(name + ": page errors: " + errors.join(" | "));
     } catch (e) {

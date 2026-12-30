@@ -220,7 +220,7 @@ const variants = {
       }
       // «حسابي»: one total, two balances, and the way into «الشحن والتسوية».
       await page.getByTestId("tab-account").click();
-      await page.getByTestId("custody-scopes").waitFor();
+      await page.getByTestId("custody-scope-shipping").waitFor();
       await shot("01-account-two-balances"); await fits("account");
       await page.getByTestId("custody-scope-shipping").click();
       await screen.getByTestId("carrier-order-1201").waitFor();
@@ -310,7 +310,7 @@ const variants = {
         // Back goes to where the screen was opened from: «حسابي» here, «الإعدادات» from the hub.
         await page.mouse.wheel(0, -20000);
         await screen.getByRole("button", { name: "رجوع إلى حسابي", exact: true }).click();
-        await page.getByTestId("custody-scopes").waitFor(); await shot("18-back-to-account");
+        await page.getByTestId("custody-scope-shipping").waitFor(); await shot("18-back-to-account");
         await page.getByTestId("open-hub").click();
         await page.getByRole("button",{name:"العمليات المالية",exact:true}).click();
         await page.getByTestId("hub-shipping-accounts").click();
