@@ -1,8 +1,8 @@
 // The road of a parcel as five leaves on the green leaf: what is behind it carries a tick, where it stands is gold. A parcel nobody took turns
 // back: the last leaves become its way to his stock. The line behind them grows when a step is recorded; nothing moves when the page opens.
 import React, { useEffect } from "react";
-import { Animated, View, useWindowDimensions } from "react-native";
-import { L, LeafIcon, ease, leaf, useGutter, useLeaf, useLetters } from "@naturecare/ui";
+import { Animated, View } from "react-native";
+import { L, LeafIcon, ease, leaf, useGutter, useLeaf, useLetters, useRoom } from "@naturecare/ui";
 import { shippingStages } from "../domain/shipping";
 import { roadOf } from "../domain/shipping-desk";
 import type { Order } from "../domain/types";
@@ -15,7 +15,7 @@ const DIM = "rgba(255,255,255,0.2)";
 export function ShippingJourney({ order, testID = "shipping-journey" }: { order: Pick<Order, "shipping_stage" | "shipping_confirmed_total" | "total">; testID?: string }) {
   const c = useLeaf(), still = useStill(), points = roadOf(order), stage = order.shipping_stage ?? "awaiting_confirmation";
   // Five names side by side: the longest of them, in heavy letters, fits its fifth of the leaf at any letter size.
-  const letters = useLetters(), { width } = useWindowDimensions(), gutter = useGutter(), size = Math.min(13, (Math.min(520, width - gutter * 2) / 5) * 0.88 / 3.55 / letters);
+  const letters = useLetters(), { width } = useRoom(), gutter = useGutter(), size = Math.min(13, (Math.min(520, width - gutter * 2) / 5) * 0.88 / 3.55 / letters);
   const at = points.reduce((last, p, i) => (p.state === "next" || p.state === "start" ? last : i), -1), reach = Math.max(0, at) / 4;
   const line = useAnimatedValue(reach);
   useEffect(() => {

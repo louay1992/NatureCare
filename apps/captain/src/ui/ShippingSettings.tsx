@@ -2,8 +2,8 @@
 // company takes (ShippingFees), and the message that reminds a customer. Each window saves itself. What he changed and did not save stays here:
 // its line says so, and the settings' own bar counts it, saves it or drops it (PendingChanges).
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { AccessibilityInfo, Pressable, TextInput, View, useWindowDimensions } from "react-native";
-import { Chip, Facts, Field, Ground, L, LeafButton, LeafIcon, Note, Row, Rows, Section, SkeletonBlock, SkeletonRegion, leaf, useGutter, useLeaf, useLetters, useUITheme } from "@naturecare/ui";
+import { AccessibilityInfo, Pressable, TextInput, View } from "react-native";
+import { Chip, Facts, Field, Ground, L, LeafButton, LeafIcon, Note, Row, Rows, Section, SkeletonBlock, SkeletonRegion, leaf, useGutter, useLeaf, useLetters, useUITheme, useRoom } from "@naturecare/ui";
 import { countAr } from "../domain/arabic";
 import { money } from "../domain/model";
 import type { Preferences } from "../domain/preferences";
@@ -176,7 +176,7 @@ function Coming({ label, rows, testID }: { label: string; rows: number; testID: 
 
 /** What the customer pays for the shipping in each governorate, and what of it is his. The administration sets both. */
 function Wages({ areas }: { areas: Area[] }) {
-  const c = useLeaf(), letters = useLetters(), { width } = useWindowDimensions(), gutter = useGutter(), side = Math.round(76 * Math.min(1.5, letters)), none = "لم تُحدَّد";
+  const c = useLeaf(), letters = useLetters(), { width } = useRoom(), gutter = useGutter(), side = Math.round(76 * Math.min(1.5, letters)), none = "لم تُحدَّد";
   // Three columns only where the longest governorate stands whole in its own; otherwise what is paid goes under the name.
   const under = Math.min(width, 760) - gutter * 2 - 36 - side * 2 - 24 < 76 * letters;
   const cell = (words: string, strong: boolean) => <L size={words === none ? 13 : strong ? 16 : 14} weight={words === none ? 400 : strong ? 700 : 400} color={words === none || !strong ? c.muted : c.text} style={{ width: side }}>{words}</L>;

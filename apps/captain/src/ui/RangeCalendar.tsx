@@ -1,12 +1,12 @@
 // A period chosen on a calendar instead of typed dates: one press is its first day, the next its last (domain/goods).
 import React, { useState } from "react";
-import { Pressable, View, useWindowDimensions } from "react-native";
-import { L, RoundButton, leaf, useLeaf, useLetters, onFill } from "@naturecare/ui";
+import { Pressable, View } from "react-native";
+import { L, RoundButton, leaf, useLeaf, useLetters, onFill, useRoom } from "@naturecare/ui";
 import { dayName, monthDays, monthName, pickDay, shiftMonth } from "../domain/goods";
 
 const WEEK = ["أحد", "إثنين", "ثلاثاء", "أربعاء", "خميس", "جمعة", "سبت"], SHORT = ["ح", "ن", "ث", "ر", "خ", "ج", "س"];
 export function RangeCalendar({ from, to, last, onChange }: { from: string; to: string; /** No day after it can be chosen. */ last: string; onChange: (days: { from: string; to: string }) => void }) {
-  const c = useLeaf(), { width } = useWindowDimensions(), week = width / useLetters() < 340 ? SHORT : WEEK, [month, setMonth] = useState((to || from || last).slice(0, 7)), days = monthDays(month), final = month >= last.slice(0, 7);
+  const c = useLeaf(), { width } = useRoom(), week = width / useLetters() < 340 ? SHORT : WEEK, [month, setMonth] = useState((to || from || last).slice(0, 7)), days = monthDays(month), final = month >= last.slice(0, 7);
   return (
     <View style={{ gap: 6 }}>
       <View style={{ flexDirection: "row-reverse", alignItems: "center", justifyContent: "space-between" }}>

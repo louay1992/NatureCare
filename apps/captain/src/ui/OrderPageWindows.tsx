@@ -1,7 +1,7 @@
 // The small windows over an order's page: the picture of a product, what happened to the order until now, and the amount the customer gave.
 import React, { useEffect, useState } from "react";
-import { Image, useWindowDimensions, View } from "react-native";
-import { Facts, L, LeafButton, LeafIcon, NumberPad, Note, SkeletonBlock, leaf, sizeWithin, useLeaf, useLetters, widthOf } from "@naturecare/ui";
+import { Image, View } from "react-native";
+import { Facts, L, LeafButton, LeafIcon, NumberPad, Note, SkeletonBlock, leaf, sizeWithin, useLeaf, useLetters, widthOf, useRoom } from "@naturecare/ui";
 import { countAr, PIECES } from "../domain/arabic";
 import { fulfillmentNote, statuses } from "../domain/model";
 import { isFreeItem } from "../domain/offers";
@@ -20,7 +20,7 @@ const plain = (n: number) => n.toLocaleString("en-US");
 
 /** A product of the order, large enough to tell two bottles apart. */
 export function PictureSheet({ at, onAt, closeRef, onClose }: Way & { at: number; onAt: (at: number) => void }) {
-  const { order: o, picture, stock, hide, money } = useStop(), c = useLeaf(), { height } = useWindowDimensions(), item = o.order_items[at], [failed, setFailed] = useState<string[]>([]), many = o.order_items.length > 1;
+  const { order: o, picture, stock, hide, money } = useStop(), c = useLeaf(), { height } = useRoom(), item = o.order_items[at], [failed, setFailed] = useState<string[]>([]), many = o.order_items.length > 1;
   if (!item) return null;
   const photo = picture(item), here = stock(item), sachet = sachetLine(item.products), image = photo && !photo.mismatch && !failed.includes(photo.uri) ? photo : null, step = (by: number) => onAt((at + by + o.order_items.length) % o.order_items.length);
   return (
@@ -70,7 +70,7 @@ export function HistorySheet({ closeRef, onClose }: Way) {
 
 /** «كم أعطاك الزبون؟» in his own figures; what is missing or goes back is said as he types. */
 export function CashPad({ closeRef, onClose }: Way) {
-  const { order: o, known, hand, onHand, money } = useStop(), c = useLeaf(), tick = useTick(), { width, height } = useWindowDimensions(), letters = useLetters(), due = take(o, known.reply).due, [typed, setTyped] = useState(hand.took ? String(hand.took) : "");
+  const { order: o, known, hand, onHand, money } = useStop(), c = useLeaf(), tick = useTick(), { width, height } = useRoom(), letters = useLetters(), due = take(o, known.reply).due, [typed, setTyped] = useState(hand.took ? String(hand.took) : "");
   const cash = cashAnswer(due, { took: Number(typed), odd: Number(typed) }), add = (digits: string) => { tick(); setTyped((was) => (was + digits).replace(/^0+/, "").slice(0, 9)); };
   const keep = () => { tick("success"); onHand({ took: cash.typed ? cash.got : undefined, odd: undefined }); onClose(); };
   return (

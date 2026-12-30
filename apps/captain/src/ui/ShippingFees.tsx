@@ -1,8 +1,8 @@
 // What a shipping company keeps from each parcel it collects: bands of the amount, each with its fee, for the company and for a governorate
 // where it differs. The draft lives with the settings page, so a change he did not save waits for him.
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { AccessibilityInfo, View, useWindowDimensions, type ScrollView } from "react-native";
-import { Ground, L, LeafButton, Note, PageScroll, PaperPage, RoundButton, Row, Rows, Section, useGutter, useLeaf, useLetters } from "@naturecare/ui";
+import { AccessibilityInfo, View, type ScrollView } from "react-native";
+import { Ground, L, LeafButton, Note, PageScroll, PaperPage, RoundButton, Row, Rows, Section, useGutter, useLeaf, useLetters, useRoom } from "@naturecare/ui";
 import { MAX_BANDS, addRow, bandTitle, draftFromTiers, draftChanged, feeFor, parseAmount, removeRow, tierSummary, tiersFromDraft, type DraftRow, type FeeArea, type FeeSchedule, type FeeTier } from "../domain/shipping-fees";
 import { placeOf } from "../domain/shipping-settings";
 import { NetworkError } from "../services/api";
@@ -149,7 +149,7 @@ function Band({ n, title, row: r, endless, bounded, say, wrong, held, onChange, 
   n: number; title: string; row: DraftRow; /** The last band, open above. */ endless: boolean; /** The last band: it may stay open. */ bounded: boolean; say: string[]; wrong: string[]; held: boolean;
   onChange: (change: Partial<DraftRow>) => void; onLeave: (field: "to" | "fee") => void; onEnd: () => void; onRemove?: () => void; testID: string;
 }) {
-  const c = useLeaf(), side = useGutter(), letters = useLetters(), { width } = useWindowDimensions();
+  const c = useLeaf(), side = useGutter(), letters = useLetters(), { width } = useRoom();
   // Two fields beside each other only where an amount in the hundreds of thousands stands whole in half the page.
   const big = (width - 2 * side - 40) / 2 - 35 < 24 * letters * 4.4;
   const cell = (label: string, field: "to" | "fee", placeholder: string, name: string) => (

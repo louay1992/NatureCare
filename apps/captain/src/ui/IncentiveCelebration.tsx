@@ -8,9 +8,9 @@
 // 13 December 2026): a stalled order he followed up and delivered, shown once on one device, with no extra amount.
 // Amounts follow «إخفاء المبالغ»; reduced motion shows it in its place at once; TalkBack hears its title once.
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import { AccessibilityInfo, Animated, AppState, Easing, Platform, View, useWindowDimensions } from "react-native";
+import { AccessibilityInfo, Animated, AppState, Easing, Platform, View } from "react-native";
 import * as Haptics from "expo-haptics";
-import { DayFlower, L, LeafButton, alpha, landRun, leaf, useLeaf, useLetters, useReduceMotion } from "@naturecare/ui";
+import { DayFlower, L, LeafButton, alpha, landRun, leaf, useLeaf, useLetters, useReduceMotion, useRoom } from "@naturecare/ui";
 import { api } from "../services/api";
 import { celebrationText, type IncentiveCelebration, type SavedMoment } from "../domain/incentives";
 
@@ -60,7 +60,7 @@ type NoteProps = {
 function MomentNote({ visible, calm, inset, onShown, onClose, onHidden, onOpen, title, body, note, name, openID, closeID }: NoteProps & { title: string; body: string; note?: string; name: string; openID: string; closeID: string }) {
   const c = useLeaf(), reduced = useReduceMotion(), here = visible && calm, [seen] = useState(() => new Animated.Value(0)), told = useRef(false), ends = useRef({ onShown, onHidden });
   // Two buttons do not stand whole beside each other on a narrow phone with large letters.
-  const stacked = useWindowDimensions().width / useLetters() < 300;
+  const stacked = useRoom().width / useLetters() < 300;
   useEffect(() => { ends.current = { onShown, onHidden }; });
   useEffect(() => {
     if (here && !told.current) { told.current = true; ends.current.onShown(); AccessibilityInfo.announceForAccessibility?.(title); }

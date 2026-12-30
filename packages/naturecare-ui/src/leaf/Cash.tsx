@@ -2,7 +2,7 @@
 // what a step does to his custody, how a figure was reached, and the notes he counts. One rule everywhere: «أنت» stands on the right, the
 // other side on the left, and the light side is where the cash is. Nothing here computes an amount: it draws what it is given.
 import React, { useEffect, useRef, useState } from "react";
-import { Pressable, TextInput, View, useWindowDimensions, type StyleProp, type ViewStyle } from "react-native";
+import { Pressable, TextInput, View, type StyleProp, type ViewStyle } from "react-native";
 import Svg, { Path } from "react-native-svg";
 import { rtlRow } from "../internal";
 import { useUITheme } from "../theme";
@@ -10,6 +10,7 @@ import { Amount } from "./Amount";
 import { DewButton, LeafButton } from "./Button";
 import { alpha, toneOf, useLeaf, type LeafTone } from "./colors";
 import { POUNDS, sizeWithin, widthOf } from "./figures";
+import { useRoom } from "./frame";
 import { SkeletonBlock } from "../Skeleton";
 import { useDew } from "./Ground";
 import { useOnLeaf } from "./onLeaf";
@@ -21,7 +22,7 @@ import { L, LeafIcon, useLetters } from "./text";
 
 /** How wide the page's own column is, inside its margins. */
 export function usePageWidth() {
-  const { width } = useWindowDimensions();
+  const { width } = useRoom();
   return Math.min(width, 760) - 2 * gutter(width);
 }
 
@@ -66,7 +67,7 @@ const shortName = (name: string) => { const w = String(name || "").trim().split(
 export function Hands({ way, who, done, verb, testID, style }: {
   /** `out`: he hands it over. `in`: he receives it. */ way: "out" | "in"; who: string; done?: boolean; /** What the other does, where «تستلم» does not say it. */ verb?: string; testID?: string; style?: StyleProp<ViewStyle>;
 }) {
-  const c = useLeaf(), dew = useDew(), onLeaf = useOnLeaf(), { width } = useWindowDimensions(), big = isBig(useLetters()), narrow = width <= 345;
+  const c = useLeaf(), dew = useDew(), onLeaf = useOnLeaf(), { width } = useRoom(), big = isBig(useLetters()), narrow = width <= 345;
   const me = done ? (way === "out" ? "دفعت" : "استلمت") : way === "out" ? "تدفع" : "تستلم";
   const other = verb ?? (done ? (way === "out" ? "استلمت" : "دفعت") : way === "out" ? "تستلم" : "تدفع");
   const mine = (way === "out") !== !!done, arrow = narrow ? (big ? 26 : 38) : 60;
@@ -139,7 +140,7 @@ export function MoneySteps({ items, hidden, testID }: { items: MoneyStep[]; /** 
 export type Reach = { icon: string; label: string; onPress: () => void; name?: string; testID?: string; disabled?: boolean };
 /** The ways to someone: round drops of dew on the leaf with their word under them, or three quiet buttons on paper. */
 export function Reaches({ items, style }: { items: (Reach | false | null | undefined)[]; style?: StyleProp<ViewStyle> }) {
-  const dew = useDew(), onLeaf = useOnLeaf(), { width } = useWindowDimensions(), big = isBig(useLetters()), shown = items.filter(Boolean) as Reach[], size = width <= 345 ? 50 : 54;
+  const dew = useDew(), onLeaf = useOnLeaf(), { width } = useRoom(), big = isBig(useLetters()), shown = items.filter(Boolean) as Reach[], size = width <= 345 ? 50 : 54;
   if (!shown.length) return null;
   return (
     <View style={[rtlRow, { gap: onLeaf ? 10 : 8, alignItems: "flex-start", paddingTop: onLeaf ? 14 : 0 }, style]}>
@@ -154,7 +155,7 @@ export function Reaches({ items, style }: { items: (Reach | false | null | undef
 export function Pocket({ title, value, word, hidden, currency = POUNDS, note, mine, onPress, label, hint, testID, half, loading }: {
   title: string; value?: number; word?: string; hidden?: boolean; currency?: string; note?: string; /** His own money: in the app's colour. */ mine?: boolean; onPress?: () => void; label?: string; hint?: string; testID?: string; /** Another stands beside it. */ half?: boolean; /** The figure is on its way: its place, never a zero. */ loading?: boolean;
 }) {
-  const c = useLeaf(), { width } = useWindowDimensions(), big = isBig(useLetters()), room = usePageWidth(), pad = width <= 374 ? 14 : 16;
+  const c = useLeaf(), { width } = useRoom(), big = isBig(useLetters()), room = usePageWidth(), pad = width <= 374 ? 14 : 16;
   const inside = (
     <>
       <L weight={600} style={{ lineHeight: undefined }}>{title}</L>
@@ -204,7 +205,7 @@ export function OptionCard({ title, note, on, onPress, name, testID, disabled, e
 
 /** What he should find, what he counted, and what lies between: the third part says it in colour and in words. */
 export function ThreeParts({ parts, testID }: { parts: { label: string; value: string; tone?: "bad" | "warn" | "good"; testID?: string }[]; testID?: string }) {
-  const c = useLeaf(), letters = useLetters(), { width } = useWindowDimensions(), pad = width <= 345 ? 8 : 12, room = usePageWidth() - 18;
+  const c = useLeaf(), letters = useLetters(), { width } = useRoom(), pad = width <= 345 ? 8 : 12, room = usePageWidth() - 18;
   // An amount stands whole: smaller where the three share a narrow line, and on two lines before it would be hard to read.
   const wide = Math.max(...parts.filter((x) => /\d/.test(x.value)).map((x) => widthOf(x.value)), 1), beside = sizeWithin(wide, room / 3.15 - 2 * pad, 17, letters), big = isBig(letters) || beside < 13;
   const size = big ? sizeWithin(wide, room / 2 - 2 * pad, 17, letters) : beside;
@@ -272,7 +273,7 @@ function NoteStep({ icon, name, enabled, onStep, testID }: { icon: string; name:
 
 /** What is known by its number: the number as large as on the leaf of an order, its name beside it, and when it was. */
 export function NumberLead({ no, title, lines, end, testID }: { no?: number | string; title: string; lines?: (string | false | null | undefined)[]; end?: React.ReactNode; testID?: string }) {
-  const { width } = useWindowDimensions(), dew = useDew(), letters = useLetters(), big = isBig(letters), text = String(no ?? ""), size = Math.min(96, width * 0.255) * (text.length > 3 ? 0.62 : text.length > 2 ? 0.8 : 1);
+  const { width } = useRoom(), dew = useDew(), letters = useLetters(), big = isBig(letters), text = String(no ?? ""), size = Math.min(96, width * 0.255) * (text.length > 3 ? 0.62 : text.length > 2 ? 0.8 : 1);
   return (
     <View testID={testID} style={[rtlRow, { gap: width <= 345 ? 12 : 16, alignItems: "center", paddingBottom: 6, flexWrap: big && !!text ? "wrap" : "nowrap" }]}>
       {!!text && <L size={size / letters} weight={800} color="#FFFFFF" numberOfLines={1} style={{ lineHeight: size * 1.12, writingDirection: "ltr", letterSpacing: -1 }}>{text}</L>}
@@ -314,7 +315,7 @@ export function CashTask({ icon, does, tone, name, amount, place, marks, onPress
   icon: string; /** One word: «ادفع». */ does: string; tone?: LeafTone; name: string; /** Without its currency. */ amount?: string; place?: string; marks?: (TaskMark | false | null | undefined)[];
   onPress: () => void; label?: string; onCall?: () => void; callName?: string; testID?: string; callID?: string;
 }) {
-  const c = useLeaf(), { width } = useWindowDimensions(), letters = useLetters(), big = isBig(letters), t = toneOf(c, tone), /* Large letters on a narrow phone: the amount goes under the name instead of breaking it. */ under = big || letters * 345 > width * 1.12, wide = width <= 374 ? 54 : 58, said = (marks ?? []).filter(Boolean) as TaskMark[];
+  const c = useLeaf(), { width } = useRoom(), letters = useLetters(), big = isBig(letters), t = toneOf(c, tone), /* Large letters on a narrow phone: the amount goes under the name instead of breaking it. */ under = big || letters * 345 > width * 1.12, wide = width <= 374 ? 54 : 58, said = (marks ?? []).filter(Boolean) as TaskMark[];
   return (
     <View style={[rtlRow, { gap: width <= 345 ? 6 : 10 }]}>
       <Lit testID={testID} onPress={onPress} accessibilityRole="button" accessibilityLabel={label ?? [does, name, amount, place, ...said.map((x) => x.text)].filter(Boolean).join("، ")} style={{ flex: 1, minWidth: 0, flexDirection: "row-reverse", alignItems: "flex-start", gap: width <= 374 ? 11 : 14, paddingVertical: 11, minHeight: 78 }}>

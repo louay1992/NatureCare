@@ -2,11 +2,12 @@
 // count together, so a list is read by its numbers. With it, what the pages about goods are made of: a product's line, the stepper that adds
 // and changes, the parts of one amount, who hands to whom, what happened and when, and the leaf's own headline. Nothing here counts anything.
 import React, { useEffect, useRef, useState } from "react";
-import { Animated, Image, Pressable, TextInput, View, useWindowDimensions, type ImageSourcePropType, type StyleProp, type ViewStyle } from "react-native";
+import { Animated, Image, Pressable, TextInput, View, type ImageSourcePropType, type StyleProp, type ViewStyle } from "react-native";
 import Svg, { Path } from "react-native-svg";
 import { rtlRow } from "../internal";
 import { useReduceMotion, useUITheme } from "../theme";
 import { mix, useLeaf, type LeafColors } from "./colors";
+import { useRoom } from "./frame";
 import { useDew } from "./Ground";
 import { useOnLeaf } from "./onLeaf";
 import { Lit, Squeeze } from "./press";
@@ -32,7 +33,7 @@ export type GoodsBlockProps = {
 };
 /** A product: its picture with its count beside it, on one leaf. */
 export function GoodsBlock({ image, figure, note, tone = "ok", size = "row", noted, times }: GoodsBlockProps) {
-  const c = useLeaf(), letters = useLetters(), { width } = useWindowDimensions(), { fill, ink, small } = inkOf(c, tone);
+  const c = useLeaf(), letters = useLetters(), { width } = useRoom(), { fill, ink, small } = inkOf(c, tone);
   const narrow = width <= 369, tiny = width <= 345, large = size === "large", tight = size === "tight", said = typeof figure === "number" ? figure.toLocaleString("en-US") : figure || "؟", long = said.length > 5;
   const high = large ? (narrow ? 88 : 112) : tight ? Math.max(46, 36.9 * letters + 4) : Math.max(56, 40.6 * letters + 6);
   const picture = large ? (narrow ? 84 : 112) : tight ? 44 : tiny ? (isBig(letters) ? 40 : 46) : 54;
@@ -86,7 +87,7 @@ export type GoodsRowProps = {
 };
 /** One product, one line of the paper. */
 export function GoodsRow({ block, image, title, bits = [], onPress, label, hint, testID, disabled, end, children, tight, style, role = "button", on, low }: GoodsRowProps) {
-  const c = useLeaf(), ground = useOnGround(), { width } = useWindowDimensions(), letters = useLetters(), big = isBig(letters);
+  const c = useLeaf(), ground = useOnGround(), { width } = useRoom(), letters = useLetters(), big = isBig(letters);
   const says = bits.filter(Boolean).map((bit) => (typeof bit === "string" ? bit : (bit as { text: string }).text));
   // A stepper beside a long name in large letters on a narrow phone leaves no room for the name: it goes under it.
   const under = !!end && !low && big && width <= 400;
@@ -224,7 +225,7 @@ export function GoodsKind({ image, title, note, on, onPress, label, testID, widt
 }
 /** The kinds beside each other, as many as stand in the width. */
 export function useKindWidth(inside = 0) {
-  const { width } = useWindowDimensions(), room = Math.min(width, 760) - 2 * gutter(width) - inside, per = Math.max(2, Math.floor((room + 12) / 110));
+  const { width } = useRoom(), room = Math.min(width, 760) - 2 * gutter(width) - inside, per = Math.max(2, Math.floor((room + 12) / 110));
   return { per, width: Math.floor((room - 12 * (per - 1)) / per) };
 }
 
@@ -232,7 +233,7 @@ const Arrow = ({ color, wide }: { color: string; wide: number }) => <Svg width={
 export type RoadEnd = { name: string; does: string };
 /** Who hands it on and who receives it. The light side is where it is now. */
 export function Road({ from, to, arrived, icon = "boxes", testID, style }: { from: RoadEnd; to: RoadEnd; /** It is with the second one. */ arrived?: boolean; icon?: string; testID?: string; style?: StyleProp<ViewStyle> }) {
-  const c = useLeaf(), dew = useDew(), onLeaf = useOnLeaf(), { width } = useWindowDimensions(), big = isBig(useLetters()), narrow = width <= 345, arrow = narrow ? (big ? 26 : 38) : 60;
+  const c = useLeaf(), dew = useDew(), onLeaf = useOnLeaf(), { width } = useRoom(), big = isBig(useLetters()), narrow = width <= 345, arrow = narrow ? (big ? 26 : 38) : 60;
   const side = (x: RoadEnd, has: boolean, last: boolean) => {
     const ink = has ? (onLeaf ? c.onIvory : "#FFFFFF") : onLeaf ? "#FFFFFF" : c.text, quiet = has ? ink : onLeaf ? dew.soft : c.muted;
     return (
@@ -256,7 +257,7 @@ export function Road({ from, to, arrived, icon = "boxes", testID, style }: { fro
 export function LeafSay({ top, label, word, figure, unit, sentence, children, testID, wordTestID }: {
   top?: React.ReactNode; label?: string; word?: string; figure?: string; unit?: string; sentence?: string; children?: React.ReactNode; testID?: string; wordTestID?: string;
 }) {
-  const dew = useDew(), letters = useLetters(), { width } = useWindowDimensions(), room = Math.min(width, 760) - 2 * gutter(width);
+  const dew = useDew(), letters = useLetters(), { width } = useRoom(), room = Math.min(width, 760) - 2 * gutter(width);
   return (
     <View testID={testID} style={{ paddingTop: 10, gap: 2 }}>
       {!!top && <View style={{ paddingBottom: 12 }}>{top}</View>}

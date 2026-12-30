@@ -964,7 +964,7 @@ const prefSteps = require("./pref-steps.cjs");
     /** What must hold once the screen has settled (a change of its size takes a frame or two). */
     const eventually = async (ok, label) => {
       for (let tries = 0; tries < 150 && !await ok(); tries++) await page.waitForTimeout(100);
-      assert.ok(await ok(), label);
+      assert.ok(await ok(), typeof label === "function" ? label() : label);
     };
     // An amount is drawn digit by digit and read as one word.
     const amountIn = async (part) => norm(await part.locator('[aria-label*="ل.س"]').first().getAttribute("aria-label"));
@@ -1476,10 +1476,12 @@ const prefSteps = require("./pref-steps.cjs");
         label + ": page overflow",
       );
       for (const key of ["home", "orders", "stock", "account"]) {
+        let stands = "";
         await eventually(async () => {
           const r = await page.getByTestId("tab-" + key).boundingBox(), { width, height } = page.viewportSize();
+          stands = `${key} at ${JSON.stringify(r)}, the page sees ${await page.evaluate(() => [innerWidth, innerHeight, Math.round(visualViewport.width), Math.round(visualViewport.height)].join(" "))}`;
           return !!r && r.x >= 0 && r.y >= 0 && r.x + r.width <= width + 1 && r.y + r.height <= height + 1;
-        }, label + ": navigation remains reachable");
+        }, () => label + ": navigation remains reachable, " + stands);
       }
       const clipped = await page.evaluate(() =>
         [

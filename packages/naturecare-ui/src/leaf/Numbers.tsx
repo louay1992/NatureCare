@@ -1,7 +1,7 @@
 // The number on the bag, wherever it stands: beside a customer's name in a list, on a leaf of its own when he looks for the bag in his hand,
 // and the keys he types it with. One order, one line: its number, who it goes to, where, and what he takes there.
 import React from "react";
-import { Platform, Pressable, View, useWindowDimensions, type StyleProp, type ViewStyle } from "react-native";
+import { Platform, Pressable, View, type StyleProp, type ViewStyle } from "react-native";
 import { rtlRow } from "../internal";
 import { useUITheme } from "../theme";
 import { useLeaf, type LeafColors } from "./colors";
@@ -33,7 +33,7 @@ export function Name({ parts, size, weight = 700, color, lines, style }: { parts
 
 /** The leaf with a number. With `onPress` it is a way of its own, straight to the customer. */
 export function Stub({ no, tone = "", dense, onPress, label, testID }: { no: string | number; tone?: NumberTone; dense?: boolean; onPress?: () => void; label?: string; testID?: string }) {
-  const c = useLeaf(), { width } = useWindowDimensions(), text = String(no), long = text.length > 3, onGround = useOnGround(), { ground, ink } = !tone && onGround ? { ground: c.bg, ink: c.primary } : stubInk(c, tone);
+  const c = useLeaf(), { width } = useRoom(), text = String(no), long = text.length > 3, onGround = useOnGround(), { ground, ink } = !tone && onGround ? { ground: c.bg, ink: c.primary } : stubInk(c, tone);
   const [w, h] = dense ? [52, 44] : width <= 345 ? [52, 46] : [width <= 374 ? 54 : 58, 50];
   const letters = useLetters(), scale = useUITheme().textScale ?? 1, enlarged = scale * Math.min(1.15, letters / scale);
   const most = dense ? (long ? 16.5 : 20) : long ? (text.length > 4 ? 15.5 : 18.5) : width <= 345 ? 21 : 23;
@@ -52,7 +52,7 @@ export type OrderRowProps = {
 };
 /** One order, one line of the page. Pressing it opens the order; its number goes straight to the customer. */
 export function OrderRow({ no, name, place, amount, amountWord, amountColor, tone = "", lines, marks, dense, done, tools, extra, children, onPress, onLongPress, onHeld, onNumber, label, testID, selected, style }: OrderRowProps) {
-  const rise = useRise(), c = useLeaf(), { width } = useWindowDimensions(), letters = useLetters(), gap = width <= 345 ? 8 : width <= 374 ? 11 : 14;
+  const rise = useRise(), c = useLeaf(), { width } = useRoom(), letters = useLetters(), gap = width <= 345 ? 8 : width <= 374 ? 11 : 14;
   // Large letters on a narrow phone, or an amount of ten figures: it goes under the name instead of breaking it.
   const stub = dense || width <= 345 ? 52 : width <= 374 ? 54 : 58, room = width - gutter(width) * 2 - stub - gap - (tools ? 52 : 0);
   const under = !!amount && (letters * 345 > width * 1.12 || (!dense && crowds(amount, 17 * letters, room)));

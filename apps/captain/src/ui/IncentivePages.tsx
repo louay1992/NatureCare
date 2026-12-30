@@ -1,8 +1,8 @@
 // The pages of «حوافز التوصيل» (the approved design, 29 December 2026): what lifts him now, not a board of figures. The cycle that runs, with his
 // ratio between the tiers of his own plan; a cycle that ended and what became of its amount; the try «لو سلّمت المتأخر»; and before any of it, how it works.
 import React, { useEffect, useState } from "react";
-import { Animated, Easing, Platform, View, useWindowDimensions } from "react-native";
-import { Amount, DayFlower, L, LeafButton, MoneyLead, Note, Quantity, Row, Rows, Section, Story, SumPanel, WordLink, isBig, landRun, leaf, useDew, useLeaf, useLetters, useOnLeaf, usePageWidth, useReduceMotion } from "@naturecare/ui";
+import { Animated, Easing, Platform, View } from "react-native";
+import { Amount, DayFlower, L, LeafButton, MoneyLead, Note, Quantity, Row, Rows, Section, Story, SumPanel, WordLink, isBig, landRun, leaf, useDew, useLeaf, useLetters, useOnLeaf, usePageWidth, useReduceMotion, useRoom } from "@naturecare/ui";
 import { countAr, ORDERS } from "../domain/arabic";
 import { date } from "../domain/model";
 import { cycleSpan, dayName, percent, tierPays, type IncentiveHome, type IncentiveSummary, type ItemClass, type OrdersGroup, type Tier } from "../domain/incentives";
@@ -14,7 +14,7 @@ const ltr = (text: string) => "\u2066" + text + "\u2069";
 
 /** His ratio between the marks of the tiers; `ghost` is where it would stand after what he tries. */
 export function TierTrack({ tiers, ratio, ghost, testID }: { tiers: Tier[]; ratio: number | null; ghost?: number | null; testID?: string }) {
-  const c = useLeaf(), dew = useDew(), onLeaf = useOnLeaf(), reduced = useReduceMotion(), { width } = useWindowDimensions(), big = isBig(useLetters()) || width <= 330;
+  const c = useLeaf(), dew = useDew(), onLeaf = useOnLeaf(), reduced = useReduceMotion(), { width } = useRoom(), big = isBig(useLetters()) || width <= 330;
   const marks = trackMarks(tiers), at = trackAt(ratio, tiers), to = ghost == null ? 0 : trackAt(ghost, tiers), [reach] = useState(() => new Animated.Value(to));
   // What he tries grows on the track; lost, it stands where it belongs.
   useEffect(() => {

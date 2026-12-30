@@ -1,9 +1,9 @@
 // The parts of «حساب شركات الشحن» that its pages share: the one figure on the leaf, a parcel as one line of an account, a list read page by page,
 // and the window of one parcel, where he also marks it lost or disputed. A mark moves no money.
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Linking, Pressable, View, useWindowDimensions } from "react-native";
+import { Linking, Pressable, View } from "react-native";
 import * as Clipboard from "expo-clipboard";
-import { Amount, Bill, Field, L, LeafButton, LeafIcon, Lit, Name, Note, Row, Rows, Stub, useDew, useGutter, useLeaf, useLetters } from "@naturecare/ui";
+import { Amount, Bill, Field, L, LeafButton, LeafIcon, Lit, Name, Note, Row, Rows, Stub, useDew, useGutter, useLeaf, useLetters, useRoom } from "@naturecare/ui";
 import { NetworkError, api } from "../services/api";
 import { countAr } from "../domain/arabic";
 import { DAYS } from "../domain/shipping-desk";
@@ -25,7 +25,7 @@ export function useSay(currency: string, hidden: boolean): Say {
 export function MoneyLead({ label, value, word, say, hidden, currency, top, children, testID, amountTestID }: {
   label?: string; value?: number; /** Where there is no figure. */ word?: string; say?: string; hidden: boolean; currency: string; /** Over it: who paid whom. */ top?: React.ReactNode; children?: React.ReactNode; testID?: string; amountTestID?: string;
 }) {
-  const dew = useDew(), gutter = useGutter(), { width } = useWindowDimensions(), [shown, setShown] = useState(false), room = Math.min(width, 760) - gutter * 2, long = String(Math.abs(Math.round(value ?? 0))).length > 6, letters = useLetters();
+  const dew = useDew(), gutter = useGutter(), { width } = useRoom(), [shown, setShown] = useState(false), room = Math.min(width, 760) - gutter * 2, long = String(Math.abs(Math.round(value ?? 0))).length > 6, letters = useLetters();
   return (
     <View testID={testID} style={{ paddingTop: 10 }}>
       {top}
@@ -49,7 +49,7 @@ export function MoneyLead({ label, value, word, say, hidden, currency, top, chil
 
 /** One parcel in an account: its number, whose it is, how it stands, and the figure that counts there. */
 export function AccountRow({ no, name, say, money: s, onPress, label, testID }: { no: number; name: string; say: AccountSay; money: Say; onPress?: () => void; label?: string; testID?: string }) {
-  const c = useLeaf(), { width } = useWindowDimensions(), letters = useLetters(), under = letters * 345 > width * 1.12;
+  const c = useLeaf(), { width } = useRoom(), letters = useLetters(), under = letters * 345 > width * 1.12;
   const ink = say.tone === "wait" ? c.warn : say.tone === "stop" ? c.red : c.text;
   const sum = say.amount != null && <L weight={700} style={{ flexShrink: 0 }} end={!under}>{s.bare(say.amount)}</L>;
   const inside = (

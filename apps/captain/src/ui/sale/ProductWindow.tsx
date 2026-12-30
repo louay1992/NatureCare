@@ -1,7 +1,7 @@
 // One product before he sells it: how many he holds, what the customer pays, its offer, and what is his in it.
 import React from "react";
-import { View, useWindowDimensions } from "react-native";
-import { Facts, L, LeafButton, Note, PANEL, Row, Rows, freePerOrderLabel, freeRemainingHint, freeTerms, perOrderLabel, remainingHint, useLeaf, useLetters } from "@naturecare/ui";
+import { View } from "react-native";
+import { Facts, L, LeafButton, Note, PANEL, Row, Rows, freePerOrderLabel, freeRemainingHint, freeTerms, perOrderLabel, remainingHint, useLeaf, useLetters, useRoom } from "@naturecare/ui";
 import { money } from "../../domain/model";
 import { privateQtyMax, productOffer, saleFree, saleLine } from "../../domain/offers";
 import { cartTotals } from "../../domain/operations";
@@ -15,7 +15,7 @@ export function ProductWindow({ p, count, category, currency, withProfit, starre
   p: CatalogProduct; count: number; category?: string; currency: string; withProfit: boolean; starred: boolean; canStar: boolean; offline: boolean;
   onStar: () => void; /** Opens the product's own page in his stock, when there is a way to it. */ onMoves?: () => void; onAdd: () => void; onChange: (count: number) => void; onCart: () => void; onClose: () => void;
 }) {
-  const c = useLeaf(), { prefs } = React.useContext(UiContext), { width } = useWindowDimensions(), letters = useLetters();
+  const c = useLeaf(), { prefs } = React.useContext(UiContext), { width } = useRoom(), letters = useLetters();
   const max = privateQtyMax(p), words = offerWords(p), free = saleFree(p), deal = productOffer(p)?.offer, gone = !(Number(p.available) > 0), left = Math.max(0, Number(p.available) - count);
   const profit = withProfit ? suggestion(p, prefs) : 0, line = saleLine(p, Math.max(1, count), profit), price = count ? cartTotals([{ product: p, qty: 1, profit }], withProfit).total : line.unit + profit;
   const limits = [free?.max_per_order != null ? freePerOrderLabel(free.max_per_order) : "", freeRemainingHint(free?.remaining) ?? "", deal?.max_per_order != null ? perOrderLabel(deal.max_per_order) : "", remainingHint(deal?.remaining) ?? ""].filter(Boolean);

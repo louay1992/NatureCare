@@ -1,9 +1,9 @@
 // What every shipping screen shares: the row of a parcel, a page that lies over the place he came from (the shipment, the hand-over, the
 // parcels at the companies), and the shape of a list that is still coming.
 import React, { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { BackHandler, Modal, View, useWindowDimensions } from "react-native";
+import { BackHandler, Modal, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { DewButton, Field, L, LeafIcon, Lit, Name, PageFrameProvider, Rise, RoundButton, Row, SkeletonBlock, SkeletonRegion, Stub, leaf, useGutter, useLeaf, useLetters, usePageFrame, useRise, useThumbRow, widthOf, type FieldProps, type Frame } from "@naturecare/ui";
+import { DewButton, Field, L, LeafIcon, Lit, Name, PageFrameProvider, Rise, RoundButton, Row, SkeletonBlock, SkeletonRegion, Stub, leaf, useGutter, useLeaf, useLetters, usePageFrame, useRise, useThumbRow, widthOf, useRoom, type FieldProps, type Frame } from "@naturecare/ui";
 import { parseAmount } from "../domain/invest-deposits";
 import { figureParts, type RowTone, type RowWords } from "../domain/shipping-desk";
 import { familyPicture } from "./familyPicture";
@@ -29,7 +29,7 @@ export type ParcelRowProps = {
 };
 /** One parcel, one line of the page: its number, who and where, what to do with it, and why. */
 export function ParcelRow({ no, name, place, words, items, dense, testID, label, onPress, onLongPress, onHeld, onCall, onMore, acts, onMatch, match, matchID }: ParcelRowProps) {
-  const rise = useRise(), c = useLeaf(), ink = useInk(), flexDirection = useThumbRow(), { width } = useWindowDimensions(), gap = width <= 345 ? 8 : width <= 374 ? 11 : 14, under = 58 + gap;
+  const rise = useRise(), c = useLeaf(), ink = useInk(), flexDirection = useThumbRow(), { width } = useRoom(), gap = width <= 345 ? 8 : width <= 374 ? 11 : 14, under = 58 + gap;
   const [first, rest] = words.say.text.startsWith("اتصل به، ") ? ["اتصل به، ", words.say.text.slice(9)] : [words.say.text, ""];
   // The round key beside the words already says «phone».
   const calls = !dense && !acts && !!onCall, icon = calls && words.say.icon === "phone" ? "" : words.say.icon;
@@ -164,7 +164,7 @@ export const useBig = () => useLetters() >= 1.25;
 
 /** On the green leaf: the parcel's number, who it is for and where it goes. */
 export function ParcelHead({ no, name, place, line }: { no: number; name: string; /** Province, and the area after it. */ place: string[]; line?: string }) {
-  const { width } = useWindowDimensions(), gutter = useGutter(), letters = useLetters(), text = String(no), size = (text.length > 5 ? 38 : text.length > 4 ? 46 : text.length > 3 ? 56 : 64) * (width <= 345 ? 0.86 : 1);
+  const { width } = useRoom(), gutter = useGutter(), letters = useLetters(), text = String(no), size = (text.length > 5 ? 38 : text.length > 4 ? 46 : text.length > 3 ? 56 : 64) * (width <= 345 ? 0.86 : 1);
   // Beside the number only where a name of two or three words does not fall into a column of single words.
   const big = Math.min(width, 760) - gutter * 2 - 14 - widthOf(text) * size * letters < 128 * letters;
   return (

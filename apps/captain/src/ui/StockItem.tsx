@@ -1,8 +1,8 @@
 // One product: the whole amount with him first, as one strip cut into what he may give and what is promised, then what he can do about it, its
 // last movements, and the rest. «السجل كله» is a page of its own with filters in words, a window for the finer ones, and a calendar for days.
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Image, View, useWindowDimensions } from "react-native";
-import { Chip, Facts, Field, GoodsBlock, GoodsLegend, GoodsMove, GoodsStrip, Ground, Keys, L, LeafButton, Note, PageScroll, PageTool, PaperPage, Row, Rows, Strip, useGutter, useLeaf, useToast, unbroken } from "@naturecare/ui";
+import { Image, View } from "react-native";
+import { Chip, Facts, Field, GoodsBlock, GoodsLegend, GoodsMove, GoodsStrip, Ground, Keys, L, LeafButton, Note, PageScroll, PageTool, PaperPage, Row, Rows, Strip, useGutter, useLeaf, useToast, unbroken, useRoom } from "@naturecare/ui";
 import type { Wanted } from "../domain/peers";
 import { api } from "../services/api";
 import { useLiveRevision } from "../services/liveBus";
@@ -28,7 +28,7 @@ export function StockItem({ item, low, levels, live, readonly, owner, pack, onPa
   pack?: PackState; /** Opens «علب وظروف» in the place of this page, or over it. */ onPacks: () => void; /** Opens the other one of a box and its sachets. */ onOther: (which: "box" | "sachet", pack: PackState) => void;
   onClose: () => void; onRestock?: () => void; onSupply?: (product: string) => void; onSell?: (product: string) => void; onGive?: (product: Wanted) => void; onAsk?: (product: Wanted) => void;
 }) {
-  const c = useLeaf(), toast = useToast(), { width } = useWindowDimensions(), counts = useAuditEnabled(), revision = useLiveRevision("stock", live), away = useRef<(() => void) | null>(null);
+  const c = useLeaf(), toast = useToast(), { width } = useRoom(), counts = useAuditEnabled(), revision = useLiveRevision("stock", live), away = useRef<(() => void) | null>(null);
   const [view, show] = useState<"" | "moves" | "invoices" | "photo" | "count">("");
   const { product_id: id, on_hand: hand, available: free } = item, held = levels ? Math.max(0, hand - free) : 0, tone = goodsTone(item), lead = goodsLead(item, low);
   // What he asks for leaves this page: it goes to the page where that is done.

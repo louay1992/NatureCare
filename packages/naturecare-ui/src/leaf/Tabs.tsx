@@ -2,12 +2,13 @@
 // places of a page, side by side, that run past the edge when they are many; on the green leaf the chosen one is a dark well.
 // The light under the choice is a spring (it answers in 360 ms and never swings past), so a second tap takes it from where it is.
 import React, { useEffect, useRef, useState } from "react";
-import { Animated, Pressable, ScrollView, useWindowDimensions, View, type LayoutRectangle, type StyleProp, type ViewStyle } from "react-native";
+import { Animated, Pressable, ScrollView, View, type LayoutRectangle, type StyleProp, type ViewStyle } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
 import { rtlRow } from "../internal";
 import { native } from "../motion";
 import { useReduceMotion } from "../theme";
 import { lift, mix, useLeaf } from "./colors";
+import { useRoom } from "./frame";
 import { useDew } from "./Ground";
 import { useOnGround, type Segment } from "./Rows";
 import { PANEL, isBig, leaf } from "./shape";
@@ -87,7 +88,7 @@ export function Strip<K extends string>({ items, value, onChange, onLeaf, end, l
   const c = useLeaf(), dew = useDew(), scroll = useRef<React.ElementRef<typeof ScrollView>>(null), view = useRef(0), full = useRef(0), offset = useRef(0);
   const [boxes, setBoxes] = useState<Record<string, LayoutRectangle>>({});
   const [more, setMore] = useState({ left: false, right: false });
-  const chosen = boxes[value], follow = useFollow(chosen), many = items.length + (end ? 1 : 0) >= 4, wide = useWindowDimensions().width, tight = wide <= 374, letters = useLetters();
+  const chosen = boxes[value], follow = useFollow(chosen), many = items.length + (end ? 1 : 0) >= 4, wide = useRoom().width, tight = wide <= 374, letters = useLetters();
   // Beside a page's tools on a narrow phone both names stay whole: they give a little of their size and their air.
   const close = !!fit && wide <= 345, room = wide - 16 - (many ? 0 : 162), size = close ? Math.min(16, (room - items.length * 14) / (items.reduce((n, item) => n + Math.max(4, item.label.length), 0) * 0.56 * letters)) : many ? 15 : 16;
   const measure = () => {

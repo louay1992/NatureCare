@@ -2,8 +2,8 @@
 // one line («طرد رنا يصير لليث»), shows both orders, what the company collects from each, and what happens after it; it cannot be undone, so
 // he says first that the first customer will not take it, and then holds the button. Which orders fit is the server's word.
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import { AccessibilityInfo, View, useWindowDimensions } from "react-native";
-import { Field, Ground, HoldButton, L, LeafButton, LeafIcon, LeafPage, Note, OrderRow, PaperPage, Row, Rows, Section, SkeletonBlock, SkeletonRegion, Stub, useLeaf, useLetters } from "@naturecare/ui";
+import { AccessibilityInfo, View } from "react-native";
+import { Field, Ground, HoldButton, L, LeafButton, LeafIcon, LeafPage, Note, OrderRow, PaperPage, Row, Rows, Section, SkeletonBlock, SkeletonRegion, Stub, useLeaf, useLetters, useRoom } from "@naturecare/ui";
 import { api } from "../services/api";
 import { money } from "../domain/model";
 import { countAr } from "../domain/arabic";
@@ -123,7 +123,7 @@ const Words = ({ title, say }: { title: string; say: string }) => (
 );
 /** On the green leaf: whose the parcel is, and who takes it. */
 function Hands({ from, to }: { from: string; to: string }) {
-  const c = useLeaf(), letters = useLetters(), { width } = useWindowDimensions(), narrow = letters * 345 > width * 1.2;
+  const c = useLeaf(), letters = useLetters(), { width } = useRoom(), narrow = letters * 345 > width * 1.2;
   const leafy = { flexShrink: 1, minHeight: 56, paddingHorizontal: 14, paddingVertical: 8, justifyContent: "center", alignItems: "center", borderRadius: 20, borderBottomLeftRadius: 6 } as const;
   return (
     <View accessible accessibilityLabel={`من ${from} إلى ${to}`} style={[row, { alignItems: "stretch", gap: narrow ? 6 : 12, marginBottom: 12 }]}>

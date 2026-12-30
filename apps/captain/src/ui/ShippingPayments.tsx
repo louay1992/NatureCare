@@ -3,9 +3,9 @@
 // A reply that never arrived is asked for again with the same request id and exactly what was sent: the server keeps one payment per request. The
 // fields stay locked until it comes, and changing them is a new payment only when he asks for one.
 import React, { useEffect, useRef, useState } from "react";
-import { AccessibilityInfo, View, useWindowDimensions } from "react-native";
+import { AccessibilityInfo, View } from "react-native";
 import { randomUUID } from "expo-crypto";
-import { Bill, Chip, Facts, Field, Ground, L, LeafButton, LeafIcon, LeafPage, Note, PageScroll, PaperPage, Row, Section, useDew, useLeaf, useLetters, type PageRefresh } from "@naturecare/ui";
+import { Bill, Chip, Facts, Field, Ground, L, LeafButton, LeafIcon, LeafPage, Note, PageScroll, PaperPage, Row, Section, useDew, useLeaf, useLetters, useRoom, type PageRefresh } from "@naturecare/ui";
 import { AccessError, api, NetworkError } from "../services/api";
 import { money } from "../domain/model";
 import { damascusDay, shiftDay } from "../domain/operations34";
@@ -210,7 +210,7 @@ function Fee({ r, text, hidden, held, bad, onChange }: { r: CarrierOrder; text: 
 
 /** Who paid whom: the light side has the money now. */
 function Paid({ company }: { company: string }) {
-  const c = useLeaf(), dew = useDew(), letters = useLetters(), { width } = useWindowDimensions(), narrow = letters * 345 > width * 1.2;
+  const c = useLeaf(), dew = useDew(), letters = useLetters(), { width } = useRoom(), narrow = letters * 345 > width * 1.2;
   const side = (name: string, does: string, has: boolean) => (
     <View style={[{ flex: 1, minHeight: 60, alignItems: "center", justifyContent: "center", paddingVertical: 8, paddingHorizontal: 10, borderRadius: 26 }, has ? { backgroundColor: c.ivory, borderBottomLeftRadius: 9 } : [dew.face, { borderBottomRightRadius: 9 }]]}>
       <L center weight={700} color={has ? c.onIvory : "#FFFFFF"} style={{ lineHeight: undefined }}>{name}</L>

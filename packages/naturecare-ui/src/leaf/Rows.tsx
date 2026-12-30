@@ -2,10 +2,11 @@
 // the bag, a custody. An act or a place is a line on the paper itself: its icon stands on a leaf when it can be pressed, bare when it only
 // tells. Nothing has an outline, and nothing is ruled off but a total.
 import React, { createContext, useContext, useState } from "react";
-import { Image, View, useWindowDimensions, type ImageSourcePropType, type StyleProp, type ViewStyle } from "react-native";
+import { Image, View, type ImageSourcePropType, type StyleProp, type ViewStyle } from "react-native";
 import { rtlRow } from "../internal";
 import { toneOf, useLeaf, type LeafTone } from "./colors";
 import { widthOf } from "./figures";
+import { useRoom } from "./frame";
 import { Mark, type MarkKind } from "./Marks";
 import { Lit, Squeeze } from "./press";
 import { NOTE, PANEL, isBig, leaf } from "./shape";
@@ -87,7 +88,7 @@ export type RowProps = {
 
 /** One line: what it is, one small line about it, and what stands at its end. */
 export function Row({ title, dot, note, icon, tone, image, art, end, onPress, label, hint, mark, on, disabled, chevron, expanded, titleColor, noteColor, children, testID, style, numberOfLines }: RowProps) {
-  const c = useLeaf(), ground = useOnGround(), big = isBig(useLetters()), { width } = useWindowDimensions();
+  const c = useLeaf(), ground = useOnGround(), big = isBig(useLetters()), { width } = useRoom();
   // A picture that does not come (no line, a link that died) leaves its place to the icon, where one was given.
   const [lost, setLost] = useState(false), picture = !!image && !(lost && !!icon);
   const under = big && end != null && !!note;
@@ -170,7 +171,7 @@ export function Bill({ children, facts, foot, style, testID }: { children?: Reac
 }
 /** The foot of a bill: one word and the figure that counts. */
 export function BillTotal({ label, value, color, size = 24 }: { label: string; value: string; color?: string; size?: number }) {
-  const letters = useLetters(), { width } = useWindowDimensions();
+  const letters = useLetters(), { width } = useRoom();
   const most = Math.min(size, Math.floor((Math.min(width, 560) * 0.56) / (widthOf(value) * letters)));
   return (
     <View accessible accessibilityLabel={`${label}: ${value}`} style={[rtlRow, { justifyContent: "space-between", columnGap: 16, flexWrap: "wrap", alignItems: "baseline" }]}>
@@ -183,7 +184,7 @@ export function BillTotal({ label, value, color, size = 24 }: { label: string; v
 export type Key = { icon: string; label: string; onPress: () => void; tone?: "warn"; testID?: string; name?: string; disabled?: boolean };
 /** What he does every day, as keys beside each other: up to four in a row, two by two where the letters are large. */
 export function Keys({ items, label = "أفعال سريعة", style, testID }: { items: (Key | false | null | undefined)[]; label?: string; style?: StyleProp<ViewStyle>; testID?: string }) {
-  const c = useLeaf(), big = isBig(useLetters()), { width } = useWindowDimensions();
+  const c = useLeaf(), big = isBig(useLetters()), { width } = useRoom();
   const shown = items.filter(Boolean) as Key[], n = shown.length;
   if (!n) return null;
   const two = big && (n === 4 || n === 2), per = two ? 2 : Math.min(4, n), gap = per === 4 ? (width <= 345 ? 6 : 8) : 10;

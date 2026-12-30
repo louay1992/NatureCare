@@ -1,8 +1,8 @@
 // «عدّ سريع»: he counts what he has in his hands and compares it with the record. It is a journey of its own (what to count → one product after
 // another → what differs), it can be left and taken up again within this session, and it never sends or changes an amount (services/quickCount).
 import React, { useEffect, useRef, useState } from "react";
-import { Image, TextInput, View, useWindowDimensions, type ScrollView } from "react-native";
-import { GoodsRow, L, LeafButton, LeafIcon, LeafPage, LeafSay, Note, PageScroll, PageTool, PaperPage, Progress, Row, Rows, Segments, SearchField, Squeeze, useLeaf, useUITheme, unbroken } from "@naturecare/ui";
+import { Image, TextInput, View, type ScrollView } from "react-native";
+import { GoodsRow, L, LeafButton, LeafIcon, LeafPage, LeafSay, Note, PageScroll, PageTool, PaperPage, Progress, Row, Rows, Segments, SearchField, Squeeze, useLeaf, useUITheme, unbroken, useRoom } from "@naturecare/ui";
 import { api } from "../services/api";
 import { countScope, mayCount, rememberCount, savedCount, useAuditEnabled, verifyCount } from "../services/quickCount";
 import { countHeadline, countSplit, foundIn, gapWord, kinds, kindsOf } from "../domain/goods";
@@ -46,7 +46,7 @@ const MOST = 99999999;
 export function QuickCount({ scopes, single, ready = true, onClose }: {
   scopes?: CountScope[]; /** One product, from its own page. */ single?: StockRow; /** The numbers of the scopes are read. */ ready?: boolean; onClose: () => void;
 }) {
-  const c = useLeaf(), theme = useUITheme(), tick = useTick(), { width } = useWindowDimensions(), allowed = useAuditEnabled();
+  const c = useLeaf(), theme = useUITheme(), tick = useTick(), { width } = useRoom(), allowed = useAuditEnabled();
   const [scopeKey, setScope] = useState(() => (scopes?.find((x) => savedCount(x.scope)) ?? scopes?.[0])?.key ?? "");
   const scope = scopes?.find((x) => x.key === scopeKey) ?? scopes?.[0];
   const [list, setList] = useState<StockRow[]>(single ? [single] : []), [index, focus] = useState(0), [entry, setEntry] = useState(""), [values, setValues] = useState<Record<number, number>>({});
