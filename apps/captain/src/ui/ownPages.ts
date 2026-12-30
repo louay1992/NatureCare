@@ -7,4 +7,5 @@ const goods: string[] = [];
 const shipping: string[] = [];
 const rest: string[] = [];
 const own = new Set<string>([...day, ...money, ...goods, ...shipping, ...rest]);
-export const drawsItself = (screen: string) => own.has(screen);
+/** `part`: a place whose parts are rebuilt one by one. «شحن» in the orders place draws its own head while the delivery list may still not. */
+export const drawsItself = (screen: string, part?: string) => own.has(screen) || (screen === "orders" && part === "shipping");

@@ -20,12 +20,15 @@ const families:[RegExp,keyof typeof art][]=[
   [/مجموع|روتين/,"set"],[/الشعر|الراس/,"hair"],[/المكياج|مكياج|شفاه/,"makeup"],[/الجسم/,"body"],[/المكمل|مكملات|فيتامين/,"supplements"],
   [/الوزن|تنحيف|رشاق/,"slim"],[/الخاصه|الحميمه/,"private"],[/الصحه|العافيه/,"health"],[/كريم|الوجه|البشره|العين/,"cream"]
 ];
+/** The picture of the family a product belongs to, by its name. */
+export function artOf(name:string){
+ const key=name.normalize("NFKD").replace(/[\u064b-\u065f\u0640]/g,"").replace(/ة/g,"ه");
+ return art[families.find(([pattern])=>pattern.test(key))?.[1]??"leaf"];
+}
 export function FamilyArt({name}:{name:string}){
  const {colors}=useTheme();
- const key=name.normalize("NFKD").replace(/[\u064b-\u065f\u0640]/g,"").replace(/ة/g,"ه");
- const item=families.find(([pattern])=>pattern.test(key))?.[1]??"leaf";
  return <View style={{width:42,height:42,borderRadius:21,backgroundColor:colors.soft,alignItems:"center",justifyContent:"center"}}>
-  <Image accessible={false} source={art[item]} resizeMode="contain" style={{width:42,height:42}}/>
+  <Image accessible={false} source={artOf(name)} resizeMode="contain" style={{width:42,height:42}}/>
  </View>;
 }
 export function Band({children,style,testID}:{children:React.ReactNode;style?:ViewStyle;testID?:string}){

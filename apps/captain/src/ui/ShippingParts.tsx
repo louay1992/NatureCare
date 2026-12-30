@@ -1,0 +1,181 @@
+// What every shipping screen shares: the row of a parcel, a page that lies over the place he came from (the shipment, the hand-over, the
+// parcels at the companies), and the shape of a list that is still coming.
+import React, { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { BackHandler, Modal, View, useWindowDimensions } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { DewButton, L, LeafIcon, Lit, Name, PageFrameProvider, RoundButton, Row, SkeletonBlock, SkeletonRegion, Stub, useLeaf, useLetters, usePageFrame, type Frame } from "@naturecare/ui";
+import type { RowTone, RowWords } from "../domain/shipping-desk";
+import { artOf } from "./FieldKit";
+import { Sheet } from "./primitives";
+
+const row = { flexDirection: "row-reverse", alignItems: "center" } as const;
+/** Ink of a line by what it says. */
+export const useInk = () => { const c = useLeaf(); return (tone: RowTone) => (tone === "bad" ? c.red : tone === "warn" ? c.warn : tone === "info" ? c.info : tone === "quiet" ? c.muted : c.text); };
+
+export type ParcelRowProps = {
+  no: number; name: string;
+  /** Province, then area and company. */ place?: string[]; words: RowWords;
+  dense?: boolean; done?: boolean; testID?: string; label: string;
+  onPress: () => void; onLongPress?: () => void; onCall?: () => void;
+  /** Another order can take the parcel, or a parcel at the company is already his: a way of its own under the words. */ onMatch?: () => void; match?: string; matchID?: string;
+};
+/** One parcel, one line of the page: its number, who and where, what to do with it, and why. */
+export function ParcelRow({ no, name, place, words, dense, done, testID, label, onPress, onLongPress, onCall, onMatch, match, matchID }: ParcelRowProps) {
+  const c = useLeaf(), ink = useInk(), { width } = useWindowDimensions();
+  const [first, rest] = words.say.text.startsWith("اتصل به، ") ? ["اتصل به، ", words.say.text.slice(9)] : [words.say.text, ""];
+  return (
+    <View>
+      <View style={[row, { gap: 6 }]}>
+        <Lit testID={testID} accessibilityRole="button" accessibilityLabel={label} accessibilityHint={onLongPress ? "اضغط مطولاً لبقية ما تفعله به" : undefined} onPress={onPress} onLongPress={onLongPress} delayLongPress={400} past={8}
+          style={[row, { flex: 1, minWidth: 0, alignItems: dense ? "center" : "flex-start", gap: width <= 345 ? 8 : width <= 374 ? 11 : 14, minHeight: dense ? 58 : 72, paddingVertical: dense ? 6 : 11 }]}>
+          <Stub no={no} tone={words.stub} dense={dense} />
+          <View style={{ flex: 1, minWidth: 0 }}>
+            <Name parts={name} size={17} color={done ? c.muted : c.text} lines={dense ? 1 : undefined} />
+            {!dense && !!place?.[0] && <L size={14} color={c.muted}><L size={14} weight={600}>{place[0]}</L>{place[1] ? "، " + place[1] : ""}</L>}
+            <View style={[row, { gap: 7, alignItems: "flex-start", marginTop: 1 }]}>
+              <View style={{ paddingTop: 5 }}><LeafIcon name={words.say.icon} size={17} color={ink(words.say.tone)} /></View>
+              <L size={15} weight={words.say.tone === "quiet" ? 400 : 700} color={ink(words.say.tone)} style={{ flex: 1 }}>{first}{!!rest && <L size={15} color={c.muted}>{rest}</L>}</L>
+            </View>
+            {!dense && !!words.why && (
+              <View style={[row, { gap: 7, alignItems: "flex-start", marginTop: 1 }]}>
+                <View style={{ paddingTop: 4 }}><LeafIcon name={words.why.icon} size={16} color={ink(words.why.tone)} /></View>
+                <L size={14} weight={words.why.tone === "warn" || words.why.tone === "info" ? 600 : 400} color={ink(words.why.tone)} style={{ flex: 1 }}>{words.why.text}</L>
+              </View>
+            )}
+          </View>
+        </Lit>
+        {!dense && !!onCall && <RoundButton icon="phone" label={`اتصل بـ${name}`} onPress={onCall} box />}
+      </View>
+      {!!onMatch && (
+        <Lit testID={matchID} accessibilityRole="button" accessibilityLabel="شحنة مطابقة متاحة، اضغط لاستبدال المستلم" onPress={onMatch} style={[row, { gap: 7, minHeight: 48, marginTop: -12, marginRight: dense ? 66 : width <= 345 ? 60 : 72 }]}>
+          <LeafIcon name="swap" size={17} color={c.info} /><L size={14} weight={600} color={c.info} style={{ flex: 1 }}>{match}</L>
+        </Lit>
+      )}
+    </View>
+  );
+}
+
+/** The list in the shape it will have, while its dates are on their way. */
+export function ParcelsLoading({ label, rows = 4, testID }: { label: string; rows?: number; testID?: string }) {
+  return (
+    <SkeletonRegion label={label} testID={testID}>
+      <View style={{ gap: 26, paddingTop: 14 }}>
+        {Array.from({ length: rows }, (_, i) => (
+          <View key={i} style={[row, { gap: 14, alignItems: "flex-start" }]}>
+            <SkeletonBlock width={58} height={50} radius={17} />
+            <View style={{ flex: 1, gap: 9, alignItems: "flex-end" }}><SkeletonBlock width={i % 2 ? "48%" : "58%"} height={17} /><SkeletonBlock width={i % 2 ? "72%" : "64%"} height={13} /><SkeletonBlock width="52%" height={14} /></View>
+          </View>
+        ))}
+      </View>
+    </SkeletonRegion>
+  );
+}
+
+type Backs = (() => void)[];
+/** Inside a system window the phone's back button reaches only that window: it asks the last thing opened in it. */
+const BackStack = createContext<Backs | null>(null);
+/** The phone's own back button, while something of ours stands on top: the last one opened answers first. */
+export function useBackButton(on: boolean, back: () => void) {
+  const latest = useRef(back), stack = useContext(BackStack);
+  useLayoutEffect(() => { latest.current = back; });
+  useEffect(() => {
+    if (!on) return;
+    const run = () => { latest.current(); return true; };
+    if (stack) { stack.push(run); return () => { stack.splice(stack.indexOf(run), 1); }; }
+    const sub = BackHandler.addEventListener("hardwareBackPress", run);
+    return () => sub.remove();
+  }, [on, stack]);
+}
+/** Over a place of the bottom bar a window needs a layer of its own; over a page without the bar it stands on the page. */
+function Layer({ children }: { children: React.ReactNode }) {
+  const { bar } = usePageFrame(), inside = useContext(BackStack), [stack] = useState<Backs>(() => []);
+  if (!bar || inside) return children;
+  return <Modal visible transparent onRequestClose={() => stack[stack.length - 1]?.()}><BackStack.Provider value={stack}>{children}</BackStack.Provider></Modal>;
+}
+
+type WindowProps = React.ComponentProps<typeof Sheet> & { /** One step back inside the window; true when it did. */ back?: () => boolean };
+/** A window over a shipping page: the phone's back button closes it, and nothing under it. */
+export const ShippingWindow = (props: WindowProps) => <Layer><Rising {...props} /></Layer>;
+function Rising({ closeRef, back, ...props }: WindowProps) {
+  const own = useRef<(() => void) | null>(null), close = closeRef ?? own;
+  useBackButton(true, () => { if (props.closeDisabled || back?.() || props.holdClose?.()) return; close.current?.(); });
+  return <Sheet {...props} closeRef={close} />;
+}
+
+type PageProps = {
+  /** Said to a screen reader; the page draws its own head. */ title: string; children: React.ReactNode; onClose: () => void;
+  closeRef?: React.MutableRefObject<(() => void) | null>; holdClose?: () => boolean; closeDisabled?: boolean; testID?: string;
+  /** Goes one step back inside the page; true when it did, so the page stays. */ back?: () => boolean; backLabel?: string;
+};
+/** A page of its own over the place he came from: it comes in from the side and goes back to it. What is inside draws its own head with the
+ *  kit's page parts, and finds the way back there. */
+export const ShippingPage = (props: PageProps) => <Layer><Arriving {...props} /></Layer>;
+function Arriving({ title, children, onClose, closeRef, holdClose, closeDisabled, testID, back, backLabel = "رجوع" }: PageProps) {
+  const insets = useSafeAreaInsets(), own = useRef<(() => void) | null>(null), close = closeRef ?? own;
+  const latest = useRef({ back, holdClose, closeDisabled });
+  useLayoutEffect(() => { latest.current = { back, holdClose, closeDisabled }; });
+  const leave = useCallback(() => { const now = latest.current; if (now.closeDisabled || now.back?.() || now.holdClose?.()) return; close.current?.(); }, [close]);
+  useBackButton(true, leave);
+  const frame = useMemo<Frame>(() => ({ top: insets.top, bottom: insets.bottom, root: false, bar: false, back: leave, backLabel }), [insets.top, insets.bottom, leave, backLabel]);
+  return (
+    <Sheet title={title} edge="details" ownFrame onClose={onClose} closeRef={close} holdClose={holdClose} closeDisabled={closeDisabled} testID={testID}>
+      <View style={{ flex: 1, marginTop: -insets.top, marginBottom: -insets.bottom }}><PageFrameProvider value={frame}>{children}</PageFrameProvider></View>
+    </Sheet>
+  );
+}
+
+/** One small line in the middle of the page's margins: what the list below is. */
+export function Lead({ children, testID }: { children: string; testID?: string }) {
+  const c = useLeaf();
+  return <L testID={testID} size={14} color={c.muted}>{children}</L>;
+}
+/** Large letters on this phone. */
+export const useBig = () => useLetters() >= 1.25;
+
+/** On the green leaf: the parcel's number, who it is for and where it goes. */
+export function ParcelHead({ no, name, place, line }: { no: number; name: string; /** Province, and the area after it. */ place: string[]; line?: string }) {
+  const { width } = useWindowDimensions(), big = useBig(), text = String(no), size = (text.length > 5 ? 38 : text.length > 4 ? 46 : text.length > 3 ? 56 : 64) * (width <= 345 ? 0.86 : 1);
+  return (
+    <View style={[row, { alignItems: "flex-start", gap: 14, flexWrap: big ? "wrap" : "nowrap" }]}>
+      <L weight={800} size={size} color="#FFFFFF" maxFontSizeMultiplier={1.1} numberOfLines={1} style={{ writingDirection: "ltr", flexShrink: 0, lineHeight: size * 1.16 }}>{text}</L>
+      <View style={{ flex: 1, minWidth: big ? "70%" : 0, paddingTop: 4 }}>
+        <Name parts={name} size={22} color="#FFFFFF" />
+        {!!place[0] && <L color="#FFFFFF" style={{ opacity: 0.92 }}><L weight={700} color="#FFFFFF">{place[0]}</L>{place[1] ? "، " + place[1] : ""}</L>}
+        {!!line && <L size={14} color="#FFFFFF" style={{ opacity: 0.86 }}>{line}</L>}
+      </View>
+    </View>
+  );
+}
+/** On the green leaf: the one thing to do or know now, and one sentence about it. */
+export function LeafSay({ icon, title, say, testID }: { icon: string; title: string; say?: string; testID?: string }) {
+  const c = useLeaf();
+  return (
+    <View testID={testID} accessible accessibilityLiveRegion="polite" accessibilityLabel={title + (say ? "، " + say : "")} style={{ marginTop: 14 }}>
+      <View style={[row, { alignItems: "flex-start", gap: 10 }]}>
+        <View style={{ paddingTop: 9 }}><LeafIcon name={icon} size={25} color={c.gold} /></View>
+        <L weight={700} size={24} color="#FFFFFF" style={{ flex: 1 }}>{title}</L>
+      </View>
+      {!!say && <L color="#FFFFFF" style={{ opacity: 0.92, marginTop: 2 }}>{say}</L>}
+    </View>
+  );
+}
+/** The round glass keys of a parcel, each with its word under it. */
+export function DewKeys({ items }: { items: ({ icon: string; label: string; name?: string; onPress: () => void; testID?: string } | false)[] }) {
+  const shown = items.filter(Boolean) as Exclude<(typeof items)[number], false>[];
+  if (!shown.length) return null;
+  return (
+    <View style={[row, { justifyContent: "space-around", marginTop: 10, marginBottom: 4 }]}>
+      {shown.map((k) => (
+        <View key={k.label} style={{ alignItems: "center", gap: 6, minWidth: 74 }}>
+          <DewButton icon={k.icon} label={k.name ?? k.label} onPress={k.onPress} size={52} testID={k.testID} />
+          <L size={13} weight={600} center color="#FFFFFF" accessible={false} importantForAccessibility="no">{k.label}</L>
+        </View>
+      ))}
+    </View>
+  );
+}
+
+/** One product of a parcel: its picture, or the picture of its family. */
+export function ProductRow({ name, note, image, qty, mark, on, onPress, chevron, testID, label }: { name: string; note?: string; image?: string | null; qty: number; mark?: "check"; on?: boolean; onPress?: () => void; chevron?: boolean; testID?: string; label?: string }) {
+  return <Row title={name} note={note} image={image ? { uri: image } : artOf(name)} end={<L weight={700} style={{ writingDirection: "ltr" }}>{"×" + qty}</L>} mark={mark} on={on} onPress={onPress} chevron={chevron} testID={testID} label={label} />;
+}

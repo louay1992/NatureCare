@@ -109,6 +109,7 @@ import { ShippingSheet } from "./ShippingSheet";
 import { shippingCall } from "./shippingActions";
 import { ShippingSection, shippingUrgent, useShippingCompanies, useShippingDue, type ShippingListMemory } from "./ShippingSection";
 import { ModeStage, ShippingSwitcher } from "./ShippingSwitcher";
+import type { StepAct } from "../domain/shipping-desk";
 import { ShippingReassign } from "./ShippingReassign";
 import { ShippingSettings } from "./ShippingSettings";
 import { isResting } from "./shippingBadgeCore";
@@ -117,7 +118,6 @@ import { AtDoor, CallReturn } from "./FieldStop";
 import { planDraftKey } from "../domain/plan-draft";
 import { pausedOrder, canReviewCall, deliveryChanged, phoneTarget } from "../domain/field-stop";
 import { isShipping } from "../domain/shipping";
-import { opTitles } from "../domain/shipping-flow";
 import { findReassignableOrders, markReminded, remindedToday } from "../domain/shipping-match";
 import { ApkUpdate } from "./ApkUpdate";
 import { PreviewTools } from "./PreviewTools";
@@ -245,7 +245,7 @@ type Overlay =
   // 3.7: the captain's private note and planned time, when a delivery starts or later from the card.
   | { kind: "plan"; order: Order; start: boolean; priceMode?: undefined }
   // Shipping orders: hand-over to the company, its stages, delivery, and the returned parcel.
-  | { kind: "shipping"; order: Order; priceMode?: undefined }
+  | { kind: "shipping"; order: Order; /** What he pressed on the list: its window stands open at once. */ act?: StepAct; priceMode?: undefined }
   // «استبدال المستلم»: give an uncollected parcel to a new confirmed order (or the reverse).
   | { kind: "reassign"; order: Order; priceMode?: undefined }
   // Sham Cash (20261202150000): confirm a prepaid payment (also when a delivery waits for it), or change the method.
@@ -618,6 +618,8 @@ function AppContent() {
   const shippingNeedsYou = useMemo(() => shippingUrgent(shippingOrders, shippingDue.map), [shippingOrders, shippingDue.map]);
   // «ذكّر الزبائن»: who was reminded today (the mark expires at midnight, Damascus time).
   const remindedIds = useMemo(() => remindedToday(prefs.pickupReminded, damascusDay(now)), [prefs.pickupReminded, now]);
+  const shippingContext = useMemo(() => ({ due: shippingDue.map, reminded: remindedIds, matches: shippingMatches, areas: ops?.areas ?? [], provinces: ops?.provinces ?? [] }), [shippingDue.map, remindedIds, shippingMatches, ops?.areas, ops?.provinces]);
+  const productImages = useMemo(() => Object.fromEntries((data?.stock ?? []).filter((s) => s.image).map((s) => [s.product_id, s.image!])), [data?.stock]);
   const markReminder = (o: Order) =>
     void model.savePreferences({ pickupReminded: markReminded(prefs.pickupReminded, damascusDay(), o.id) }).catch(() => {});
   const chooseMode = (mode: "delivery" | "shipping") => {
@@ -648,7 +650,7 @@ function AppContent() {
   const roundBusy = useRef(false), roundInnerBack = useRef<(() => boolean) | null>(null);
   const [roundWas] = useState(roundLeft);
   const roundClosed = useRoundClosed(data?.owner);
-  const [prefTab,setPrefTab]=useState<"look"|"nav"|"sale"|"orders"|undefined>(undefined);
+  const [prefTab,setPrefTab]=useState<"look"|"nav"|"sale"|"orders"|"shipping"|undefined>(undefined);
   const [preferencesBack, setPreferencesBack] = useState<Screen>("account");
   const [updatesBack, setUpdatesBack] = useState<Screen>("settings");
   const [ringBack, setRingBack] = useState<Screen>("settings");
@@ -1835,29 +1837,25 @@ function AppContent() {
           readonly={model.readonly}
           refresh={refreshControl}
           currency={currency}
+          hidden={prefs.hideBalance}
+          captain={data.captain.name}
+          business={business}
+          density={prefs.cardDensity}
+          onDensity={(key) => void model.savePreferences({ cardDensity: key }).catch((e) => show(e.message, true))}
+          deliveryDot={(counts.assigned || 0) > 0}
+          onMode={chooseMode}
           onRemind={markReminder}
           onReassign={(o) => setOverlay({ kind: "reassign", order: o })}
-          onOpenShipping={(o) => setOverlay({ kind: "shipping", order: o })}
+          onOpenShipping={(o, act) => setOverlay({ kind: "shipping", order: o, act })}
           onOpenOrder={(id) => void openOrder(id)}
+          onDetails={(o) => setOverlay({ kind: "details", order: o })}
+          onHandoff={(o) => setOverlay({ kind: "handoff", order: o })}
+          onDecision={ops ? (o) => setOverlay({ kind: "decision", order: o }) : undefined}
+          onPayment={model.readonly ? undefined : (o) => setOverlay({ kind: "payment", order: o })}
+          onAccounts={() => navigate("shipping-accounts")}
+          onSettings={() => { navigate("preferences"); setPrefTab("shipping"); }}
+          onDeliverySearch={(q) => { setQuery(q); chooseMode("delivery"); }}
           onError={(m) => show(m, true)}
-          renderCard={(o, extra) => (
-            <OrderCard
-              key={o.id + prefs.cards}
-              order={o} express={rapid.get(o.id)}
-              currency={currency}
-              business={business}
-              country={data.settings.phone_country || ""}
-              captain={data.captain.name}
-              requests={data.prices}
-              changing={changingOrder === o.id}
-              actionsDisabled={model.busy || model.readonly || Boolean(changingOrder)}
-              onAction={(x, k) => changeStatus(x, k)}
-              onDetail={(x) => setOverlay({ kind: "details", order: x })}
-              onStatus={(x) => setOverlay({ kind: "status", order: x })}
-              onError={(m) => show(m, true)}
-              {...extra}
-            />
-          )}
           initialList={scrollMemory.shipping()}
           onRememberList={scrollMemory.remember}
         />
@@ -2820,7 +2818,7 @@ function AppContent() {
         </ScrollView>
       );
     // The mode animates only the list; the switch lives in the fixed header.
-    if (showSwitcher) page = <ModeStage mode={ordersMode}>{page}</ModeStage>;
+    if (showSwitcher && ordersMode === "delivery") page = <ModeStage mode={ordersMode}>{page}</ModeStage>;
   }
   function renderOverlay() {
     if (!data || !overlay) return null;
@@ -2899,18 +2897,32 @@ function AppContent() {
         <ShippingSheet
           key={o.id}
           order={o}
+          orders={shippingOrders}
           currency={currency}
+          hidden={prefs.hideBalance}
           readonly={model.readonly}
+          country={data.settings.phone_country || ""}
+          template={prefs.pickupReminderTemplate}
+          context={shippingContext}
+          companies={shippingCompanies}
+          images={productImages}
+          start={overlay.kind === "shipping" ? overlay.act : "events"}
           onClose={() => setOverlay(null)}
-          onRun={(op, p) => run(() => shippingCall(o.id, op, p), `${opTitles[op]}: تم`, false)}
+          // The page says itself what was saved, refused or left without an answer, where he pressed.
+          onRun={async (op, p) => { await model.mutate(() => shippingCall(o.id, op, p)); }}
+          onCheck={async () => { const fresh = await api.order(o.id, data.captain.id); await model.refresh(); return fresh ?? null; }}
           onReassign={() => setOverlay({ kind: "reassign", order: o })}
           onChangeMethod={model.readonly ? undefined : () => setOverlay({ kind: "payment-method", order: o })}
-          reassignAvailable={shippingMatches.has(o.id)}
-          due={shippingDue.map[o.id] ?? null}
-          pickupTemplate={prefs.pickupReminderTemplate}
-          company={o.shipping_company_id ? shippingCompanies[o.shipping_company_id] : undefined}
-          phoneCountry={data.settings.phone_country || undefined}
           onReceiptUpdated={async () => { await model.refresh(); }}
+          onRestore={model.readonly || !orderActionAllowed(o, "assigned") ? undefined : async () => { await model.mutate(() => api.status(o.id, "assigned", "")); }}
+          onRemind={markReminder}
+          onDetails={() => setOverlay({ kind: "details", order: o })}
+          onHandoff={model.readonly ? undefined : () => setOverlay({ kind: "handoff", order: o })}
+          onDecision={ops && !model.readonly && openStatuses.includes(o.status) ? () => setOverlay({ kind: "decision", order: o }) : undefined}
+          onPayment={model.readonly ? undefined : () => setOverlay({ kind: "payment", order: o })}
+          onAccounts={() => { setOverlay(null); navigate("shipping-accounts"); }}
+          onOpen={(next) => setOverlay({ kind: "shipping", order: next })}
+          onSay={show}
         />
       );
     }
@@ -3226,7 +3238,7 @@ function AppContent() {
     </PageTool>;
     const hub = <PageTool key="hub" testID="open-hub" icon="grid" label="كل الأقسام" onPress={() => navigate("hub")} />;
     const settings = <PageTool key="settings" testID="account-preferences" icon="sliders" label="تفضيلات الكابتن" onPress={() => { navigate("preferences"); setPrefTab("look"); }} />;
-    if (drawsItself(screen)) return <HouseToolsProvider key={pageId} value={{ bell, hub, settings }}>{page}</HouseToolsProvider>;
+    if (drawsItself(screen, arranging ? undefined : ordersMode)) return <HouseToolsProvider key={pageId} value={{ bell, hub, settings }}>{page}</HouseToolsProvider>;
     return <OldPage key={pageId} bare={["telecom", "preferences", "sale"].includes(screen)} title={pageNames[arranging ? "arrange" : screen]} tools={screen === "account" ? [settings, bell, hub] : place ? [bell, hub] : undefined}
       strip={showSwitcher ? orderSwitcher : undefined}>{page}</OldPage>;
   };
@@ -3529,7 +3541,7 @@ export default function CaptainApp({
 
 // Per-account list positions. Scroll events update the buffer without rerendering the entire captain tree.
 function newScrollMemory(owner:ShippingListMemory["owner"]) {
-  let list:ShippingListMemory={owner,query:"",toggled:{},filters:{},limits:{},offset:0};
+  let list:ShippingListMemory={owner,query:"",searching:false,tab:"yours",filter:{},limits:{},offset:0};
   let y=0;
   return {
     shipping:()=>list,

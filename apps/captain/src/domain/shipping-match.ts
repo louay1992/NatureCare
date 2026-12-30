@@ -19,6 +19,13 @@ export function itemsKey(o: Pick<Order, "order_items">): string | null {
 const atCompany = (o: Order) => o.fulfillment_type === "shipping" && o.status === "in_delivery" && !!o.shipping_stage && atCompanyStages.includes(o.shipping_stage);
 const waiting = (o: Order) => o.fulfillment_type === "shipping" && o.status === "assigned" && o.shipping_stage === "awaiting_handoff";
 
+const pairKey = (o: Order) => { const items = o.shipping_company_id ? itemsKey(o) : null; return items && JSON.stringify([o.shipping_company_id, o.captain_id, o.province_id ?? null, items]); };
+/** The orders one parcel could change places with: those that wait for one, or the parcels at the company that nobody took. */
+export function matchesOf(o: Order, orders: Order[]): Order[] {
+  const other = atCompany(o) ? waiting : waiting(o) ? atCompany : null, key = other && pairKey(o);
+  return other && key ? orders.filter((x) => x.id !== o.id && other(x) && pairKey(x) === key).sort((a, b) => a.order_no - b.order_no) : [];
+}
+
 /** Identify cards with a possible replacement without building every possible pair. */
 export function findReassignableOrders(orders: Order[]): ReadonlySet<string> {
   const groups = new Map<string, { parcels: Set<string>; waiting: Set<string> }>();

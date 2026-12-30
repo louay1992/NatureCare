@@ -1,15 +1,16 @@
-// Telling the customer about the shipment: WhatsApp straight to his number with the details (whatsappNoticeLink), and the
-// notice IMAGE through the system share sheet (expo-sharing), because a WhatsApp link cannot attach an image. The image is
-// read from the private bucket with a short signed URL and downloaded to a cache file first. One inline message per
-// component for failures (no toast). The pickup reminder is the same WhatsApp link with the captain's editable template.
+// Telling the customer about the shipment: a message he chooses and may change, opened in WhatsApp to his number, and the notice IMAGE
+// through the system share sheet (expo-sharing), because a WhatsApp link cannot attach an image. The image is read from the private bucket
+// with a short signed URL and downloaded to a cache file first. A failure is said where it happened, with the way on.
 import React, { useEffect, useRef, useState } from "react";
-import { Linking, Platform, View } from "react-native";
+import { Image, Linking, Platform, View } from "react-native";
+import { Chip, Field, L, LeafButton, Note, SkeletonBlock, SkeletonRegion, leaf, useLeaf } from "@naturecare/ui";
 import * as Sharing from "expo-sharing";
 import * as FileSystem from "expo-file-system/legacy";
-import { Text, useTheme } from "./primitives";
-import { FieldError, PillButton, Reveal, buzz } from "./ShippingKit";
+import { buzz } from "./ShippingKit";
+import { ShippingWindow } from "./ShippingParts";
 import { sharedNoticeName } from "../domain/shipping-flow";
 import { whatsappNoticeLink, type ShippingCompany } from "../domain/shipping";
+import type { ParcelMessage } from "../domain/shipping-parcel";
 import type { ShippingReceipt } from "../domain/shipping-stock";
 import type { Order } from "../domain/types";
 
@@ -31,15 +32,21 @@ export async function openWhatsApp(link: string | null) {
   try { await Linking.openURL(link); } catch { throw new Error("تعذّر فتح واتساب على هذا الجهاز."); }
 }
 
-/** Downloads the notice from the private bucket and opens the system share sheet with it (web: opens the image). */
-export async function shareNoticeImage(order: Pick<Order, "order_no">, receipt: Pick<ShippingReceipt, "bucket" | "path" | "mime_type">) {
+type Stored = Pick<ShippingReceipt, "bucket" | "path" | "mime_type">;
+/** A short-lived address of a notice in its private bucket. */
+async function noticeUrl(receipt: Stored) {
   const { client } = await import("../services/api");
   const signed = await client.storage.from(receipt.bucket).createSignedUrl(receipt.path, 120);
   if (signed.error || !signed.data?.signedUrl) throw new Error("تعذّر الوصول إلى صورة الإشعار. تحقّق من الاتصال وأعد المحاولة.");
-  if (Platform.OS === "web") { await Linking.openURL(signed.data.signedUrl); return; }
+  return signed.data.signedUrl;
+}
+/** Downloads the notice from the private bucket and opens the system share sheet with it (web: opens the image). */
+export async function shareNoticeImage(order: Pick<Order, "order_no">, receipt: Stored) {
+  const url = await noticeUrl(receipt);
+  if (Platform.OS === "web") { await Linking.openURL(url); return; }
   if (!(await Sharing.isAvailableAsync())) throw new Error("المشاركة غير متاحة على هذا الجهاز.");
   const target = `${FileSystem.cacheDirectory ?? ""}${sharedNoticeName(order.order_no, receipt.mime_type)}`;
-  const file = await FileSystem.downloadAsync(signed.data.signedUrl, target);
+  const file = await FileSystem.downloadAsync(url, target);
   if (file.status !== 200) throw new Error("تعذّر تنزيل صورة الإشعار. أعد المحاولة.");
   await Sharing.shareAsync(file.uri, { mimeType: receipt.mime_type || "image/jpeg", dialogTitle: "مشاركة إشعار الشحن" });
 }
@@ -47,7 +54,7 @@ export async function shareNoticeImage(order: Pick<Order, "order_no">, receipt: 
 const message = (e: unknown) => (e instanceof Error && e.message ? e.message : "تعذّرت المشاركة. أعد المحاولة.");
 
 /** Runs one async share with a busy flag and one inline error; ignores results after unmount. */
-function useShareRun() {
+export function useShareRun() {
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState("");
   const alive = useRef(true);
@@ -60,44 +67,54 @@ function useShareRun() {
   return { busy, error, run };
 }
 
-/** Compact actions for the sheet header: WhatsApp to the customer + share the notice image (when a receipt exists). */
-export function ShareActions({ context, receipt, readonly, testID = "shipping-share" }: { context: ShareContext; receipt: ShippingReceipt | null; readonly?: boolean; testID?: string }) {
-  const { busy, error, run } = useShareRun();
+
+/** «رسالة واتساب»: he starts from a ready message, may change it, and sends it himself in WhatsApp. */
+export function MessageWindow({ who, phone, messages, first, amountHidden, onShareImage, sharing, shareError, onOpened, onClose, linkOf }: {
+  who: string; phone: string; messages: ParcelMessage[]; /** The one it opens on. */ first?: ParcelMessage["key"]; amountHidden?: boolean;
+  onShareImage?: () => void; sharing?: boolean; shareError?: string; /** WhatsApp opened with this message. */ onOpened?: (key: ParcelMessage["key"]) => void; onClose: () => void; linkOf: (text: string) => string | null;
+}) {
+  const c = useLeaf(), closeRef = useRef<(() => void) | null>(null), start = messages.find((m) => m.key === first) ?? messages[0];
+  const [key, setKey] = useState(start.key), [text, setText] = useState(start.text), { busy, error, run } = useShareRun();
+  const pick = (m: ParcelMessage) => { buzz("select"); setKey(m.key); setText(m.text); };
+  const open = () => void run("wa", async () => { await openWhatsApp(linkOf(text.trim())); onOpened?.(key); closeRef.current?.(); });
   return (
-    <View testID={testID} style={{ gap: 6 }}>
-      <View style={{ flexDirection: "row-reverse", gap: 8, flexWrap: "wrap" }}>
-        <PillButton testID={`${testID}-whatsapp`} label="واتساب للزبون" icon="wa" kind="outline" disabled={readonly} busy={busy === "wa"} onPress={() => void run("wa", () => openWhatsApp(noticeWhatsApp(context)))} />
-        {receipt ? <PillButton testID={`${testID}-image`} label="مشاركة صورة الإشعار" icon="receipt" kind="outline" disabled={readonly} busy={busy === "img"} onPress={() => void run("img", () => shareNoticeImage(context.order, receipt))} /> : null}
+    <ShippingWindow title="رسالة واتساب" detail={who} testID="shipping-message" closeRef={closeRef} onClose={onClose} footer={
+      <View style={{ gap: 4 }}>
+        {!!(error || shareError) && <L accessibilityRole="alert" size={14} color={c.red} style={{ marginBottom: 6 }}>{error || shareError}</L>}
+        <LeafButton size="large" icon="wa" label="افتح واتساب" busy={busy === "wa"} soft={!text.trim()} onPress={() => { if (text.trim()) open(); }} testID="shipping-message-open" />
+        {!!onShareImage && <LeafButton kind="text" icon="share" label="شارك صورة الإشعار" busy={sharing} onPress={onShareImage} testID="shipping-message-image" />}
+      </View>}>
+      <View style={{ gap: 14 }}>
+        {messages.length > 1 && <View accessibilityRole="radiogroup" accessibilityLabel="نوع الرسالة" style={{ flexDirection: "row-reverse", flexWrap: "wrap", gap: 8 }}>
+          {messages.map((m) => <Chip key={m.key} role="radio" label={m.label} on={m.key === key} onPress={() => pick(m)} testID={"shipping-message-" + m.key} />)}
+        </View>}
+        <Field testID="shipping-message-text" label={"إلى " + phone} name="نص الرسالة" value={text} onChangeText={setText} multiline maxLength={1000} numberOfLines={Platform.OS === "web" ? 6 : undefined} />
+        <L size={14} color={c.muted}>{"يفتح واتساب ومعه النص، والإرسال من هناك." + (amountHidden ? " المبالغ مخفية على هاتفك، فلم نكتب المبلغ." : "") + (onShareImage ? " صورة الإشعار تُرسل وحدها من «شاركها»." : "")}</L>
       </View>
-      <FieldError message={error} />
-    </View>
+    </ShippingWindow>
   );
 }
 
-/** The offer right after a successful hand-over (or an updated notice): both ways to tell the customer. */
-export function ShareOffer({ context, receipt, readonly, title = "شارك الإشعار مع الزبون" }: { context: ShareContext; receipt: ShippingReceipt | null; readonly?: boolean; title?: string }) {
-  const { colors } = useTheme();
-  const { busy, error, run } = useShareRun();
+/** The company's paper as it was photographed, and the way to give it to the customer. */
+export function NoticeWindow({ who, receipt, old, onShare, sharing, shareError, onClose }: { who: string; receipt: Stored; /** It still carries the name of the customer the parcel was taken from. */ old?: boolean; onShare: () => void; sharing: boolean; shareError: string; onClose: () => void }) {
+  const c = useLeaf(), [url, setUrl] = useState(""), [error, setError] = useState(""), [round, setRound] = useState(0);
+  useEffect(() => {
+    let live = true;
+    noticeUrl(receipt).then((x) => { if (live) setUrl(x); }).catch((e) => { if (live) setError(message(e)); });
+    return () => { live = false; };
+  }, [receipt, round]);
   return (
-    <Reveal>
-      <View testID="shipping-share-offer" style={{ gap: 10, padding: 14, borderRadius: 18, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.soft, alignSelf: "stretch" }}>
-        <Text accessibilityRole="header" style={{ fontWeight: "700" }}>{title}</Text>
-        <Text style={{ fontSize: 13, color: colors.muted }}>واتساب يرسل التفاصيل ورابط التتبّع، أما الصورة فتُرسل من زر المشاركة لأن روابط واتساب لا ترفق الصور.</Text>
-        <PillButton testID="shipping-offer-whatsapp" label="أرسل التفاصيل عبر واتساب" icon="wa" disabled={readonly} busy={busy === "wa"} onPress={() => void run("wa", () => openWhatsApp(noticeWhatsApp(context)))} />
-        <PillButton testID="shipping-offer-image" label={receipt ? "شارك صورة الإشعار" : "صورة الإشعار غير متاحة الآن"} icon="receipt" kind="outline" disabled={readonly || !receipt} busy={busy === "img"} onPress={() => { if (receipt) void run("img", () => shareNoticeImage(context.order, receipt)); }} />
-        <FieldError message={error} />
+    <ShippingWindow title="صورة إشعار الشركة" detail={who} testID="shipping-notice" onClose={onClose} footer={
+      <View style={{ gap: 8 }}>
+        {!!shareError && <L accessibilityRole="alert" size={14} color={c.red}>{shareError}</L>}
+        <LeafButton kind="second" size="large" icon="share" label="شاركها مع الزبون" busy={sharing} onPress={onShare} testID="shipping-notice-share" />
+      </View>}>
+      <View style={{ gap: 12 }}>
+        {error ? <Note alert tone="warn" icon="unavailable" title="لم تصل الصورة" action={<LeafButton kind="second" size="small" icon="refresh" label="أعد المحاولة" onPress={() => { setError(""); setRound((n) => n + 1); }} />}>{error}</Note>
+          : url ? <Image source={{ uri: url }} accessibilityLabel="صورة إشعار الشحن" resizeMode="contain" onError={() => { setUrl(""); setError("انقطع تحميل الصورة."); }} style={[{ width: "100%", height: 380, backgroundColor: c.wash }, leaf("body")]} />
+            : <SkeletonRegion label="تُجلب صورة الإشعار"><SkeletonBlock width="100%" height={380} radius={26} /></SkeletonRegion>}
+        {old && <Note tone="warn" icon="tag">الاسم القديم ما زال عليها. صوّر الإشعار بعد أن تعدّله الشركة.</Note>}
       </View>
-    </Reveal>
-  );
-}
-
-/** «ذكّر الزبون بالاستلام»: WhatsApp with the pickup reminder template. */
-export function PickupReminder({ context, template, days, readonly }: { context: ShareContext; template?: string | null; days: number; readonly?: boolean }) {
-  const { busy, error, run } = useShareRun();
-  return (
-    <View style={{ gap: 6 }}>
-      <PillButton testID="shipping-pickup-reminder" kind="outline" label="ذكّر الزبون بالاستلام" icon="wa" disabled={readonly} busy={busy === "wa"} onPress={() => void run("wa", () => openWhatsApp(reminderWhatsApp({ ...context, template, days })))} />
-      <FieldError message={error} />
-    </View>
+    </ShippingWindow>
   );
 }

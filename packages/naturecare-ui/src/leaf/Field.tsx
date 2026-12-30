@@ -12,11 +12,12 @@ import { L, LeafIcon } from "./text";
 type Written = React.Ref<React.ElementRef<typeof TextInput>>;
 export type FieldProps = Omit<TextInputProps, "style"> & {
   label?: string; /** Said by a screen reader when nothing is written over the field. */ name?: string; help?: string; error?: string;
-  /** Figures: large, in the middle, from the left. */ figures?: boolean; optional?: boolean; unit?: string;
+  /** Figures: large, in the middle, from the left. */ figures?: boolean; /** Latin letters and numbers in one word (a waybill): written from the left. */ ltr?: boolean; optional?: boolean; unit?: string;
   /** Inside the field, at its far end. */ end?: React.ReactNode; icon?: string; style?: StyleProp<ViewStyle>; ref?: Written;
 };
-export function Field({ label, name, help, error, figures, optional, unit, end, icon, style, multiline, onFocus, onBlur, editable = true, ref, ...input }: FieldProps) {
+export function Field({ label, name, help, error, figures, ltr, optional, unit, end, icon, style, multiline, onFocus, onBlur, editable = true, ref, ...input }: FieldProps) {
   const c = useLeaf(), theme = useUITheme(), scale = theme.textScale ?? 1, [on, setOn] = useState(false);
+  const latin = ltr && !!input.value;
   const edge = error ? c.red : on ? c.action : c.field, size = (figures ? 24 : 16) * scale;
   return (
     <View style={style}>
@@ -27,8 +28,8 @@ export function Field({ label, name, help, error, figures, optional, unit, end, 
         <TextInput {...input} ref={ref} multiline={multiline} editable={editable} accessibilityLabel={input.accessibilityLabel ?? name ?? label} accessibilityHint={error || help}
           placeholderTextColor={c.muted} selectionColor={c.action} maxFontSizeMultiplier={figures ? 1.2 : undefined}
           onFocus={(event) => { setOn(true); onFocus?.(event); }} onBlur={(event) => { setOn(false); onBlur?.(event); }}
-          style={{ flex: 1, minWidth: 0, minHeight: multiline ? 88 : 50, paddingVertical: multiline ? 12 : 6, paddingHorizontal: 0, color: c.text, fontSize: size, fontFamily: figures ? theme.font.bold : theme.font.regular, fontWeight: "normal",
-            textAlign: figures ? "center" : "right", writingDirection: figures ? "ltr" : "rtl", textAlignVertical: multiline ? "top" : "center", lineHeight: multiline ? size * 1.6 : undefined, ...({ outlineStyle: "none" } as object) }} />
+          style={{ flex: 1, minWidth: 0, minHeight: multiline ? 88 : 50, paddingVertical: multiline ? 12 : 6, paddingHorizontal: 0, color: c.text, fontSize: size, fontFamily: figures || latin ? theme.font.bold : theme.font.regular, fontWeight: "normal",
+            textAlign: figures ? "center" : latin ? "left" : "right", writingDirection: figures || latin ? "ltr" : "rtl", textAlignVertical: multiline ? "top" : "center", lineHeight: multiline ? size * 1.6 : undefined, ...({ outlineStyle: "none" } as object) }} />
         {!!unit && <L color={c.muted} size={14} style={{ flexShrink: 0 }}>{unit}</L>}
         {end}
       </View>

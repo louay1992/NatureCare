@@ -1,7 +1,7 @@
 // Shipping replacement availability, the «reminded today» record, and preferences.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { findReassignableOrders, itemsKey, markReminded, normalizeReminded, remindedToday } from "../src/domain/shipping-match.ts";
+import { findReassignableOrders, itemsKey, matchesOf, markReminded, normalizeReminded, remindedToday } from "../src/domain/shipping-match.ts";
 import { defaults, normalizePreferences } from "../src/domain/preferences.ts";
 import { defaultPickupReminderTemplate } from "../src/domain/shipping.ts";
 import type { Order, ShippingStage } from "../src/domain/types.ts";
@@ -20,6 +20,15 @@ test("items key ignores order and splits, and refuses unknown products", () => {
   assert.equal(itemsKey(a), itemsKey(b));
   assert.equal(itemsKey(order("arrived", { order_items: [item(undefined, 1)] })), null);
   assert.equal(itemsKey(order("arrived", { order_items: [] })), null);
+});
+
+test("the orders one parcel could change places with, by their numbers", () => {
+  const parcel = order("arrived"), a = order("awaiting_handoff"), b = order("awaiting_handoff"), all = [b, parcel, a, order("awaiting_handoff", { province_id: "p2" }), order("in_transit"), order("awaiting_confirmation")];
+  assert.deepEqual(matchesOf(parcel, all).map((o) => o.id), [a.id, b.id]);
+  assert.deepEqual(matchesOf(a, all).map((o) => o.shipping_stage), ["arrived", "in_transit"]);
+  assert.deepEqual(matchesOf(order("delivered_by_carrier"), all), []);
+  // The same rule as the mark on the list.
+  const marked = findReassignableOrders(all); for (const o of all) assert.equal(matchesOf(o, all).length > 0, marked.has(o.id));
 });
 
 test("a parcel at the company matches a confirmed order with the same items, company, province and captain", () => {
