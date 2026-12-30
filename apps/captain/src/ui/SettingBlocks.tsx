@@ -273,7 +273,7 @@ const packed: { name: string; bags: number[]; done?: boolean }[] = [{ name: "م�
 function Basket() {
   const { draft, set } = useDesk(), c = useLeaf(), way = packedAs(draft), tiles = way === "tiles";
   const one = (item: (typeof packed)[number]) => (
-    <Ground key={item.name} style={[{ padding: 14, gap: 10 }, tiles && { flexGrow: 1, flexBasis: 140 }]}>
+    <Ground key={item.name} style={[{ padding: 14, gap: 10 }, tiles && { flexGrow: 1, width: 140 }]}>
       <L size={13} color={c.muted}>{item.done ? "وُزّع" : "بقي توزيعه"}</L>
       <View style={[line, { gap: 12 }]}><IconTile icon="box" /><L weight={700} style={{ flex: 1 }}>{item.name}</L></View>
       <View style={{ flexDirection: "row-reverse", flexWrap: "wrap", gap: 8 }}>

@@ -15,7 +15,7 @@ export { BAR_ROOM, BarMelt, LeafBar, flowerPlace, type BarStyle, type BarTab } f
 export { LeafPage, LeafScreen, PageFoot, PageHead, PageList, PageScroll, PageTool, PaperPage, TitlePair, useGutter, usePageEnds, usePageList, usePageRoom, type HeadProps, type PageRefresh } from "./Page";
 export { litLeaves } from "./bar";
 export { LeafRail, RAIL_ROOM, WIDE, railFlower } from "./Rail";
-export { PageFrameProvider, useKeptPlace, usePageFrame, useRoom, useThumbRow, type Frame, type Kept } from "./frame";
+export { evenShare, PageFrameProvider, splitAt, TWO_PAGES, useKeptPlace, usePageFrame, useRoom, useThumbRow, type Frame, type Kept } from "./frame";
 export { PageStack, usePageMove } from "./Stack";
 export { PullDown, type PullProps } from "./Pull";
 export { LeafToast, NetStrip, type News } from "./News";

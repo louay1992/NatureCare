@@ -6,7 +6,7 @@ import { Image, View, type ImageSourcePropType, type StyleProp, type ViewStyle }
 import { rtlRow } from "../internal";
 import { toneOf, useLeaf, type LeafTone } from "./colors";
 import { widthOf } from "./figures";
-import { useRoom } from "./frame";
+import { evenShare, useRoom } from "./frame";
 import { Mark, type MarkKind } from "./Marks";
 import { Lit, Squeeze } from "./press";
 import { NOTE, PANEL, isBig, leaf } from "./shape";
@@ -146,7 +146,7 @@ export function Facts({ items, style, testID, size = 15 }: { items: (Fact | fals
         <View key={f.label + i} testID={f.testID} accessible accessibilityLabel={typeof f.value === "string" ? `${f.label}: ${f.value}` : undefined}
           style={[rtlRow, { alignItems: "baseline", justifyContent: "space-between", gap: 16, paddingVertical: 7 }, /** Large letters: an amount that finds no room beside its name goes under it. */ big && { flexWrap: "wrap", rowGap: 0 }, f.part && { paddingTop: 0, paddingRight: 14 },
             f.total && i > 0 && { marginTop: 7, paddingTop: 13, borderTopWidth: 1.5, borderTopColor: c.rule }]}>
-          <L size={f.total ? 17 : f.part ? 14 : size} weight={f.total ? 700 : 400} color={f.total ? c.text : c.muted} style={big ? { flexGrow: 1, flexShrink: 1 } : { flex: 1 }}>{f.label}</L>
+          <L size={f.total ? 17 : f.part ? 14 : size} weight={f.total ? 700 : 400} color={f.total ? c.text : c.muted} style={big ? { flexGrow: 1, flexShrink: 1 } : evenShare()}>{f.label}</L>
           {typeof f.value === "string"
             ? <L size={f.total ? 17 : f.part ? 14 : size} weight={f.total ? 700 : 600} color={f.color ?? (f.part ? c.muted : undefined)} style={big ? { marginRight: "auto", ...(figure(f) ? { flexShrink: 0 } : null) } : figure(f) ? { width: column, flexShrink: 0 } : { maxWidth: "62%" }}>{f.value}</L>
             : f.value}

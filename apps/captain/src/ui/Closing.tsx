@@ -95,7 +95,7 @@ export function ClosingBody({ state, hidden, money, now, left, stopped, back, la
 /** Three figures side by side: what must be there, what he counted, and what lies between them. */
 function CountTriple({ expected, counted, gap, money, hidden, onPress }: { expected: number; counted: number; gap: number; money: (n: number) => string; hidden: boolean; onPress: () => void }) {
   const c = useLeaf(), letters = useLetters(), bare = (n: number) => (hidden ? "•••" : figures(n)), word = gap < 0 ? "ينقصك" : gap > 0 ? "معك زيادة" : "مطابق", ink = gap < 0 ? c.red : gap > 0 ? c.warn : c.green;
-  const cell = (label: string, value: string, color: string) => <View key={label} style={{ flexGrow: 1, flexBasis: letters > 1.3 ? "100%" : 0, minWidth: 0 }}><L size={14} color={c.muted}>{label}</L><L size={18} weight={700} color={color} numberOfLines={1}>{value}</L></View>;
+  const cell = (label: string, value: string, color: string) => <View key={label} style={{ flexGrow: 1, width: letters > 1.3 ? "100%" : 0, minWidth: 0 }}><L size={14} color={c.muted}>{label}</L><L size={18} weight={700} color={color} numberOfLines={1}>{value}</L></View>;
   return (
     <Squeeze testID="close-counted" accessibilityRole="button" accessibilityLabel={`المتوقع ${bare(expected)}، عددت ${bare(counted)}، ${word}${gap ? ` ${bare(Math.abs(gap))}` : ""}. عدّل العدّ`} onPress={onPress}>
       <Ground style={{ paddingHorizontal: 18, paddingVertical: 13 }}><View style={{ flexDirection: "row-reverse", flexWrap: "wrap", gap: 10 }}>{cell("المتوقع", bare(expected), c.text)}{cell("عددت", bare(counted), c.text)}{cell(gap ? word : "النتيجة", gap ? bare(Math.abs(gap)) : "مطابق", ink)}</View></Ground>

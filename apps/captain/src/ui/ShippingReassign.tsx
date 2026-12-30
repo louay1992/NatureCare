@@ -3,7 +3,7 @@
 // he says first that the first customer will not take it, and then holds the button. Which orders fit is the server's word.
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { AccessibilityInfo, View } from "react-native";
-import { Field, Ground, HoldButton, L, LeafButton, LeafIcon, LeafPage, Note, OrderRow, PaperPage, Row, Rows, Section, SkeletonBlock, SkeletonRegion, Stub, useLeaf, useLetters, useRoom } from "@naturecare/ui";
+import { Field, Ground, HoldButton, L, LeafButton, LeafIcon, LeafPage, Note, OrderRow, PaperPage, Row, Rows, Section, SkeletonBlock, SkeletonRegion, Stub, useLeaf, useLetters, useRoom, evenShare } from "@naturecare/ui";
 import { api } from "../services/api";
 import { money } from "../domain/model";
 import { countAr } from "../domain/arabic";
@@ -127,12 +127,12 @@ function Hands({ from, to }: { from: string; to: string }) {
   const leafy = { flexShrink: 1, minHeight: 56, paddingHorizontal: 14, paddingVertical: 8, justifyContent: "center", alignItems: "center", borderRadius: 20, borderBottomLeftRadius: 6 } as const;
   return (
     <View accessible accessibilityLabel={`من ${from} إلى ${to}`} style={[row, { alignItems: "stretch", gap: narrow ? 6 : 12, marginBottom: 12 }]}>
-      <View style={[leafy, { flexBasis: "42%", flexGrow: 1, backgroundColor: c.ivory }]}>
+      <View style={[leafy, { width: "42%", flexGrow: 1, backgroundColor: c.ivory }]}>
         <L center weight={700} color={c.onIvory}>{from}</L>
         <View style={[row, { gap: 5 }]}>{!narrow && <LeafIcon name="box" size={15} color={c.onIvory} />}<L center size={13} color={c.onIvory}>طرده عند الشركة</L></View>
       </View>
       <View style={{ justifyContent: "center" }}><View style={{ transform: [{ scaleX: -1 }] }}><LeafIcon name="back" size={narrow ? 24 : 34} color="#FFFFFF" /></View></View>
-      <View style={[leafy, { flexBasis: "30%", flexGrow: 1, backgroundColor: "rgba(255,255,255,0.14)" }]}>
+      <View style={[leafy, { width: "30%", flexGrow: 1, backgroundColor: "rgba(255,255,255,0.14)" }]}>
         <L center weight={700} color="#FFFFFF">{to}</L>
         <L center size={13} color="#FFFFFF">يأخذه</L>
       </View>
@@ -151,7 +151,7 @@ function Party({ side, say, now }: { side: Side; say: React.ReactNode; now?: boo
 /** One figure becomes another. */
 export function Turn({ left, right }: { left: [string, string]; right: [string, string] }) {
   const c = useLeaf(), big = useLetters() >= 1.45, one = ([label, value]: [string, string]) => (
-    <View style={{ flex: big ? undefined : 1, alignItems: "center" }}><L center size={14} color={c.muted}>{label}</L><L center weight={800} size={22}>{value}</L></View>
+    <View style={[{ alignItems: "center" }, !big && evenShare()]}><L center size={14} color={c.muted}>{label}</L><L center weight={800} size={22}>{value}</L></View>
   );
   return (
     <Ground>

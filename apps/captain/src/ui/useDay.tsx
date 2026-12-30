@@ -225,15 +225,16 @@ export function useDay(it: Outside) {
   if (at ? read?.id !== at.id : read) setRead(at ? { id: at.id, total: Number(at.total), items: markOf(at) } : null);
   /** The page of one order, over whatever he came from. */
   const pageClose = useRef<(() => void) | null>(null);
-  const stop = () => {
-    if (!it.stop || !data) return null;
-    const { face, listed } = it.stop, o = latest(it.stop.order), id = o.id, k = known(o), hand = hands.of(id), away_ = away(o), sending = delivery.sending?.id === id ? delivery.sending.how : "", bag = packing.bag(o), r = replies?.[id], close = () => { if (sending) { it.say("انتظر حتى تظهر نتيجة التسليم"); return; } delivery.clear(); it.onStop(null); };
+  const stop = (beside?: Order) => {
+    const on = it.stop ?? (beside && { order: beside, face: "order" as const, listed: true });
+    if (!on || !data) return null;
+    const { face, listed } = on, o = latest(on.order), id = o.id, k = known(o), hand = hands.of(id), away_ = away(o), sending = delivery.sending?.id === id ? delivery.sending.how : "", bag = packing.bag(o), r = replies?.[id], close = () => { if (sending) { it.say("انتظر حتى تظهر نتيجة التسليم"); return; } delivery.clear(); it.onStop(null); };
     const twins = !hand.bag && o.status === "in_delivery" ? alikeOf(o, work) : [], changed = read?.id === id && (read.total !== Number(o.total) || read.items !== markOf(o)), out = bag.out.reduce((n, x) => n + x.qty, 0);
     const bagged: Bagged = { out, short: bag.have > 0 ? bag.all - bag.have : 0, alike: twins.length > 0, away: away_, moved: changed && !unseen(k.revision), late: slow(o) }, gate = gateOf(o, k, hand, bagged);
     const all = delivered.some((x) => x.id === id) || o.status !== "delivered" ? delivered.length : delivered.length + 1, left = route.list.filter((x) => x.id !== id), next = left.find((x) => !route.stopped.includes(x)), open_ = openNow(o), hide = hidden && shown !== id, said = take(o, r), words = confirmWords(o, hand, money, hide);
     const outgoing = (data.workbench?.outgoing ?? []).filter((x) => x.order_id === id), gone = listed && !data.orders.some((x) => x.id === id && x.captain_id === data.captain.id), cash = cashAnswer(said.sham ? 0 : said.due, hand);
     const page: Stop = {
-      order: o, face, onFace: (next_) => { if (!sending) it.onStop({ ...it.stop!, order: o, face: next_ }); }, known: k, gate, bagged, bag, twin: twins[0], names, area: area(o), province: (o.area_id ? it.areas.get(o.area_id)?.province : undefined) ?? undefined, money, now, readonly, busy: it.busy,
+      order: o, face, onFace: (next_) => { if (!sending) it.onStop({ ...on, order: o, face: next_ }); }, settled: !it.stop, known: k, gate, bagged, bag, twin: twins[0], names, area: area(o), province: (o.area_id ? it.areas.get(o.area_id)?.province : undefined) ?? undefined, money, now, readonly, busy: it.busy,
       hide, shown: hidden && shown === id, onShow: (on_) => show(on_ ? id : ""), hand, onHand: (patch) => hands.set(id, patch), sending, problem: delivery.problem?.id === id ? delivery.problem.text : "", done: ((d) => d && { ...d, won: wins[id] })(delivery.done(id)), slow: job_(o)?.phase === "late", settling: fast.busy === "refresh", point: places.here && placeWords(places.here),
       picture: (item) => { const found = orderPhoto(item, data.stock.find((row) => row.product_id === item.product_id)); return found ? { uri: found.uri, mismatch: !!found.mismatch } : null; }, stock: (item) => data.stock.find((row) => row.product_id === item.product_id)?.qty,
       strip: open_ ? round.strip(o) : null, count: { done: all, all: all + (open_ && inRound([o], away).length ? left.length + 1 : left.length) }, next, nextLine: (x) => line(x, { look: { ...look, density: "compact" }, quiet: true }),

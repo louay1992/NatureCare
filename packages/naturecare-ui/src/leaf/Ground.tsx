@@ -71,9 +71,9 @@ export function useDew(own?: GroundTone): Dew {
 }
 
 /** One picture of the leaf over its colour. */
-function Sheet({ tone }: { tone: GroundTone }) {
+function Sheet({ tone, across }: { tone: GroundTone; across?: number }) {
   const c = useLeaf(), { leafArt } = useUITheme(), { width } = useWindowDimensions();
-  const [wide, setWide] = useState(width);
+  const [own, setWide] = useState(width), wide = across ?? own;
   const picture = c.art === "flat" ? undefined : leafArt?.ground[tone || (c.art === "coast" ? "coast" : "leaf")];
   return (
     <View style={[StyleSheet.absoluteFill, { backgroundColor: groundOf(c, tone), overflow: "hidden" }]} onLayout={(event) => setWide(event.nativeEvent.layout.width)}>
@@ -85,7 +85,7 @@ function Sheet({ tone }: { tone: GroundTone }) {
 }
 
 /** The leaf behind a page. When the thing on it changes how it stands, the new colour comes up over the old one. */
-export function LeafGround({ tone = "" }: { tone?: GroundTone }) {
+export function LeafGround({ tone = "", across }: { tone?: GroundTone; /** It is the left part of a leaf this wide. */ across?: number }) {
   const reduced = useReduceMotion(), over = useRef(new Animated.Value(1)).current;
   const [pair, setPair] = useState<{ under: GroundTone | null; top: GroundTone }>({ under: null, top: tone });
   if (pair.top !== tone) setPair({ under: pair.top, top: tone });
@@ -99,8 +99,8 @@ export function LeafGround({ tone = "" }: { tone?: GroundTone }) {
   }, [under, top, reduced, over]);
   return (
     <View pointerEvents="none" importantForAccessibility="no-hide-descendants" accessibilityElementsHidden style={StyleSheet.absoluteFill}>
-      {under !== null && <Sheet tone={under} />}
-      <Animated.View key={top} style={[StyleSheet.absoluteFill, { opacity: under === null ? 1 : over }]}><Sheet tone={top} /></Animated.View>
+      {under !== null && <Sheet tone={under} across={across} />}
+      <Animated.View key={top} style={[StyleSheet.absoluteFill, { opacity: under === null ? 1 : over }]}><Sheet tone={top} across={across} /></Animated.View>
     </View>
   );
 }

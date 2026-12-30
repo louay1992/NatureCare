@@ -6,7 +6,7 @@ import { rtlRow } from "../internal";
 import { useUITheme } from "../theme";
 import { useLeaf, type LeafColors } from "./colors";
 import { crowds, sizeWithin, widthOf } from "./figures";
-import { useRoom } from "./frame";
+import { evenShare, useRoom } from "./frame";
 import { GroundToneProvider, LeafGround, type GroundTone } from "./Ground";
 import { OnLeafProvider } from "./onLeaf";
 import { Lit, Rise, Squeeze, useRise } from "./press";
@@ -114,7 +114,7 @@ export function BagLeaf({ no, tone = "", word, room, faded, wide, low, onPress, 
 }) {
   const c = useLeaf(), letters = useLetters(), text = String(no), now = tone === "now", { ground, ink } = stubInk(c, tone);
   return (
-    <Squeeze testID={testID} accessibilityRole="button" accessibilityLabel={label} onPress={onPress} disabled={faded} to={0.94} style={wide ? { width: wide } : { flex: 1 }}
+    <Squeeze testID={testID} accessibilityRole="button" accessibilityLabel={label} onPress={onPress} disabled={faded} to={0.94} style={wide ? { width: wide } : evenShare()}
       face={[{ minHeight: wide ? 62 : (low ? 66 : 74) * Math.min(letters, 1.3), alignItems: "center", justifyContent: "center", paddingBottom: room ? 14 * letters : 0, backgroundColor: ground, overflow: "hidden", opacity: faded ? 0.28 : 1, transform: faded ? [{ scale: 0.9 }] : undefined }, leaf("body"), now && !faded && { boxShadow: "0px 10px 20px -12px rgba(6,60,30,0.8)" }]}>
       {now && c.art !== "flat" && <LeafGround tone="" />}
       <L selectable={false} weight={800} size={text.length > 4 ? 20 : text.length > 3 ? 24 : 29} color={ink} maxFontSizeMultiplier={1.2} numberOfLines={1} style={{ writingDirection: "ltr", lineHeight: undefined, fontVariant: ["tabular-nums"] }}>{text}</L>

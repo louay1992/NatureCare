@@ -55,7 +55,7 @@ export function EtaSheet({ order, reply, onSaved, onClose }: { order: Order; rep
       {!!error && <Note icon="info" tone="bad" alert>{error}</Note>}
       <View style={{ flexDirection: "row-reverse", flexWrap: "wrap", gap: 10 }}>
         {([[5, "5 دقائق"], [10, "10 دقائق"], [15, "ربع ساعة"], [30, "نصف ساعة"]] as const).map(([minutes, label]) => (
-          <LeafButton key={minutes} kind="second" size="medium" testID={"eta-" + minutes} label={label} name={`${label}، قرابة ${clock(new Date(now + minutes * 60_000).toISOString())}`} busy={busy === minutes} disabled={!!busy} onPress={() => void send(minutes)} style={{ flexGrow: 1, flexBasis: "44%" }} />
+          <LeafButton key={minutes} kind="second" size="medium" testID={"eta-" + minutes} label={label} name={`${label}، قرابة ${clock(new Date(now + minutes * 60_000).toISOString())}`} busy={busy === minutes} disabled={!!busy} onPress={() => void send(minutes)} style={{ flexGrow: 1, width: "44%" }} />
         ))}
       </View>
     </Sheet>

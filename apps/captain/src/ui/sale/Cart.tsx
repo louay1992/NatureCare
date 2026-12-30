@@ -5,7 +5,7 @@ import { Image, View, type ImageSourcePropType, type ScrollView } from "react-na
 import {
   Bill, Chip, Facts, Field, L, LeafButton, LeafPage, Note, PANEL, PageTool, PaperPage, Row, RoundButton, Rows, basketBlockedText, basketDroppedText, isBig, leaf, offerQtyLimit, orderOfferBenefit,
   perOrderLabel, remainingHint, useLeaf, useLetters, useRoom,
-  type BasketTier, type OrderTier,
+  type BasketTier, type OrderTier, evenShare
 } from "@naturecare/ui";
 import { countAr, PIECES } from "../../domain/arabic";
 import { amount, money } from "../../domain/model";
@@ -138,7 +138,7 @@ function Line({ line: { product: p, qty, profit }, withProfit, currency, locked,
       <View style={{ flex: 1, minWidth: 0 }}>
         <L weight={600} style={{ lineHeight: undefined }}>{p.name}</L>
         <View style={{ flexDirection: under ? "column" : "row-reverse", alignItems: under ? "stretch" : "center", gap: under ? 6 : 12, marginTop: 3, minHeight: 50 }}>
-          <View accessible style={under ? undefined : { flex: 1, minWidth: 0 }}>
+          <View accessible style={under ? undefined : evenShare()}>
             <L testID={"cart-amount-" + p.id} size={16} weight={700}>{money(each * qty, "")}</L>
             {!!small && <L size={13} color={c.muted} style={{ lineHeight: undefined }}>{small}</L>}
           </View>

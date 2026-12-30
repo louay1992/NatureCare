@@ -26,7 +26,7 @@ export function NavBar() {
             return (
               <Squeeze key={id} testID={"nav-pick-" + id} accessibilityRole="radio" aria-checked={on} accessibilityState={{ checked: on, disabled: off }} accessibilityLabel={tabCatalog[id].label + (swaps ? `، في الخانة ${at + 1}، يتبادلان` : "")}
                 onPress={() => { if (off) return say("«حسابي» لا يغادر الشريط. بدّله مع خانة أخرى", { icon: "info" }); if (!on) { keep(placeTab(tabs, slot, id)); } }}
-                style={{ flexGrow: 1, flexBasis: basis, opacity: off ? 0.45 : 1 }}
+                style={{ flexGrow: 1, width: basis, opacity: off ? 0.45 : 1 }}
                 face={[{ minHeight: 84, paddingHorizontal: 6, paddingVertical: 10, alignItems: "center", justifyContent: "center", gap: 4, backgroundColor: on ? c.action : c.wash }, leaf("chip")]}>
                 <LeafIcon name={tabCatalog[id].icon} size={24} color={on ? "#FFFFFF" : c.primary} />
                 <L center size={14} weight={600} color={on ? "#FFFFFF" : c.text}>{tabCatalog[id].label}</L>
@@ -35,7 +35,7 @@ export function NavBar() {
             );
           })}
           {/* The last line keeps the width of the others. */}
-          {Array.from({ length: (columns - (all.length % columns)) % columns }, (_, i) => <View key={i} style={{ flexGrow: 1, flexBasis: basis }} />)}
+          {Array.from({ length: (columns - (all.length % columns)) % columns }, (_, i) => <View key={i} style={{ flexGrow: 1, width: basis }} />)}
         </View>
       </Block>
       <Block title="أو خذ ترتيباً جاهزاً">

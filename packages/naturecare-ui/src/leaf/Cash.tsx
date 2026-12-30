@@ -10,7 +10,7 @@ import { Amount } from "./Amount";
 import { DewButton, LeafButton } from "./Button";
 import { alpha, toneOf, useLeaf, type LeafTone } from "./colors";
 import { POUNDS, sizeWithin, widthOf } from "./figures";
-import { useRoom } from "./frame";
+import { evenShare, useRoom } from "./frame";
 import { SkeletonBlock } from "../Skeleton";
 import { useDew } from "./Ground";
 import { useOnLeaf } from "./onLeaf";
@@ -164,8 +164,9 @@ export function Pocket({ title, value, word, hidden, currency = POUNDS, note, mi
     </>
   );
   const box: StyleProp<ViewStyle> = [{ flexGrow: 1, gap: 2, minHeight: big ? 0 : 112, paddingTop: 15, paddingBottom: 14, paddingHorizontal: pad, backgroundColor: c.wash, borderRadius: 26 }, mine ? { borderBottomLeftRadius: 9 } : { borderBottomRightRadius: 9 }];
-  if (!onPress) return <View testID={testID} style={[box, { flex: 1 }]}>{inside}</View>;
-  return <Squeeze testID={testID} accessibilityRole="button" accessibilityLabel={label ?? title} accessibilityHint={hint} onPress={onPress} style={half && !big ? { flex: 1, minWidth: 0 } : { width: "100%" }} face={box}>{inside}</Squeeze>;
+  const share = half && !big ? evenShare() : { width: "100%" as const };
+  if (!onPress) return <View testID={testID} style={[box, share]}>{inside}</View>;
+  return <Squeeze testID={testID} accessibilityRole="button" accessibilityLabel={label ?? title} accessibilityHint={hint} onPress={onPress} style={share} face={box}>{inside}</Squeeze>;
 }
 export function Pockets({ children }: { children: React.ReactNode }) {
   const big = isBig(useLetters());
@@ -214,7 +215,7 @@ export function ThreeParts({ parts, testID }: { parts: { label: string; value: s
       {parts.map((x, i) => {
         const last = i === parts.length - 1, t = x.tone ? toneOf(c, x.tone) : null;
         return (
-          <View key={x.label} testID={x.testID} accessible accessibilityLabel={`${x.label}: ${x.value}`} style={[{ flexGrow: last ? 1.15 : 1, flexBasis: big ? (last ? "100%" : "45%") : 0, minWidth: 0, paddingVertical: 10, paddingHorizontal: pad, borderRadius: 20 }, last && { borderBottomLeftRadius: 7 }, t && { backgroundColor: t.fill }]}>
+          <View key={x.label} testID={x.testID} accessible accessibilityLabel={`${x.label}: ${x.value}`} style={[{ flexGrow: last ? 1.15 : 1, width: big ? (last ? "100%" : "45%") : 0, minWidth: 0, paddingVertical: 10, paddingHorizontal: pad, borderRadius: 20 }, last && { borderBottomLeftRadius: 7 }, t && { backgroundColor: t.fill }]}>
             <L size={13} color={t?.ink ?? c.muted}>{x.label}</L><L size={size} weight={700} color={t?.ink} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.6}>{x.value}</L>
           </View>
         );
@@ -324,7 +325,7 @@ export function CashTask({ icon, does, tone, name, amount, place, marks, onPress
         </View>
         <View style={{ flex: 1, minWidth: 0 }}>
           <View style={under ? undefined : [rtlRow, { alignItems: "flex-start", gap: 8 }]}>
-            <L size={17} weight={700} style={under ? undefined : { flex: 1, minWidth: 0 }}>{name}</L>
+            <L size={17} weight={700} style={under ? undefined : evenShare()}>{name}</L>
             {!!amount && <L size={17} weight={700} end={!under} style={{ flexShrink: 0, writingDirection: "ltr", fontVariant: ["tabular-nums"] }}>{amount}</L>}
           </View>
           {!!place && <L size={14} color={c.muted}>{place}</L>}

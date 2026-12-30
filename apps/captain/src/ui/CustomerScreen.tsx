@@ -4,7 +4,7 @@ import React, { useEffect, useMemo, useState } from "react";
 import { Animated, ScrollView, StyleSheet, View, useWindowDimensions } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import makeQr from "qrcode-generator";
-import { DayFlower, L, landRun, LeafButton, LeafCard, marksOnPaper, WordMark, sizeWithin, useLeaf, useLetters, usePhoneBars, widthOf } from "@naturecare/ui";
+import { DayFlower, L, landRun, LeafButton, LeafCard, marksOnPaper, WordMark, sizeWithin, useLeaf, useLetters, usePhoneBars, widthOf, evenShare } from "@naturecare/ui";
 import { QrCode } from "@naturecare/ui/src/QrCode";
 import { adminPayment, awaitingPayment, cashDue, walletPaid } from "../domain/model";
 import { isFreeItem } from "../domain/offers";
@@ -87,7 +87,7 @@ function Pays({ room }: { room: number }) {
         {!!under && <L color="#FFFFFF" style={{ marginTop: 4 }}>{under}</L>}
       </View>
       {matrix && <View style={{ flexDirection: stacked ? "column" : "row-reverse", alignItems: "center", gap: stacked ? 8 : wide ? 22 : 14, paddingTop: 10 }}>
-        <View style={stacked ? { width: "100%" } : { flex: 1, minWidth: 0 }}><L color="#FFFFFF" size={wide ? 20 : 15}>امسح حساب الكابتن من شام كاش</L>{!below && code_}{!!account?.account_name && <L color="#FFFFFF" size={wide ? 20 : 15}>{`باسم ${account.account_name}`}</L>}</View>
+        <View style={stacked ? { width: "100%" } : evenShare()}><L color="#FFFFFF" size={wide ? 20 : 15}>امسح حساب الكابتن من شام كاش</L>{!below && code_}{!!account?.account_name && <L color="#FFFFFF" size={wide ? 20 : 15}>{`باسم ${account.account_name}`}</L>}</View>
         <View style={{ borderRadius: 20, borderBottomLeftRadius: 6, backgroundColor: "#FFFFFF", overflow: "hidden" }}><QrCode matrix={matrix} size={side} label="رمز حساب الكابتن في شام كاش" testID="customer-qr" /></View>
       </View>}
       {!!matrix && below && <View style={{ paddingTop: 8 }}>{code_}</View>}

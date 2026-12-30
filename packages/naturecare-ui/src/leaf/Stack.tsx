@@ -24,15 +24,16 @@ type Props = {
   kind: "fade" | "forward" | "back";
   /** The places from the right, as they stand in the bar. */
   order: readonly string[];
+  /** Two pages lie side by side: each one gives its place to the next where it stands, and nothing moves over the other. */ inPlace?: boolean;
   testID?: string;
 };
 /** The road from the one page to the other, from 0 to 1: where on it the motion began, and when. */
 type Road = { at: Animated.Value; start: number; began: number };
 type State = { now: Layer; leaving: Layer | null; move: Move; turn: number; road: Road };
 
-const MS = 360;
+const MS = 360, MELT = 150;
 const road = (start: number): Road => ({ at: new Animated.Value(start), start, began: Date.now() });
-const reached = ({ start, began }: Road) => start + (1 - start) * settled((Date.now() - began) / MS);
+const reached = ({ start, began }: Road, ms: number) => start + (1 - start) * settled((Date.now() - began) / ms);
 
 class Layers extends React.Component<Props & { still: boolean }, State> {
   state: State = { now: { id: this.props.id, node: this.props.children, frame: this.props.frame }, leaving: null, move: "over", turn: 0, road: road(1) };
@@ -42,32 +43,43 @@ class Layers extends React.Component<Props & { still: boolean }, State> {
     if (props.still) return { now, leaving: null };
     // Turned round on the way: the same road back, from the place where the pages are now. The value is there from the first frame.
     const back = state.leaving?.id === props.id;
-    return { now, leaving: state.now, turn: state.turn + 1, road: road(back ? Math.max(0, 1 - reached(state.road)) : 0),
+    return { now, leaving: state.now, turn: state.turn + 1, road: road(back ? Math.max(0, 1 - reached(state.road, props.inPlace ? MELT : MS)) : 0),
       move: moveOf(props.kind, { id: state.now.id, root: state.now.frame.root }, { id: props.id, root: props.frame.root }, props.order) };
   }
   gone = (turn: number) => this.setState((was) => (was.turn === turn && was.leaving ? { leaving: null } : null));
   render() {
-    return <Turn {...this.state} gone={this.gone} testID={this.props.testID} />;
+    return <Turn {...this.state} gone={this.gone} testID={this.props.testID} inPlace={!!this.props.inPlace} />;
   }
 }
 
-function Turn({ now, leaving, move, turn, road: { at }, gone, testID }: State & { gone: (turn: number) => void; testID?: string }) {
-  const { width } = useWindowDimensions(), c = useLeaf(), moving = !!leaving;
+function Turn({ now, leaving, move, turn, road: { at }, gone, testID, inPlace }: State & { gone: (turn: number) => void; testID?: string; inPlace: boolean }) {
+  const { width } = useWindowDimensions(), c = useLeaf(), moving = !!leaving, ms = inPlace ? MELT : MS;
   useLayoutEffect(() => {
     if (!moving) return;
     const land = () => gone(turn);
-    const stop = landRun(Animated.timing(at, { toValue: 1, duration: MS, easing: settled, useNativeDriver: native, isInteraction: false }), land, MS);
+    const stop = landRun(Animated.timing(at, { toValue: 1, duration: ms, easing: settled, useNativeDriver: native, isInteraction: false }), land, ms);
     const app = AppState.addEventListener("change", land);
     return () => { app.remove(); stop(); };
-  }, [moving, turn, at, gone]);
+  }, [moving, turn, at, gone, ms]);
   const layers = (leaving ? [now, leaving] : [now]).sort((a, b) => (a.id < b.id ? -1 : 1));
   return (
     <View style={{ flex: 1, overflow: "hidden" }}>
       {layers.map((layer) => {
         const leaves = layer !== now;
+        if (inPlace) return <Melting key={layer.id} layer={layer} leaves={leaves} at={at} testID={leaves ? undefined : testID} />;
         return <Sheet key={layer.id} layer={layer} leaves={leaves} move={moving ? move : null} at={at} width={width} shade={c.dark ? "#000000" : c.navy} testID={leaves ? undefined : testID} />;
       })}
     </View>
+  );
+}
+
+/** One of two pages side by side: the one that leaves melts away over the new one. */
+function Melting({ layer, leaves, at, testID }: { layer: Layer; leaves: boolean; at: Animated.Value; testID?: string }) {
+  const away = useMemo(() => at.interpolate({ inputRange: [0, 1], outputRange: [1, 0] }), [at]);
+  return (
+    <Animated.View testID={testID} pointerEvents={leaves ? "none" : "auto"} aria-hidden={leaves || undefined} importantForAccessibility={leaves ? "no-hide-descendants" : "auto"} accessibilityElementsHidden={leaves} style={[StyleSheet.absoluteFill, { zIndex: leaves ? 2 : 1, opacity: leaves ? away : 1 }]}>
+      <PageFrameProvider value={layer.frame}>{layer.node}</PageFrameProvider>
+    </Animated.View>
   );
 }
 

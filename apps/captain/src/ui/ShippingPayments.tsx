@@ -5,7 +5,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { AccessibilityInfo, View } from "react-native";
 import { randomUUID } from "expo-crypto";
-import { Bill, Chip, Facts, Field, Ground, L, LeafButton, LeafIcon, LeafPage, Note, PageScroll, PaperPage, Row, Section, useDew, useLeaf, useLetters, useRoom, type PageRefresh } from "@naturecare/ui";
+import { Bill, Chip, Facts, Field, Ground, L, LeafButton, LeafIcon, LeafPage, Note, PageScroll, PaperPage, Row, Section, useDew, useLeaf, useLetters, useRoom, type PageRefresh, evenShare } from "@naturecare/ui";
 import { AccessError, api, NetworkError } from "../services/api";
 import { money } from "../domain/model";
 import { damascusDay, shiftDay } from "../domain/operations34";
@@ -200,7 +200,7 @@ function Fee({ r, text, hidden, held, bad, onChange }: { r: CarrierOrder; text: 
   return (
     <View style={{ paddingHorizontal: 14, paddingBottom: 12 }}>
       <View style={[big ? null : row, { gap: 12 }]}>
-        <View style={{ flex: big ? undefined : 1, minWidth: 0 }}><L>رسوم الشركة</L><L size={13} color={c.muted}>{usual ? "فارغ يعني تعرفتها" : "لا تعرفة، فارغ يعني بلا رسوم"}</L></View>
+        <View style={big ? undefined : evenShare()}><L>رسوم الشركة</L><L size={13} color={c.muted}>{usual ? "فارغ يعني تعرفتها" : "لا تعرفة، فارغ يعني بلا رسوم"}</L></View>
         <View style={{ width: big ? "100%" : 132 }}><MoneyField testID={"carrier-record-fee-" + r.order_no} name={"رسوم الشركة عن الطلب " + r.order_no} value={text} onChangeText={onChange} editable={!held} maxLength={12} placeholder={usual != null && !hidden ? money(usual, "").trim() : undefined} /></View>
       </View>
       {!!bad && <L size={14} weight={700} color={c.red} accessibilityRole="alert" style={{ marginTop: 4 }}>{bad}</L>}

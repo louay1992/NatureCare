@@ -3,7 +3,7 @@
 // its line says so, and the settings' own bar counts it, saves it or drops it (PendingChanges).
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { AccessibilityInfo, Pressable, TextInput, View } from "react-native";
-import { Chip, Facts, Field, Ground, L, LeafButton, LeafIcon, Note, Row, Rows, Section, SkeletonBlock, SkeletonRegion, leaf, useGutter, useLeaf, useLetters, useUITheme, useRoom } from "@naturecare/ui";
+import { Chip, Facts, Field, Ground, L, LeafButton, LeafIcon, Note, Row, Rows, Section, SkeletonBlock, SkeletonRegion, leaf, useGutter, useLeaf, useLetters, useUITheme, useRoom, evenShare } from "@naturecare/ui";
 import { countAr } from "../domain/arabic";
 import { money } from "../domain/model";
 import type { Preferences } from "../domain/preferences";
@@ -189,7 +189,7 @@ function Wages({ areas }: { areas: Area[] }) {
         const name = placeOf(a, areas), pays = a.delivery_fee == null ? none : money(Number(a.delivery_fee) + Number(a.officer_fee ?? 0), "").trim(), mine = a.officer_fee == null || Number(a.officer_fee) === 0 ? none : money(Number(a.officer_fee), "").trim();
         return (
           <View key={a.area_id} testID={"shipping-area-terms-" + a.area_id} accessible accessibilityLabel={`${name}، يدفع الزبون ${pays}، منها لك ${mine}`} style={under ? undefined : [row, { gap: 12 }]}>
-            <L weight={700} style={under ? undefined : { flex: 1, minWidth: 0 }}>{name}</L>
+            <L weight={700} style={under ? undefined : evenShare()}>{name}</L>
             {under ? <Facts items={[{ label: "يدفع الزبون", value: pays, words: pays === none }, { label: "منها لك", value: mine, words: mine === none }]} /> : <>{cell(pays, true)}{cell(mine, true)}</>}
           </View>
         );
@@ -210,7 +210,7 @@ function DaysWindow({ place, company, area, value, defaults, issue, changed, ask
   const send = () => { if (save.busy) return; if (left) { setAsked(true); buzz("error"); AccessibilityInfo.announceForAccessibility?.(issue ?? left); return; } void save.run(onSave); };
   const line = (title: string, name: string, key: keyof Days, n: number) => (
     <View style={[stacked ? null : row, { gap: 12, paddingHorizontal: 14, paddingVertical: 9, justifyContent: "space-between" }]}>
-      <View style={{ flex: stacked ? undefined : 1, minWidth: 0 }}><L weight={700}>{title}</L><L size={14} color={c.muted}>{Number.isNaN(n) ? "من تسليم الشركة" : countAr(n, DAYS) + " من تسليم الشركة"}</L></View>
+      <View style={stacked ? undefined : evenShare()}><L weight={700}>{title}</L><L size={14} color={c.muted}>{Number.isNaN(n) ? "من تسليم الشركة" : countAr(n, DAYS) + " من تسليم الشركة"}</L></View>
       <DayStep testID={`${key === "p" ? "pickup" : "return"}-days-${area.area_id}`} label={name} value={value[key]} wrong={!!say && (Number.isNaN(n) || typed)} held={save.busy} onChange={(text) => change({ ...value, [key]: text })} />
     </View>
   );

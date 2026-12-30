@@ -14,7 +14,7 @@ import React, { useCallback, useContext, useEffect, useRef, useState } from "rea
 import { AccessibilityInfo, Animated, AppState, Keyboard, KeyboardAvoidingView, Linking, Modal, Platform, Pressable, StyleSheet, View, TextInput } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import * as Haptics from "expo-haptics";
-import { alpha, duration, ease, Field, isBig, L, landRun, leaf, LeafButton, LeafIcon, marksOnPaper, NatureCareUIProvider, useLeaf, useLetters, usePhoneBars, useUITheme } from "@naturecare/ui";
+import { alpha, duration, ease, Field, isBig, L, landRun, leaf, LeafButton, LeafIcon, marksOnPaper, NatureCareUIProvider, useLeaf, useLetters, usePhoneBars, useUITheme, evenShare } from "@naturecare/ui";
 import { settled } from "@naturecare/ui/src/leaf/spring";
 import { BarcodeCamera, cameraSupported, useCameraAccess, type CameraAccess, type CodeBox } from "./BarcodeCamera";
 import { UiContext, useMotion } from "./base";
@@ -359,7 +359,7 @@ function Camera({ title = "مسح باركود", hint, onCode, onClose }: Scanne
             {writes ? (
               <View>
                 <View style={{ flexDirection: big ? "column" : "row-reverse", gap: 8 }}>
-                  <Field ref={field} testID="barcode-input" name="رقم الباركود" placeholder="الرقم تحت الخطوط" autoFocus={typing} autoCapitalize="characters" autoCorrect={false} returnKeyType="search" value={typed} onChangeText={(text) => { setTyped(text.slice(0, 80)); if (typedError) setTypedError(""); }} onSubmitEditing={submitTyped} style={big ? undefined : { flex: 1, minWidth: 0 }} />
+                  <Field ref={field} testID="barcode-input" name="رقم الباركود" placeholder="الرقم تحت الخطوط" autoFocus={typing} autoCapitalize="characters" autoCorrect={false} returnKeyType="search" value={typed} onChangeText={(text) => { setTyped(text.slice(0, 80)); if (typedError) setTypedError(""); }} onSubmitEditing={submitTyped} style={big ? undefined : evenShare()} />
                   <LeafButton kind="gold" label="ابحث" name="بحث" busy={phase.kind === "looking"} soft={!typed.trim()} onPress={submitTyped} />
                 </View>
                 {!!typedError && <L accessibilityRole="alert" size={13} weight={700} color={c.red} style={{ marginTop: 4 }}>{typedError}</L>}

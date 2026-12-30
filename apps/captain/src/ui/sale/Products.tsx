@@ -1,7 +1,7 @@
 // A product he can sell: its picture, its price, what is left of it, and the plus that never moves. As a line, or as a picture among others.
 import React, { useRef } from "react";
 import { Image, Pressable, View } from "react-native";
-import { L, isBig, leaf, useLeaf, useLetters, useRoom } from "@naturecare/ui";
+import { L, isBig, leaf, useLeaf, useLetters, useRoom, evenShare } from "@naturecare/ui";
 import { leftWords, offerWords } from "../../domain/sales";
 import { privateQtyMax } from "../../domain/offers";
 import { money } from "../../domain/model";
@@ -69,7 +69,7 @@ export function ProductRow(props: ProductProps) {
             <L weight={600} color={gone ? c.muted : undefined} style={{ lineHeight: undefined }}>{p.name}</L>
           </View>
           <View pointerEvents="box-none" style={{ flexDirection: under ? "column" : "row-reverse", alignItems: under ? "stretch" : "center", gap: under ? 6 : 12, minHeight: 50 }}>
-            <View pointerEvents="none" style={under ? undefined : { flex: 1, minWidth: 0 }}>
+            <View pointerEvents="none" style={under ? undefined : evenShare()}>
               <L size={16} weight={gone ? 400 : 700} color={gone ? c.muted : undefined}>{money(p.admin_price, "")}</L>
               <Small p={p} words={words} left={left} gone={gone} opensBox={opensBox} named={!!eyebrow} />
             </View>

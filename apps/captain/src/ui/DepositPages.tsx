@@ -3,7 +3,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { AccessibilityInfo, Share, View, type ScrollView } from "react-native";
 import * as Clipboard from "expo-clipboard";
-import { CashTask, Chip, Field, Flow, Hands, L, LeafButton, LeafPage, MoneyLead, Note, OptionCard, Row, Rows, Section, isBig, useLeaf, useLetters } from "@naturecare/ui";
+import { CashTask, Chip, Field, Flow, Hands, L, LeafButton, LeafPage, MoneyLead, Note, OptionCard, Row, Rows, Section, isBig, useLeaf, useLetters, evenShare } from "@naturecare/ui";
 import {
   amountText, custodyChange, declineCheck, declineReasons, depositFieldNames, depositLook, depositReversed, depositWaiting, differenceWords, parseAmount, receiptShareText, receivedCheck,
   type DepositRefusal, type InvestDepositReceipt, type InvestDepositRow,
@@ -87,8 +87,8 @@ export function DepositPage({ task, custody, hidden, currency, prefs, readonly, 
           <View accessibilityRole="radiogroup" accessibilityLabel="كم عددت في يدك؟">
             <Section title="كم عددت في يدك؟" first tight />
             <View style={{ flexDirection: big ? "column" : "row-reverse", gap: 10 }}>
-              <View style={big ? undefined : { flex: 1 }}><OptionCard testID="invest-full" title="المبلغ كاملاً" note={m(task.amount)} on={amount !== null && !part} disabled={frozen} onPress={() => { setPart(false); setOwn(false); onAmount(full); onReason(""); }} /></View>
-              <View style={big ? undefined : { flex: 1 }}><OptionCard testID="invest-part" title="مبلغ آخر" note="اكتب ما عددته" on={part} disabled={frozen} onPress={() => { if (!part) { setPart(true); onAmount(""); } }} /></View>
+              <View style={big ? undefined : evenShare()}><OptionCard testID="invest-full" title="المبلغ كاملاً" note={m(task.amount)} on={amount !== null && !part} disabled={frozen} onPress={() => { setPart(false); setOwn(false); onAmount(full); onReason(""); }} /></View>
+              <View style={big ? undefined : evenShare()}><OptionCard testID="invest-part" title="مبلغ آخر" note="اكتب ما عددته" on={part} disabled={frozen} onPress={() => { if (!part) { setPart(true); onAmount(""); } }} /></View>
             </View>
             {asked && amount === null && <L accessibilityRole="alert" size={13} weight={700} color={c.red} style={{ marginTop: 6 }}>عدّ المبلغ ثم اختر ما عددته</L>}
             {part && (

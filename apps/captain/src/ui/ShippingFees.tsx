@@ -2,7 +2,7 @@
 // where it differs. The draft lives with the settings page, so a change he did not save waits for him.
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { AccessibilityInfo, View, type ScrollView } from "react-native";
-import { Ground, L, LeafButton, Note, PageScroll, PaperPage, RoundButton, Row, Rows, Section, useGutter, useLeaf, useLetters, useRoom } from "@naturecare/ui";
+import { Ground, L, LeafButton, Note, PageScroll, PaperPage, RoundButton, Row, Rows, Section, useGutter, useLeaf, useLetters, useRoom, evenShare } from "@naturecare/ui";
 import { MAX_BANDS, addRow, bandTitle, draftFromTiers, draftChanged, feeFor, parseAmount, removeRow, tierSummary, tiersFromDraft, type DraftRow, type FeeArea, type FeeSchedule, type FeeTier } from "../domain/shipping-fees";
 import { placeOf } from "../domain/shipping-settings";
 import { NetworkError } from "../services/api";
@@ -153,8 +153,8 @@ function Band({ n, title, row: r, endless, bounded, say, wrong, held, onChange, 
   // Two fields beside each other only where an amount in the hundreds of thousands stands whole in half the page.
   const big = (width - 2 * side - 40) / 2 - 35 < 24 * letters * 4.4;
   const cell = (label: string, field: "to" | "fee", placeholder: string, name: string) => (
-    <View style={big ? [row, { gap: 10 }] : { flex: 1, minWidth: 0 }}>
-      <L size={14} color={c.muted} style={big ? { flex: 1, minWidth: 0 } : { marginBottom: 4 }} accessible={false} importantForAccessibility="no">{label}</L>
+    <View style={big ? [row, { gap: 10 }] : evenShare()}>
+      <L size={14} color={c.muted} style={big ? evenShare() : { marginBottom: 4 }} accessible={false} importantForAccessibility="no">{label}</L>
       <MoneyField style={big ? { width: "62%" } : undefined} testID={`${testID}-${field}`} name={name} value={r[field]} wrong={wrong.includes(field)} editable={!held} placeholder={placeholder} onChangeText={(text) => onChange({ [field]: text })} onBlur={() => onLeave(field)} />
     </View>
   );

@@ -2,7 +2,7 @@
 // offers, the offer that waits for his answer, or the fast order that is his now, with the time that is left.
 import React, { useEffect, useEffectEvent, useState } from "react";
 import { View } from "react-native";
-import { Bill, BillTotal, Chip, L, LeafButton, LeafCard, LeafDial, LeafPage, LeadMoney, LeadTitle, LeadWho, LeafScreen, Mark, Note, Row, Rows, Section, Squeeze, Waiting, leaf, useDew, useLeaf, useLetters, useRoom, useThumbRow } from "@naturecare/ui";
+import { Bill, BillTotal, Chip, L, LeafButton, LeafCard, LeafDial, LeafPage, LeadMoney, LeadTitle, LeadWho, LeafScreen, Mark, Note, Row, Rows, Section, Squeeze, Waiting, leaf, useDew, useLeaf, useLetters, useRoom, useThumbRow, evenShare } from "@naturecare/ui";
 import { countAr, ORDERS, PIECES } from "../domain/arabic";
 import { canAnswer, deadlineOf, fastPay, leftOf, pressure, timer, type FastJob } from "../domain/fast";
 import { clock } from "../domain/operations34";
@@ -189,7 +189,7 @@ export function FastOffer({ fast, id, order, near, hidden, money, onOrder, onSay
         </View>
       </View>}
       foot={<View style={low ? { flexDirection: thumb, alignItems: "center", gap: 10 } : { gap: 4 }}>
-        <LeafButton testID="fast-accept" style={low ? { flex: 1 } : undefined} icon="flash" label="اقبل العرض" busy={fast.busy === "accept"} disabled={!!fast.busy || !left || fast.disabled} onPress={() => void fast.run("accept", { order: id, note: undefined }).then((ok) => { if (ok) { setSaid(true); onSay(`الطلب ${job.number} معك. انطلق به قبل ${clock(job.start)}`); } })} />
+        <LeafButton testID="fast-accept" style={low ? evenShare() : undefined} icon="flash" label="اقبل العرض" busy={fast.busy === "accept"} disabled={!!fast.busy || !left || fast.disabled} onPress={() => void fast.run("accept", { order: id, note: undefined }).then((ok) => { if (ok) { setSaid(true); onSay(`الطلب ${job.number} معك. انطلق به قبل ${clock(job.start)}`); } })} />
         <LeafButton testID="fast-decline" kind="text" label="أعتذر عنه" busy={fast.busy === "decline"} disabled={!!fast.busy || fast.disabled} onPress={() => void fast.run("decline", { order: id, note: undefined }).then((ok) => { if (ok) { onSay("اعتذرت عن العرض، وتبحث الإدارة عن كابتن آخر"); onClose(); } })} />
       </View>}>
       {fast.disabled && <Note icon="unavailable" tone="warn" title="بلا اتصال، فلا يصل قبولك الآن" style={{ marginBottom: 12 }}>المهلة تمضي عند الإدارة.</Note>}

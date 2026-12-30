@@ -19,6 +19,7 @@ import type { HapticHandler } from "./haptics";
 import { T, rtlRow, useType } from "./internal";
 import { Landing } from "./Landing";
 import { landTiming } from "./landTiming";
+import { evenShare } from "./leaf/frame";
 import { duration, native, pressTo } from "./motion";
 import { RingLeaf } from "./RingLeaf";
 import { useReduceMotion } from "./theme";
@@ -203,7 +204,7 @@ function Choice({ id, label, main, onPress, stacked }: RingCardAction & { stacke
   const press = () => { const at = down.current ?? performance.now(); down.current = null; if (at - came >= SETTLES) onPress(); };
   const [dip] = useState(() => new Core.Value(1));
   return (
-    <Core.View style={[{ transform: [{ scale: dip }] }, !stacked && { flex: main ? 1.25 : 1, minWidth: 0 }]}>
+    <Core.View style={[{ transform: [{ scale: dip }] }, !stacked && evenShare(main ? 1.25 : 1)]}>
       <Pressable accessibilityRole="button" testID={"ring-" + id} onPress={press} onPressIn={() => { down.current = performance.now(); pressTo(dip, 0.97, duration.press, reduced); }} onPressOut={() => pressTo(dip, 1, duration.feedback, reduced)}
         style={({ pressed }) => ({ minHeight: 52, paddingHorizontal: 10, borderRadius: 26, borderCurve: "continuous", alignItems: "center", justifyContent: "center",
           backgroundColor: main ? look.ivory : look.quiet, opacity: pressed && reduced ? 0.8 : 1 })}>

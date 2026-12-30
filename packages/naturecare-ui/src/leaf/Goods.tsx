@@ -96,7 +96,7 @@ export function GoodsRow({ block, image, title, bits = [], onPress, label, hint,
   const words = (
     <View style={{ flex: 1, minWidth: 0 }}>
       <L weight={600} numberOfLines={tight ? (big ? 3 : 2) : 4} style={tight ? { lineHeight: undefined } : undefined}>{unbroken(title)}</L>
-      {low ? <View style={[rtlRow, { alignItems: "center", flexWrap: "wrap", columnGap: 8, minHeight: 50 }]}><View style={{ flexGrow: 1, flexShrink: 1, flexBasis: need, minWidth: 0 }}><GoodsBits items={bits} /></View><View style={{ marginRight: "auto" }}>{end}</View></View> : <GoodsBits items={bits} />}
+      {low ? <View style={[rtlRow, { alignItems: "center", flexWrap: "wrap", columnGap: 8, minHeight: 50 }]}><View style={{ flexGrow: 1, flexShrink: 1, width: need, minWidth: 0 }}><GoodsBits items={bits} /></View><View style={{ marginRight: "auto" }}>{end}</View></View> : <GoodsBits items={bits} />}
       {children}
       {under && <View style={{ alignItems: "flex-end", marginTop: 6 }}>{end}</View>}
     </View>

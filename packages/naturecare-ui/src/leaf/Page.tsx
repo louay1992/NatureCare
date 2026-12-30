@@ -279,7 +279,7 @@ export function LeafPage({ lead, action, after, children, tone = "", ground, tes
   return (
     <GroundToneProvider value={tone}>
       <View testID={testID} style={{ flex: 1, paddingRight: frame.rail }}>
-        {ground && <LeafGround tone={tone} />}
+        {ground && <LeafGround tone={tone} across={frame.across} />}
         <OnLeafProvider value><PageHead {...head} /></OnLeafProvider>
         <View style={{ flex: 1, minHeight: 0, borderTopLeftRadius: PAPER, borderTopRightRadius: PAPER, overflow: "hidden" }}>
           {refresh ? <PullDown {...refresh} atTop={atTop} onLeaf>{body}</PullDown> : body}
@@ -312,7 +312,7 @@ export function LeafScreen({ children, foot, top, tone = "", ground = true, test
     <GroundToneProvider value={tone}>
       <OnLeafProvider value>
         <View testID={testID} style={{ flex: 1, paddingRight: frame.rail }}>
-          {ground && <LeafGround tone={tone} />}
+          {ground && <LeafGround tone={tone} across={frame.across} />}
           <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={{ flexGrow: 1, paddingTop: frame.top + 12, paddingHorizontal: 28, paddingBottom: 20, alignItems: "center" }}>
             {top}
             <View style={{ flexGrow: 1, width: "100%", maxWidth: 420, alignItems: "center", justifyContent: "center", gap: 4 }}>{children}</View>

@@ -20,7 +20,7 @@ export type StopGo = {
   /** The ordinary amount of a fast order whose time ended. */ settle: () => void; fill: () => void; takeOut: () => void; check: () => void;
 };
 export type Stop = {
-  order: Order; face: Face; onFace: (face: Face) => void; known: Known; gate: Gate; bagged: Bagged; bag: Bag; /** The other bag with nearly the same name. */ twin?: Order;
+  order: Order; face: Face; onFace: (face: Face) => void; /** On an open phone it stands beside the list without his having opened it: there is no way back from it. */ settled?: boolean; known: Known; gate: Gate; bagged: Bagged; bag: Bag; /** The other bag with nearly the same name. */ twin?: Order;
   names: (order: Order) => NameParts | string; area?: string; province?: string; money: (n: number) => string; now: number; readonly: boolean; /** Something else is being saved. */ busy: boolean;
   /** He keeps amounts to himself, and this one he has not asked to see. */ hide: boolean; onShow: (shown: boolean) => void; /** He asked to see it here. */ shown: boolean;
   hand: Hand; onHand: (patch: Partial<Hand>) => void; sending: "" | "busy" | "checking"; problem: string; done?: Done;

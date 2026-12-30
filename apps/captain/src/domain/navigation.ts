@@ -60,6 +60,10 @@ export function activeTab(screen: string, tabs: readonly TabId[]): TabId | undef
   return tabs.find((id) => id === place);
 }
 
+/** On an open phone two pages lie side by side, and the one beside the list is never empty: what he most likely opens from this place stands
+ *  there until he opens something himself. `null`: nothing in particular, the page says to choose. */
+export const mateOf = (place: string): "order" | "ledger" | "item" | null => (place === "home" || place === "orders" ? "order" : place === "account" ? "ledger" : place === "stock" ? "item" : null);
+
 /** Puts a tab in a slot; if it is already in another slot, the two swap so nothing repeats. «حسابي» cannot leave. */
 export function placeTab(tabs: TabId[], index: number, id: TabId): TabId[] {
   if (tabs[index] === "account" && id !== "account") return tabs;

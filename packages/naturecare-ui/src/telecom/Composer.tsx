@@ -139,7 +139,7 @@ export function Composer({
           justifyContent: "center",
           gap: 2,
           flexGrow: 1,
-          flexBasis: cramped ? "45%" : "25%",
+          width: cramped ? "45%" : "25%",
           minHeight: 56,
           paddingHorizontal: 6,
           paddingVertical: 10,

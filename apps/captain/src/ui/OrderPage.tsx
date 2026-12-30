@@ -45,7 +45,7 @@ export function OrderPage({ stop, closeRef }: { stop: Stop; closeRef: React.Muta
     {customer && live && <PageTool icon="sun" label={sun ? "عد إلى مظهرك المعتاد" : "وضوح أعلى تحت الشمس لهذا الطلب"} on={sun} onPress={stop.onSun} testID="order-sun" />}
     <PageTool icon="more" label={`إجراءات الطلب ${o.order_no}`} onPress={go.menu} testID="order-actions" />
   </>;
-  const head = { middle: faces, title: faces ? undefined : `الطلب ${o.order_no}`, tools, back: go.close, backLabel: "رجوع إلى القائمة" };
+  const head = { middle: faces, title: faces ? undefined : `الطلب ${o.order_no}`, tools, back: stop.settled ? null : go.close, backLabel: "رجوع إلى القائمة" };
   const foot = customer || (gate === "stop" && !known.unsure) ? <CustomerFoot onCash={() => open({ kind: "cash" })} /> : <OrderFoot />;
   return (
     <StopProvider value={stop}>

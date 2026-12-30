@@ -1,7 +1,7 @@
 // One product before he sells it: how many he holds, what the customer pays, its offer, and what is his in it.
 import React from "react";
 import { View } from "react-native";
-import { Facts, L, LeafButton, Note, PANEL, Row, Rows, freePerOrderLabel, freeRemainingHint, freeTerms, perOrderLabel, remainingHint, useLeaf, useLetters, useRoom } from "@naturecare/ui";
+import { Facts, L, LeafButton, Note, PANEL, Row, Rows, freePerOrderLabel, freeRemainingHint, freeTerms, perOrderLabel, remainingHint, useLeaf, useLetters, useRoom, evenShare } from "@naturecare/ui";
 import { money } from "../../domain/model";
 import { privateQtyMax, productOffer, saleFree, saleLine } from "../../domain/offers";
 import { cartTotals } from "../../domain/operations";
@@ -27,7 +27,7 @@ export function ProductWindow({ p, count, category, currency, withProfit, starre
       <View style={{ gap: 14 }}>
         <View style={{ flexDirection: under ? "column" : "row-reverse", alignItems: under ? "flex-end" : "center", gap: 16 }}>
           <Unit large image={pictureOf(p.image, p.name, category)} figure={left} note="متاح" tone={gone ? "gone" : undefined} />
-          <View style={under ? { width: "100%" } : { flex: 1, minWidth: 0 }}>
+          <View style={under ? { width: "100%" } : evenShare()}>
             <L size={14} color={c.muted}>للزبون</L>
             <L size={20} weight={700}>{money(price, currency)}</L>
             {!!words.was && <L size={13} color={c.muted}>بدل <L size={13} color={c.muted} style={{ textDecorationLine: "line-through" }}>{money(words.was + profit, "")}</L></L>}

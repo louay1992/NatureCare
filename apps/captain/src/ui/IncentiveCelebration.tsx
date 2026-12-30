@@ -10,7 +10,7 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { AccessibilityInfo, Animated, AppState, Easing, Platform, View } from "react-native";
 import * as Haptics from "expo-haptics";
-import { DayFlower, L, LeafButton, alpha, landRun, leaf, useLeaf, useLetters, useReduceMotion, useRoom } from "@naturecare/ui";
+import { DayFlower, L, LeafButton, alpha, landRun, leaf, useLeaf, useLetters, useReduceMotion, useRoom, evenShare } from "@naturecare/ui";
 import { api } from "../services/api";
 import { celebrationText, type IncentiveCelebration, type SavedMoment } from "../domain/incentives";
 
@@ -81,7 +81,7 @@ function MomentNote({ visible, calm, inset, onShown, onClose, onHidden, onOpen, 
           </View>
         </View>
         <View style={{ flexDirection: stacked ? "column" : "row-reverse", gap: 8 }}>
-          <LeafButton testID={openID} kind="second" size="small" icon="star" label="اعرض حوافزك" onPress={() => { onClose(); onOpen(); }} style={stacked ? undefined : { flex: 1 }} />
+          <LeafButton testID={openID} kind="second" size="small" icon="star" label="اعرض حوافزك" onPress={() => { onClose(); onOpen(); }} style={stacked ? undefined : evenShare()} />
           <LeafButton testID={closeID} kind="text" size="small" label="متابعة الجولة" onPress={onClose} />
         </View>
       </View>

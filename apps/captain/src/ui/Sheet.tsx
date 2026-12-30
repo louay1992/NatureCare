@@ -73,12 +73,13 @@ export function Sheet({ title, detail, ownFrame = false, children, onClose, clos
   footer?: React.ReactNode;
 }) {
   const { s, colors, side } = useTheme();
-  const motion = useMotion(), page = edge === "details" || edge === "leaf";
+  const moves = useMotion(), page = edge === "details" || edge === "leaf";
   usePhoneBars(undefined, page ? undefined : marksOnPaper(colors.dark));
   const closing = useRef(false), panel = useRef<React.ElementRef<typeof View>>(null);
-  const { height, width } = useWindowDimensions(), insets = useSafeAreaInsets();
+  // Beside the list on an open phone a page has its own part of the window, and so has every window it opens.
+  const outer = usePageFrame(), { height, width: all } = useWindowDimensions(), pane = outer.pane ? outer.width : undefined, width = pane ?? all, edges = useSafeAreaInsets(), insets = useMemo(() => (pane ? { ...edges, left: 0, right: 0 } : edges), [pane, edges]);
   /** 1 open, 0 away. */
-  const a = useAnimatedValue(motion ? 0 : 1);
+  const motion = moves && !(pane && page), a = useAnimatedValue(motion ? 0 : 1);
   const [tall, setTall] = useState(height);
   const [availableHeight, setAvailableHeight] = useState(height);
   // While the keyboard opens, is open or has just closed, the frame follows it at once (no 200ms ease behind it).
@@ -132,7 +133,7 @@ export function Sheet({ title, detail, ownFrame = false, children, onClose, clos
   const floats = !page && width >= 600, footTold = useFoot(floats ? 20 : 0);
   const panelWidth = Math.min(width - insets.left - insets.right, page ? width : 560);
   // What stands in a window that floats measures itself by the window, not by the page behind it.
-  const outer = usePageFrame(), inWindow = useMemo(() => ({ ...outer, rail: 0, width: panelWidth }), [outer, panelWidth]);
+  const inWindow = useMemo(() => ({ ...outer, rail: 0, width: panelWidth }), [outer, panelWidth]);
   const room = Math.min(availableHeight, height - keyboardInset);
   const panelHeight = Math.max(120, page ? room : room - insets.top - 28 - (floats ? 20 : 0));
   // A sheet taken away while it closes says nothing more: its parent may already show another.
@@ -226,8 +227,8 @@ export function Sheet({ title, detail, ownFrame = false, children, onClose, clos
     </View>
   );
   // A page that draws itself asks the frame for its way back and the phone's edges, as every page of the shell does.
-  const beside = useContext(BesidePage), rail = edge === "leaf" && beside ? RAIL_ROOM : 0;
-  const pageFrame = useMemo(() => ({ top: insets.top, bottom: insets.bottom, root: false, bar: false, rail, back: () => latestAsk.current(), backLabel: closeLabel === "إغلاق" ? "رجوع" : closeLabel }), [insets.top, insets.bottom, rail, closeLabel]);
+  const beside = useContext(BesidePage), rail = edge === "leaf" && beside && !pane ? RAIL_ROOM : 0;
+  const pageFrame = useMemo(() => ({ ...(outer.pane ? outer : { top: insets.top, bottom: insets.bottom, root: false, bar: false, rail }), back: () => latestAsk.current(), backLabel: closeLabel === "إغلاق" ? "رجوع" : closeLabel }), [outer, insets.top, insets.bottom, rail, closeLabel]);
   const body = edge === "leaf" ? <View style={{ height: panelHeight }}><PageFrameProvider value={pageFrame}>{children}</PageFrameProvider></View> : ownFrame ? <View style={{ height: panelHeight, paddingTop: page && ownFrame !== "page" ? insets.top : 0, paddingBottom: ownFrame === "page" ? 0 : insets.bottom }}>{children}</View> : (
     <>
       {head}
@@ -253,10 +254,12 @@ export function Sheet({ title, detail, ownFrame = false, children, onClose, clos
   );
   const seen = a.interpolate({ inputRange: [0, 1], outputRange: [0, 1], extrapolate: "clamp" });
   return (
-    <View style={StyleSheet.absoluteFill} pointerEvents="box-none" accessibilityViewIsModal onAccessibilityEscape={close}>
-      <Animated.View style={[StyleSheet.absoluteFill, { opacity: motion ? seen : 1 }]}>
-        <Pressable onPress={close} disabled={closeDisabled} accessibilityLabel="إغلاق النافذة" style={[StyleSheet.absoluteFill, { backgroundColor: colors.scrim }]} />
-      </Animated.View>
+    <View style={StyleSheet.absoluteFill} pointerEvents="box-none" accessibilityViewIsModal={!(pane && page)} onAccessibilityEscape={close}>
+      {!(pane && page) && (
+        <Animated.View style={[StyleSheet.absoluteFill, { opacity: motion ? seen : 1 }]}>
+          <Pressable onPress={close} disabled={closeDisabled} accessibilityLabel="إغلاق النافذة" style={[StyleSheet.absoluteFill, { backgroundColor: colors.scrim }]} />
+        </Animated.View>
+      )}
       <KeyboardAvoidingView
         behavior={Platform.OS === "ios" ? "padding" : "height"}
         onLayout={(event) => setAvailableHeight(event.nativeEvent.layout.height)}
