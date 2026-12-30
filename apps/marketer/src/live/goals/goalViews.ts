@@ -1,6 +1,7 @@
 import { formatMoney, formatQty, pointsCount } from "../../design/format.ts";
 import type { Goal, GoalVoucher } from "../programme.ts";
 import { goalClaimAction, maskMoney } from "../storefront/club.ts";
+import { goalDescription, giftAvailable, voucherAvailable } from "./companyRewards.ts";
 import { goalVoucher, voucherBadges, voucherStatus } from "../storefront/vouchers.ts";
 import { timeLeft, unitsCount, type Challenge } from "./challenge.ts";
 import { calendarDay, cardState, daysCount, goalFigures, goalTimeLine, instantDay, ordersCount, type PersonalGoal } from "./model.ts";
@@ -72,12 +73,14 @@ export function companyPreview(goal: Goal, voucher: GoalVoucher | undefined, now
   const left = Math.ceil((ends - now) / 86400000);
   const today = instantDay(new Date(now).toISOString());
   const endsOn = calendarDay(instantDay(goal.ends_at), today);
-  const terms = goalVoucher(goal);
+  const terms = voucher ?? goalVoucher(goal);
   const action = goalClaimAction(goal, now);
-  const state = voucher ? "قسيمة " + voucherBadges[voucherStatus(voucher, now)].label
+  const state = voucher && voucherAvailable(voucher, now) ? (voucher.received_at ? "قسيمتكِ محفوظة" : "جائزتكِ جاهزة")
+    : voucher ? "قسيمة " + voucherBadges[voucherStatus(voucher, now)].label
     : action === "track" ? "طُلِبت الجائزة"
     : goal.winner_available === false ? "اكتمل عدد الفائزات"
     : completed && goal.eligible === false ? "شرط المساهمة لم يتحقق"
+    : giftAvailable(goal, now) ? (goal.prize_received_at ? "هديتكِ محفوظة" : "جائزتكِ جاهزة")
     : completed ? "بلغتِ الهدف" : upcoming ? "يبدأ قريباً" : ended ? "انتهت الفترة" : "جارٍ الآن";
   const progressValue = known ? `${formatQty(goal.progress)} من ${formatQty(goal.target)}` : null;
   const progressDetail = progressValue && metric ? { value: progressValue, unit: metric.unit } : undefined;
@@ -101,7 +104,7 @@ export function companyPreview(goal: Goal, voucher: GoalVoucher | undefined, now
     period: upcoming ? `يبدأ ${calendarDay(instantDay(goal.starts_at!), today)}`
       : ended ? `انتهى ${endsOn}` : timeLeft(goal.ends_at, now) ? `${left <= 1 ? "آخر يوم" : `بقي ${daysCount(left)}`} · حتى ${endsOn}` : undefined,
     rule: ownSales && metric && goal.metric !== "team_orders" ? `تُحتسب مبيعاتكِ الشخصية فقط. ${metric.rule}` : metric?.rule,
-    reward: reward && maskMoney(reward, hidden),
+    reward: reward && goalDescription(reward, hidden),
   };
 }
 

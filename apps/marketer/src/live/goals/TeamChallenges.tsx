@@ -23,11 +23,11 @@ import { maskMoney } from "../storefront/club";
 import { rtlRow, Sheet } from "../storefront/controls";
 import { useCoversScene } from "../plus/ambience/screen";
 import { vault } from "../vault";
-import { joinChallenge, leaveChallenge } from "./api";
+import { joinChallenge, leaveChallenge, switchChallenge } from "./api";
 import {
   challengeAmount, challengeClock, challengeGoalLine, challengeViewer, countingNow, countsFromLine, damascusMoment, ESTIMATE_NOTE, marketerCards,
-  membersLine, MOVED_NOTE, myPart, outcomeLine, reachedLine, reachedStages, receiptLines, sponsorLine, termsLines,
-  type Challenge, type ChallengeViewer,
+  membersLine, MOVED_NOTE, joinedElsewhere, switchFrom, ANOTHER_CHALLENGE, myPart, outcomeLine, reachedLine, reachedStages, receiptLines, sponsorLine, termsLines,
+  type Challenge, type ChallengesPage, type ChallengeViewer,
 } from "./challenge";
 import { PrizeArt } from "./ChallengeArt";
 import {
@@ -37,6 +37,8 @@ import {
 import { GoalDeck } from "./GoalDeck";
 import { GoalGalleryWaiting } from "./GoalGalleryWaiting";
 import type { GoalBrowse } from "./GoalsHome";
+import { atChallengeTime } from "./challengeWindow";
+import { useChallengeClock } from "./useChallengeClock";
 import { canJoin, teamPreview } from "./teamPreview";
 import { useResource } from "./useResource";
 
@@ -55,15 +57,54 @@ export type TeamChallengesProps = {
 const paidSeen = new Set<string>();
 const paidKey = (owner: string, id: string) => `challenge.paid.${owner}.${id}`;
 
-export function TeamChallenges({ owner, hidden, now: phoneNow, refreshKey, quiet, browse }: TeamChallengesProps) {
+type JoinChoice = { id: string; previousId?: string };
+type Membership = { next: Challenge; previous?: Challenge; remove?: string };
+
+// Project both registration windows from the same clock, including on the final tap.
+// A local join only replaces one card. Other invitations must never remain directly actionable.
+function projectChallenges(page: ChallengesPage, now: number): ChallengesPage {
+  return { ...page, challenges: page.challenges.map((c) => {
+    const next = atChallengeTime(c, now);
+    return next.can_join && joinedElsewhere(page, next) ? { ...next, can_join: false } : next;
+  }) };
+}
+
+// A switch has one write and two receipts. A lost or incomplete reply is checked with a read only.
+// A challenge from her former team disappears from her projection once she is no longer a participant.
+async function confirmedSwitch(previousId: string, id: string, known: ChallengesPage, checkOnly: boolean): Promise<Membership | null> {
+  const priorTeam = known.challenges.find((c) => c.id === previousId)?.team_id;
+  const former = !!priorTeam && !!known.myTeamId && priorTeam !== known.myTeamId;
+  if (!checkOnly) {
+    try {
+      const { previous, next } = await switchChallenge(previousId, id);
+      if (previous.id === previousId && previous.joined === false && next.id === id && next.joined) {
+        if (former) return { next, remove: previousId };
+        if ("team_id" in previous && previous.team_id === known.myTeamId) return { previous, next };
+      }
+    } catch (e) {
+      if (!problemOf(e).connection) throw e;
+    }
+  }
+  const page = await loadChallengesPage().catch(() => null);
+  const previous = page?.challenges.find((c) => c.id === previousId);
+  const next = page?.challenges.find((c) => c.id === id);
+  if (page?.enabled && page.myTeamId === known.myTeamId && next) {
+    if (next.joined && former && !previous?.joined) return { next, remove: previousId };
+    if (next.joined && previous && !previous.joined) return { previous, next };
+    if (previous?.joined && !next.joined) return null;
+  }
+  throw Error("تعذّر التحقّق من التبديل.");
+}
+
+export function TeamChallenges({ owner, hidden, refreshKey, quiet, browse }: TeamChallengesProps) {
   const resource = useResource("challenges", owner, loadChallengesPage, refreshKey);
   const { data: page, accept, refresh } = resource;
-  const now = serverNow(phoneNow);
+  const now = useChallengeClock(page);
   const notify = useNotify();
   const sound = useSound();
   const palette = usePalette();
   const toast = useToast();
-  const [joinFor, setJoinFor] = useState<string | null>(null);
+  const [joinFor, setJoinFor] = useState<JoinChoice | null>(null);
   const [detailsFor, setDetailsFor] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<Problem | null>(null);
@@ -74,10 +115,10 @@ export function TeamChallenges({ owner, hidden, now: phoneNow, refreshKey, quiet
   useCoversScene(!!joinFor || !!detailsFor || !!scene);
   const running = useRef(false);
   const mounted = useRef(true);
-  const joined = useRef<Challenge | null>(null);
+  const joined = useRef<Membership | null>(null);
   const closeJoin = useRef<(() => void) | null>(null);
   const closeDetails = useRef<(() => void) | null>(null);
-  const joinAfterDetails = useRef<string | null>(null);
+  const joinAfterDetails = useRef<JoinChoice | null>(null);
   // The sheet to close once the write is no longer in flight (a busy sheet does not close under her finger).
   const closing = useRef<"join" | "details" | null>(null);
   useEffect(() => {
@@ -87,7 +128,10 @@ export function TeamChallenges({ owner, hidden, now: phoneNow, refreshKey, quiet
     (which === "join" ? closeJoin : closeDetails).current?.();
   }, [busy]);
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
-  const replace = useCallback((next: Challenge) => accept((current) => ({ ...current, challenges: current.challenges.map((c) => (c.id === next.id ? next : c)) })), [accept]);
+  const replace = useCallback((next: Challenge, previous?: Challenge, remove?: string) => accept((current) => ({
+    ...current,
+    challenges: current.challenges.filter((c) => c.id !== remove).map((c) => c.id === next.id ? next : previous && c.id === previous.id ? previous : c),
+  })), [accept]);
 
   // The payout scene (row 19): the page came from the server in this visit, her share is paid, nothing else owns the
   // screen, and this phone has not shown it before.
@@ -115,27 +159,46 @@ export function TeamChallenges({ owner, hidden, now: phoneNow, refreshKey, quiet
   const empty = <StatePanel icon={<Flag size={28} color={palette.brand} />} title="لا أهداف للفريق الآن"
     body="تظهر هنا الأهداف التعاونية عندما تنشرها مشرفتكِ." testID="team-goals-empty" />;
   if (!page?.enabled) return empty;
-  const cards = marketerCards(page, now);
+  const projected = projectChallenges(page, now);
+  const cards = marketerCards(projected, now);
   if (!cards.any) return empty;
-  const find = (id: string | null) => (id ? page.challenges.find((c) => c.id === id) : undefined);
-  const joinChallengeOpen = find(joinFor), detailsChallenge = find(detailsFor);
+  const find = (id?: string | null) => (id ? projected.challenges.find((c) => c.id === id) : undefined);
+  const joinChallengeOpen = find(joinFor?.id), detailsChallenge = find(detailsFor);
+  const previous = joinChallengeOpen && switchFrom(projected, joinChallengeOpen);
+  const detailsPrevious = detailsChallenge && switchFrom(projected, detailsChallenge);
+  const blocked = resource.loading || resource.stale || !!resource.error;
 
-  async function join(c: Challenge) {
-    if (running.current) return;
+  async function join(choice: JoinChoice) {
+    if (running.current || !page) return;
+    const { id, previousId } = choice;
+    const checkOnly = !!(previousId && problem?.connection);
+    const fresh = projectChallenges(page, serverNow());
+    const target = fresh.challenges.find((c) => c.id === id);
+    if (!checkOnly && (!target || (previousId ? blocked || switchFrom(fresh, target)?.id !== previousId : !canJoin(target)))) {
+      setProblem({ message: previousId ? "لم يعد التبديل متاحاً. راجعي حالة التحدّيين." : "أُغلق الانضمام إلى هذا التحدّي.", connection: false });
+      refresh();
+      return;
+    }
     running.current = true;
     setBusy(true);
     setProblem(null);
     try {
-      const next = await joinChallenge(c.id);
+      const confirmed = previousId ? await confirmedSwitch(previousId, id, page, checkOnly) : { next: await joinChallenge(id) };
       if (!mounted.current) return;
-      // The sheet leaves first; her chip enters the row once it is out of the way (the row is behind it until then).
-      joined.current = next;
+      if (!confirmed) {
+        setProblem({ message: "ما زلتِ مشاركة في التحدّي الحالي. لم يتأكّد التبديل.", connection: false });
+        notify(false);
+        refresh();
+        return;
+      }
+      // The sheet leaves first. Both cards change together, then her chip enters the row.
+      joined.current = confirmed;
       notify(true);
       closing.current = "join";
     } catch (e) {
       if (!mounted.current) return;
       const p = problemOf(e);
-      setProblem(p);
+      setProblem(previousId && p.connection ? { connection: true, message: "لم يصل تأكيد التبديل. تحقّقي من حالة مشاركتكِ قبل أي محاولة جديدة." } : p);
       notify(false);
       // A refusal (joining closed meanwhile): the card behind is read again.
       if (!p.connection) refresh();
@@ -145,14 +208,21 @@ export function TeamChallenges({ owner, hidden, now: phoneNow, refreshKey, quiet
     }
   }
   function joinClosed() {
-    const next = joined.current;
+    const confirmed = joined.current;
     joined.current = null;
     setJoinFor(null);
     setProblem(null);
-    if (next) { replace(next); if (next.joined) setEntered(next.id); }
+    if (confirmed) {
+      const { next, previous, remove } = confirmed;
+      replace(next, previous, remove);
+      browse.onFocus(next.id);
+      if (next.joined) setEntered(next.id);
+      if (previous || remove) toast.show({ title: "تمّ تبديل التحدّي", message: maskMoney(`أنتِ الآن مع «${next.title}».`, hidden), meaning: "done" });
+    } else if (joinFor?.previousId && problem?.connection) refresh();
   }
   async function leave(c: Challenge) {
     if (running.current) return;
+    if (!atChallengeTime(c, serverNow()).can_leave) {refresh();return}
     running.current = true;
     setBusy(true);
     setProblem(null);
@@ -160,6 +230,7 @@ export function TeamChallenges({ owner, hidden, now: phoneNow, refreshKey, quiet
       const next = await leaveChallenge(c.id);
       if (!mounted.current) return;
       replace(next);
+      if (projected.challenges.some(x => x.id !== c.id && x.state === "open")) refresh();
       closing.current = "details";
       toast.show({ title: "انسحبتِ من التحدّي", message: "يمكنكِ العودة ما دام الانضمام مفتوحاً.", meaning: "info" });
     } catch (e) {
@@ -175,7 +246,7 @@ export function TeamChallenges({ owner, hidden, now: phoneNow, refreshKey, quiet
   }
 
   const openDetails = (id: string) => { setProblem(null); setDetailsFor(id); };
-  const openJoin = (id: string) => { setProblem(null); setJoinFor(id); };
+  const openJoin = (choice: JoinChoice) => { setProblem(null); setJoinFor(choice); };
   const active = cards.live.find((c) => c.id === browse.focus) ?? cards.live[0];
   const paidPart = scene ? myPart(scene.challenge) : null;
   return (
@@ -184,11 +255,17 @@ export function TeamChallenges({ owner, hidden, now: phoneNow, refreshKey, quiet
         <Banner tone="warning" message={`${resource.error} تُعرض آخر نسخة وصلت في هذه الجلسة، وقد لا تكون محدّثة.`}
           action={{ title: "إعادة تحميل التحديات", onPress: refresh }} />
       )}
-      <GoalDeck items={cards.live.map((c) => teamPreview(page, c, now, hidden))} {...browse} onOpen={openDetails} testID="team-goals-gallery" dialogOpen={!!detailsChallenge || !!joinChallengeOpen} openLabel="تفاصيل التحدّي"
-          action={(item) => {
-            const c = find(item.id);
-            return c && canJoin(c) ? <Button title="أنا مع الفريق" onPress={() => openJoin(c.id)} /> : undefined;
-          }} />
+      <GoalDeck items={cards.live.map((c) => {
+        const from = switchFrom(projected, c);
+        return {
+          ...teamPreview(projected, c, now, hidden),
+          claim: from || canJoin(c) ? {
+            team: true, switching: !!from, label: from ? "تبديل التحدّي" : "أنا مع الفريق",
+            disabled: busy || (!!from && blocked), done: false,
+            onPress: () => openJoin({ id: c.id, previousId: from?.id }),
+          } : undefined,
+        };
+      })} {...browse} onOpen={openDetails} testID="team-goals-gallery" dialogOpen={!!detailsChallenge || !!joinChallengeOpen} openLabel="تفاصيل التحدّي" />
       {active && (active.phase === "joining" || active.phase === "waiting") && <Card>
           <Txt kind="small" tone="soft">{sponsorLine(active, challengeViewer(page, active))}</Txt>
           <Members c={active} entering={entered === active.id} onEntered={() => setEntered(null)} />
@@ -196,13 +273,15 @@ export function TeamChallenges({ owner, hidden, now: phoneNow, refreshKey, quiet
         </Card>}
       {cards.result && <ResultCard c={cards.result} hidden={hidden} />}
       {cards.past.length > 0 && <PastList items={cards.past} hidden={hidden} />}
-      {joinChallengeOpen && (
-        <JoinSheet c={joinChallengeOpen} now={now} hidden={hidden} busy={busy} problem={problem} closeRef={closeJoin}
-          onConfirm={() => void join(joinChallengeOpen)} onClose={joinClosed} />
+      {joinFor && joinChallengeOpen && (
+        <JoinSheet elsewhere={joinedElsewhere(projected, joinChallengeOpen)} switching={!!joinFor.previousId}
+          previous={previous && previous.id === joinFor.previousId && !blocked ? previous : undefined}
+          c={joinChallengeOpen} now={now} hidden={hidden} busy={busy} problem={problem} closeRef={closeJoin}
+          onConfirm={() => void join(joinFor)} onClose={joinClosed} />
       )}
       {detailsChallenge && (
-        <DetailsSheet c={detailsChallenge} viewer={challengeViewer(page, detailsChallenge)} now={now} hidden={hidden} busy={busy} problem={problem} closeRef={closeDetails}
-          onJoin={() => { joinAfterDetails.current = detailsChallenge.id; closeDetails.current?.(); }}
+        <DetailsSheet previous={detailsPrevious} switchDisabled={blocked} elsewhere={joinedElsewhere(projected, detailsChallenge)} c={detailsChallenge} viewer={challengeViewer(page, detailsChallenge)} now={now} hidden={hidden} busy={busy} problem={problem} closeRef={closeDetails}
+          onJoin={() => { joinAfterDetails.current = { id: detailsChallenge.id, previousId: detailsPrevious?.id }; closeDetails.current?.(); }}
           onLeave={() => void leave(detailsChallenge)} onClose={() => {
             const joining = joinAfterDetails.current;
             joinAfterDetails.current = null;
@@ -292,7 +371,7 @@ function PastList({ items, hidden }: { items: Challenge[]; hidden: boolean }) {
           const receipt = receiptLines(c);
           return (
             <View key={c.id} style={s.pastRow}>
-              <Txt kind="small" style={s.bold}>{c.title}</Txt>
+              <Txt kind="small" style={s.bold}>{maskMoney(c.title, hidden)}</Txt>
               <Txt kind="caption" tone="soft">{[maskMoney(challengeGoalLine(c), hidden), c.closed_at ? damascusMoment(c.closed_at) : ""].filter(Boolean).join(" · ")}</Txt>
               <Txt kind="caption" tone="soft">{outcomeLine(c)}</Txt>
               {receipt?.amount && <Txt kind="caption" tone={receipt.paid ? "success" : "soft"} style={s.bold}>{maskMoney(`حصتكِ ${receipt.amount}`, hidden)} · {receipt.note}</Txt>}
@@ -306,35 +385,50 @@ function PastList({ items, hidden }: { items: Challenge[]; hidden: boolean }) {
 
 /** Before she joins: the goal, the three moments, from when her orders count, who is eligible and how the prize is
  * shared. Confirming asks the server; the sheet stays until it answers. */
-function JoinSheet({ c, now, hidden, busy, problem, closeRef, onConfirm, onClose }: {
+function JoinSheet({ c, elsewhere, switching, previous, now, hidden, busy, problem, closeRef, onConfirm, onClose }: {
+  elsewhere: boolean; switching: boolean; previous?: Challenge;
   c: Challenge; now: number; hidden: boolean; busy: boolean; problem: Problem | null; closeRef: React.MutableRefObject<(() => void) | null>;
   onConfirm: () => void; onClose: () => void;
 }) {
+  const s = useStyles();
   const refused = !!problem && !problem.connection;
+  const checkOnly = switching && problem?.connection;
+  const allowed = switching ? !!previous : canJoin(c);
   const footer = (
     <>
       {problem && (
         <Banner tone={refused ? "danger" : "warning"} animate={false}
-          message={refused ? problem.message : `${problem.message} لم يُسجَّل انضمامكِ بعد، وإعادة المحاولة لا تسجّلكِ مرتين.`} />
+          message={refused || switching ? maskMoney(problem.message, hidden) : `${problem.message} لم يصل تأكيد انضمامكِ بعد، وإعادة المحاولة لا تسجّلكِ مرتين.`} />
       )}
-      {refused || !c.can_join
-        ? <Button title="حسناً" variant="secondary" onPress={() => closeRef.current?.()} />
-        : <>
+      {!problem && !allowed && <Banner tone="warning" message={elsewhere ? ANOTHER_CHALLENGE : switching ? "لم يعد التبديل متاحاً." : "أُغلق الانضمام إلى هذا التحدّي."} />}
+      {refused || (!allowed && !checkOnly)
+        ? <Button title="حسناً" variant="secondary" disabled={busy} onPress={() => closeRef.current?.()} />
+        : switching ? <>
+          <Button testID="team-switch-confirm" title={checkOnly ? "التحقّق من التبديل" : "تأكيد التبديل"} icon={ArrowLeftRight}
+            loading={busy} disabled={busy} onPress={onConfirm} />
+          <Button testID="team-switch-cancel" title={checkOnly ? "إغلاق" : "إلغاء التبديل"} variant="ghost" small disabled={busy} onPress={() => closeRef.current?.()} />
+        </> : <>
           <Button title={problem ? "إعادة محاولة الانضمام" : "تأكيد الانضمام"} loading={busy} onPress={onConfirm} />
           <Button title="ليس الآن" variant="ghost" small disabled={busy} onPress={() => closeRef.current?.()} />
         </>}
     </>
   );
   return (
-    <Sheet title="انضمامكِ إلى التحدّي" busy={busy} onClose={onClose} closeRef={closeRef} footer={footer}>
+    <Sheet title={switching ? "تبديل التحدّي" : "انضمامكِ إلى التحدّي"} busy={busy} onClose={onClose} closeRef={closeRef} footer={footer}>
+      {previous && !refused && !checkOnly && <View style={s.panel} testID="team-switch-terms">
+        <IconLine icon={ArrowLeftRight} strong text={maskMoney(`تحدّيكِ الحالي «${previous.title}»`, hidden)} />
+        <Txt kind="small">عند تأكيد التبديل تنتهي مشاركتكِ في التحدّي الحالي. تُحذف مساهمتكِ من مجموعه ولا تنتقل إلى التحدّي الجديد.</Txt>
+        <Txt kind="small" tone="soft">يبدأ احتساب طلباتكِ الجديدة من لحظة التبديل أو من بداية التحدّي الجديد، أيهما أحدث.</Txt>
+      </View>}
       <View style={{ gap: space.xs }}>
-        <Txt kind="heading">{c.title}</Txt>
+        {switching && <Txt kind="caption" tone="brand">التحدّي الجديد</Txt>}
+        <Txt kind="heading">{maskMoney(c.title, hidden)}</Txt>
         <GoalRow c={c} hidden={hidden} />
       </View>
       <PrizeBlock c={c} hidden={hidden} />
       <SheetHeading>ثلاثة مواعيد</SheetHeading>
       <Moments c={c} now={now} />
-      <IconLine icon={Flag} strong text={countsFromLine(c, now)} />
+      {!switching && canJoin(c) && <IconLine icon={Flag} strong text={countsFromLine(c, now)} />}
       <SheetHeading>الأهلية وتوزيع الجائزة</SheetHeading>
       <TermsList lines={termsLines(c)} />
     </Sheet>
@@ -343,8 +437,8 @@ function JoinSheet({ c, now, hidden, busy, problem, closeRef, onConfirm, onClose
 
 /** The same summary once she follows the challenge: the moments, who joined (names only) and the terms; while joining
  * is still open, a quiet way out. */
-function DetailsSheet({ c, viewer, now, hidden, busy, problem, closeRef, onJoin, onLeave, onClose }: {
-  c: Challenge; viewer: ChallengeViewer; now: number; hidden: boolean; busy: boolean; problem: Problem | null; closeRef: React.MutableRefObject<(() => void) | null>;
+function DetailsSheet({ c, elsewhere, previous, switchDisabled, viewer, now, hidden, busy, problem, closeRef, onJoin, onLeave, onClose }: {
+  elsewhere: boolean; previous?: Challenge; switchDisabled: boolean; c: Challenge; viewer: ChallengeViewer; now: number; hidden: boolean; busy: boolean; problem: Problem | null; closeRef: React.MutableRefObject<(() => void) | null>;
   onJoin: () => void; onLeave: () => void; onClose: () => void;
 }) {
   const s = useStyles();
@@ -364,14 +458,18 @@ function DetailsSheet({ c, viewer, now, hidden, busy, problem, closeRef, onJoin,
         </>
         : <Button title="الانسحاب" variant="ghost" small onPress={() => setLeaving(true)} hint="يسألكِ قبل رفع اسمكِ من قائمة المشاركات" />}
     </>
-  ) : canJoin(c) ? <Button title="أنا مع الفريق" onPress={onJoin} /> : undefined;
+  ) : previous ? <Button testID="team-switch-details" title="تبديل التحدّي" icon={ArrowLeftRight} disabled={busy || switchDisabled} onPress={onJoin} />
+    : canJoin(c) ? <Button title="أنا مع الفريق" onPress={onJoin} /> : undefined;
   return (
     <Sheet title="تفاصيل التحدّي" busy={busy} onClose={onClose} closeRef={closeRef} footer={footer}>
       <View style={{ gap: space.xs }}>
-        <Txt kind="heading">{c.title}</Txt>
+        <Txt kind="heading">{maskMoney(c.title, hidden)}</Txt>
         <GoalRow c={c} hidden={hidden} />
       </View>
       <Txt kind="small" tone="soft">{sponsorLine(c, viewer)}</Txt>
+      {previous ? <IconLine icon={ArrowLeftRight} strong
+        text={maskMoney(`تشاركين في «${previous.title}». يمكنكِ الانسحاب منه والانضمام لهذا التحدّي بعد مراجعة الشروط والتأكيد.`, hidden)} />
+        : elsewhere && <IconLine icon={Hourglass} tone="soft" text={ANOTHER_CHALLENGE} />}
       {viewer === "former_team" && <IconLine icon={ArrowLeftRight} tone="soft" text={MOVED_NOTE} />}
       <PrizeBlock c={c} hidden={hidden} />
       {c.target > 0 && <TeamTrack c={c} hidden={hidden} />}

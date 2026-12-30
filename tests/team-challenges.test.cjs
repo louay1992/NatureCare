@@ -119,12 +119,15 @@ test('Team challenges',async t=>{
    assert.ok(statement.entries.some(e=>e.kind==='challenge_hold'&&Number(e.amount)===-500000));
    assert.equal(Number((await call('Mira','select earnings_my_statement()')).challenge_held),0);
    await assert.rejects(saveDraft('sup',id(900),{...units,prize:1}),/لا تتغير/,'announced terms are final');
-   await saveDraft('sup',id(902),{title:'عشرون طلباً',metric:'orders',target:20,prize:1000,join_closes_at:at(60),starts_at:at(60),ends_at:at(60*24*5)});
-   await assert.rejects(publish('sup',id(902)),/تحدٍّ معلن/,'one announced challenge per team');
    const seen=await found('Mira',id(900));
    assert.deepEqual([seen.state,seen.mine,seen.sponsor,'hold' in seen,'stock' in seen,'stock' in seen.terms],['open',false,'هدى المشرفة',false,false,false]);
    assert.equal(await found('Zeina',id(900)),undefined,'another team does not see it');
    assert.equal(await count("select count(*) n from naturecare_private.marketer_notices where kind='system' and title like 'تحدٍّ جديد%'"),4,'each marketer of the team is told');
+   await saveDraft('sup',id(902),byOrders('عشرون طلباً',20,1000));
+   const second=await call('sup','select team_challenge_check($1)',[id(902)]);
+   assert.equal(second.can_publish,true,'the other challenge does not reserve the whole team');
+   assert.deepEqual(second.eligibility,{eligible:4,blocked:[]});
+   assert.equal(await c.balance('sup'),100000,'the draft holds no second prize');
    await call('admin',"select earnings_save_settings('{\"enabled\":true,\"min\":5}'::jsonb)");
    await assert.rejects(call('sup','select earnings_request_withdrawal($1,200000)',[id(420)]),/أكبر من الرصيد/,'held money cannot be withdrawn');
   });
@@ -414,7 +417,10 @@ test('Team challenges',async t=>{
    await settings({challenge_funding_enabled:true});
    await reward(id(830),'sup',500);
    // A marketer who was also made her team's supervisor cannot be a participant of the prize she pays.
+   await c.marketer('Sana',id(39),id(139),'Sana','0900000319',c.teams.B,'supB');
    await raw('update sales_teams set supervisor_auth_id=$1 where id=$2',[c.who('Zeina').uid,c.teams.B]);
+   assert.deepEqual(await call('Zeina','select team_challenge_eligibility($1)',[c.teams.B]),{eligible:1,blocked:[]},
+    'the sponsor herself is not an eligible participant');
    await reward(id(831),'Zeina',300);
    await saveDraft('Zeina',id(920),{...byOrders('تحدّي زينة',1,200),team_id:c.teams.B});
    await call('Zeina','select team_challenge_publish($1)',[id(920)]);

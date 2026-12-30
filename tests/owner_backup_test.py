@@ -77,6 +77,7 @@ class OperationsTest(unittest.TestCase):
         self.assertIn('reward_delivery_payments', op.POINT_LEDGER_TABLES)
         self.assertIn('marketer_reward_claims', op.POINT_LEDGER_TABLES)
         self.assertIn('marketer_reward_fulfilment', op.POINT_LEDGER_TABLES)
+        self.assertIn('goal_prize_receipts', op.POINT_LEDGER_TABLES)
 
     @unittest.skipIf(os.environ.get('OWNER_TEST_SKIP_SOCKET')=='true','Local executor does not support Unix sockets; GitHub runs this test')
     def test_private_staging_is_isolated(self):

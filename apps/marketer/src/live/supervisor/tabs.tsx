@@ -554,6 +554,9 @@ export function TeamTab({ choosing, cancelChoice, team, filter, setFilter, perio
   };
   return (
     <FlatList data={rows} keyExtractor={(m) => m.id} onEndReached={loadMore} onEndReachedThreshold={0.4}
+      // Android detaches rows outside the screen by default. In run 52827222923 rows in view vanished with no scroll and
+      // the list stayed blank for 38 seconds, so they stay attached, as in the captain's order list.
+      removeClippedSubviews={false}
       keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag"
       contentContainerStyle={{ padding: space.lg, paddingTop: space.sm, gap: space.md, paddingBottom: space.xxl * 2 }}
       ListHeaderComponent={header}

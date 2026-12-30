@@ -52,6 +52,7 @@ export type RewardsTabProps = {
   summary?: React.ReactNode;
   /** The current action from the programme, when there is one. */
   nearest?: React.ReactNode;
+  goalGifts?: React.ReactNode;
   /** «مستواي»: the level card, the garden and the challenges. */
   level?: React.ReactNode;
   levelName?: string | null;
@@ -132,6 +133,7 @@ export function RewardsTab(p: RewardsTabProps) {
         title="ما في خطوة مقترحة حالياً" body="تصفّحي المتجر لتشوفي المكافآت المتاحة."
         action={<Button title="عرض المتجر" small variant="secondary" onPress={() => p.onSection("store")} />} />)}
       {section === "level" && p.level}
+      {(section === "vouchers" || section === "claims") && p.goalGifts}
       {section === "vouchers" && <><RewardVoucherEntry key={p.owner} list hidden={p.hidden} disabled={p.busy} onClaimed={p.onWheelAward} /><VouchersSection {...p} /></>}
       {section === "claims" && <ClaimsSection {...p} />}
       {section === "history" && <HistorySection {...p} />}
@@ -304,8 +306,9 @@ function StoreSection(p: RewardsTabProps) {
   );
 }
 
-function VouchersSection({ data, now, hidden, busy, fresh, arrived, onUseVoucher, onArrived }: RewardsTabProps) {
+function VouchersSection({ data, now, hidden, busy, fresh, arrived, onUseVoucher, onArrived, goalGifts }: RewardsTabProps) {
   const c = usePalette();
+  if (goalGifts && !data.vouchers?.length) return null;
   if (data.voucher_schema !== 1) {
     return <StatePanel tone="gold" icon={<TicketPercent size={28} color={c.goldInk} strokeWidth={1.6} />} title="قسائمكِ تظهر هنا"
       body="حين تفعّل الإدارة القسائم، تصلكِ هنا قسائم الأهداف وقسائم الإدارة بصلاحيتها وشروطها." />;
@@ -315,8 +318,9 @@ function VouchersSection({ data, now, hidden, busy, fresh, arrived, onUseVoucher
 }
 
 /** «استبدالاتي»: each request with its real stage on a four-step track, opening its journey. */
-function ClaimsSection({ data, onClaim, onSection, hidden }: RewardsTabProps) {
+function ClaimsSection({ data, onClaim, onSection, hidden, goalGifts }: RewardsTabProps) {
   const c = usePalette();
+  if (!data.claims.length && goalGifts) return null;
   if (!data.claims.length) {
     return <StatePanel tone="gold" icon={<Gift size={28} color={c.goldInk} strokeWidth={1.6} />} title="أول مكافأة بانتظاركِ"
       body="بعد الاستبدال تظهر هنا مراحل تجهيز الجائزة وتسليمها."
