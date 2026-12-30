@@ -36,7 +36,7 @@ test('a person who may open one of the gathered sections sees that one, by its o
  }
  // Two of four: the entry again, its first open section, and no tab of what is not allowed.
  assert.deepEqual(entries(['rounds','versions'],'versions'),[{href:'versions',name:'متابعة الكباتن',routes:['rounds','versions'],current:true}]);
- assert.deepEqual(sectionTabs(only(['orders','rounds','versions']),'rounds'),[['rounds','إقفال الجولات'],['versions','إصدارات التطبيق']]);
+ assert.deepEqual(sectionTabs(only(['orders','rounds','versions']),'rounds'),[['rounds','كشوف الجولات'],['versions','إصدارات التطبيق']]);
  // Sections of one entry that stood in two groups leave no empty group behind.
  assert.equal((navigation(only(['transfers','peer-cash']),'transfers',0,()=>'').match(/data-nc-group>/g)||[]).length,1);
 });

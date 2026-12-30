@@ -5,16 +5,15 @@ import {money as M,counted,ago} from './console-model.js';
 import {attentionRow} from './console-views.js';
 import {arabicError,missingFunction} from './console-errors.js';
 import {waitingDecisions,waitingRequests} from './console-pass.js';
-import {followed,roundsOfDay,sentToday,workDay} from './console-evening.js';
 
-// ---- Follow-ups, decisions and rounds ----
-// Rows only, inside the page's one action list, the most urgent first.
+// ---- Follow-ups and decisions ----
+// Rows only, inside the page's one action list, the most urgent first. A captain closes his round by himself, so no round waits
+// here (owner's decision, 29 December 2026).
 export function opsHomeItems(summary){
  if(!summary)return [];
  return [
   summary.overdue>0&&{tone:'red',icon:'calendar-blank',title:counted(summary.overdue,'طلب','مؤجل')+' بدأت فترة توصيله',text:'لم يُسلَّم بعد ولم يُعَد تأجيله.',meta:'المسؤول: التشغيل'+(summary.overdueSince?' · الأقدم '+ago(summary.overdueSince):''),label:'عرض المتأخرة',action:'ops-open',value:'followups:overdue'},
-  summary.decisions>0&&{tone:'amber',icon:'note-pencil',title:counted(summary.decisions,'طلب','',{of:'قرار'})+' من الكباتن بانتظار الرد',text:'يحتاج الكابتن رأي الإدارة لإكمال طلب قيد التوصيل.',meta:'المسؤول: التشغيل',label:'فتح طلبات القرار',action:'ops-open',value:'decisions:open'},
-  summary.rounds>0&&{tone:'blue',icon:'check-circle',title:counted(summary.rounds,'جولة','مقفل')+' بانتظار المراجعة',text:'المراجعة تسجيل فقط؛ النقد والطرود لهما مساراتهما.',meta:'المسؤول: التشغيل',label:'مراجعة الجولات',action:'ops-open',value:'rounds:submitted'}
+  summary.decisions>0&&{tone:'amber',icon:'note-pencil',title:counted(summary.decisions,'طلب','',{of:'قرار'})+' من الكباتن بانتظار الرد',text:'يحتاج الكابتن رأي الإدارة لإكمال طلب قيد التوصيل.',meta:'المسؤول: التشغيل',label:'فتح طلبات القرار',action:'ops-open',value:'decisions:open'}
  ].filter(Boolean);
 }
 export function opsHomePanel(summary){return opsHomeItems(summary).map(attentionRow).join('');}
@@ -24,9 +23,9 @@ export const callable=f=>f?.customer_phone!==undefined;
 export function captainSummary(ctx){
  const {state,backend}=ctx;let summaryRead=0;
  const learn=result=>{if(result?.rows?.length)state.captainOps.results=callable(result.rows[0]);};
- // The counts alone. Who sent a round today and still waits for his review comes with them (console-evening.js).
+ // The counts alone.
  async function readSummary(){
-  const key=workDay(),[d,r,f]=await Promise.allSettled([backend.decisions('open',0),backend.rounds(null,'submitted',0),backend.followups('overdue',0)]);
+  const [d,f]=await Promise.allSettled([backend.decisions('open',0),backend.followups('overdue',0)]);
   const count=(x,pick)=>x.status==='fulfilled'&&x.value&&!Array.isArray(x.value)?Number(pick(x.value))||0:0;
   // A failed read is reported once at the top of the home page (error), never shown as zero; a server without the
   // feature is not a failure.
@@ -34,11 +33,9 @@ export function captainSummary(ctx){
   if(f.status==='fulfilled')learn(f.value);
   // How many ask for a decision and since when, for the pass over what waits (console-pass.js).
   const asked=d.status==='fulfilled'&&d.value&&!Array.isArray(d.value)?await waitingDecisions(d.value,offset=>backend.decisions('open',offset)).catch(()=>null):null;
-  // Who sent a round today is on the newest page, which is the last one when what waits comes oldest first.
-  const page=r.status==='fulfilled'&&Array.isArray(r.value?.rows)?r.value:null,newest=page?.oldest_first&&Number(page.open)>page.rows.length?await backend.rounds(null,'submitted',Number(page.open)-page.rows.length).catch(()=>null):page;
   const rows=f.status==='fulfilled'&&Array.isArray(f.value?.rows)?f.value.rows:[],starts=rows.map(x=>Date.parse(x.deliver_from)).filter(Number.isFinite);
   const overdueSince=starts.length&&starts.length>=count(f,v=>v.counts?.overdue)?new Date(Math.min(...starts)).toISOString():null;
-  return {decisions:count(d,v=>v.counts?.open),decisionsSince:asked?.oldest||null,decisionsFailed:d.status==='rejected'&&!missingFunction(d.reason),rounds:count(r,v=>v.open),overdue:count(f,v=>v.counts?.overdue),overdueSince,today:{key,sent:sentToday(newest?.rows||[]).map(x=>x.captain_id)},error:[d,r,f].some(x=>x.status==='rejected'&&!missingFunction(x.reason))};
+  return {decisions:count(d,v=>v.counts?.open),decisionsSince:asked?.oldest||null,decisionsFailed:d.status==='rejected'&&!missingFunction(d.reason),overdue:count(f,v=>v.counts?.overdue),overdueSince,error:[d,f].some(x=>x.status==='rejected'&&!missingFunction(x.reason))};
  }
  async function loadSummary(){
   if(!state.user)return;
@@ -61,32 +58,19 @@ export function captainSummary(ctx){
   if(told?.at>began)Object.assign(summary,told.counts);
   state.captainOps.summary=summary;
  }
- function known(counts,day){
+ function known(counts){
   told={at:performance.now(),counts};
   if(state.captainOps.summary)Object.assign(state.captainOps.summary,counts);
-  if(day)state.captainOps.day=day;
  }
- // The line of the evening on the home page, in the evening alone and apart from the counts. The balances are of this moment. The
- // rounds of the day are a heavy answer (a full page is about 300 KB): once in five minutes at most, or as she asks for it (again).
- const DAY_MS=5*6e4;
- async function quietEvening({cash=true,again=false}={}){
-  if(!followed()||state.scoped)return null;
-  const key=workDay(),data=state.data,old=state.captainOps.day,fresh=!again&&old?.key===key&&Date.now()-old.at<DAY_MS;
-  const [balances,day]=await Promise.allSettled([cash?backend.captainBalances():null,fresh?null:roundsOfDay(offset=>backend.rounds(null,'all',offset))]);
-  return ()=>{
-   const ops=state.captainOps;
-   if(day.value)ops.day={key,sent:[...new Set(sentToday(day.value.rows).map(r=>r.captain_id))],at:Date.now()};
-   if(!cash||state.data!==data)return;
-   if(balances.status==='rejected')ops.cashFailed=data;else{ops.cashFailed=null;data.balances=balances.value;}
-  };
+ // Who holds cash now, for the line of «ما بقي قبل نهاية اليوم» on the live home page: the page's own reads bring it as it opens.
+ // It stands apart from the counts, so either is read when the other is not. cashFailed: the data whose balances could not be read
+ // again.
+ async function quietCash(){
+  if(state.scoped)return null;
+  const data=state.data,balances=await backend.captainBalances().catch(()=>null);
+  return ()=>{if(state.data!==data)return;state.captainOps.cashFailed=balances?null:data;if(balances)data.balances=balances;};
  }
- // As the home page is entered, or read again by her: the balances come with the page's own reads.
- async function loadEvening(again=false){
-  const session=ctx.session(),put=await quietEvening({cash:false,again});
-  if(!put||session!==ctx.session())return;
-  put();ctx.homeChanged?.({still:true});
- }
- return {learn,loadSummary,quietSummary,known,quietEvening,loadEvening,reset(){told=null;}};
+ return {learn,loadSummary,quietSummary,known,quietCash,reset(){told=null;}};
 }
 
 // ---- Payments and expenses the captains declared ----

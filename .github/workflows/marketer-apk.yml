@@ -42,6 +42,11 @@ permissions:
 concurrency:
   group: marketer-apk-${{ github.ref }}
   cancel-in-progress: true
+# A silent download of the repository is cut off after a minute; actions/checkout then tries again (three times in all).
+env:
+  GIT_HTTP_LOW_SPEED_LIMIT: '1000'
+  GIT_HTTP_LOW_SPEED_TIME: '60'
+
 jobs:
   # A push that changes none of the files this check reads (its paths filter above, plus the CI files) since it last
   # passed on the pull request does not run it again (owner's decisions, 4 and 6 December 2026; scripts/ci/check-gate.cjs).

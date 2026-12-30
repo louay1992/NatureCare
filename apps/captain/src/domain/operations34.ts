@@ -124,12 +124,15 @@ export function clock(at: Date | string | number) {
   const h = p.h % 12 || 12;
   return `${h}:${String(p.min).padStart(2, "0")} ${p.h < 12 ? "ص" : "م"}`;
 }
+/** «اليوم» · «غداً» · «أمس» · «الخميس 12/4». */
+export function dayLabel(at: Date | string | number, now: Date | number = Date.now()) {
+  const day = damascusDay(at), today = damascusDay(now);
+  return day === today ? "اليوم" : day === shiftDay(today, 1) ? "غداً" : day === shiftDay(today, -1) ? "أمس"
+    : `${days[damascus(at).dow]} ${damascus(at).d}/${damascus(at).m}`;
+}
 /** «اليوم، 3:45 م» · «غداً، 9:00 ص» · «الخميس 12/4، 11:00 ص». */
 export function when(at: Date | string | number, now: Date | number = Date.now()) {
-  const day = damascusDay(at), today = damascusDay(now);
-  const label = day === today ? "اليوم" : day === shiftDay(today, 1) ? "غداً" : day === shiftDay(today, -1) ? "أمس"
-    : `${days[damascus(at).dow]} ${damascus(at).d}/${damascus(at).m}`;
-  return `${label}، ${clock(at)}`;
+  return `${dayLabel(at, now)}، ${clock(at)}`;
 }
 export function windowLabel(from: string, to?: string | null, now: Date | number = Date.now()) {
   if (!to || to === from) return when(from, now);
@@ -495,47 +498,94 @@ export function stepsGap(steps: CustodyStep[]) {
 }
 
 // ───────── Rounds ─────────
+// The captain closes his round himself and waits for nobody (owner, 29 December 2026): the server's statement of it, open or closed.
+/** How the customer's money came: in his hand, into his own Sham Cash account, to the administration, out of a balance, or
+ *  through the shipping company. */
+export type RoundMethod = "cash" | "sham" | "admin" | "wallet" | "shipping";
+/** The cash that must be with him now: what he owes, less what he declared to the administration, less what a colleague took and
+ *  did not confirm, and less the shipping money, which is counted apart. */
+export interface RoundCash {
+  custody: number;
+  /** Declared to the administration, and still waiting for its confirmation. */ handed: number;
+  /** Handed to another captain who has not confirmed it. */ given: number;
+  /** All that must be with him; below zero when the administration owes him. */ held: number;
+  /** Of it, in his own Sham Cash account. */ sham: number;
+  /** Of it, in his hand. */ pocket: number;
+  /** His own: the wages of the round, his profit on what he sold himself, and what the administration owed him when it began. */ own: number;
+  shipping: number;
+  shipping_held: number;
+}
+export interface RoundWages {
+  orders: number; pickups: number; gifts: number; exchanges: number; incentives: number; total: number;
+  /** Of the orders' part, what came into his Sham Cash account with the customers' payments. */ sham: number;
+  /** His own profit on what he sold himself. It is no wage and no part of the total. */ sales?: number;
+}
+/** His count of the cash, as the server keeps it with the statement. */
+/** `sham_seen` is false when he did not look in his Sham Cash account: the sum of the records stands there, and he is told so. */
+export interface CashCount { notes?: Record<string, number>; cash: number; sham: number; sham_seen?: boolean; own: boolean; expected: number; total: number; gap: number }
+export type RoundOperation = Omit<CustodyRow, "currency" | "source" | "status" | "direction" | "before">;
 export interface RoundSummary {
   captain: string;
   from: string;
   to: string;
   currency: string;
   last_seq: number | null;
-  delivered: { order_id: string; order_no: number; customer: string; amount: number; at: string }[];
+  /** `amount` is what the order added to what he owes: never his wage (`fee`), and less than nothing when only the wage is his. */
+  delivered: { order_id: string; order_no: number; customer: string; amount: number; at: string; method?: RoundMethod; fee?: number }[];
   postponed: { order_id: string; order_no: number; customer: string; deliver_from: string; deliver_to: string; confirmed: boolean }[];
   returns: { order_id: string; order_no: number; customer: string; status: string; at: string; pieces: number }[];
   money: { telecom?: number; exchange_cash?: number; exchange_fees?: number; reward_delivery_fees?: number; wallet_fees?: number; opening: number; collections: number; pickups: number; payments: number; adjustments: number; closing: number; peer_in?: number; peer_out?: number;
     /** Investment wallet deposits he took in the round, net of corrections (absent before the investment section). */
-    invest_deposits?: number };
-  pendingPeer?: { id: string; reference: string; kind: string; status: string; amount?: number; currency?: string }[];
-  previous?: { round_no: number; at: string; status: string } | null;
+    invest_deposits?: number;
+    /** The monthly incentive, paid to him out of what he owes. */
+    incentives?: number };
+  pendingPeer?: { id: string; reference: string; kind: string; status: string; amount?: number; currency?: string; direction?: "in" | "out"; party?: string; handed_over?: boolean }[];
+  pendingPayments?: { id: string; request_no: number; amount: number; scope: "delivery" | "shipping"; label: string; at: string }[];
+  /** Absent on a server, and in a statement, of before the captain closed his rounds himself. */
+  wages?: RoundWages;
+  cash?: RoundCash;
+  /** The movements of the round, the newest first (the last 300), and how many there were. */
+  operations?: RoundOperation[];
+  operations_count?: number;
+  previous?: { id?: string; round_no: number; at: string; status: string; gap?: number | null } | null;
 }
-/** The round's money, line by line, signed so the lines add up to `closing`. Peer rows only on a server that has peer
- *  operations (an older one never reports them as zero); wallet deposits only when the server reports an amount. */
-export function roundMoneyRows(money: RoundSummary["money"]): [string, number][] {
-  const deposits = Number(money.invest_deposits ?? 0), exchangeCash = Number(money.exchange_cash ?? 0);
-  return [
-    ["رصيد بداية الجولة", Number(money.opening)],
-    ["+ التحصيل الفعلي", Number(money.collections)],
-    ...(deposits ? [[deposits > 0 ? "+ إيداعات المحفظة المستلمة" : "− تصحيح إيداعات المحفظة", deposits] as [string, number]] : []),
-    ...(money.peer_in == null ? [] : [["+ تحويلات الكباتن الواردة", Number(money.peer_in)], ["− تحويلات الكباتن الصادرة", -Number(money.peer_out || 0)]] as [string, number][]),
-    ["− طلبات القبض المنفذة", -Number(money.pickups)],
-    ["− التسديدات", -Number(money.payments)],
-    ["− أجور طلبات مدفوعة من الرصيد", -Number(money.wallet_fees ?? 0)],
-    ...(Number(money.reward_delivery_fees) ? [["− أجور توصيل الجوائز", -Number(money.reward_delivery_fees)] as [string, number]] : []),
-    ...(exchangeCash ? [[exchangeCash > 0 ? "+ صافي فروق التبديل" : "− صافي فروق التبديل", exchangeCash] as [string, number]] : []),
-    ...(Number(money.exchange_fees) ? [["− أجور التبديل", -Number(money.exchange_fees)] as [string, number]] : []),
-    ...(Number(money.telecom) ? [["± خدمات الاتصالات", Number(money.telecom)] as [string, number]] : []),
-    ["± التسويات", Number(money.adjustments)],
-  ];
+export type RoundLine = { key: string; label: string; value: number };
+/** The round's money, line by line, signed so that the lines add up to `closing`: only the lines that have something, the
+ *  beginning always, and whatever a later server adds is told as «حركات أخرى», never left out of the sum. */
+export function roundMoneyRows(money: RoundSummary["money"]): RoundLine[] {
+  const deposits = Number(money.invest_deposits ?? 0), cents = (n: number) => Math.round(n * 100);
+  const lines: RoundLine[] = ([
+    ["opening", "رصيد بداية الجولة", money.opening],
+    ["collections", "تحصيل الطلبات", money.collections],
+    ["invest", deposits < 0 ? "تصحيح إيداعات المحفظة" : "إيداعات المحفظة المستلمة", deposits],
+    ["peer_in", "استلمت من كباتن", money.peer_in],
+    ["exchange_cash", "فروق التبديل", money.exchange_cash],
+    ["telecom", "خدمات الاتصالات", money.telecom],
+    ["pickups", "طلبات قبض دفعتها", -Number(money.pickups)],
+    ["payments", "تسديدات ومصاريف معتمدة", -Number(money.payments)],
+    ["peer_out", "سلّمت لكباتن", -Number(money.peer_out ?? 0)],
+    ["wallet_fees", "أجور طلبات مدفوعة من الرصيد", -Number(money.wallet_fees ?? 0)],
+    ["reward_fees", "أجور توصيل الجوائز", -Number(money.reward_delivery_fees ?? 0)],
+    ["exchange_fees", "أجور التبديل", -Number(money.exchange_fees ?? 0)],
+    ["incentives", "حافز التوصيل الشهري", -Number(money.incentives ?? 0)],
+    ["adjustments", "تسويات ومرتجعات", money.adjustments],
+  ] as [string, string, number | undefined][]).map(([key, label, value]) => ({ key, label, value: Number(value ?? 0) || 0 }));
+  const rest = (cents(Number(money.closing)) - lines.reduce((n, l) => n + cents(l.value), 0)) / 100;
+  if (rest) lines.push({ key: "rest", label: "حركات أخرى", value: rest });
+  return lines.filter((l) => l.key === "opening" || l.value);
 }
 export interface Round {
   id: string;
   round_no: number;
   period_from: string;
   period_to: string;
+  /** The list of statements leaves the orders and the movements out (they are in the one he opens) and counts them in `counts`. */
   snapshot: RoundSummary;
-  status: "submitted" | "acknowledged";
+  counts?: { delivered: number; postponed: number; returns: number };
+  /** null when he closed without counting. */
+  cash_count?: CashCount | null;
+  /** «closed» at once; the other two are of before 29 December 2026, when a round waited for the administration's review. */
+  status: "closed" | "submitted" | "acknowledged";
   admin_note?: string | null;
   created_at: string;
 }

@@ -1,4 +1,4 @@
--- The way back from supabase/migrations/20261231100500_pickup_custody_right.sql: both amounts for every reader of the list again.
+-- The way back from supabase/migrations/20261231111500_pickup_custody_right.sql: both amounts for every reader of the list again.
 set local lock_timeout = '800ms';
 
 do $rollback$

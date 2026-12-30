@@ -77,5 +77,6 @@ test("«إيداعات المحفظة» and «الشحن والتسوية» go b
   assert.equal(openedFrom("account"), "account");
   assert.equal(openedFrom("home"), "home");
   assert.equal(openedFrom("orders"), "orders");
+  assert.equal(openedFrom("round"), "round", "his payments opened from the statement of his round, back to it");
   for (const s of ["settings", "statement", "shipping-accounts", "invest-deposits", "sale", ""]) assert.equal(openedFrom(s), "account", s || "(none)");
 });

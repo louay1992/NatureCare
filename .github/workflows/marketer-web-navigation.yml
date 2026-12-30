@@ -43,6 +43,11 @@ permissions:
 concurrency:
   group: marketer-web-navigation-${{ github.ref }}
   cancel-in-progress: true
+# A silent download of the repository is cut off after a minute; actions/checkout then tries again (three times in all).
+env:
+  GIT_HTTP_LOW_SPEED_LIMIT: '1000'
+  GIT_HTTP_LOW_SPEED_TIME: '60'
+
 jobs:
   # A push that changes none of the files this check reads (its paths filter above, plus the CI files) since it last
   # passed on the pull request does not run it again (owner's decision, 6 December 2026; scripts/ci/check-gate.cjs).
@@ -164,6 +169,12 @@ jobs:
         run: |
           ROLE=marketer node tests/e2e/order-reconfirm.cjs ../../dist/marketer out/shots/order-reconfirm ../../netlify.toml
           ROLE=supervisor node tests/e2e/order-reconfirm.cjs ../../dist/marketer out/shots/order-reconfirm ../../netlify.toml
+      - name: The Jasmine look for a supervisor and her team (${{ matrix.device }})
+        working-directory: apps/marketer
+        env:
+          DEVICE: ${{ matrix.device }}
+          JASMINE_TEAM: '1'
+        run: node tests/e2e/web-journeys.cjs ../../dist/marketer out/shots/order-reconfirm/jasmine-team ../../netlify.toml
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: always()
         with:

@@ -1,4 +1,4 @@
-// The custody before and after a pickup is for the accounts that may open the finance section (20261231100500_pickup_custody_right.sql).
+// The custody before and after a pickup is for the accounts that may open the finance section (20261231111500_pickup_custody_right.sql).
 const {test}=require('node:test');
 const assert=require('node:assert/strict');
 const fs=require('node:fs');
@@ -24,7 +24,7 @@ test('custody of a pickup is for the finance right',async t=>{
  // The way back is this migration's file first, then the one of 20261231093000: the other order would silently show both amounts to everyone.
  const file=name=>fs.readFileSync(path.join(__dirname,'..','docs/verification',name),'utf8');
  const run=async name=>{await db.exec('begin');try{await db.exec(file(name));await db.exec('commit');}catch(e){await db.exec('rollback');throw e;}};
- await assert.rejects(run('launch-query-plans-rollback.sql'),/20261231100500 is still applied/);
+ await assert.rejects(run('launch-query-plans-rollback.sql'),/20261231111500 is still applied/);
  assert.deepEqual(await row('pickups'),[null,null,950]);
  await run('pickup-custody-right-rollback.sql');
  await run('launch-query-plans-rollback.sql');

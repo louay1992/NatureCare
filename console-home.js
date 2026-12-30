@@ -8,7 +8,7 @@
 import {escapeHTML as E,number as N,money as M,date,orderState,attention,areaReady,counted,span,ago} from './console-model.js';
 import {icon,button,badge,empty,emptyMark,panelHead,attentionRow} from './console-views.js';
 import {opsHomePanel,opsHomeItems,requestsHomeItem,requestsHomePanel,peerHomePanel,peerHomeItems} from './console-home-work.js';
-import {eveningCount,eveningLine} from './console-evening.js';
+import {eveningLine} from './console-evening.js';
 import {passLine} from './console-pass.js';
 import {tasksLeft,queueMark} from './console-presentation.js';
 import {trendsPanel,todayPanels} from './console-charts.js';
@@ -53,11 +53,11 @@ export function attentionItems(s){
  if(!server)return local.map(x=>({...x,local:true}));
  return [...server.filter(x=>ATTENTION[x.id]).map(x=>({...x,server:true})),...local.filter(x=>LOCAL_ONLY.has(x.id)).map(x=>({...x,local:true}))];
 }
-// Every row the list shows, from every source, so the menu badge always equals the page; and the line above them, one item like
-// any of them, while it names captains whose round did not arrive (from 18:00, console-evening.js).
+// Every row the list shows, from every source, so the menu badge always equals the page. The line above them counts nothing: it
+// says who holds cash now (console-evening.js).
 export function attentionCount(s){
  if(!s.loaded)return 0;
- return attentionItems(s).length+Number(Boolean(s.pendingInvoices?.total))+supplyHomeItems(s).length+opsHomeItems(s.captainOps?.summary).length+Number(Boolean(requestsHomeItem(s.captainRequests?.summary)))+peerHomeItems(s.peerTransfers?.summary).length+waitingItems(s).length+Number(Boolean(eveningCount(s)));
+ return attentionItems(s).length+Number(Boolean(s.pendingInvoices?.total))+supplyHomeItems(s).length+opsHomeItems(s.captainOps?.summary).length+Number(Boolean(requestsHomeItem(s.captainRequests?.summary)))+peerHomeItems(s.peerTransfers?.summary).length+waitingItems(s).length;
 }
 function editRows(x){
  return `<div class="attention-subrows">${(x.rows||[]).map(r=>`<div class="list-row" data-sub-row="${E(r.id)}"><div class="grow"><h3>طلب <bdi dir="ltr">#${E(r.order_no)}</bdi> · ${E(r.items||'')}</h3><p>${[E('الكابتن '+r.captain),E('المسوّقة '+r.marketer)+' '+contact(r.marketer_phone,'المسوّقة '+r.marketer),r.supervisor?E('المشرفة '+r.supervisor):''].filter(Boolean).join(' · ')} · ${E(ago(r.created_at))}</p></div>${button('عرض الطلب','order',r.order_id,'text')}${button('اعتماد دون ربح','order-edit-decide',r.id+':approve','secondary')}${button('رفض','order-edit-decide',r.id+':reject','secondary')}</div>`).join('')}</div>`;
@@ -128,12 +128,11 @@ export function unfoldAttention(s){
 export function syncAttention(s,{still=false}={}){
  const list=document.querySelector('[data-attention-list]');if(!list)return;
  const rows=list.querySelectorAll(WAITING_ROWS),loaded=list.dataset.loaded==='true'||Boolean(s?.loaded);
- const count=document.querySelector('[data-attention-count]'),missing=!!document.querySelector('.evening-line[data-missing]'),total=rows.length+Number(missing);
+ const count=document.querySelector('[data-attention-count]'),total=rows.length;
  if(count){count.textContent=loaded?counted(total,'بند'):'…';count.className='badge '+(!loaded?'gray':total?'amber':'green');}
  const shortcut=document.querySelector('[data-overview-count]');
  if(shortcut)shortcut.textContent=loaded?N(total):'…';
- const over=list.querySelector('.attention-empty'),any=missing||!!list.querySelector('.attention-group>.attention-row,[data-waiting-slot]>*'),mark=over?.querySelector('.empty-icon');
- // Nor does it say that nothing needs her while the line above names captains whose round did not arrive.
+ const over=list.querySelector('.attention-empty'),any=!!list.querySelector('.attention-group>.attention-row,[data-waiting-slot]>*'),mark=over?.querySelector('.empty-icon');
  over?.toggleAttribute('hidden',!loaded||any);
  // The last of them is done: the flower opens once (queueMark). What is recounted meanwhile does not start it again.
  if(loaded){tasksLeft('home',any?1:0);if(any)list.dataset.result=counted(total,'بند');else delete list.dataset.result;}

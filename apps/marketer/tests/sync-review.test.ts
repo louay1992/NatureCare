@@ -156,6 +156,8 @@ test("prices that wait for the server's confirmation say so, with the time of th
   assert.match(app, /setUnconfirmedAt\(kept\.at\)/, "the copy kept on the phone is as old as its own time");
   assert.match(shell, /\{!shownOffline && pricesShown && shownUnconfirmedAt !== undefined && <PriceCheckNotice since=\{shownUnconfirmedAt\} \/>\}/);
   assert.match(shell, /useBannerPress\(offline, unconfirmedAt\)/, "like the offline banner, it never moves the screen under a press");
+  const line = read("live/storefront/PriceCheckNotice.tsx");
+  assert.match(line, /<SteadyWhilePressed held=\{pressHeld\}>\{now === undefined \? null/, "nor does its own first moment, which the shell cannot hold");
   assert.match(shell, /<OfflineBanner syncedAt=\{cachedAt \?\? unconfirmedAt \?\? syncedNow\}/);
   // The toast of the return says «محدّثة الآن» only when they are: seen in a browser over a store-wide event being prepared.
   assert.match(shell, /: unconfirmedAt !== undefined \? PRICES_WAIT_AFTER_RETURN : "البيانات محدّثة الآن\."/);

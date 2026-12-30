@@ -116,7 +116,10 @@ const variants = {
         result = { currency: "ل.س", from: body.p_from, to: body.p_to, as_of: now(), current: true, opening: s.overview.opening, closing: s.overview.closing, day: tot(s.ledger), filtered: tot(f), rows: body.p_desc ? f.slice().reverse() : f };
       } else if (fn === "captain_custody_entry") { const e = s.ledger.find((r) => r.seq === body.p_seq); result = { ...e, why: e.why || "تغيّرت عهدتك.", reference: "NC-C-" + body.p_seq, backfilled: false }; }
       else if (fn === "captain_round_preview") result = { captain: "محمد التجريبي", from: now(), to: now(), currency: "ل.س", last_seq: s.ledger.at(-1).seq, delivered: [], postponed: [], returns: [],
-        money: { opening: s.overview.opening, collections: 100000, pickups: 50000, payments: 200000, adjustments: 0, invest_deposits: s.overview.invest_deposits.total, closing: s.overview.closing }, previous: null };
+        money: { opening: s.overview.opening, collections: 100000, pickups: 50000, payments: 200000, adjustments: 0, invest_deposits: s.overview.invest_deposits.total, closing: s.overview.closing },
+        wages: { orders: 0, pickups: 0, gifts: 0, exchanges: 0, incentives: 0, total: 0, sham: 0 },
+        cash: { custody: s.overview.closing, handed: 0, given: 0, held: s.overview.closing, sham: 0, pocket: s.overview.closing, own: 0, shipping: 0, shipping_held: 0 },
+        operations: s.ledger.slice().reverse(), operations_count: s.ledger.length, previous: null };
       else if (fn === "captain_rounds") result = [];
       else if (/^captain_(invest_deposits|confirm_invest_deposit|decline_invest_deposit)$/.test(fn)) {
         if (s.missing) return missing();

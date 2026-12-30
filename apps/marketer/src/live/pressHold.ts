@@ -3,7 +3,7 @@
 // under her finger until the press is over, so a tap is never lost to the page jumping away mid-press
 // (useSteadyWhilePressed.ts). Kept free of React Native so the node tests can drive it.
 
-type PointerLike = { pointerId?: number };
+type PointerLike = { pointerId?: number; target?: unknown };
 type Target = {
   addEventListener(type: string, listener: (event: PointerLike) => void, options?: boolean | { capture?: boolean; passive?: boolean }): void;
 };
@@ -33,8 +33,9 @@ export function createPressTracker(target: Target | undefined, later: (task: () 
     const up = (event: PointerLike) => { down.delete(event.pointerId ?? 0); settle(); };
     target.addEventListener("pointerup", up, options);
     target.addEventListener("pointercancel", up, options);
-    // The page lost focus mid-press (another app, a system dialog): no pointerup will come for those pointers.
-    target.addEventListener("blur", () => { down.clear(); settle(); }, options);
+    // The page lost focus mid-press (another app, a system dialog): no pointerup will come for those pointers. A control
+    // of the page losing it (a sheet's title, as she presses a row under it) passes here too, and ends nothing.
+    target.addEventListener("blur", (event) => { if (event.target && event.target !== target) return; down.clear(); settle(); }, options);
   }
   return {
     held: () => holding,

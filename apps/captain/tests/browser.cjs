@@ -112,7 +112,7 @@ async function unfoldQuick(page, id) {
   // Investment wallet deposits the captain collects in cash (20261204100000, contract section 4): off (not found)
   // until their part of the journey, so everything before and after runs as on a server without the section.
   let invest = null;
-  const ops34Names = /\/rpc\/(captain_operations|captain_pickups|captain_account_overview|captain_custody_log|captain_custody_entry|captain_issue_statement|captain_set_call_reminder|captain_cancel_followup|captain_snooze_followup|captain_postpone_order|captain_resume_order|captain_followup_outcome|captain_order_revisions|captain_ack_revision|captain_deliver_order|captain_request_decision|captain_seen_decision|captain_round_preview|captain_close_round|captain_rounds|captain_save_settings)$/;
+  const ops34Names = /\/rpc\/(captain_operations|captain_pickups|captain_account_overview|captain_custody_log|captain_custody_entry|captain_issue_statement|captain_set_call_reminder|captain_cancel_followup|captain_snooze_followup|captain_postpone_order|captain_resume_order|captain_followup_outcome|captain_order_revisions|captain_ack_revision|captain_deliver_order|captain_request_decision|captain_seen_decision|captain_round_preview|captain_close_round|captain_rounds|captain_round|captain_save_settings)$/;
   const now = () => new Date().toISOString(),
     id = "00000000-0000-0000-0000-000000000001";
   const base = {
@@ -558,6 +558,7 @@ async function unfoldQuick(page, id) {
       result = { captain_note: body.p_note || null, captain_note_at: now(), captain_eta: body.p_eta || null };
     } else if (p.endsWith("/mark_notifications_read")) {
       readNotifications = [owner + "@captain.local"];
+      if (exchange) await exchange.read(readNotifications[0]);
       result = {};
     } else if (
       p.endsWith("/request_price_change") ||
@@ -803,7 +804,14 @@ async function unfoldQuick(page, id) {
       else if (name === "captain_issue_statement") result = { reference: "NC-ST-12", statement_no: 12, kind: body.p_kind, captain: "محمد التجريبي", captain_code: "captain1", from: body.p_from, to: body.p_to, currency: "ل.س", issued_at: now(), opening: 500000, closing: 350000, total_in: 100000, total_out: 250000, rows: o.ledger };
       else if (name === "captain_round_preview") result = o.round;
       else if (name === "captain_rounds") result = o.rounds || [];
-      else if (name === "captain_close_round") { if (body.p_expected_last_seq !== o.round.last_seq) return fail("تغيّرت الحركات منذ فتح المراجعة", { code: "round_changed" }); result = { id: "r1", round_no: 5, period_from: o.round.from, period_to: o.round.to, status: "submitted", snapshot: o.round, created_at: now() }; }
+      else if (name === "captain_round") result = (o.rounds || []).find((r) => r.id === body.p_id);
+      else if (name === "captain_close_round") {
+        if (o.loseClosing) { o.loseClosing = false; return route.abort("failed"); }
+        if (body.p_expected_last_seq !== o.round.last_seq) return fail("تغيّرت حركات الجولة بعد أن فتحت كشفها. راجع الكشف المحدّث ثم أغلقها", { code: "round_changed" });
+        const c = body.p_count, cash = c && (c.cash ?? Object.entries(c.notes).reduce((n, [note, count]) => n + note * count, 0));
+        result = { id: "r1", round_no: 5, period_from: o.round.from, period_to: o.round.to, status: "closed", snapshot: o.round, created_at: now(),
+          cash_count: c && { ...c, cash, total: cash + c.sham, gap: cash + c.sham - Math.max(c.expected, 0) } };
+      }
     }
     else if (p.endsWith("/rpc/captain_payment_requests")) result = { balance: { total: ops34?.round.money.closing ?? 0, delivery: ops34?.round.money.closing ?? 0, shipping: 0, pending: 0 }, rows: [] };
     else if (p.endsWith("/rpc/captain_live_digest")) {
@@ -2505,7 +2513,10 @@ async function unfoldQuick(page, id) {
         pickups: { count: 1, deducted: 50000, net: 48000, fees: 2000 }, payments: { count: 1, total: 200000 }, wages: { delivery: 5000, pickup: 2000, paid: null },
         adjustments: { count: 0, total: 0 }, days: [{ day: "2026-12-01", delivered: 1 }], recent: ledgerRows.slice().reverse(), backfilled_until: null },
       round: { captain: "محمد التجريبي", from: now(), to: now(), currency: "ل.س", last_seq: 13, delivered: [{ order_id: t.id, order_no: 1235, customer: "سارة أحمد", amount: 100000, at: now() }],
-        postponed: [], returns: [], money: { opening: 500000, collections: 100000, pickups: 50000, payments: 200000, adjustments: 0, closing: 350000 }, previous: null },
+        postponed: [], returns: [], money: { opening: 500000, collections: 100000, pickups: 50000, payments: 200000, adjustments: 0, closing: 350000 },
+        wages: { orders: 5000, pickups: 2000, gifts: 0, exchanges: 0, incentives: 0, total: 7000, sham: 0 },
+        cash: { custody: 350000, handed: 0, given: 0, held: 350000, sham: 0, pocket: 350000, own: 7000, shipping: 0, shipping_held: 0 },
+        operations: ledgerRows.slice().reverse(), operations_count: 3, previous: null },
     };
     await page.getByRole("button", { name: "تحديث البيانات", exact: true }).click();
     // Edit after dispatch: one compact alert, a before/after comparison, an acknowledgement tied to the revision.
@@ -2733,16 +2744,49 @@ async function unfoldQuick(page, id) {
     await page.getByTestId("statement-doc").getByText("NC-ST-12", { exact: true }).waitFor();
     await page.screenshot({ path: path.join(out, "ops-statement.png") });
     await page.getByRole("button", { name: "رجوع إلى حسابي", exact: true }).click();
-    // Round closing: review, then a numbered statement; nothing moves cash or stock.
+    // He closes his own round (owner, 29 December 2026): what must be with him, his count against it, then a numbered statement.
+    // Nobody reviews it, and nothing moves cash or stock.
     await page.getByTestId("close-round").click();
     await page.getByTestId("round-closing").waitFor();
     assert.match(norm(await page.getByTestId("round-closing").innerText()), /350,000/);
+    assert.match(norm(await page.getByTestId("round-lead").innerText()), /يجب أن يكون معك\s*350,000[\s\S]*طلب واحد[\s\S]*7,000 ل\.س/);
     await page.screenshot({ path: path.join(out, "ops-round.png") });
+    // An order of the list opens over the page; closing it gives him the list he left.
+    await page.getByTestId("round-open").click();
+    await page.getByTestId("round-list-open").getByRole("button").filter({ hasText: /#\d+/ }).first().click();
+    await page.getByTestId("round-list-open").waitFor({ state: "detached" });
+    await page.getByRole("button", { name: "إغلاق", exact: true }).last().click();
+    await page.getByTestId("round-list-open").waitFor();
+    await page.getByRole("button", { name: "إغلاق", exact: true }).last().click();
+    await page.getByTestId("round-list-open").waitFor({ state: "detached" });
     await page.getByTestId("round-submit").click();
-    await page.getByTestId("round-done").getByText("الجولة رقم 5", { exact: true }).waitFor();
-    assert.equal(calls.filter((c) => c.path.endsWith("/captain_close_round")).at(-1).body.p_expected_last_seq, 13);
+    await page.getByTestId("round-ask").getByText("لم تعدّ نقدك بعد", { exact: true }).waitFor();
+    await page.getByTestId("round-ask-count").click();
+    await page.getByTestId("round-note-5000-count").fill("69");
+    await page.getByTestId("round-count-rest").getByText("بقي 5,000 من 350,000", { exact: true }).waitFor();
+    await page.getByTestId("round-note-5000-more").click();
+    await page.getByTestId("round-count-rest").getByText("مطابق للمطلوب", { exact: true }).waitFor();
+    await page.screenshot({ path: path.join(out, "ops-round-count.png") });
+    await page.getByTestId("round-count-compare").click();
+    await page.getByTestId("round-count-screen").waitFor({ state: "detached" });
+    assert.match(norm(await page.getByTestId("round-count").innerText()), /نقدك كامل/);
+    await page.getByTestId("round-submit").click();
+    await page.getByTestId("round-ask").getByText("ما زالت في جولتك طلبات", { exact: true }).waitFor();
+    // The connection drops under the press: he is told that it did not close, and the next press closes it under the same number.
+    ops34.loseClosing = true;
+    await page.getByTestId("round-ask-close").click();
+    await page.getByTestId("round-notice").getByText(/ولم تُغلق جولتك بعد/).waitFor();
+    await page.getByTestId("round-submit").click();
+    await page.getByTestId("round-ask-close").click();
+    await page.getByTestId("round-done").getByText("كشف الجولة رقم 5", { exact: true }).waitFor();
+    const closings = calls.filter((c) => c.path.endsWith("/captain_close_round")).map((c) => c.body), closing = closings.at(-1);
+    assert.equal(closings.length, 2);
+    assert.equal(closings[0].p_request, closing.p_request, "one number for one closing");
+    assert.equal(closing.p_expected_last_seq, 13);
+    assert.deepEqual(closing.p_count, { notes: { 5000: 70 }, sham: 0, own: false, expected: 350000 });
+    assert.doesNotMatch(norm(await page.getByTestId("round-done").innerText()), /بانتظار|المراجعة/, "a closed round waits for nobody");
     await page.screenshot({ path: path.join(out, "ops-round-done.png") });
-    await page.getByRole("button", { name: "رجوع إلى حسابي", exact: true }).click();
+    await page.getByTestId("round-finish").click();
     // «المزيد»: destinations that are not on the bar stay reachable.
     await page.getByTestId("open-hub").click();
     await page.getByRole("button",{name:"العمليات المالية",exact:true}).click();
@@ -2878,6 +2922,7 @@ async function unfoldQuick(page, id) {
     ops34.ledger = [{ seq: 10, at: now(), kind: "invest_deposit_reversal", title: "تصحيح إيداع محفظة", amount: -120000, currency: "ل.س", direction: "out", before: 620000, after: 500000, source: "live", status: "posted",
       invest_deposit_id: "dep-20", deposit_no: 20, party: "دانا الخطيب", why: "تغيّرت عهدتك -120,000 ل.س: تصحيح إيداع محفظة NC-DEP-20." }, ...ops34.ledger];
     ops34.overview = { ...ops34.overview, opening: 620000, flow: { count: 4, in: 100000, out: 370000, net: -270000 }, invest_deposits: { count: 0, total: -120000 }, recent: ops34.ledger.slice().reverse() };
+    const heldNow = (closing) => ({ ...ops34.round.cash, custody: closing, held: closing, pocket: closing });
     ops34.round = { ...ops34.round, money: { ...ops34.round.money, opening: 620000, invest_deposits: -120000 } };
     invest = {
       custody: 350000, confirms: 0, declines: 0, down: false,
@@ -2900,7 +2945,7 @@ async function unfoldQuick(page, id) {
         ops34.overview = { ...o, balance: d.custody_after, closing: d.custody_after, peer_available: o.peer_available + d.received,
           flow: { count: o.flow.count + 1, in: o.flow.in + d.received, out: o.flow.out, net: o.flow.net + d.received },
           invest_deposits: { count: o.invest_deposits.count + 1, total: o.invest_deposits.total + d.received }, recent: ops34.ledger.slice().reverse() };
-        ops34.round = { ...ops34.round, last_seq: seq, money: { ...ops34.round.money, invest_deposits: ops34.round.money.invest_deposits + d.received, closing: d.custody_after } };
+        ops34.round = { ...ops34.round, last_seq: seq, cash: heldNow(d.custody_after), money: { ...ops34.round.money, invest_deposits: ops34.round.money.invest_deposits + d.received, closing: d.custody_after } };
       },
     };
     await page.getByRole("button", { name: "تحديث البيانات", exact: true }).click();
@@ -3264,7 +3309,7 @@ async function unfoldQuick(page, id) {
     // The round's money lists the deposits (net of the correction) and still adds up to what he owes.
     await page.getByTestId("close-round").click();
     await page.getByTestId("round-closing").waitFor();
-    assert.match(inorm(await page.getByTestId("round-money").innerText()), /\+ إيداعات المحفظة المستلمة\s*400,000 ل\.س/);
+    assert.match(inorm(await page.getByTestId("round-money").innerText()), /إيداعات المحفظة المستلمة\s*\+400,000 ل\.س/);
     assert.equal(await invText(page, "round-closing"), "870,000 ل.س");
     await page.getByTestId("round-money").scrollIntoViewIfNeeded();
     await page.screenshot({ path: path.join(out, "invest-round.png") });
