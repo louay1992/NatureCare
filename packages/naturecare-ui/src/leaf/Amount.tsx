@@ -29,7 +29,8 @@ function Figure({ mark, look, wait, up, quick }: { mark: string; look: Look; wai
   return (
     <View style={{ height: high, overflow: "hidden" }}>
       <Animated.View style={{ transform: [{ translateY: at.interpolate({ inputRange: [0, 1], outputRange: [way * high, 0] }) }], opacity: at.interpolate({ inputRange: [0, 0.6, 1], outputRange: [0.2, 1, 1], extrapolate: "clamp" }) }}>{text(now)}</Animated.View>
-      {!!was && !reduced && <Animated.View style={{ position: "absolute", top: 0, left: 0, right: 0, alignItems: "center", opacity: at.interpolate({ inputRange: [0, 0.7, 1], outputRange: [1, 0, 0], extrapolate: "clamp" }), transform: [{ translateY: at.interpolate({ inputRange: [0, 1], outputRange: [0, -way * high] }) }] }}>{text(was)}</Animated.View>}
+      {/* The one that leaves may be wider than what takes its place (a figure where a comma comes): it keeps its own width. */}
+      {!!was && !reduced && <Animated.View style={{ position: "absolute", top: 0, left: -high, right: -high, alignItems: "center", opacity: at.interpolate({ inputRange: [0, 0.7, 1], outputRange: [1, 0, 0], extrapolate: "clamp" }), transform: [{ translateY: at.interpolate({ inputRange: [0, 1], outputRange: [0, -way * high] }) }] }}>{text(was)}</Animated.View>}
     </View>
   );
 }

@@ -20,7 +20,7 @@ import { Nothing } from "./sale/Gallery";
 import { OverPage, Window, pictureOf, twoActs } from "./sale/parts";
 
 /** Says something over the page's foot, which is `room` high. */
-type Say = (text: string, icon?: string, room?: number) => void;
+type Say = (text: string, icon?: string) => void;
 type Props = {
   target?: ExchangeNotice; unlocked: boolean; validate: () => Promise<boolean>;
   prefs: Preferences; readonly: boolean; currency: string; say: Say;
@@ -185,7 +185,7 @@ function TaskPage({ initial, prefs, currency, readonly, busyRef, innerBack, say,
       const said = asked ? "وُجدت العملية مسجّلة. لا تكرّر التسليم أو الدفع" : result.status === "failed" ? "أُحيلت المهمة إلى الإدارة"
         : result.status === "assigned" ? "القطعة مسجلة معك. بقيت الخطوة الثانية" : result.leg === "inspection" ? "القطعة معك للفحص. سلّمها للإدارة"
         : result.leg === "giveback" ? "سُجّلت إعادة القطعة إلى الزبون" : exchangeStage(result) + (cashForTask(result) ? "، وسُجّل المال مرة واحدة" : "");
-      say(said, "checkc", result.status === "assigned" ? 152 : 88);
+      say(said, "checkc");
       AccessibilityInfo.announceForAccessibility?.(said);
     } catch (e) {
       // Lost reply: retry only the identical operation with the same id and revision.
@@ -199,8 +199,8 @@ function TaskPage({ initial, prefs, currency, readonly, busyRef, innerBack, say,
     }
   }
   const number = phone(t.customer_phone || "", "");
-  const call = () => void Linking.openURL("tel:" + (number.startsWith("0") ? "" : "+") + number).catch(() => say(`لم تُفتح المكالمة. الرقم ${number}`, "phone", 152));
-  const cut = () => say("الخطوة تحتاج اتصالاً. لم يُسجَّل شيء بعد", "info", 152);
+  const call = () => void Linking.openURL("tel:" + (number.startsWith("0") ? "" : "+") + number).catch(() => say(`لم تُفتح المكالمة. الرقم ${number}`, "phone"));
+  const cut = () => say("الخطوة تحتاج اتصالاً. لم يُسجَّل شيء بعد", "info");
   const verb = step === "pickup" ? "تأكيد استلام القطعة" : t.leg === "giveback" ? "تأكيد إعادة القطعة" : t.solution === "refund" ? "تأكيد ردّ المبلغ" : amount ? "تأكيد التسليم والمبلغ" : "تأكيد تسليم البديل";
   // The first step has no money in it. The second is never confirmed on an amount he does not see.
   const blind = step === "complete" && hidden;
@@ -215,7 +215,7 @@ function TaskPage({ initial, prefs, currency, readonly, busyRef, innerBack, say,
       </View>
     );
   return (
-    <OverPage testID="exchange-sheet" onLeaf closeRef={close} locked={busy} onLocked={() => say("انتظر حتى يصلك تأكيد المهمة", "replyWait", 152)} onClose={() => onDismiss(changed || !!issue)}>
+    <OverPage testID="exchange-sheet" onLeaf closeRef={close} locked={busy} onLocked={() => say("انتظر حتى يصلك تأكيد المهمة", "replyWait")} onClose={() => onDismiss(changed || !!issue)}>
       <LeafPage ground tone={face.tone} title={face.title} sub={active ? face.sub : `${face.sub}، ${when(t.updated_at)}`} foot={foot} lead={<View testID={changed ? "exchange-receipt" : undefined}>
         <Who no={t.order_no} name={t.customer_name || "زبون"} address={cleanAddress(t.customer_address)} call={active && !!number ? call : undefined} />
         <Sides sides={face.sides} qty={t.qty} label={t.leg === "exchange" ? "خذ من الزبون ثم أعطه" : face.title} />

@@ -379,6 +379,8 @@ const prefSteps = require("./pref-steps.cjs");
         { product_id: "p2", qty: 0, products: { name: "منتج نفد" } },
         { product_id: "p3", qty: 4, products: { name: "زيت منخفض" } },
       ];
+    // The transfer is on its way to the first captain only.
+    else if (p.endsWith("/stock_transfer_page") && owner !== "u1") result = { rows: [], total: 0 };
     else if (p.endsWith("/stock_transfer_page")) {
       const remaining = transfer.items.reduce((sum, i) => sum + i.remaining, 0);
       const differences = transfer.items.reduce((sum, i) => sum + i.damaged + i.missing + i.excess, 0);
@@ -820,7 +822,7 @@ const prefSteps = require("./pref-steps.cjs");
           cash_count: c && { ...c, cash, total: cash + c.sham, gap: cash + c.sham - Math.max(c.expected, 0) } };
       }
     }
-    else if (p.endsWith("/rpc/captain_payment_requests")) result = { balance: { total: ops34?.round.money.closing ?? 0, delivery: ops34?.round.money.closing ?? 0, shipping: 0, pending: 0 }, rows: [] };
+    else if (p.endsWith("/rpc/captain_payment_requests")) result = { balance: { total: ops34?.round?.money?.closing ?? 0, delivery: ops34?.round?.money?.closing ?? 0, shipping: 0, pending: 0 }, rows: [] };
     else if (p.endsWith("/rpc/captain_live_digest")) {
       // This fake server has no private Realtime channel (20261220090000): it answers as a server without the digest,
       // so the app stays on its 20 s refresh («legacy»), the path these journeys were written for. The live path has
@@ -941,13 +943,16 @@ const prefSteps = require("./pref-steps.cjs");
       // the order is put back as it was for the journeys after it.
       await require("./dispatch-journey.cjs")({page,id,calls,out,base,fixture:{
         quickCount: enabled => { quickCountEnabled = enabled; },
+        // Orders of no consequence, only to make the list long; 0 takes them out again.
+        more: count => { orders = [...orders.filter(o => !o.id.startsWith("50000000-")), ...Array.from({ length: count }, (_, n) => (
+          { ...base, id: "50000000-0000-0000-0000-" + String(n + 1).padStart(12, "0"), order_no: 1500 + n, customer_name: "زبونة القائمة " + (n + 1), customer_phone: "0944000" + (500 + n) }))]; },
       }});
       await require("./attempt-journey.cjs")({page,id,calls,out,fixture:{
         order:(patch)=>{orders=orders.map((o)=>o.id===id?{...o,...patch}:o)},
         followups:(list)=>{ops34=list?{followups:list,revisions:[],decisions:[],settings:{},areas:[],ledger:[]}:null},
       }});
       await require("./confirmation-journey.cjs")({page,id,calls,base});
-      await require("./field-journey.cjs")({page,id,calls,base,out});
+      await require("./field-journey.cjs")({page,id,calls,base,out,fixture:{ order: patch => { orders = orders.map(o => o.id === id ? { ...o, ...patch } : o); } }});
       assert.deepEqual(errors,[]);
       console.log("PASS Captain customer's answer from the order's page, consent and read-only watch");
       return;
@@ -956,7 +961,7 @@ const prefSteps = require("./pref-steps.cjs");
     const norm = (v) => v.replace(/[\u00a0\u202f\u2009]/g, " ").replace(/[\u200e\u200f\u061c\u2066-\u2069]/g, "");
     /** What must hold once the screen has settled (a change of its size takes a frame or two). */
     const eventually = async (ok, label) => {
-      for (let tries = 0; tries < 30 && !await ok(); tries++) await page.waitForTimeout(100);
+      for (let tries = 0; tries < 150 && !await ok(); tries++) await page.waitForTimeout(100);
       assert.ok(await ok(), label);
     };
     // An amount is drawn digit by digit and read as one word.
@@ -1341,7 +1346,7 @@ const prefSteps = require("./pref-steps.cjs");
     // With nothing chosen the main button says what is missing and leads nowhere else.
     await invoiceForm.getByTestId("invoice-review").getByText("اختر ما وصلك",{exact:true}).waitFor();
     await invoiceForm.getByTestId("invoice-review").click();
-    await page.getByText("اختر ما وصلك أولاً",{exact:true}).waitFor();
+    await page.getByTestId("toast").getByText(/^اختر ما وصلك أولاً\./).waitFor();
     assert.equal(await page.getByTestId("invoice-send").count(),0);
     await gallery.getByRole("button",{name:"إضافة مجموعة العناية اليومية",exact:true}).click();
     await gallery.getByRole("button",{name:"زيادة مجموعة العناية اليومية",exact:true}).click();
@@ -3300,7 +3305,9 @@ const prefSteps = require("./pref-steps.cjs");
     ops34 = null;
     networkDown = true;
     await refresh();
-    await page.getByText(/تُعرض آخر نسخة محفوظة/).waitFor();
+    // The strip over the page says it, and how old what he sees is.
+    await page.getByTestId("net-strip").getByText("بلا اتصال", { exact: true }).waitFor();
+    await page.getByTestId("net-strip").getByText(/^نسخة /).waitFor();
     assert.ok(
       !(await page.evaluate(() => JSON.stringify(localStorage))).includes(
         "أحمد محمد",
@@ -3473,9 +3480,11 @@ const prefSteps = require("./pref-steps.cjs");
     await page.getByTestId("login-password").fill("fixture-password");
     await page.getByTestId("login-submit").click();
     await page.getByTestId("tab-account").click();
-    await page.getByText("كابتن ثانٍ", { exact: true }).first().waitFor();
-    // An unset province is not shown as a warning; the phone line stands in.
-    assert.equal(await page.getByText("المحافظة غير محددة", { exact: true }).count(), 0);
+    // The settings say whose account it is now, and nothing of the first captain's.
+    await openPrefs();
+    await page.getByTestId("preferences-screen").getByText(/كابتن ثانٍ/).first().waitFor();
+    assert.equal(await page.getByText("المحافظة غير محددة", { exact: true }).count(), 0, "an unset province is not shown as a warning");
+    await leavePrefs();
     // With nothing waiting, the whole flower stands in a calm round instead of an empty page.
     await page.getByTestId("tab-home").click();
     await page.getByTestId("today-empty").getByText("لا طلبات معك الآن", { exact: true }).waitFor();

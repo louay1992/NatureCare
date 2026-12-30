@@ -33,6 +33,6 @@ export function KitTheme({ children }: { children: ReactNode }) {
   return <NatureCareUIProvider theme={theme} reduceMotion={!motion}>{children}</NatureCareUIProvider>;
 }
 
-export function KitBridge({ children, topInset = 0 }: { children: ReactNode; topInset?: number }) {
-  return <KitTheme><ToastProvider topInset={topInset}>{children}</ToastProvider></KitTheme>;
+export function KitBridge({ children, ...words }: React.ComponentProps<typeof ToastProvider>) {
+  return <KitTheme><ToastProvider {...words}>{children}</ToastProvider></KitTheme>;
 }

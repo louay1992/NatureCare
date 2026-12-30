@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { arrival, fastLine, leftOf, overdue, pressure, timer, won } from "../src/domain/fast.ts";
+import { arrival, canAnswer, fastLine, leftOf, offeredIds, overdue, ownWork, pressure, timer, withAccepted, won, type FastJob } from "../src/domain/fast.ts";
 
 const now = Date.parse("2026-12-30T12:00:00Z"), at = (minutes: number) => new Date(now + minutes * 60_000).toISOString();
 const job = (over = {}) => ({ id: "o1", number: 1, phase: "moving", approval: "confirmed", reply: null, start: null, due: at(30), arrived: null, fee: 30000, base: 15000, ...over }) as never;
@@ -48,4 +48,26 @@ test("handed over in time: by how much, and what it brought him", () => {
   assert.deepEqual(won(job({ due: at(12) }), now, 0), { minutes: 12, extra: 15000, fee: 30000 });
   assert.equal(won(job({ due: at(-1) }), now, 0), null);
   assert.equal(won(job({ phase: "late" }), now, 0), null);
+});
+
+test("an order that is only offered to him is no work of his before he accepts it", () => {
+  // The server writes his name on the order with the offer itself, so it stands among his orders from that moment.
+  const orders = [{ id: "a" }, { id: "b" }, { id: "c" }];
+  const jobs = [job({ id: "a", phase: "offered" }), job({ id: "b", phase: "accepted", start: at(5) }), job({ id: "x", phase: "offered" })];
+  assert.deepEqual(ownWork(orders, offeredIds(jobs)).map((o) => o.id), ["b", "c"]);
+  assert.equal(ownWork(orders, offeredIds([])), orders, "nothing is offered: the list stays the same list");
+  assert.equal(offeredIds(jobs), offeredIds([...jobs].reverse()), "the order of a reading changes nothing");
+});
+
+test("an offer whose amount the customer disputes takes no answer, and asks for none", () => {
+  assert.equal(canAnswer(job({ phase: "offered" })), true);
+  for (const approval of ["dispute", "unknown"]) assert.equal(canAnswer(job({ phase: "offered", approval })), false, approval);
+  assert.equal(canAnswer(job({ phase: "accepted" })), false);
+});
+
+test("what he accepted on the ringing card is his at once, before the next reading says so", () => {
+  const jobs: FastJob[] = [job({ id: "a", phase: "offered" }), job({ id: "b", phase: "offered" })];
+  assert.deepEqual(withAccepted(jobs, "a").map((x) => x.phase), ["accepted", "offered"]);
+  assert.equal(withAccepted(jobs, ""), jobs);
+  assert.equal(withAccepted<FastJob>([job({ id: "a", phase: "moving" })], "a")[0].phase, "moving", "what the server says since then stays");
 });

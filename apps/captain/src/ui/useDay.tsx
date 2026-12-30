@@ -44,7 +44,7 @@ import { Sheet } from "./Sheet";
 import type { Face, Stop } from "./stop";
 import { useTick } from "./tick";
 import { useDelivery } from "./useDelivery";
-import { useExpress } from "./useExpress";
+import type { FastDeliveries } from "./useExpress";
 import { useHands } from "./useHands";
 import { placeLink, placeWords, usePlaces } from "./usePlaces";
 import { usePacking, type Packing } from "./usePacking";
@@ -59,7 +59,7 @@ export type DayWindow =
 /** The page of an order that is open, and the face he reads. `listed`: it was among his own when he opened it. */
 export type Stand = { order: Order; face: Face; listed: boolean };
 type Outside = {
-  data?: Snapshot; work: Order[]; prefs: Preferences; now: number; readonly: boolean; busy: boolean; /** The order that is being saved. */ changing: string; currency: string; showShip: boolean; closedAt?: string | null; live: boolean;
+  data?: Snapshot; /** His own orders: one that is only offered to him is not among them yet. */ work: Order[]; fast: FastDeliveries; prefs: Preferences; now: number; readonly: boolean; busy: boolean; /** The order that is being saved. */ changing: string; currency: string; showShip: boolean; closedAt?: string | null; live: boolean;
   replies?: Record<string, OrderReply>; followups: Map<string, { call?: Followup; postpone?: Followup }>; revisions: Map<string, RevisionAlert>; holds: Map<string, StockHold>; waits: Map<string, OrderWaitLine[]>; decisions: Map<string, Decision>; ready: ReadonlySet<string>; products: number; deposits: number; shipping: number; /** On their way from the company, not counted whole. */ transfers?: readonly TransferRow[];
   areas: Map<string, { name: string; province?: string | null }>; packing: { prepared: Prepared; save: (update: (saved: Prepared) => Prepared) => Promise<void>; draft: PackingDraft; setDraft: (draft: PackingDraft) => void; draftError: boolean; apply: (draft: PackingDraft) => Promise<void> };
   open: (window: DayWindow | null) => void; mutate: Parameters<typeof useDelivery>[0]["mutate"]; reread: () => Promise<unknown>; /** A delivery is recorded. */ delivered: (o: Order) => void; sun: boolean; onSun: () => void; savedAt?: string | number; /** A window stands over the page of the order. */ covered: boolean; stop: Stand | null; onStop: (stop: Stand | null) => void; savePrefs: (patch: Partial<Preferences>) => Promise<unknown>; refresh?: PageRefresh; say: (text: string, bad?: boolean, more?: { icon?: string; action?: { label: string; onPress: () => void }; high?: boolean }) => void;
@@ -73,7 +73,7 @@ type Outside = {
 };
 
 export function useDay(it: Outside) {
-  const { data, work, prefs, now, readonly, replies, open, go, currency } = it, tick = useTick(), hidden = prefs.hideBalance;
+  const { data, work, fast, prefs, now, readonly, replies, open, go, currency } = it, tick = useTick(), hidden = prefs.hideBalance;
   const money = (n: number) => amountWords(n, currency);
   const byId = (o: Order) => (o.area_id ? it.areas.get(o.area_id)?.name : undefined);
   const area = (o: Order) => byId(o) || undefined;
@@ -82,7 +82,6 @@ export function useDay(it: Outside) {
   const stops = (o: Order) => { const r = replies?.[o.id]; return !!r && (r.review || r.approval === "dispute" || r.approval === "unknown"); };
   const signals = { replies, hasBlock: (o: Order) => it.holds.has(o.id) || !!it.waits.get(o.id)?.length, postponed: away, dueCall: (o: Order) => isDue(it.followups.get(o.id)?.call, now) };
   const route = useRoute({ work, areas: data?.operations?.areas, provinces: data?.operations?.provinces, prefs, signals, day: damascusDay(now), captain: data?.captain.id, now });
-  const fast = useExpress({ disabled: readonly || !data, active: it.live, known: (id) => work.some((o) => o.id === id), refresh: go.again });
   const delivered = deliveredThisRound(mine, it.closedAt, now), fresh = mine.filter((o) => o.status === "assigned" && !away(o));
   const bagged = useMemo(() => [...route.list, ...mine.filter((o) => o.status === "assigned" && !isPostponedAway(it.followups.get(o.id), now))], [route.list, mine, it.followups, now]);
   const packing: Packing = usePacking({ orders: bagged, prepared: it.packing.prepared, save: it.packing.save, draft: it.packing.draft, setDraft: it.packing.setDraft, draftError: it.packing.draftError, apply: it.packing.apply, offline: readonly, stopped: stops, tick: (ready) => tick(ready ? "success" : "select") });
@@ -127,7 +126,7 @@ export function useDay(it: Outside) {
   const asked = mine.filter((o) => ["assigned", "in_delivery", "no_answer", "closed"].includes(o.status)).map((order) => ({ order, ask: askOf(replies?.[order.id]) })).filter((x) => x.ask && x.ask !== "issue");
   const due = (o: Order) => it.followups.get(o.id), openNow = (o: Order) => !["delivered", "cancelled", "returned"].includes(o.status);
   const later = mine.filter((o) => openNow(o) && away(o)), today = damascusDay(now), tomorrow = damascusDay(now + 86_400_000), dayOf = (o: Order) => { const at = due(o)?.postpone?.deliver_from ?? due(o)?.postpone?.due_at; return at ? damascusDay(Date.parse(at)) : ""; };
-  const incoming = data?.workbench?.incoming ?? [];
+  const incoming = data?.workbench?.incoming ?? [], follow = mine.filter((o) => openNow(o) && !!askOf(replies?.[o.id])).length;
   // What he marked while the connection was gone waits for him once it is back.
   const memos = readonly ? [] : mine.filter((o) => openNow(o) && !!hands.of(o.id).memo).map((order) => ({ order, at: hands.of(order.id).memo! }));
   const needs: Need[] = data ? needsOf({ memos,
@@ -191,7 +190,7 @@ export function useDay(it: Outside) {
     pin: (o) => { it.say(route.pinned === o.id ? "عاد ترتيب الجولة المعتاد" : `الطلب ${o.order_no} هو التالي`); route.toggle(o); }, eta: (order) => open({ kind: "eta", order }), remind: (o) => go.ops("call", o), postpone: (o) => go.ops("postpone", o), decide: (o) => go.ops("decision", o), revision: (o) => go.ops("revision", o), message: (o) => go.ops("whatsapp", o), reply: go.reply,
   };
   /** An order as it is now: the window it opened with may be older than the last reading. */
-  const latest = (o: Order) => work.find((x) => x.id === o.id) ?? o;
+  const latest = (o: Order) => data?.orders.find((x) => x.id === o.id) ?? o;
   const window = (w: DayWindow) => {
     const close = () => open(null);
     if (w.kind === "sum") return <SumSheet title={w.title} orders={w.orders.map(latest)} replies={replies} hidden={hidden} money={money} onClose={close} />;
@@ -232,7 +231,7 @@ export function useDay(it: Outside) {
     const twins = !hand.bag && o.status === "in_delivery" ? alikeOf(o, work) : [], changed = read?.id === id && (read.total !== Number(o.total) || read.items !== markOf(o)), out = bag.out.reduce((n, x) => n + x.qty, 0);
     const bagged: Bagged = { out, short: bag.have > 0 ? bag.all - bag.have : 0, alike: twins.length > 0, away: away_, moved: changed && !unseen(k.revision), late: slow(o) }, gate = gateOf(o, k, hand, bagged);
     const all = delivered.some((x) => x.id === id) || o.status !== "delivered" ? delivered.length : delivered.length + 1, left = route.list.filter((x) => x.id !== id), next = left.find((x) => !route.stopped.includes(x)), open_ = openNow(o), hide = hidden && shown !== id, said = take(o, r), words = confirmWords(o, hand, money, hide);
-    const outgoing = (data.workbench?.outgoing ?? []).filter((x) => x.order_id === id), gone = listed && !work.some((x) => x.id === id && x.captain_id === data.captain.id), cash = cashAnswer(said.sham ? 0 : said.due, hand);
+    const outgoing = (data.workbench?.outgoing ?? []).filter((x) => x.order_id === id), gone = listed && !data.orders.some((x) => x.id === id && x.captain_id === data.captain.id), cash = cashAnswer(said.sham ? 0 : said.due, hand);
     const page: Stop = {
       order: o, face, onFace: (next_) => { if (!sending) it.onStop({ ...it.stop!, order: o, face: next_ }); }, known: k, gate, bagged, bag, twin: twins[0], names, area: area(o), province: (o.area_id ? it.areas.get(o.area_id)?.province : undefined) ?? undefined, money, now, readonly, busy: it.busy,
       hide, shown: hidden && shown === id, onShow: (on_) => show(on_ ? id : ""), hand, onHand: (patch) => hands.set(id, patch), sending, problem: delivery.problem?.id === id ? delivery.problem.text : "", done: ((d) => d && { ...d, won: wins[id] })(delivery.done(id)), slow: job_(o)?.phase === "late", settling: fast.busy === "refresh", point: places.here && placeWords(places.here),
@@ -258,6 +257,6 @@ export function useDay(it: Outside) {
     return row ? { ...row, busy: fast.busy === "arrive", error: "", onPress: () => void fast.run("arrive", { order: o.id, note: "وصلت ولم يرد الزبون" }).then((ok) => { if (ok) { tick("success"); it.say("سُجّل وصولك، والإدارة تراجعه", false, { icon: "pin", high: true }); } else it.say("لم يُسجَّل وصولك. حاول مرة أخرى.", true, { high: true }); }) } : undefined;
   };
   const sum = (orders: Order[], title: string) => open({ kind: "sum", orders, title });
-  return { home, window, stop, stopBack: () => (pageClose.current ?? (() => it.onStop(null)))(), sending: !!delivery.sending, line, sum, known, names, area, look, on, route, fast, packing, phase, bags: packing.left, stops, money, map, arrive };
+  return { home, window, stop, stopBack: () => (pageClose.current ?? (() => it.onStop(null)))(), sending: !!delivery.sending, line, sum, known, names, area, look, on, route, fast, packing, phase, bags: packing.left, follow, stops, money, map, arrive };
 }
 export type Day = ReturnType<typeof useDay>;

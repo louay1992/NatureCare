@@ -3,7 +3,7 @@
 import React, { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { BackHandler, Modal, View, useWindowDimensions } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { DewButton, Field, L, LeafIcon, Lit, Name, PageFrameProvider, RoundButton, Row, SkeletonBlock, SkeletonRegion, Stub, leaf, useGutter, useLeaf, useLetters, usePageFrame, useThumbRow, widthOf, type FieldProps, type Frame } from "@naturecare/ui";
+import { DewButton, Field, L, LeafIcon, Lit, Name, PageFrameProvider, Rise, RoundButton, Row, SkeletonBlock, SkeletonRegion, Stub, leaf, useGutter, useLeaf, useLetters, usePageFrame, useRise, useThumbRow, widthOf, type FieldProps, type Frame } from "@naturecare/ui";
 import { parseAmount } from "../domain/invest-deposits";
 import { figureParts, type RowTone, type RowWords } from "../domain/shipping-desk";
 import { familyPicture } from "./familyPicture";
@@ -23,20 +23,20 @@ export type ParcelRowProps = {
   no: number; name: string;
   /** Province, then area and company. */ place?: string[]; words: RowWords; /** What is in it: only the roomy list says it. */ items?: string;
   dense?: boolean; testID?: string; label: string;
-  onPress: () => void; onLongPress?: () => void; onCall?: () => void; /** The rest of what he does with it, where there is nobody to call. */ onMore?: () => void;
+  onPress: () => void; onLongPress?: () => void; onHeld?: () => void; onCall?: () => void; /** The rest of what he does with it, where there is nobody to call. */ onMore?: () => void;
   /** Keys under the words, in place of the one at the side. */ acts?: React.ReactNode;
   /** Another order can take the parcel, or a parcel at the company is already his: a way of its own under the words. */ onMatch?: () => void; match?: string; matchID?: string;
 };
 /** One parcel, one line of the page: its number, who and where, what to do with it, and why. */
-export function ParcelRow({ no, name, place, words, items, dense, testID, label, onPress, onLongPress, onCall, onMore, acts, onMatch, match, matchID }: ParcelRowProps) {
-  const c = useLeaf(), ink = useInk(), flexDirection = useThumbRow(), { width } = useWindowDimensions(), gap = width <= 345 ? 8 : width <= 374 ? 11 : 14, under = 58 + gap;
+export function ParcelRow({ no, name, place, words, items, dense, testID, label, onPress, onLongPress, onHeld, onCall, onMore, acts, onMatch, match, matchID }: ParcelRowProps) {
+  const rise = useRise(), c = useLeaf(), ink = useInk(), flexDirection = useThumbRow(), { width } = useWindowDimensions(), gap = width <= 345 ? 8 : width <= 374 ? 11 : 14, under = 58 + gap;
   const [first, rest] = words.say.text.startsWith("اتصل به، ") ? ["اتصل به، ", words.say.text.slice(9)] : [words.say.text, ""];
   // The round key beside the words already says «phone».
   const calls = !dense && !acts && !!onCall, icon = calls && words.say.icon === "phone" ? "" : words.say.icon;
   return (
-    <View>
+    <Rise by={rise}>
       <View style={[row, { gap: 6 }]}>
-        <Lit testID={testID} accessibilityRole="button" accessibilityLabel={label} accessibilityHint={onLongPress ? "اضغط مطولاً لبقية ما تفعله به" : undefined} onPress={onPress} onLongPress={onLongPress} delayLongPress={400} past={8}
+        <Lit testID={testID} accessibilityRole="button" accessibilityLabel={label} accessibilityHint={onLongPress ? "اضغط مطولاً لبقية ما تفعله به" : undefined} onPress={onPress} onLongPress={onLongPress} onHeld={onHeld} rise={rise} delayLongPress={400} past={8}
           style={[row, { flex: 1, minWidth: 0, alignItems: dense ? "center" : "flex-start", gap, minHeight: dense ? 58 : 72, paddingVertical: dense ? 6 : 11 }]}>
           <Stub no={no} tone={words.stub} dense={dense} />
           <View style={{ flex: 1, minWidth: 0 }}>
@@ -63,7 +63,7 @@ export function ParcelRow({ no, name, place, words, items, dense, testID, label,
           <LeafIcon name="swap" size={17} color={c.info} /><L size={14} weight={600} color={c.info} style={{ flex: 1 }}>{match}</L>
         </Lit>
       )}
-    </View>
+    </Rise>
   );
 }
 

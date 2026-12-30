@@ -26,6 +26,7 @@ import { ParcelRow, ParcelsLoading } from "./ShippingParts";
 import { PaymentPage } from "./ShippingPayments";
 import type { OrdersMode } from "./ShippingSwitcher";
 import { iconOfStep, ParcelMenu, RemindFlow, ShippingLens, type CardDensity } from "./ShippingWindows";
+import { useTick } from "./tick";
 
 const PAGE = 30, FEW = 4;
 const message = (e: unknown) => (e instanceof Error && e.message ? e.message : "تعذّر الاتصال بالخادم");
@@ -142,7 +143,7 @@ export function ShippingSection({
   initialList: ShippingListMemory;
   onRememberList: (patch: Partial<Omit<ShippingListMemory, "owner">>) => void;
 }) {
-  const c = useLeaf(), frame = usePageFrame(), { prefs } = React.useContext(UiContext);
+  const tick = useTick(), c = useLeaf(), frame = usePageFrame(), { prefs } = React.useContext(UiContext);
   const [first] = useState(initialList);
   const [query, setQuery] = useState(first.query), [searching, setSearching] = useState(first.searching), [tab, setTab] = useState(first.tab), [filter, setFilter] = useState(first.filter), [limits, setLimits] = useState(first.limits);
   const [sheet, setSheet] = useState<null | { kind: "lens" } | { kind: "menu"; order: Order } | { kind: "remind"; queue: Order[] } | { kind: "paid"; id: string }>(null), say = useSay(currency, hidden);
@@ -200,7 +201,7 @@ export function ShippingSection({
         place={[where.province || where.area || company, [where.province ? where.area : "", under ? countAr(piecesOf(o), PIECES) : town ? company : ""].filter(Boolean).join("، ")]}
         items={roomy ? (o.order_items ?? []).map((i) => `${i.products?.name ?? "منتج"} ×${i.qty}`).join("، ") : undefined}
         label={[`طلب الشحن ${o.order_no}`, o.customer_name, where.province, where.area, company, words.say.text, words.why?.text].filter(Boolean).join("، ")}
-        onPress={() => onOpenShipping(o)} onLongPress={plain ? undefined : menu} onCall={!plain && phone ? () => call(o) : undefined} onMore={plain ? undefined : menu}
+        onPress={() => onOpenShipping(o)} onHeld={tick} onLongPress={plain ? undefined : menu} onCall={!plain && phone ? () => call(o) : undefined} onMore={plain ? undefined : menu}
         acts={roomy ? <>
           {step && !(readonly && !["call", "account", "given"].includes(step.act)) ? <LeafButton kind="second" size="small" icon={iconOfStep(step.act)} label={step.label} lines={2} onPress={() => act(o, step.act)} style={{ flex: 1 }} testID={"parcel-step-" + o.id} /> : <View style={{ flex: 1 }} />}
           {phone && <RoundButton icon="phone" label={`اتصل بـ${o.customer_name}`} onPress={() => call(o)} box />}

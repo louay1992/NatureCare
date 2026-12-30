@@ -77,6 +77,8 @@ import { biometric } from "../services/biometric";
 import { ArrangePage, OrdersPage, StatesSheet, ViewSheet, type ListHandle } from "./Orders";
 import { stateOf } from "../domain/order-list";
 import { useDay, type DayWindow, type Stand } from "./useDay";
+import { useExpress } from "./useExpress";
+import { ownWork } from "../domain/fast";
 import { forgetShamAccount } from "./useShamAccount";
 import {
   applyLens, lensKeyOf, orderBy, parseIdList, parseLenses, parseManual, serializeLenses, serializeManual,
@@ -93,7 +95,7 @@ import { GoneSheet, who } from "./WindowParts";
 import { reminderMoment, statusSaved, type Reminder } from "../domain/order-windows";
 import { StockScreen } from "./StockScreen";
 import { PreferencesScreen } from "./Preferences";
-import { basketChosen, basketGift, RefreshStrip, readBasket, readBasketTiers, readOrderTiers, LeafToast, NetStrip, PageTool, litLeaves, type BasketTier, type Kept, type OrderTier, WIDE, type BarStyle } from "@naturecare/ui";
+import { basketChosen, basketGift, RefreshStrip, readBasket, readBasketTiers, readOrderTiers, FeetProvider, LeafToast, makeFeet, NetStrip, PageTool, litLeaves, type BasketTier, type Kept, type OrderTier, WIDE, type BarStyle } from "@naturecare/ui";
 import { NotificationsPage } from "./Notifications";
 import { Hub } from "./Hub";
 import { ProfilePage } from "./Profile";
@@ -353,7 +355,7 @@ function AppContent() {
     [stop, setStop] = useState<Stand | null>(null),
     [confirmation, setConfirmation] = useState<Confirmation | null>(null),
     [ledger, setLedger] = useState<"orders" | "pay" | "fees">("orders"),
-    [toast, setToast] = useState<{ text: string; error: boolean; /** Said over a page that lies on the others too; a number is how high that page's foot stands. */ over?: boolean | number; icon?: string; action?: { label: string; onPress: () => void }; /** Said from above: the foot of the page is busy. */ high?: boolean; /** What it offers belongs to the page that said it, and goes with it. */ here?: boolean } | null>(null),
+    [toast, setToast] = useState<{ text: string; error: boolean; /** Said over a page that lies on the others too. */ over?: boolean; icon?: string; action?: { label: string; onPress: () => void }; /** What it offers belongs to the page that said it, and goes with it. */ here?: boolean } | null>(null),
     /** The page that asks for the notices of the phone. */ [asking, setAsking] = useState(false),
     [otaBusy, setOtaBusy] = useState(false),
     [refreshing, setRefreshing] = useState(false),
@@ -394,7 +396,9 @@ function AppContent() {
   const [bioOwner, setBioOwner] = useState<string | null>(null);
   const [bioLocked, setBioLocked] = useState(false);
   const [incentiveTick, setIncentiveTick] = useState(0);
-  const show = (text: string, error = false, more?: { over?: boolean; icon?: string; action?: { label: string; onPress: () => void }; high?: boolean }) => setToast({ text, error, ...more, action: more?.action && { ...more.action, onPress: () => { setToast(null); more.action!.onPress(); } } });
+  const show = (text: string, error = false, more?: { over?: boolean; icon?: string; action?: { label: string; onPress: () => void } }) => setToast({ text, error, ...more, action: more?.action && { ...more.action, onPress: () => { setToast(null); more.action!.onPress(); } } });
+  // One word at a time: what a page of its own says takes the place of what the app was saying.
+  const [feet] = useState(makeFeet), hush = useCallback(() => setToast(null), []);
   const [bioChecked, setBioChecked] = useState<string>();
   const lastUnread = useRef(0);
   const cartAnchor = useRef<React.ElementRef<typeof View> | null>(null),
@@ -422,8 +426,11 @@ function AppContent() {
   const overlayClose = useRef<(() => void) | null>(null), stopClose = useRef<(() => void) | null>(null);
   const ownIds = useRef<ReadonlySet<string>>(new Set());
   useEffect(() => { ownIds.current = new Set(data?.orders.map((o) => o.id)); }, [data?.orders]);
+  const onOffer = useRef<string[]>([]);
   const setOverlay = useCallback((next: Overlay | null) => {
-    if (next?.kind === "details" || next?.kind === "door" || next?.kind === "receipt") { setStop({ order: next.order, face: next.kind === "details" ? "order" : "customer", listed: ownIds.current.has(next.order.id) }); setTop(null); }
+    // Whatever leads to an order that waits for his acceptance leads to the offer: its page is for what is his.
+    if ((next?.kind === "details" || next?.kind === "door") && onOffer.current.includes(next.order.id)) setTop({ kind: "day", day: { kind: "offer", id: next.order.id } });
+    else if (next?.kind === "details" || next?.kind === "door" || next?.kind === "receipt") { setStop({ order: next.order, face: next.kind === "details" ? "order" : "customer", listed: ownIds.current.has(next.order.id) }); setTop(null); }
     else setTop(next);
   }, []);
   const shake = useAnimatedValue(0);
@@ -456,7 +463,10 @@ function AppContent() {
     data?.notifications.filter((n) => noticeUnread(n, data.captain.email))
       .length || 0;
   // Private sales live in their own section; the shared lists, counts and picking basket leave them out.
-  const work = useMemo(() => (data?.orders || []).filter((o) => !isPrivate(o)), [data?.orders]);
+  // One that is only offered to him stands in the place of the fast delivery alone, and enters all of these once he has accepted it.
+  const fast = useExpress({ disabled: model.readonly || !data, active: screen === "home" || screen === "orders" || overlay?.kind === "day" || !!stop, refresh: () => void refreshControl.onRefresh?.() }), offered = fast.offered;
+  const work = useMemo(() => ownWork((data?.orders || []).filter((o) => !isPrivate(o)), offered), [data?.orders, offered]);
+  useEffect(() => { onOffer.current = offered.split(","); }, [offered]);
   const privateOrders = useMemo(() => privateOpen(data?.orders || []), [data?.orders]);
   // The shipping officer: a captain with shipping orders or shipping areas also sees «طلبات الشحن», a screen of its own
   // beside «طلبات التوصيل» (the choice is remembered in his preferences).
@@ -960,10 +970,11 @@ function AppContent() {
   // app the phone shows its own.
   const ringOffer = useRingOffer();
   const ringHere = !!data && !model.gate && !model.stopped && !bioLocked;
-  const openRinging = (id: string) => {
+  const openRinging = (id: string, his: boolean) => {
     if (confirmFlight.current || day.sending) return;
     setConfirmation(null);
-    void openOrder(id);
+    if (his) void openOrder(id);
+    else openDay({ kind: "offer", id });
   };
   const plainRing = prefs.theme === "sun", ringLetters = prefs.font === "large" ? 1.15 : 1;
   useEffect(() => { ring.look(ringLetters, !motion, plainRing); }, [ringLetters, motion, plainRing]);
@@ -1286,7 +1297,7 @@ function AppContent() {
     try {
       const target = await updates.check();
       if (target) setDismissedUpdate(target.versionCode);
-      else setToast({ text: "لا يوجد إصدار أحدث", error: false, icon: "checkc", high: true });
+      else setToast({ text: "لا يوجد إصدار أحدث", error: false, icon: "checkc" });
     } catch { /* The page itself says that the search did not get through. */ }
   };
   /** The small updates of the screens, which come without installing: brought first, and applied only when he says so. */
@@ -1295,7 +1306,7 @@ function AppContent() {
     void Updates.checkForUpdateAsync()
       .then(async (r) => {
         if (!r.isAvailable) {
-          setToast({ text: "لا يوجد تحديث صغير جديد", error: false, icon: "checkc", high: true });
+          setToast({ text: "لا يوجد تحديث صغير جديد", error: false, icon: "checkc" });
           return;
         }
         await Updates.fetchUpdateAsync();
@@ -1439,7 +1450,7 @@ function AppContent() {
   const phoneNotices = usePhoneNotices(!!data && (screen === "hub" || screen === "notifications" || screen === "preferences"));
   const noticesDone = (on: boolean) => {
     setAsking(false);
-    setToast({ text: on ? "الإشعارات مفعّلة على هذا الهاتف" : "بقيت متوقفة. تجد التفعيل في الإعدادات متى أردت", error: false, icon: "bell", high: !place });
+    setToast({ text: on ? "الإشعارات مفعّلة على هذا الهاتف" : "بقيت متوقفة. تجد التفعيل في الإعدادات متى أردت", error: false, icon: "bell" });
     void phoneNotices.again();
   };
   const inRound = data?.orders.filter((o) => o.status === "in_delivery").length ?? 0;
@@ -1462,8 +1473,9 @@ function AppContent() {
   /** A section of «كل الأقسام», by its name in domain/hub.ts. */
   const openSection = (id: string) => {
     switch (id) {
-      case "express": return navigate("home");
-      case "follow": setQuery(""); setFilter("followup"); if (showShip) chooseMode("delivery"); return navigate("orders");
+      // An offer that waits for him comes first; else where he says from which areas and until when they reach him.
+      case "express": return openDay(day.fast.offers.length ? { kind: "offer", id: day.fast.offers[0].id } : { kind: "fast" });
+      case "follow": return openDay({ kind: "replies" });
       case "orders": if (showShip) chooseMode("delivery"); return navigate("orders");
       case "shipping": chooseMode("shipping"); return navigate("orders");
       case "basket": return openDay({ kind: "bags" });
@@ -1715,7 +1727,7 @@ function AppContent() {
   const openDay = (day: DayWindow | null) => setOverlay(day ? { kind: "day", day } : null);
   const toOrders = (to: OrderFilter) => { setOverlay(null); setQuery(null); setFilter(to); navigate("orders"); };
   const day = useDay({
-    data: data ?? undefined, work, prefs, now, readonly: model.readonly, busy: model.busy, changing: changingOrder ?? "", currency, showShip, closedAt: roundClosed.at, live: screen === "home" || overlay?.kind === "day" || deliveryVisible || !!stop,
+    data: data ?? undefined, work, prefs, now, readonly: model.readonly, busy: model.busy, changing: changingOrder ?? "", currency, showShip, closedAt: roundClosed.at, live: screen === "home" || overlay?.kind === "day" || deliveryVisible || !!stop, fast,
     replies: customerReplies || undefined, followups: byOrder, revisions: revByOrder, holds: holdByOrder, waits: waitOrders, decisions: decByOrder, ready: readyOrders, products: pickupCount(pickup), deposits: invest.open, shipping: showShip ? shippingNeedsYou : 0, transfers: sentToHim, areas: areaById,
     packing: { prepared: model.prepared, save: model.savePrepared, draft: model.packingDraft, setDraft: model.setPackingDraft, draftError: model.draftError, apply: model.applyPackingDraft },
     open: openDay, savePrefs: (patch) => model.savePreferences(patch).catch((e) => { show((e as Error).message, true); throw e; }), refresh: refreshControl, say: show, mutate: model.mutate, reread: model.refresh, delivered: (o) => leaves(o, "delivered"), savedAt, sun: sunny, onSun: () => setSunFor(sunny ? "" : stop?.order.id ?? ""), covered: !!top, stop, onStop: setStop,
@@ -1856,7 +1868,7 @@ function AppContent() {
         target={target} unlocked={exchangeReady}
         validate={() => model.validateAccount(data.owner, data.captain.id, model.accountEpoch)}
         prefs={prefs} currency={currency} readonly={model.readonly}
-        say={(text, icon, room) => setToast({ text, error: false, over: room, icon })} innerBack={exchangeInnerBack} busyRef={exchangeBusy}
+        say={(text, icon) => setToast({ text, error: false, over: true, icon })} innerBack={exchangeInnerBack} busyRef={exchangeBusy}
         onChanged={() => void model.refresh().catch(() => {})} />;
     } else if (screen === "club-rewards") {
       page = <ClubRewards key={data.owner} prefs={prefs} currency={currency} readonly={model.readonly} onBusy={(busy) => { clubBusy.current = busy; }} onChanged={() => void model.refresh().catch(() => {})} />;
@@ -1976,7 +1988,7 @@ function AppContent() {
     else if (screen === "telecom")
       page = !exchangeReady ? <TelecomGate /> :
         <CaptainTelecom key={data.owner} owner={data.owner} offline={model.readonly} hidden={prefs.hideBalance} prefs={prefs} currency={currency}
-          verify={bioOwner===data.owner} registerBack={f=>{telecomBack.current=f}} say={(text, icon, room) => setToast({ text, error: false, over: room, icon })}
+          verify={bioOwner===data.owner} registerBack={f=>{telecomBack.current=f}} say={(text, icon) => setToast({ text, error: false, over: true, icon })}
           onChanged={()=>{void model.refresh().catch(()=>{})}}
           onStatement={()=>{setLedgerQuery({kind:"telecom"});navigate("finance-log")}}/>;
     else if (screen === "finance-log")
@@ -2022,8 +2034,8 @@ function AppContent() {
           fresh={{ busy: refreshing, note: refreshing ? "نجلب آخر ما سجّلته الإدارة" : model.readonly ? "بلا اتصال الآن" : savedAt ? (now - Number(new Date(savedAt)) < 60000 ? "محدّثة الآن" : "آخر تحديث " + ago(savedAt, now)) : "نجلب آخر ما سجّلته الإدارة" }}
           onFresh={() => void refreshControl.onRefresh()} lock={bioOwner && bioOwner === owner ? () => setBioLocked(true) : undefined} refresh={refreshControl}
           groups={hubGroups({
-            left: counts.in_delivery || 0, fresh: counts.assigned || 0, offers: day.fast.offers.length, rapid: [...day.fast.rapid.values()].filter((v) => v === "rapid").length,
-            follow: counts.followup || 0, bags: day.bags, pickups: data.withdrawals?.open.length || 0, exchanges: data.exchangeAttention || 0,
+            left: counts.in_delivery || 0, fresh: counts.assigned || 0, offers: day.fast.offers.length, rapid: day.fast.jobs.find((job) => job.phase === "accepted" || job.phase === "moving")?.number || 0, receives: day.fast.snapshot ? day.fast.ready : undefined,
+            follow: day.follow, bags: day.bags, pickups: data.withdrawals?.open.length || 0, exchanges: data.exchangeAttention || 0,
             online: !model.readonly, telecom: true, empty: data.stock.filter((x) => Number(x.qty) - Number(x.reserved || 0) <= 0).length, holds: data.holds?.length || 0, supply: data.holds !== undefined && !model.readonly,
             peers: !!data.peerAvailable, peerWaits: data.peerAttention || 0, cart: cartSum.pieces, unsold: privateOrders.length, profit: prefs.privateProfit, deposits: invest.open, wallet: invest.visible,
             shipping: showShip, going: shippingCount, urgent: shippingNeedsYou, unread,
@@ -2110,7 +2122,7 @@ function AppContent() {
     else if (screen === "diagnostics")
       page = (
         <ReachPage online={!model.readonly} asking={asking} hidden={prefs.hideNotificationAmounts} locked={model.busy} onProbe={refreshData} onAsk={() => setAsking(true)} onBind={() => enablePush(false)}
-          say={(text, icon) => setToast({ text, error: false, icon, high: true })} onRing={() => navigate("ring")} onAmounts={() => openSetting("money", "notices")} onPermissions={() => navigate("permissions")} />
+          say={(text, icon) => setToast({ text, error: false, icon })} onRing={() => navigate("ring")} onAmounts={() => openSetting("money", "notices")} onPermissions={() => navigate("permissions")} />
       );
     else if (screen === "permissions")
       page = <PermissionsPage asking={asking} onAsk={() => setAsking(true)} onReach={() => navigate("diagnostics")} onRing={() => navigate("ring")} />;
@@ -2392,10 +2404,12 @@ function AppContent() {
   }
   const netNote = model.readonly && savedAt ? "نسخة " + new Date(savedAt).toLocaleString("ar-SY-u-nu-latn", { timeZone: "Asia/Damascus", ...(damascusDay(savedAt) === damascusDay(now) ? {} : { day: "numeric", month: "numeric" }), hour: "numeric", minute: "2-digit" }) : undefined;
   // Where he was when the app went behind: said once, with one press to go back there.
-  // On the sale's own pages the word stands over their main button; on the others that lie over the app it comes from above.
-  const overSale = top?.kind === "sale" || top?.kind === "cart" || top?.kind === "my-sales" || (!overlay && screen === "sale" && cart.length > 0);
-  const toastHigh = !!toast?.high || (ringOffer ? !top : !!top && !overSale) || ["withdrawals", "invest-deposits", "shipping-accounts", "payment-requests"].includes(screen);
-  const news = updatePrompt || asking || confirmation || (top && !toast?.error && !toast?.over) ? null : toast ?? (away ? {
+  // The word stands over the foot of what he reads, as high as that foot is, and over the bar where there is none. Only across from the card of a
+  // fast order that rings does it come from above.
+  const newsHigh = !!ringOffer && !top, newsPlace = { at: newsHigh ? "head" as const : "foot" as const, feet, aside: wide && !top ? NEWS_ASIDE : 0,
+    inset: newsHigh ? insets.top + 10 : insets.bottom + (place && !wide && !stop && !top ? NEWS_OVER_BAR : NEWS_OVER_EDGE) };
+  const silent = !!updatePrompt || asking || !!confirmation || (!!top && !toast?.error && !toast?.over), saying = !silent && !!(toast || away);
+  const news = silent ? null : toast ?? (away ? {
     text: pausedStop ? "كنت عند الطلب " + pausedStop.order_no : point!.screen === "stock" ? "كنت في الجرد" : point!.screen === "orders" ? "كنت في الطلبات" : "كنت في الجولة", icon: "back",
     action: { label: "عد إليه", onPress: () => { model.rememberPlace(null); navigate(away.screen); if (pausedStop) setOverlay({ kind: "details", order: pausedStop }); } },
   } : null);
@@ -2416,7 +2430,7 @@ function AppContent() {
   };
   return (
     <UiContext.Provider value={{ prefs: sunny ? { ...prefs, theme: "sun" } : prefs, motion, blurTarget, narrow }}>
-      <KitBridge topInset={insets.top}>
+      <KitBridge topInset={insets.top} place={newsPlace} quiet={saying} onShow={hush}><FeetProvider value={feet}>
       <View
         ref={root}
         collapsable={false}
@@ -2486,10 +2500,7 @@ function AppContent() {
               onClose={() => { if (!confirmFlight.current) { setConfirmation(null); setConfirmationError(""); } }} />}
           </>
         )}
-        {/* On the pages of money the custody and its falling amount stand at the foot: the word comes from above there. Always across from
-            the card of a fast order that rings. */}
-        <LeafToast news={news} at={toastHigh ? "head" : "foot"} aside={wide && !top ? NEWS_ASIDE : 0}
-          inset={toastHigh ? insets.top + 10 : insets.bottom + (typeof toast?.over === "number" ? toast.over : overSale ? (top?.kind === "sale" ? 132 : 84) : stop && !top ? 104 : place && !wide ? NEWS_OVER_BAR : NEWS_OVER_EDGE)} />
+        <LeafToast news={news} {...newsPlace} />
         {updatePrompt && <UpdatePrompt updates={updates} version={version} busy={model.busy} online={!model.readonly} onLater={dismissUpdate} />}
         {asking && !!data && <NoticesAsk hidden={prefs.hideNotificationAmounts} onTurn={() => enablePush(false)} onDone={noticesDone} onClose={() => setAsking(false)} />}
         {celebration.current && (
@@ -2525,7 +2536,7 @@ function AppContent() {
           <RingLayer {...(top || confirmation || updatePrompt || asking ? { edge: "top", inset: insets.top + 10 } : { edge: "bottom", inset: insets.bottom + (wide ? 20 : 92) })}
             top={insets.top + 10}
             aside={day.sending || (!!overlay && ["door", "call-result", "payment", "payment-method"].includes(overlay.kind))}
-            onOpen={openRinging} onEnd={(id) => { liveBus.emit("express", id); void model.refresh(); }} />
+            onOpen={openRinging} onEnd={(id, his) => { if (his) fast.take(id); liveBus.emit("express", id); void model.refresh(); }} />
         )}
         {bioLocked && data && (
           <View style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0, zIndex: 100, elevation: 100 }}>
@@ -2546,7 +2557,7 @@ function AppContent() {
         )}
         <Opening bar={data && place && !model.stopped && !model.gate && !bioLocked ? bar.bar : null} tabs={myTabs.length} lit={bar.flower.lit} hurry={introTouched || !!ringOffer} top={insets.top} bottom={insets.bottom} />
       </View>
-      </KitBridge>
+      </FeetProvider></KitBridge>
     </UiContext.Provider>
   );
 }

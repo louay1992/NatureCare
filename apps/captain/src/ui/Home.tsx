@@ -2,7 +2,7 @@
 // to stands there, with what he takes; at the end what he still owes the administration. Everything that waits for him follows on the paper.
 import React from "react";
 import { View } from "react-native";
-import { Ground, L, LeadAct, LeadBranch, LeadMoney, LeadPlace, LeadSay, LeadTitle, LeadWho, LeafButton, LeafPage, Lit, InPlace, DayFlower, DewButton, PageTool, Row, Rows, Section, Strip, SumRow, useLeaf, type GroundTone, type NameParts, type PageRefresh } from "@naturecare/ui";
+import { Ground, L, LeadAct, LeadBranch, LeadMoney, LeadPlace, LeadSay, LeadTitle, LeadWho, LeafButton, LeafPage, Lit, InPlace, DayFlower, DewButton, PageTool, Rise, Row, Rows, Section, Strip, SumRow, useLeaf, useRise, type GroundTone, type NameParts, type PageRefresh } from "@naturecare/ui";
 import { countAr, ORDERS, PIECES } from "../domain/arabic";
 import { emptyRound, roundTitle, type Phase } from "../domain/day";
 import type { Need } from "../domain/needs";
@@ -14,6 +14,7 @@ import { leadPlace, rowPlace, whereOf } from "../domain/where";
 import { SwipeActions } from "@naturecare/ui/src/SwipeActions";
 import { useHouseTools } from "./Shell";
 import { DenseHint, figures, OrderTag, Said, type TagActions, type TagLook } from "./OrderTag";
+import { useTick } from "./tick";
 import type { Route } from "./useRoute";
 
 export type HomeRound = {
@@ -31,7 +32,7 @@ const STOPPED = { one: "طلب متوقف", two: "طلبان متوقفان", fe
 function NowLead({ order, round }: { order: Order; round: HomeRound }) {
   const { known, names, area, look, on, now } = round, it = known(order), region = area(order), place = whereOf(order, region), mates = sameBuilding(order, round.route.list), eta = etaWord(order, now), said = take(order, it.reply);
   const change = changeLine(order, it, figures), note = fulfillmentNote(order)?.trim(), count = order.order_items.reduce((n, item) => n + Number(item.qty || 0), 0), hidden = look.hidden && round.shown !== order.id;
-  const lines = leadPlace(order, region), climb = order.delivery_mode === "door";
+  const lines = leadPlace(order, region), climb = order.delivery_mode === "door", rise = useRise(), tick = useTick();
   return (
     <View testID="today-next">
       <LeadPlace title={place.head} sub={[mates.length ? countAr(mates.length + 1, ORDERS) : "", place.head === region ? "" : region].filter(Boolean).join("، ")} gold={eta}
@@ -39,9 +40,11 @@ function NowLead({ order, round }: { order: Order; round: HomeRound }) {
       <SwipeActions testID={"swipe-lead-" + order.id} enabled={look.swipe && !it.saving} haptics={look.haptics} quick={look.quick} guardEdges={16} radius={0}
         back={order.customer_phone ? { label: "اتصل", icon: null, color: "#0F6A33", onAction: () => on.onCall(order), drop: { icon: "phone", fill: "rgba(255,255,255,0.22)", ink: "#FFFFFF", ready: "#FFFBEA", onReady: "#0A4A24" } } : undefined}
         forward={look.readonly ? undefined : { label: "سجّل نتيجة", icon: null, color: "#633904", onAction: () => on.onResult(order), drop: { icon: "flag", fill: "rgba(255,255,255,0.22)", ink: "#FFFFFF", ready: "#F0C35F", onReady: "#3B2A00" } }}>
-        <Lit ground="rgba(255,255,255,0.1)" accessibilityRole="button" testID={"order-" + order.id} accessibilityLabel={`افتح الطلب ${order.order_no}، ${order.customer_name}`} onPress={() => on.onOpen(order)} onLongPress={() => on.onMenu(order)} delayLongPress={400}>
-          <LeadWho no={order.order_no} name={names(order)} lines={lines} small={countAr(count, PIECES)} />
-        </Lit>
+        <Rise by={rise} onLeaf>
+          <Lit ground="rgba(255,255,255,0.1)" accessibilityRole="button" testID={"order-" + order.id} accessibilityLabel={`افتح الطلب ${order.order_no}، ${order.customer_name}`} onPress={() => on.onOpen(order)} onLongPress={() => on.onMenu(order)} onHeld={tick} rise={rise} delayLongPress={400}>
+            <LeadWho no={order.order_no} name={names(order)} lines={lines} small={countAr(count, PIECES)} />
+          </Lit>
+        </Rise>
         {round.strip(order)}
         {note ? <LeadSay icon="note">{note}</LeadSay> : climb && <LeadSay icon="home">{`توصيل إلى المنزل${place.landmark ? `، ${place.landmark}` : ""}`}</LeadSay>}
         <LeadMoney testID="today-amount" word={said.sham ? "بشام كاش" : "حصّل"} value={said.due} hidden={hidden} onShow={() => round.onShow(order)} instead={said.kind === "cash" ? undefined : said.say} why={said.why} name="المطلوب من الزبون" />

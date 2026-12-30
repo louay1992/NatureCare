@@ -1,14 +1,15 @@
 // «رنين الطلب السريع»: whether this phone will ring for a fast order, what is wrong when it will not, and the tone he hears. He tries it here
 // with the phone locked, before the first real order.
 import { useEffect, useState } from "react";
-import { Modal, View } from "react-native";
-import { Chip, Ground, L, Landing, LeafButton, LeafPage, PageScroll, PaperPage, Row, Rows, Section, ToastLayer, useLeaf, useToast } from "@naturecare/ui";
+import { View } from "react-native";
+import { Chip, Ground, L, Landing, LeafButton, LeafPage, PageScroll, PaperPage, Row, Rows, Section, useLeaf, useToast } from "@naturecare/ui";
 import { RingLeaf } from "@naturecare/ui/src/RingLeaf";
 import { countAr } from "../domain/arabic";
 import { ringRows, type RingFix, type RingRow } from "../domain/ring";
 import { ago } from "../domain/stand";
 import { ring, useRing, useRingReady, type RingChoices } from "../services/ring";
-import { Empty, Sheet } from "./primitives";
+import { Win } from "./InnerPage";
+import { Empty } from "./primitives";
 
 const TONES: { id: RingChoices["tone"]; label: string }[] = [{ id: "bloom", label: "تفتّح" }, { id: "bell", label: "جرس" }, { id: "beat", label: "نبض قوي" }];
 const WAIT = 6000;
@@ -103,13 +104,13 @@ export function RingScreen({ enable }: {
         </View>
       </LeafPage>
       {mend?.fix && (
-        <Modal visible transparent onRequestClose={() => setMend(null)}><Sheet testID="ring-mend" title={mend.fix.title!} onClose={() => setMend(null)}
+        <Win testID="ring-mend" title={mend.fix.title!} onClose={() => setMend(null)}
           footer={<>
             <LeafButton testID="ring-settings" label="افتح الإعدادات" onPress={() => { const what = mend.key as RingFix; setMend(null); void open(what); }} />
             <LeafButton kind="text" label="ليس الآن" onPress={() => setMend(null)} />
           </>}>
           <L>{mend.fix.text}</L>
-        </Sheet><ToastLayer /></Modal>
+        </Win>
       )}
     </>
   );

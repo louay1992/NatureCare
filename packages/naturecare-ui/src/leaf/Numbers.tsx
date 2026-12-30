@@ -9,7 +9,7 @@ import { crowds, sizeWithin, widthOf } from "./figures";
 import { useRoom } from "./frame";
 import { GroundToneProvider, LeafGround, type GroundTone } from "./Ground";
 import { OnLeafProvider } from "./onLeaf";
-import { Lit, Squeeze } from "./press";
+import { Lit, Rise, Squeeze, useRise } from "./press";
 import { gutter, leaf, type LeafSize } from "./shape";
 import { useOnGround } from "./Rows";
 import { L, LeafIcon, useLetters } from "./text";
@@ -48,11 +48,11 @@ export type OrderLine = { icon: string; text: React.ReactNode; tone?: "warn" | "
 export type OrderRowProps = {
   no: string | number; name: NameParts | string; place?: string; /** What he takes there, or the word that stands for it. */ amount?: string; /** What he does with it, small before it: «حصّل», «أعطه». */ amountWord?: string; amountColor?: string;
   tone?: NumberTone; lines?: OrderLine[]; /** In the dense view: signs beside the amount instead of lines. */ marks?: React.ReactNode; dense?: boolean; done?: boolean; tools?: React.ReactNode; /** Inside the line, under its words: what is in it. */ extra?: React.ReactNode; /** Under the line, beside its number: its own buttons. */ children?: React.ReactNode;
-  onPress?: () => void; onLongPress?: () => void; onNumber?: () => void; label?: string; testID?: string; selected?: boolean; style?: StyleProp<ViewStyle>;
+  onPress?: () => void; onLongPress?: () => void; /** The finger has stayed long enough: a tick. */ onHeld?: () => void; onNumber?: () => void; label?: string; testID?: string; selected?: boolean; style?: StyleProp<ViewStyle>;
 };
 /** One order, one line of the page. Pressing it opens the order; its number goes straight to the customer. */
-export function OrderRow({ no, name, place, amount, amountWord, amountColor, tone = "", lines, marks, dense, done, tools, extra, children, onPress, onLongPress, onNumber, label, testID, selected, style }: OrderRowProps) {
-  const c = useLeaf(), { width } = useWindowDimensions(), letters = useLetters(), gap = width <= 345 ? 8 : width <= 374 ? 11 : 14;
+export function OrderRow({ no, name, place, amount, amountWord, amountColor, tone = "", lines, marks, dense, done, tools, extra, children, onPress, onLongPress, onHeld, onNumber, label, testID, selected, style }: OrderRowProps) {
+  const rise = useRise(), c = useLeaf(), { width } = useWindowDimensions(), letters = useLetters(), gap = width <= 345 ? 8 : width <= 374 ? 11 : 14;
   // Large letters on a narrow phone, or an amount of ten figures: it goes under the name instead of breaking it.
   const stub = dense || width <= 345 ? 52 : width <= 374 ? 54 : 58, room = width - gutter(width) * 2 - stub - gap - (tools ? 52 : 0);
   const under = !!amount && (letters * 345 > width * 1.12 || (!dense && crowds(amount, 17 * letters, room)));
@@ -80,18 +80,18 @@ export function OrderRow({ no, name, place, amount, amountWord, amountColor, ton
   // Its number is a button of its own, so the line lies under both as a sister, not around them: a reader and a keyboard reach each one.
   const main = onPress && onNumber
     ? <View style={box}>
-        <Lit testID={testID} accessibilityRole="button" accessibilityLabel={label} accessibilityState={selected === undefined ? undefined : { selected }} onPress={onPress} onLongPress={onLongPress} delayLongPress={400} past={8} shape="small" ground={c.wash} style={{ position: "absolute", top: 0, bottom: 0, left: 0, right: 0 }}>{null}</Lit>
+        <Lit testID={testID} accessibilityRole="button" accessibilityLabel={label} accessibilityState={selected === undefined ? undefined : { selected }} onPress={onPress} onLongPress={onLongPress} onHeld={onHeld} rise={rise} delayLongPress={400} past={8} shape="small" ground={c.wash} style={{ position: "absolute", top: 0, bottom: 0, left: 0, right: 0 }}>{null}</Lit>
         <View pointerEvents="box-none" style={row}>{number}<View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" aria-hidden style={{ flex: 1, minWidth: 0 }}>{words}</View></View>
       </View>
     : onPress
-    ? <Lit testID={testID} accessibilityRole="button" accessibilityLabel={label} accessibilityState={selected === undefined ? undefined : { selected }} onPress={onPress} onLongPress={onLongPress} delayLongPress={400} past={8} shape="small" ground={c.wash} style={[row, { flex: 1, minWidth: 0 }]}>{inside}</Lit>
+    ? <Lit testID={testID} accessibilityRole="button" accessibilityLabel={label} accessibilityState={selected === undefined ? undefined : { selected }} onPress={onPress} onLongPress={onLongPress} onHeld={onHeld} rise={rise} delayLongPress={400} past={8} shape="small" ground={c.wash} style={[row, { flex: 1, minWidth: 0 }]}>{inside}</Lit>
     : <View testID={testID} accessible={!onNumber} accessibilityLabel={label} style={[row, { flex: 1, minWidth: 0 }]}>{inside}</View>;
   return (
-    <View style={style}>
+    <Rise by={rise} style={style}>
       {selected && <View pointerEvents="none" style={[{ position: "absolute", top: 2, bottom: 2, left: -8, right: -8, backgroundColor: c.wash }, leaf("small")]} />}
       <View style={[rtlRow, { gap: 4 }]}>{main}{tools}</View>
       {!!children && <View style={{ paddingRight: stub + gap, paddingBottom: 6 }}>{children}</View>}
-    </View>
+    </Rise>
   );
 }
 

@@ -52,7 +52,7 @@ export function OrderTag({ order, known, money, name, place, now, look, on, swip
   const row = (
     <OrderRow testID={id} no={order.order_no} name={name} place={place} dense={dense} tone={tone} done={order.status === "delivered"}
       amount={amount.text} amountColor={amount.tone === "stop" ? c.red : amount.tone === "wait" ? c.warn : amount.tone === "free" ? c.info : amount.tone === "done" ? c.green : amount.tone === "off" ? c.muted : c.text}
-      lines={dense ? undefined : lines.map((line) => ({ ...line, text: <Said line={line} /> }))} onPress={() => on.onOpen(order)} onLongPress={() => { tap(); on.onMenu(order); }} onNumber={away ? () => on.onCustomer(order) : undefined}
+      lines={dense ? undefined : lines.map((line) => ({ ...line, text: <Said line={line} /> }))} onPress={() => on.onOpen(order)} onHeld={tap} onLongPress={() => on.onMenu(order)} onNumber={away ? () => on.onCustomer(order) : undefined}
       label={[`الطلب ${order.order_no}`, order.customer_name, place, amount.text === "•••••" ? "" : amountOf(order, known, money).text, ...lines.map((line) => line.text)].filter(Boolean).join("، ")}
       marks={dense && lines.length ? <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={{ flexDirection: "row-reverse", gap: 5, paddingTop: 3 }}>{lines.slice(0, 3).map((line) => <LeafIcon key={line.key} name={line.icon} size={17} color={line.tone === "quiet" ? c.muted : line.tone === "bad" ? c.red : line.tone === "info" ? c.info : c.warn} />)}</View> : undefined}
       tools={dense || roomy || look.bare || gone ? undefined : call ? phone : more}

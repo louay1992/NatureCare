@@ -5,7 +5,7 @@ import { Animated, Easing, Keyboard, KeyboardAvoidingView, PanResponder, Platfor
 import Reanimated, { LinearTransition } from "react-native-reanimated";
 import { LinearGradient } from "expo-linear-gradient";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { PageFrameProvider, RAIL_ROOM, RoundButton, SHEET, alpha, landRun, springOf, usePageFrame } from "@naturecare/ui";
+import { PageFrameProvider, RAIL_ROOM, RoundButton, SHEET, alpha, landRun, springOf, useFoot, usePageFrame } from "@naturecare/ui";
 import { claimsSheetDrag, fingerTrail, grabbedOffset, pullSpeed, sheetLeave, sheetLetGo, sheetPull } from "@naturecare/ui/src/sheetDrag";
 import { settled } from "@naturecare/ui/src/leaf/spring";
 import { useAnimatedValue } from "./animation";
@@ -128,7 +128,7 @@ export function Sheet({ title, detail, ownFrame = false, children, onClose, clos
   },[]);
   const keyboardInset=visibleHeight===null?0:Math.max(0,height-visibleHeight);
   const frame = motion && !keyboardHold && !steady && !keyboardInset ? sheetFrame : undefined;
-  const floats = !page && width >= 600;
+  const floats = !page && width >= 600, footTold = useFoot(floats ? 20 : 0);
   const panelWidth = Math.min(width - insets.left - insets.right, page ? width : 560);
   // What stands in a window that floats measures itself by the window, not by the page behind it.
   const outer = usePageFrame(), inWindow = useMemo(() => ({ ...outer, rail: 0, width: panelWidth }), [outer, panelWidth]);
@@ -243,7 +243,7 @@ export function Sheet({ title, detail, ownFrame = false, children, onClose, clos
         {children}
       </Reanimated.ScrollView>
       {footer && (
-        <Reanimated.View layout={frame} style={[s.sheetFooter, { paddingBottom: foot }]}>
+        <Reanimated.View layout={frame} onLayout={footTold} style={[s.sheetFooter, { paddingBottom: foot }]}>
           <LinearGradient pointerEvents="none" colors={[alpha(colors.bg, 0), colors.bg]} style={{ position: "absolute", left: 0, right: 0, top: -25, height: 26 }} />
           {footer}
         </Reanimated.View>

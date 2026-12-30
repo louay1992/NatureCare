@@ -18,8 +18,10 @@ import { landRun } from "./readableFade";
 import { StateGlyph } from "./StateGlyph";
 import { duration, ease, native } from "./motion";
 import { meaningColors, useReduceMotion, useUITheme, type Meaning } from "./theme";
-import { activeLayer, addLayer, removeLayer, toastClock, toastTop, type ToastHost } from "./toast";
+import { activeLayer, addLayer, removeLayer, toastClock, toastTop, wordOf, wordStays, type ToastHost } from "./toast";
 import { kitShadow } from "./shadow";
+import type { Feet } from "./leaf/feet";
+import { LeafToast, type News } from "./leaf/News";
 
 export type ToastInput = { title: string; message?: string; meaning?: Meaning; action?: { label: string; onPress: () => void }; durationMs?: number;
   /** One subject, one card: a toast with the same key takes the place of the one on screen (its words and its clock), with no
@@ -31,6 +33,8 @@ type Item = ToastInput & { id: number; shownAt: number; /** It took another's pl
 type Api = { show: (toast: ToastInput) => number; dismiss: (id: number) => void };
 /** What a card has been through, across the hosts it is drawn in: drawn once (no second entrance), or on its way out. */
 type Marks = Map<number, "drawn" | "leaving">;
+/** Where the leaf's word stands: over the foot, or under the phone's upper edge. */
+type Place = { at: "foot" | "head"; inset: number; aside?: number; feet?: Feet };
 type Host = { items: Item[]; dismiss: (id: number) => void; topInset: number; marks: Marks; active: ToastHost;
   register: (id: number) => void; unregister: (id: number) => void };
 
@@ -39,8 +43,12 @@ export const useToast = () => useContext(ToastContext);
 // Internal: the layers inside Modals read the provider's items and inset from here. Not exported from the kit.
 const ToastHostContext = createContext<Host | null>(null);
 
-export function ToastProvider({ children, topInset = 0 }: { children: ReactNode; topInset?: number }) {
-  const [items, setItems] = useState<Item[]>([]);
+export function ToastProvider({ children, topInset = 0, place, quiet = false, onShow }: { children: ReactNode; topInset?: number;
+  /** With the kit's leaf: where the word stands while no window lies over the app. */ place?: Place;
+  /** The app says a word of its own there now: one at a time. */ quiet?: boolean; onShow?: () => void }) {
+  const [items, setItems] = useState<Item[]>([]), one = !!useUITheme().leaf, said = useRef(onShow);
+  useEffect(() => { said.current = onShow; });
+  if (quiet && items.length) setItems([]);
   const [layers, setLayers] = useState<number[]>([]);
   const next = useRef(1);
   const marks = useRef<Marks>(new Map()).current;
@@ -48,14 +56,16 @@ export function ToastProvider({ children, topInset = 0 }: { children: ReactNode;
   const show = useCallback((toast: ToastInput) => {
     const id = next.current++;
     const item = { ...toast, id, shownAt: Date.now() };
+    said.current?.();
     setItems(list => {
+      if (one) return [item];
       const at = toast.key === undefined ? -1 : list.findIndex(other => other.key === toast.key);
       if (at < 0) return [...list.slice(-2), item];
       if (marks.get(list[at].id) === "drawn") marks.set(id, "drawn");
       return list.map((other, i) => (i === at ? { ...item, renewed: true } : other));
     });
     return id;
-  }, [marks]);
+  }, [marks, one]);
   // A card pushed out of the stack of three, or dismissed, forgets its marks.
   useEffect(() => { for (const id of marks.keys()) if (!items.some(item => item.id === id)) marks.delete(id); }, [items, marks]);
   const register = useCallback((id: number) => setLayers(list => addLayer(list, id)), []);
@@ -67,7 +77,7 @@ export function ToastProvider({ children, topInset = 0 }: { children: ReactNode;
     <ToastContext.Provider value={api}>
       <ToastHostContext.Provider value={host}>
         {children}
-        {active === "root" && <ToastStack host={host} />}
+        {active === "root" && <ToastStack host={host} place={place} />}
       </ToastHostContext.Provider>
     </ToastContext.Provider>
   );
@@ -82,7 +92,7 @@ let nextLayer = 1;
  * is set, a full-screen presentation on iOS, a fixed portal on the web), so the same status bar height applies. Outside
  * a ToastProvider it draws nothing.
  */
-export function ToastLayer() {
+export function ToastLayer({ feet, edge = 0 }: { /** With the kit's leaf: the feet of what it lies over. */ feet?: Feet; /** The phone's lower edge, where there is no foot. */ edge?: number }) {
   const host = useContext(ToastHostContext);
   const [id] = useState(() => nextLayer++);
   const register = host?.register, unregister = host?.unregister;
@@ -93,14 +103,28 @@ export function ToastLayer() {
     return () => unregister(id);
   }, [id, register, unregister]);
   if (!host || host.active !== id) return null;
-  return <ToastStack host={host} />;
+  return <ToastStack host={host} place={{ at: "foot", inset: edge + 18, feet }} />;
+}
+
+/** The leaf's word: the last one said, for as long as it stays, in whichever window lies on top. */
+function LeafWord({ host, place }: { host: Host; place: Place }) {
+  const item = host.items[host.items.length - 1], { dismiss, marks } = host, [settled] = useState(() => !!item && marks.has(item.id));
+  const news = useMemo<News | null>(() => (item ? { ...wordOf(item), action: item.action && { label: item.action.label, onPress: () => { dismiss(item.id); item.action?.onPress(); } } } : null), [item, dismiss]);
+  useEffect(() => {
+    if (!item) return;
+    marks.set(item.id, "drawn");
+    const timer = setTimeout(() => dismiss(item.id), Math.max(0, wordStays(item) - (Date.now() - item.shownAt)));
+    return () => clearTimeout(timer);
+  }, [item, dismiss, marks]);
+  return <LeafToast news={news} settled={settled} {...place} />;
 }
 
 // In a wide browser window the stack keeps a phone's width, centred over the app's column, so a short confirmation
 // never turns into a strip across the whole screen; on a phone it still spans the width, 12 px from each edge.
 const webItem = Platform.OS === "web" ? { width: "100%" as const, maxWidth: 560, alignSelf: "center" as const } : null;
 
-function ToastStack({ host }: { host: Host }) {
+function ToastStack({ host, place }: { host: Host; place?: Place }) {
+  if (useUITheme().leaf) return <LeafWord host={host} place={place ?? { at: "head", inset: toastTop(host.topInset) }} />;
   return (
     <View pointerEvents="box-none" style={{ position: "absolute", top: toastTop(host.topInset), left: 12, right: 12, gap: 8, zIndex: 1000, elevation: 1000 }}>
       {host.items.map(item => (

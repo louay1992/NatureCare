@@ -9,6 +9,19 @@ export type FastJob = {
   fee: number; base: number; factor: number; alert: number; urgent: number; travel: number | null; total: number; paid: boolean; prepaid: boolean;
 };
 export type FastTimes = Pick<FastJob, "phase" | "reply" | "start" | "due">;
+/** It waits for his answer. An amount the customer disputes stops it: the server takes no answer then, and nothing is asked of him. */
+export const canAnswer = (job: Pick<FastJob, "phase" | "approval">) => job.phase === "offered" && !["dispute", "unknown"].includes(job.approval);
+/** The orders that are only offered to him now, in one word that changes with them alone. */
+export const offeredIds = (jobs: Pick<FastJob, "id" | "phase">[]) => jobs.filter((job) => job.phase === "offered").map((job) => job.id).sort().join();
+/** The server writes his name on an order with the offer itself. It is his work only once he has accepted it. */
+export function ownWork<T extends { id: string }>(orders: T[], offered: string): T[] {
+  if (!offered) return orders;
+  const out = new Set(offered.split(","));
+  return orders.filter((order) => !out.has(order.id));
+}
+/** What he accepted on the ringing card is his at once: the reading that says so may still be on its way. */
+export const withAccepted = <T extends Pick<FastJob, "id" | "phase">>(jobs: T[], accepted: string): T[] =>
+  accepted ? jobs.map((job) => (job.id === accepted && job.phase === "offered" ? { ...job, phase: "accepted" } : job)) : jobs;
 /** The moment that counts now, and what it is for. */
 export function deadlineOf(job: FastTimes): { at: string; word: string } | null {
   if (job.phase === "offered") return { at: job.reply, word: "اقبله" };

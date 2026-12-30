@@ -20,9 +20,10 @@ export function RingLayer({ edge: usual, inset, top, aside, onOpen, onEnd }: {
   top: number;
   /** He is with a customer: a new offer stands small, and does not cover the page of the customer's payment. */
   aside: boolean;
-  onOpen: (order: string) => void;
+  /** `his`: he has accepted it, so the page of the order opens and not the offer. */
+  onOpen: (order: string, his: boolean) => void;
   /** It ended, here or anywhere else. */
-  onEnd: (order: string) => void;
+  onEnd: (order: string, his: boolean) => void;
 }) {
   const { prefs } = React.useContext(UiContext);
   const haptic = usePackHaptic();
@@ -37,16 +38,16 @@ export function RingLayer({ edge: usual, inset, top, aside, onOpen, onEnd }: {
   const small = size.small && !!r && shrinks(r);
 
   useEffect(() => ring.mount(), []);
-  const say = useEffectEvent((order: string) => onEnd(order));
-  const over = r && !r.trial && ended(r) ? r.key : "", order = r?.order || "";
-  useEffect(() => { if (over) say(order); }, [over, order]);
+  const say = useEffectEvent((order: string, his: boolean) => onEnd(order, his));
+  const over = r && !r.trial && ended(r) ? r.key : "", order = r?.order || "", his = r?.stage === "taken";
+  useEffect(() => { if (over) say(order, his); }, [over, order, his]);
 
   const offer = useMemo<RingCardOffer | null>(() => {
     if (!r || (shown && !ended(r))) return null;
     const act: Record<RingAct, () => void> = {
       accept: () => ring.answer(r.key, "accept"), decline: () => ring.answer(r.key, "decline"),
       ask: () => ring.ask(r.key, "decline"), keep: () => ring.ask(r.key, null), check: () => ring.check(r.key),
-      open: () => { ring.dismiss(r.key); onOpen(r.order); }, later: () => ring.dismiss(r.key),
+      open: () => { ring.dismiss(r.key); onOpen(r.order, true); }, later: () => ring.dismiss(r.key),
     };
     const says = words(r, prefs.hideBalance);
     return { id: r.key, step: `${r.key} ${r.stage} ${r.ask} ${r.stage === "unknown" ? says.text : ""}`, ...says, time: timed(r) ? { end: r.end, span: r.span } : undefined,
@@ -58,7 +59,7 @@ export function RingLayer({ edge: usual, inset, top, aside, onOpen, onEnd }: {
     <RingCard offer={offer} edge={edge} inset={typing ? top : inset} small={small} onHaptic={haptic} name="كابتن NatureCare"
       mark={<Image source={require("../../assets/captain-192.png")} style={{ width: 24, height: 24, borderRadius: 7 }} accessibilityIgnoresInvertColors />}
       onSmall={r && shrinks(r) ? () => setSize((was) => ({ ...was, small: true })) : null} onGrow={() => setSize((was) => ({ ...was, small: false }))}
-      onOpen={r && !r.trial && !r.ask && shrinks(r) ? () => onOpen(r.order) : undefined}
+      onOpen={r && !r.trial && !r.ask && shrinks(r) ? () => onOpen(r.order, false) : undefined}
       onAway={r && ended(r) ? () => ring.dismiss(r.key) : undefined}
       labels={{ small: "صغّر البطاقة، ويبقى الهاتف يرن", grow: r?.trial ? "تجربة الرنين" : "طلب سريع", pill: r?.trial ? "تجربة الرنين. اعرضها" : `طلب سريع${area} ينتظر جوابك. اعرضه`,
         open: "افتح الطلب واقرأه أولاً", away: "اضغط للإخفاء", left: (ms) => `بقي ${spoken(ms)} لتجيب` }}

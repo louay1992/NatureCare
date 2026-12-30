@@ -1,10 +1,13 @@
 // How the parts of the design answer a finger: at once, under it. A button gives a little and comes back; a line is never squeezed, it is
-// lit, with the leaf's corners and a little past its words. Without motion both only change their light.
-import React, { useEffect, useRef } from "react";
-import { Animated, Easing, Pressable, View, type PressableProps, type StyleProp, type ViewStyle } from "react-native";
+// lit, with the leaf's corners and a little past its words. Without motion both only change their light. A line that can be held rises a little
+// under a finger that stays, and opens what it holds when the finger leaves.
+import React, { useEffect, useRef, useState } from "react";
+import { Animated, Easing, Platform, Pressable, View, type GestureResponderEvent, type PointerEvent, type PressableProps, type StyleProp, type ViewStyle } from "react-native";
 import { native } from "../motion";
+import { landRun } from "../readableFade";
 import { useReduceMotion } from "../theme";
-import { useLeaf } from "./colors";
+import { alpha, useLeaf } from "./colors";
+import { makeTouch, type Spot } from "./held";
 import { leaf, type LeafSize } from "./shape";
 
 const BACK = Easing.bezier(0.25, 1.25, 0.4, 1);
@@ -40,15 +43,71 @@ export function Squeeze({ children, style, face, to, disabled, ...props }: Omit<
   );
 }
 
-/** A line that opens something: its light. `past` is how far it reaches beyond the line's own box on each side. */
-export function Lit({ children, style, past = 10, shape = "small", ground, disabled, ...props }: Omit<PressableProps, "style" | "children"> & {
-  children: React.ReactNode; style?: StyleProp<ViewStyle>; past?: number; shape?: LeafSize; ground?: string;
-}) {
-  const c = useLeaf(), light = useRef(new Animated.Value(0)).current;
-  useEffect(() => () => light.stopAnimation(), [light]);
-  const go = (value: number, ms: number) => Animated.timing(light, { toValue: value, duration: ms, easing: Easing.linear, useNativeDriver: native, isInteraction: false }).start();
+const LIFT = { after: 130, ms: 280, to: 1.022, past: 8 }, UP = Easing.bezier(0.2, 0.9, 0.3, 1);
+export type Rising = { up: Animated.Value; stage: "" | "up" | "down"; raise: () => void; drop: () => void };
+/** The rise of a line under a finger that stays. A tap and a scroll are over before it begins, so they draw nothing. */
+export function useRise(): Rising {
+  const [up] = useState(() => new Animated.Value(0)), [stage, setStage] = useState<Rising["stage"]>(""), wait = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  useEffect(() => () => clearTimeout(wait.current), []);
+  useEffect(() => {
+    if (!stage) return;
+    const to = stage === "up" ? 1 : 0, run = Animated.timing(up, { toValue: to, duration: LIFT.ms, easing: UP, useNativeDriver: native, isInteraction: false });
+    return landRun(run, () => { up.setValue(to); if (!to) setStage(""); }, LIFT.ms);
+  }, [stage, up]);
+  return {
+    up, stage,
+    raise: () => { clearTimeout(wait.current); wait.current = setTimeout(() => setStage("up"), LIFT.after); },
+    drop: () => { clearTimeout(wait.current); setStage((was) => (was === "up" ? "down" : was)); },
+  };
+}
+/** What rises: the whole line, on a ground of its own. `onLeaf`: it lies on the green leaf and only grows. */
+export function Rise({ by, children, style, onLeaf }: { by: Rising; children: React.ReactNode; style?: StyleProp<ViewStyle>; onLeaf?: boolean }) {
+  const c = useLeaf(), reduced = useReduceMotion();
   return (
-    <Pressable {...props} disabled={disabled} style={style}
+    <Animated.View style={[style, !reduced && { transform: [{ scale: by.up.interpolate({ inputRange: [0, 1], outputRange: [1, LIFT.to] }) }] }]}>
+      {!onLeaf && !!by.stage && <Animated.View pointerEvents="none" style={{ position: "absolute", top: 0, bottom: 0, left: -LIFT.past, right: -LIFT.past, borderRadius: 24, backgroundColor: c.bg, boxShadow: `0px 18px 38px -18px ${alpha(c.shadow, 0.5)}`, opacity: by.up }} />}
+      {children}
+    </Animated.View>
+  );
+}
+
+type Finger = GestureResponderEvent | PointerEvent;
+/** Where the finger is, in the page. A keyboard and a reader press without one. */
+const spotOf = (event: Finger): Spot | null => {
+  const n = event.nativeEvent as { touches?: { pageX: number; pageY: number }[]; changedTouches?: { pageX: number; pageY: number }[]; pageX: number; pageY: number }, at = n.touches?.[0] ?? n.changedTouches?.[0] ?? n;
+  return Number.isFinite(at.pageX) && Number.isFinite(at.pageY) && (at.pageX || at.pageY) ? { x: at.pageX, y: at.pageY } : null;
+};
+
+/** A line that opens something: its light. `past` is how far it reaches beyond the line's own box on each side. `onLongPress` runs when a finger
+ *  that stood still has left, `onHeld` at the moment it has stayed long enough. */
+export function Lit({ children, style, past = 10, shape = "small", ground, disabled, onPress, onLongPress, onHeld, rise, ...props }: Omit<PressableProps, "style" | "children" | "onLongPress"> & {
+  children: React.ReactNode; style?: StyleProp<ViewStyle>; past?: number; shape?: LeafSize; ground?: string; onLongPress?: () => void; onHeld?: () => void; rise?: Rising;
+}) {
+  const c = useLeaf(), light = useRef(new Animated.Value(0)).current, [touch] = useState(() => makeTouch()), holds = !!onLongPress && !disabled, risen = rise?.stage === "up";
+  useEffect(() => () => light.stopAnimation(), [light]);
+  useEffect(() => () => touch.cancel(), [touch]);
+  const go = (value: number, ms: number) => Animated.timing(light, { toValue: value, duration: ms, easing: Easing.linear, useNativeDriver: native, isInteraction: false }).start();
+  // The line has a ground of its own once it has risen: its light would only be a stain on it.
+  useEffect(() => { if (!risen) return; const run = Animated.timing(light, { toValue: 0, duration: 120, easing: Easing.linear, useNativeDriver: native, isInteraction: false }); run.start(); return () => run.stop(); }, [risen, light]);
+  const down = (event: Finger, fingers = 1) => { const at = spotOf(event); if (!at || fingers > 1) return lost(); touch.down(at); rise?.raise(); };
+  const move = (event: Finger) => { const at = spotOf(event); if (at && !touch.move(at)) rise?.drop(); };
+  const left = (event: Finger) => { move(event); const opens = touch.up(); rise?.drop(); return opens; };
+  const lost = () => { touch.cancel(); rise?.drop(); };
+  const finger: PressableProps | undefined = holds ? {
+    onTouchStart: (event) => down(event, event.nativeEvent.touches?.length),
+    onTouchMove: move,
+    // On the web a touch is followed by a click, which would land on what has just opened.
+    onTouchEnd: (event) => { if (left(event) && Platform.OS === "web" && event.cancelable) event.preventDefault(); },
+    onTouchCancel: lost,
+    onPointerDown: (event) => { if (event.nativeEvent.pointerType === "mouse") down(event); },
+    onPointerMove: (event) => { if (event.nativeEvent.pointerType === "mouse" && event.nativeEvent.buttons) move(event); },
+    onPointerUp: (event) => { if (event.nativeEvent.pointerType === "mouse") left(event); },
+    onPointerCancel: lost,
+  } : undefined;
+  return (
+    <Pressable {...props} {...finger} disabled={disabled} style={style}
+      onPress={holds && onPress ? (event) => { if (!spotOf(event) || touch.tap()) onPress(event); } : onPress}
+      onLongPress={holds ? (event) => { if (!spotOf(event)) onLongPress!(); else if (touch.hold(onLongPress!)) onHeld?.(); } : undefined}
       onPressIn={(event) => { go(1, 40); props.onPressIn?.(event); }} onPressOut={(event) => { go(0, 280); props.onPressOut?.(event); }}>
       <Animated.View pointerEvents="none" style={[{ position: "absolute", top: 0, bottom: 0, left: -past, right: -past, backgroundColor: ground ?? c.pressed, opacity: light }, leaf(shape)]} />
       {children}

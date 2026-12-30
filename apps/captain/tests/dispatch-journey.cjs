@@ -4,43 +4,61 @@ const path = require("node:path");
 
 module.exports = async ({ page, id, calls, out, base, fixture }) => {
   const ui = key => page.getByTestId(key);
+  const second = "00000000-0000-0000-0000-000000000002";
   const close = async key => {
-    await ui(key).getByRole("button", { name: "إغلاق", exact: true }).click();
+    await page.getByRole("button", { name: "إغلاق", exact: true }).last().click();
     await ui(key).waitFor({ state: "detached" });
   };
+  // The round says which fast order is his. Where and until when new ones reach him opens from «كل الأقسام».
   await ui("dashboard-screen").waitFor();
-  await ui("tab-orders").click();
-  await ui("all-statuses").click();
-  await ui("filter-assigned").waitFor();
-  assert.equal(await ui("filter-all").count(), 0);
-  await ui("filter-assigned").click();
-  const card = ui("order-" + id);
-  assert.match(await card.getByTestId("card-number-" + id).innerText(), /#1234/);
-  await card.getByTestId("card-express-" + id).waitFor();
-  assert.equal(await ui("card-express-" + id).count(), 1);
-  await ui("express-settings").click();
-  await ui("shift-save").waitFor();
-  assert.ok(await ui("shift-save").isDisabled());
+  await ui("fast-order-1234").waitFor();
+  await ui("tab-account").click();
+  await ui("open-hub").click();
+  const fast = ui("hub-express"), settings = async () => { await fast.click(); await ui("rapid-settings").waitFor(); };
+  await fast.getByText("الطلب 1234 معك", { exact: true }).waitFor();
+  await settings();
+  assert.ok(await ui("shift-save").isDisabled(), "he starts nothing before he has chosen an area");
+  assert.equal(await ui("shift-stop").count(), 0);
   await ui("shift-area-a1").click();
   await ui("shift-save").click();
-  await ui("shift-edit").click();
+  await ui("rapid-settings").waitFor({ state: "detached" });
+  await settings();
+  await ui("rapid-settings").getByText(/^يعمل، ويتوقف وحده/).waitFor();
   await ui("shift-area-a2").click();
   await ui("shift-save").click();
-  await ui("rapid-settings").getByText("المزّة، كفرسوسة", { exact: true }).waitFor();
+  await ui("rapid-settings").waitFor({ state: "detached" });
+  await settings();
   await ui("shift-stop").click();
-  await ui("shift-save").waitFor();
+  await ui("rapid-settings").waitFor({ state: "detached" });
+  await ui("toast").getByText("توقفت العروض الجديدة. طلباتك الحالية كما هي", { exact: true }).waitFor();
+  await settings();
+  await ui("rapid-settings").getByText("متوقف، ولا تصلك عروض", { exact: true }).waitFor();
   await close("rapid-settings");
   assert.deepEqual(calls.filter(c => c.path.endsWith("/express_captain") && c.body.p_action === "shift")
     .map(c => c.body.p_data.areas), [["a1"], ["a1", "a2"], []]);
-  await card.getByTestId("card-express-" + id).waitFor();
-  await ui("customer-followup").click();
-  await ui("rapid-responses").waitFor();
-  assert.equal(await ui("shift-save").count(), 0);
-  await close("rapid-responses");
+  await ui("hub-follow").click();
+  await ui("customer-followup").getByText("لا أحد ينتظر ردّاً منك", { exact: true }).waitFor();
+  await ui("customer-followup").getByRole("button", { name: "رجوع", exact: true }).click();
+  await ui("customer-followup").waitFor({ state: "detached" });
+
+  // The orders: every state in one window, the fast one marked on its own line, and a search through all of them.
+  const list = ui("orders-list"), card = list.getByTestId("order-" + id);
+  await ui("tab-orders").click();
+  await ui("all-statuses").click();
+  await ui("state-assigned").click();
+  await ui("filter-list").waitFor({ state: "detached" });
+  await card.waitFor();
+  assert.match(await card.innerText(), /1234/);
+  assert.match(await card.innerText(), /سريع/);
+  await ui("orders-find").click();
   await ui("orders-search").fill("١٢٣٥");
-  await ui("card-number-00000000-0000-0000-0000-000000000002").waitFor();
-  await card.waitFor({ state: "detached" });
+  await ui("orders-found").getByTestId("order-" + second).waitFor();
+  assert.equal(await ui("orders-found").getByTestId("order-" + id).count(), 0);
+  assert.doesNotMatch(await ui("orders-found").getByTestId("order-" + second).innerText(), /سريع/);
   await ui("orders-search").fill("");
+  await ui("orders-found").getByTestId("order-" + second).waitFor({ state: "detached" });
+  await page.getByRole("button", { name: "أغلق البحث", exact: true }).click();
+  await ui("orders-found").waitFor({ state: "detached" });
   await card.waitFor();
   console.log("PASS Captain Express reception, follow-up, order badges and cross-state Arabic search");
 
@@ -54,11 +72,10 @@ module.exports = async ({ page, id, calls, out, base, fixture }) => {
   const point = (type, x, y) => touch.send("Input.dispatchTouchEvent", {
     type, touchPoints: x == null ? [] : [{ x: Math.round(x), y: Math.round(y), id: 1, radiusX: 2, radiusY: 2, force: 1 }],
   });
-  const detail = card.getByRole("button", { name: /^تفاصيل الطلب/ }).first();
-  const menu = page.getByLabel("إغلاق القائمة", { exact: true });
+  const menu = ui("order-menu"), result = ui("status-choice-no_answer");
   const drag = async (dx, dy, end = "touchEnd", reverse = false) => {
-    await detail.scrollIntoViewIfNeeded();
-    const box = await detail.boundingBox();
+    await card.scrollIntoViewIfNeeded();
+    const box = await card.boundingBox();
     const x = Math.min(dx > 0 ? 190 : 250, box.x + box.width * 0.53);
     const y = box.y + box.height * 0.5;
     await point("touchStart", x, y);
@@ -71,18 +88,25 @@ module.exports = async ({ page, id, calls, out, base, fixture }) => {
     }
     await point(end);
     await page.waitForTimeout(550);
-    assert.ok(!await menu.isVisible());
-    assert.ok(!await ui("details-door").isVisible());
-    assert.ok(!await page.getByText("تفاصيل الطلب", { exact: true }).first().isVisible());
-    return (await detail.boundingBox()).y - box.y;
+    assert.ok(!await menu.isVisible(), "a finger that moved opens no menu");
+    assert.equal(await ui("order-page").count(), 0, "a finger that moved opens no page");
+    return (await card.boundingBox()).y - box.y;
   };
+  // Enough orders for the list to move under the finger.
+  fixture.more(9);
+  await page.reload();
+  await ui("tab-orders").click();
+  await ui("all-statuses").click();
+  await ui("state-assigned").click();
+  await ui("filter-list").waitFor({ state: "detached" });
+  await card.waitFor();
   try {
     await touch.send("Page.enable");
     await touch.send("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 3 });
     await page.setViewportSize({ width: 390, height: 490 });
-    await detail.scrollIntoViewIfNeeded();
+    await card.scrollIntoViewIfNeeded();
     await page.waitForTimeout(450);
-    const direction = await detail.evaluate(node => {
+    const direction = await card.evaluate(node => {
       for (let el = node; el; el = el.parentElement) {
         const extent = el.scrollHeight - el.clientHeight;
         if (extent > 30 && ["auto", "scroll"].includes(getComputedStyle(el).overflowY)) return el.scrollTop > extent / 2 ? 1 : -1;
@@ -92,37 +116,43 @@ module.exports = async ({ page, id, calls, out, base, fixture }) => {
     assert.ok(direction, "the vertical touch exercise needs a scrollable list");
     for (const sign of [direction, -direction]) {
       assert.ok(sign * await drag(0, 100 * sign) > 10, "a held vertical drag must scroll orders");
-      assert.ok(!await ui("status-back").isVisible());
+      assert.ok(!await result.isVisible());
     }
     await page.setViewportSize({ width: 390, height: 844 });
     await page.waitForTimeout(450);
     await drag(-145, 0, "touchCancel");
-    assert.ok(!await ui("status-back").isVisible());
+    assert.ok(!await result.isVisible());
     await drag(-145, 0, "touchEnd", true);
-    assert.ok(!await ui("status-back").isVisible());
+    assert.ok(!await result.isVisible());
     await drag(-150, 0);
-    await ui("status-back").waitFor();
+    await result.waitFor();
     assert.deepEqual(phoneTargets, []);
-    await close("sheet-panel");
-    await drag(155, 0);
-    assert.ok(!await ui("status-back").isVisible());
-    assert.equal(phoneTargets.length, 1, "a physical right swipe requests a single call");
-    assert.ok(phoneTargets[0].endsWith(base.customer_phone.slice(-9)));
-    const box = await detail.boundingBox();
+    await page.getByRole("button", { name: "إغلاق", exact: true }).last().click();
+    await result.waitFor({ state: "detached" });
+    // A finger that stays still: the menu opens once it leaves, and a short touch opens the order's page.
+    const box = await card.boundingBox();
     await point("touchStart", box.x + box.width / 2, box.y + box.height / 2);
     await page.waitForTimeout(680);
     assert.ok(!await menu.isVisible());
     await point("touchEnd");
     await menu.waitFor();
-    await page.getByRole("button", { name: "إلغاء", exact: true }).click();
-    await menu.waitFor({ state: "detached" });
-    await detail.click();
-    await ui("details-door").waitFor();
-    await close("sheet-panel");
+    await close("order-menu");
+    await card.click({ position: { x: box.width / 2, y: 24 } });
+    await ui("order-page").waitFor();
+    await ui("order-page").getByRole("button", { name: "رجوع إلى القائمة", exact: true }).first().click();
+    await ui("order-page").waitFor({ state: "detached" });
+    // The call comes last: some browsers ask about the number in a window of their own, which takes every touch after it.
+    await drag(155, 0);
+    assert.ok(!await result.isVisible());
+    assert.equal(phoneTargets.length, 1, "a physical right swipe requests a single call");
+    assert.ok(phoneTargets[0].endsWith(base.customer_phone.slice(-9)));
   } finally {
     await touch.send("Emulation.setTouchEmulationEnabled", { enabled: false });
     await touch.detach();
   }
+  fixture.more(0);
+  await page.reload();
+  await ui("dashboard-screen").waitFor();
   console.log("PASS Captain long-touch scroll, swipe, cancellation, hold and deliberate tap");
 
   // The stock's actions stand in one window; the count opens as a page of its own.

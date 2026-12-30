@@ -5,7 +5,7 @@ export { SPRING, spring, springOf, type SpringName } from "./spring";
 export { POUNDS, QUIET, amountParts, sizeWithin, tied, widthOf } from "./figures";
 export { alpha, float, glow, lift, mix, toneOf, useLeaf, type LeafColors, type LeafTone } from "./colors";
 export { L, LeafIcon, quietAmounts, useLetters, type LeafWeight } from "./text";
-export { Lit, Squeeze, useSqueeze } from "./press";
+export { Lit, Rise, Squeeze, useRise, useSqueeze, type Rising } from "./press";
 export { Bill, BillTotal, Chip, Count, Facts, Ground, IconTile, Keys, Note, Petal, Progress, RoundButton, Row, Rows, Section, StateWord, useOnGround, type Fact, type Key, type RowProps, type Segment as LeafSegment } from "./Rows";
 export { Segments, Strip } from "./Tabs";
 export { GroundToneProvider, LeafGround, groundOf, useDew, useGroundTone, type Dew, type GroundTone, type LeafArt } from "./Ground";
@@ -19,6 +19,7 @@ export { PageFrameProvider, useKeptPlace, usePageFrame, useRoom, useThumbRow, ty
 export { PageStack, usePageMove } from "./Stack";
 export { PullDown, type PullProps } from "./Pull";
 export { LeafToast, NetStrip, type News } from "./News";
+export { FeetProvider, makeFeet, useFoot, useFootHeight, type Feet } from "./feet";
 export { OnLeafProvider, useOnLeaf } from "./onLeaf";
 export { BagLeaf, LeafCard, Name, NumberPad, OrderRow, Stub, type NameParts, type NumberTone, type OrderLine, type OrderRowProps } from "./Numbers";
 export { Mark, type MarkKind } from "./Marks";

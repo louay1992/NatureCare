@@ -9,7 +9,7 @@ import { useReduceMotion } from "../theme";
 import { useLeaf } from "./colors";
 import { useRoom } from "./frame";
 import { stubInk, type NumberTone } from "./Numbers";
-import { Lit } from "./press";
+import { Lit, Rise, useRise } from "./press";
 import { settled } from "./spring";
 import { L, LeafIcon, useLetters } from "./text";
 
@@ -30,10 +30,10 @@ function Fan({ leaves }: { leaves: FanLeaf[] }) {
   );
 }
 
-export function AreaHead({ name, note, amount, open = true, folds = true, fan, label, onPress, onLongPress, testID }: {
-  name: string; note: string; /** What he collects there, without its currency. */ amount?: string; open?: boolean; /** It opens and closes. */ folds?: boolean; fan?: FanLeaf[]; label: string; onPress?: () => void; onLongPress?: () => void; testID?: string;
+export function AreaHead({ name, note, amount, open = true, folds = true, fan, label, onPress, onLongPress, onHeld, testID }: {
+  name: string; note: string; /** What he collects there, without its currency. */ amount?: string; open?: boolean; /** It opens and closes. */ folds?: boolean; fan?: FanLeaf[]; label: string; onPress?: () => void; onLongPress?: () => void; onHeld?: () => void; testID?: string;
 }) {
-  const c = useLeaf(), reduced = useReduceMotion(), [turn] = useState(() => new Animated.Value(open ? 1 : 0)), letters = useLetters(), slim = useRoom().width < 345 || letters > 1.25;
+  const rise = useRise(), c = useLeaf(), reduced = useReduceMotion(), [turn] = useState(() => new Animated.Value(open ? 1 : 0)), letters = useLetters(), slim = useRoom().width < 345 || letters > 1.25;
   useEffect(() => {
     const run = Animated.timing(turn, { toValue: open ? 1 : 0, duration: reduced ? 0 : 320, easing: settled, useNativeDriver: native });
     return landRun(run, () => turn.setValue(open ? 1 : 0), 320);
@@ -52,7 +52,7 @@ export function AreaHead({ name, note, amount, open = true, folds = true, fan, l
   );
   const box = { ...rtlRow, gap: 10, minHeight: folds ? 64 : 48, paddingVertical: 4 } as const;
   if (!folds) return <View testID={testID} accessible accessibilityRole="header" accessibilityLabel={label} style={box}>{words}</View>;
-  return <Lit testID={testID} accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ expanded: open }} aria-expanded={open} onPress={onPress} onLongPress={onLongPress} delayLongPress={400} style={box}>{words}</Lit>;
+  return <Rise by={rise}><Lit testID={testID} accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ expanded: open }} aria-expanded={open} onPress={onPress} onLongPress={onLongPress} onHeld={onHeld} rise={rise} delayLongPress={400} style={box}>{words}</Lit></Rise>;
 }
 
 /** So many lines of an area are seen folding; what lies below them is out of the picture. */

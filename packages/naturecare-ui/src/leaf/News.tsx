@@ -1,11 +1,12 @@
 // What the app says over any page: a passing word (what was done, what failed), and the strip that says the phone has no connection.
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Animated, Pressable, View, useWindowDimensions } from "react-native";
 import { rtlRow } from "../internal";
 import { ease, native } from "../motion";
 import { landRun } from "../readableFade";
 import { useReduceMotion } from "../theme";
 import { alpha, useLeaf } from "./colors";
+import { useFootHeight, type Feet } from "./feet";
 import { leaf } from "./shape";
 import { springOf } from "./spring";
 import { L, LeafIcon } from "./text";
@@ -13,10 +14,20 @@ import { L, LeafIcon } from "./text";
 export type News = { text: string; error?: boolean; icon?: string; action?: { label: string; onPress: () => void } };
 
 /** One word at a time, over the bar (or under the phone's upper edge when the foot of the page is busy). It rises, stays, and goes. */
-export function LeafToast({ news, at = "foot", inset, aside = 0, testID = "toast" }: { news: News | null; at?: "foot" | "head"; /** How far from that edge. */ inset: number; /** What stands beside the page on a wide screen. */ aside?: number; testID?: string }) {
-  const c = useLeaf(), reduced = useReduceMotion(), [shown, setShown] = useState(news), seen = useRef(new Animated.Value(0)).current;
+export function LeafToast({ news, at = "foot", inset, feet, aside = 0, settled = false, testID = "toast" }: { news: News | null; at?: "foot" | "head"; /** How far from that edge. */ inset: number; /** The feet of what it is said over: it stands over the one he reads now. */ feet?: Feet; /** What stands beside the page on a wide screen. */ aside?: number; /** He has seen it come in already: only the window it stands in is another. */ settled?: boolean; testID?: string }) {
+  const c = useLeaf(), reduced = useReduceMotion(), [shown, setShown] = useState(news), seen = useRef(new Animated.Value(settled && news ? 1 : 0)).current;
   if (news && news !== shown) setShown(news);
-  const here = !!news;
+  const here = !!news, foot = useFootHeight(feet), bottom = foot ? foot + 10 : inset, stood = useRef(bottom), lift = useRef(new Animated.Value(0)).current;
+  // The foot under it became another: it moves there, it does not jump.
+  useLayoutEffect(() => {
+    const by = bottom - stood.current;
+    stood.current = bottom;
+    if (!by || !here || reduced || at !== "foot") return;
+    lift.setValue(by);
+    const run = Animated.spring(lift, { toValue: 0, ...springOf("release"), useNativeDriver: native, isInteraction: false });
+    run.start();
+    return () => { run.stop(); lift.setValue(0); };
+  }, [bottom, here, reduced, at, lift]);
   useEffect(() => {
     if (!shown) return;
     if (reduced) { seen.setValue(here ? 1 : 0); if (!here) setShown(null); return; }
@@ -33,8 +44,8 @@ export function LeafToast({ news, at = "foot", inset, aside = 0, testID = "toast
   if (!shown) return null;
   const ground = c.dark ? "#EAF3E4" : c.navy, ink = c.dark ? "#0B1410" : "#FFFFFF", mark = c.dark ? "#14522C" : shown.error ? "#FFC2B0" : c.lit;
   return (
-    <Animated.View pointerEvents={shown.action && ready ? "box-none" : "none"} accessibilityLiveRegion="polite" style={[{ position: "absolute", left: 14, right: 14 + aside, alignItems: "center", zIndex: 70, elevation: 30 }, at === "foot" ? { bottom: inset } : { top: inset },
-      { opacity: seen, transform: [{ translateY: seen.interpolate({ inputRange: [0, 1], outputRange: [at === "foot" ? 24 : -24, 0] }) }] }]}>
+    <Animated.View pointerEvents={shown.action && ready ? "box-none" : "none"} accessibilityLiveRegion="polite" style={[{ position: "absolute", left: 14, right: 14 + aside, alignItems: "center", zIndex: 70, elevation: 30 }, at === "foot" ? { bottom } : { top: inset },
+      { opacity: seen, transform: [{ translateY: Animated.add(lift, seen.interpolate({ inputRange: [0, 1], outputRange: [at === "foot" ? 24 : -24, 0] })) }] }]}>
       <View testID={testID} style={[rtlRow, { width: "100%", maxWidth: 480, minHeight: 58, gap: 12, paddingVertical: 8, paddingRight: 18, paddingLeft: shown.action ? 8 : 18, backgroundColor: ground, boxShadow: `0px 18px 40px -12px ${alpha(c.shadow, 0.6)}` }, leaf("body")]}>
         <LeafIcon name={shown.icon ?? (shown.error ? "info" : "checkc")} size={23} color={mark} />
         <L color={ink} style={{ flex: 1, minWidth: 0 }}>{shown.text}</L>

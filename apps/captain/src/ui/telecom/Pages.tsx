@@ -23,7 +23,7 @@ import { quoteFor } from "@naturecare/ui/src/telecom/model";
 const TITLE = "خدمات الاتصالات", SUB = "تحصّل المبلغ نقداً، ويزيد عهدتك";
 const spoken = (phone: string) => phone.replace(/^(\d{4})(\d{3})(\d{3})$/, "$1 $2 $3");
 const when = (at: string) => `${dayWords(damascusDay(at))}، ${clock(at).replace(" ", "\u00a0")}`;
-type Say = (text: string, icon?: string, room?: number) => void;
+type Say = (text: string, icon?: string) => void;
 type Shared = { flow: ReturnType<typeof useTelecom>; rpc: RPC; prefs: Preferences; currency: string; sound: (id: SoundId) => void; say: Say; onStatement: () => void };
 
 /** The service pays from his custody: his own account is open first. */
@@ -236,7 +236,7 @@ function Receipt({ flow, rpc, currency, say, original, closeRef, onClosed, onNew
           <CustodyFlow done before={r.balance_before} after={back ? r.balance_before : r.balance_after} hidden={hidden} say={back ? "زادت ثم عادت كما كانت" : r.status === "wait" ? `زادت ${cash(r.price)} مؤقتاً` : `زادت ${cash(r.price)}`} />
           <Rows>
             <Row testID="telecom-share" icon="share" chevron={false} title="شارك الإيصال مع صاحب الخط" note="الرقم والمبلغ والحالة، دون عهدتك" onPress={() => void Share.share({ message: telecomShare(r, currency) }).catch(() => {})} />
-            {!!reference && <Row icon="copy" chevron={false} title="انسخ مرجع الشركة" note={"\u2066" + reference + "\u2069"} onPress={() => void Clipboard.setStringAsync(reference).then(() => say("نُسخ مرجع الشركة", "copy", 88)).catch(() => {})} />}
+            {!!reference && <Row icon="copy" chevron={false} title="انسخ مرجع الشركة" note={"\u2066" + reference + "\u2069"} onPress={() => void Clipboard.setStringAsync(reference).then(() => say("نُسخ مرجع الشركة", "copy")).catch(() => {})} />}
             <Row testID="telecom-statement" icon="receipt" title="حركاتها في العهدة" onPress={onStatement} />
           </Rows>
           <L size={14} color={c.muted}>{`أُرسلت ${when(r.created_at)}`}</L>

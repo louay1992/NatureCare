@@ -22,6 +22,7 @@ import { rowPlace } from "../domain/where";
 import { Empty, Sheet, useMotion } from "./primitives";
 import { DenseHint, figures } from "./OrderTag";
 import { Reorder } from "./Reorder";
+import { useTick } from "./tick";
 import type { Day } from "./useDay";
 
 type Groups = AreaGroup<Order>[];
@@ -73,7 +74,7 @@ export function OrdersPage({ day, prefs, switcher, filter, counts, onFilter, que
   collapsed: string; onCollapsed: (keys: string) => Promise<unknown>; flash: string | null; handle: React.Ref<ListHandle>; onTouching: (touching: boolean) => void; onView: () => void; onStates: () => void; onAreas: () => void; onBags: () => void;
   /** His own sales that he has not handed over yet. */ sales: number; onSales: () => void; /** New orders he has not started. */ fresh: number; dense?: { onShow: () => void; onHide: () => void }; /** The order that has just left this list: its line still stands where it was. */ left?: string; refresh?: PageRefresh;
 }) {
-  const c = useLeaf(), dense = prefs.cardDensity === "dense", shape: Shape = dense ? "dense" : orderLayout(lens), live = isLive(filter), hidden = prefs.hideBalance, list = useRef<FlatList<ListRow>>(null), rowsNow = useRef<ListRow[]>([]), first = useRef({ index: 0, order: "" }), letters = useLetters();
+  const c = useLeaf(), tick = useTick(), dense = prefs.cardDensity === "dense", shape: Shape = dense ? "dense" : orderLayout(lens), live = isLive(filter), hidden = prefs.hideBalance, list = useRef<FlatList<ListRow>>(null), rowsNow = useRef<ListRow[]>([]), first = useRef({ index: 0, order: "" }), letters = useLetters();
   // The first line in view: a fold from a name that stands over its passing orders starts from it, and another view of the list comes back to it.
   const onSeen = useCallback(({ viewableItems }: { viewableItems: { index?: number | null; item?: unknown }[] }) => {
     const order = viewableItems.find((v) => (v.item as ListRow | undefined)?.kind === "order")?.item as (ListRow & { kind: "order" }) | undefined;
@@ -113,7 +114,7 @@ export function OrdersPage({ day, prefs, switcher, filter, counts, onFilter, que
       return (
         <View style={{ backgroundColor: c.bg, marginTop: index && !dense ? 6 : 0 }}>
           <AreaHead testID={row.key} name={areaName(g)} note={says} open={!shut} folds={!dense} amount={sum > 0 ? (hidden ? HIDDEN : figures(sum)) : undefined}
-            fan={here.map((o) => ({ no: o.order_no, tone: o === lead ? "now" as const : rowTone(o, day.known(o)) }))} label={`${areaName(g)}، ${says}${sum > 0 && !hidden ? `، ${day.money(sum)}` : ""}`} onPress={() => press(g, !shut, index)} onLongPress={onAreas} />
+            fan={here.map((o) => ({ no: o.order_no, tone: o === lead ? "now" as const : rowTone(o, day.known(o)) }))} label={`${areaName(g)}، ${says}${sum > 0 && !hidden ? `، ${day.money(sum)}` : ""}`} onPress={() => press(g, !shut, index)} onLongPress={onAreas} onHeld={tick} />
         </View>
       );
     }

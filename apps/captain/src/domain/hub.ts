@@ -5,8 +5,8 @@ import { matchesEntry } from "./directory.ts";
 /** What the app already knows of his day. Nothing here is fetched for the hub. */
 export interface HubFacts {
   /** On the road with him now. */ left: number; /** Given to him, not started. */ fresh: number;
-  /** Fast orders offered now, and the one he took. */ offers: number; rapid: number;
-  /** Customers whose time has come. */ follow: number; bags: number; pickups: number; exchanges: number;
+  /** Fast orders offered now, the number of the one he took, and whether new ones reach him (not known before the server has answered). */ offers: number; rapid: number; receives?: boolean;
+  /** Customers who asked for something from the page of their order. */ follow: number; bags: number; pickups: number; exchanges: number;
   online: boolean; telecom: boolean;
   /** Products with nothing free. */ empty: number; /** Orders held for want of a product. */ holds: number; supply: boolean; peers: boolean; peerWaits: number;
   /** Pieces in the cart, and his own sales not delivered yet. */ cart: number; unsold: number; profit: boolean;
@@ -40,7 +40,7 @@ export function hubGroups(f: HubFacts): HubGroup[] {
     { title: "العمل", cells: [
       cell("home", "الجولة", "motorcycle", "الزبون الآن وما بعده والإغلاق", "اليوم الرئيسية زبون محطة", some(f.left, LEFT, "بقي ")),
       cell("orders", "الطلبات", "bag", "كل طلباتك وحالاتها", "زبون بحث مؤجل ملغى", some(f.fresh, FRESH)),
-      cell("express", "التوصيل السريع", "flash", "عروض بضعف الأجرة، ومتى تصلك", "سريع عرض استقبال مستعجل", f.offers ? "عرض ينتظرك" : f.rapid ? "طلب سريع معك" : "", f.offers > 0),
+      cell("express", "التوصيل السريع", "flash", "عروض بضعف الأجرة، ومتى تصلك", "سريع عرض استقبال مستعجل", f.offers ? "عرض ينتظرك" : f.rapid ? `الطلب ${f.rapid} معك` : f.receives === undefined ? "" : f.receives ? "تصلك العروض" : "متوقف", f.offers > 0),
       cell("follow", "متابعة الزبائن", "replyWait", "من طلب اتصالاً أو موعداً", "رد زبون اتصال موعد اعتراض جاهز", some(f.follow, WAITING), true),
       cell("basket", "تجهيز الأكياس", "pack", "ما يدخل كل كيس", "سلة تجهيز منتجات", some(f.bags, BAGS, "بقي ")),
       cell("withdrawals", "طلبات القبض", "handcash", "نقد تسلّمه لصاحبة الطلب", "سحب قبض مسوقة", f.pickups ? (f.pickups === 1 ? "واحد لم يُدفع" : f.pickups === 2 ? "اثنان لم يُدفعا" : `${f.pickups} لم تُدفع`) : ""),

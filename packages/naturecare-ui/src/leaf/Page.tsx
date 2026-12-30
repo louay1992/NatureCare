@@ -13,6 +13,7 @@ import { PullDown, type PullProps } from "./Pull";
 import { usePageMove } from "./Stack";
 import { DewButton } from "./Button";
 import { alpha, useLeaf } from "./colors";
+import { useFoot } from "./feet";
 import { sizeWithin, widthOf } from "./figures";
 import { GroundToneProvider, LeafGround, groundOf, useDew, useGroundTone, type GroundTone } from "./Ground";
 import { OnLeafProvider, useOnLeaf } from "./onLeaf";
@@ -120,9 +121,9 @@ function Under({ shown, color, height = 23, radius }: { shown: boolean; color: s
 
 /** The buttons that stay in view under a page that scrolls; over the bar they stand clear of its flower too. */
 export function PageFoot({ children, style, testID }: { children: React.ReactNode; style?: StyleProp<ViewStyle>; testID?: string }) {
-  const c = useLeaf(), frame = usePageFrame(), side = useGutter();
+  const c = useLeaf(), frame = usePageFrame(), side = useGutter(), told = useFoot();
   return (
-    <View testID={testID} style={[{ paddingHorizontal: side, paddingTop: 4, paddingBottom: frame.bar ? BAR_ROOM + frame.bottom + 34 : 14 + frame.bottom, backgroundColor: c.bg, gap: 8 }, style]}>
+    <View testID={testID} onLayout={told} style={[{ paddingHorizontal: side, paddingTop: 4, paddingBottom: frame.bar ? BAR_ROOM + frame.bottom + 34 : 14 + frame.bottom, backgroundColor: c.bg, gap: 8 }, style]}>
       <LinearGradient pointerEvents="none" colors={[alpha(c.bg, 0), c.bg]} style={{ position: "absolute", left: 0, right: 0, top: -25, height: 26 }} />
       {children}
     </View>

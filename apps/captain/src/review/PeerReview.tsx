@@ -5,10 +5,12 @@ import NetInfo from "@react-native-community/netinfo";
 import Constants from "expo-constants";
 import { useFonts } from "expo-font";
 import * as SplashScreen from "expo-splash-screen";
+import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { SafeAreaProvider, useSafeAreaInsets } from "react-native-safe-area-context";
 import { defaults, themeIds, type Preferences } from "../domain/preferences";
 import { Card, Icon, Text, UiContext, useSystemReducedMotion, useTheme } from "../ui/primitives";
 import { fontFiles } from "../ui/fonts";
+import { KitBridge } from "../ui/KitBridge";
 import { peerReviewBlock } from "./review-guard";
 
 type Side = "sender" | "receiver";
@@ -28,14 +30,14 @@ export default function PeerReview() {
     if (ready || fontError) void SplashScreen.hideAsync().catch(() => {});
   }, [ready, fontError]);
   if (!ready && !fontError) return null;
-  return <SafeAreaProvider><ReviewTheme block={block} fontWarning={!!fontError} /></SafeAreaProvider>;
+  return <GestureHandlerRootView style={{ flex: 1 }}><SafeAreaProvider><ReviewTheme block={block} fontWarning={!!fontError} /></SafeAreaProvider></GestureHandlerRootView>;
 }
 
 function ReviewTheme({ block, fontWarning }: { block: string | null; fontWarning: boolean }) {
   const [prefs, setPrefs] = useState<Preferences>({ ...defaults, haptics: false, autoDownload: false });
   const reduced = useSystemReducedMotion();
   return <UiContext.Provider value={{ prefs, motion: prefs.motion === "full" && !reduced, blurTarget: null }}>
-    {block ? <Blocked message={block} /> : <LocalReview prefs={prefs} setPrefs={setPrefs} fontWarning={fontWarning} />}
+    <KitBridge>{block ? <Blocked message={block} /> : <LocalReview prefs={prefs} setPrefs={setPrefs} fontWarning={fontWarning} />}</KitBridge>
   </UiContext.Provider>;
 }
 

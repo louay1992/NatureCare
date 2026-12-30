@@ -2,9 +2,9 @@
 // offers, the offer that waits for his answer, or the fast order that is his now, with the time that is left.
 import React, { useEffect, useEffectEvent, useState } from "react";
 import { View } from "react-native";
-import { Bill, BillTotal, Chip, L, LeafButton, LeafCard, LeafDial, LeafPage, LeadMoney, LeadTitle, LeadWho, LeafScreen, Mark, Note, Row, Rows, Section, Squeeze, leaf, useDew, useLeaf, useLetters, useRoom, useThumbRow } from "@naturecare/ui";
+import { Bill, BillTotal, Chip, L, LeafButton, LeafCard, LeafDial, LeafPage, LeadMoney, LeadTitle, LeadWho, LeafScreen, Mark, Note, Row, Rows, Section, Squeeze, Waiting, leaf, useDew, useLeaf, useLetters, useRoom, useThumbRow } from "@naturecare/ui";
 import { countAr, ORDERS, PIECES } from "../domain/arabic";
-import { deadlineOf, fastPay, leftOf, pressure, timer, type FastJob } from "../domain/fast";
+import { canAnswer, deadlineOf, fastPay, leftOf, pressure, timer, type FastJob } from "../domain/fast";
 import { clock } from "../domain/operations34";
 import { entry } from "../domain/ring";
 import type { Order } from "../domain/types";
@@ -59,7 +59,7 @@ export function FastSlot({ fast, onStopped, orders, offline, hidden, money, lead
   const live = mine.find((job) => job.phase !== "review" && job.id !== leadId), stuck = mine.find((job) => job.phase === "review"), order = (job?: FastJob) => orders.find((o) => o.id === job?.id);
   if (offer) return <FastCard job={offer} offset={fast.offset} money={money} hidden={hidden} onPress={() => onOffer(offer)} more={fast.offers.length - 1} />;
   if (live) { const o = order(live)!; return <FastCard job={live} order={o} offset={fast.offset} money={money} hidden={hidden} onPress={() => onOrder(o)} act={live.phase === "accepted" ? { label: "انطلق", go: () => onStart(o) } : { label: "إلى الزبون", go: () => onCustomer(o) }} />; }
-  if (stuck) return <Slot><Row testID="fast-review" icon="hourglass" tone="warn" title={`الطلب ${stuck.number} عند الإدارة`} note="فات موعد انطلاقه، انتظر قرارها" onPress={() => onOrder(order(stuck)!)} chevron={false} style={{ flex: 1 }} /></Slot>;
+  if (stuck) return <Slot><Row testID="fast-review" icon="hourglass" tone="warn" title={`الطلب ${stuck.number} عند الإدارة`} note="انتظر قرارها قبل أن تنطلق به" onPress={() => onOrder(order(stuck)!)} chevron={false} style={{ flex: 1 }} /></Slot>;
   if (quiet && !fast.ready) return null;
   return <Reception fast={fast} onStopped={onStopped} offline={offline} onSettings={onSettings} />;
 }
@@ -158,16 +158,22 @@ export function FastOffer({ fast, id, order, near, hidden, money, onOrder, onSay
   useEffect(() => { if (said && order) openIt(order); }, [said, order]);
   const [show, setShow] = useState(false), [last, setLast] = useState<FastJob>(), found = fast.job(id), job = found ?? last, dew = useDew(), { width, height } = useRoom(), c = useLeaf(), thumb = useThumbRow(), low = height < 480;
   if (found && found !== last) setLast(found);
-  const open = found?.phase === "offered" && !order, left = useLeft(open ? found.reply : undefined, fast.offset);
+  const open = !!found && canAnswer(found) && !order, held = found?.phase === "offered" && !canAnswer(found), left = useLeft(open ? found.reply : undefined, fast.offset);
   // It stands here with its own buttons, so no card rings over it.
   useEffect(() => (open ? ring.shows(id) : undefined), [open, id]);
-  const taken = !!order || found?.phase === "accepted" || found?.phase === "moving", hide = hidden && !show, amount = (n: number) => (hide ? "•••••" : money(n));
-  if (!job || (!open && !taken)) return (
-    <LeafScreen ground testID="fast-gone" foot={<LeafButton kind="dew" label="عد إلى جولتك" onPress={onClose} />}><LeadTitle title="انتهى هذا العرض" text="انتقل إلى كابتن آخر أو سُحب، ولم يتغيّر شيء في جولتك." /></LeafScreen>
+  // The phone may ring for it before the reading that brings it here: until that reading is back, nobody says that it has ended.
+  const [looked, setLooked] = useState(false), look = useEffectEvent(() => { void fast.run().finally(() => setLooked(true)); }), missing = !job;
+  useEffect(() => { if (missing && !looked) look(); }, [missing, looked]);
+  const phase = found?.phase, running = phase === "accepted" || phase === "moving", mine = running || (!!order && phase !== "review"), end = running ? deadlineOf(found!) : null;
+  const hide = hidden && !show, amount = (n: number) => (hide ? "•••••" : money(n)), home = <LeafButton kind="dew" label="عد إلى جولتك" onPress={onClose} />;
+  if (missing && fast.disabled) return <LeafScreen ground testID="fast-offline" foot={home}><LeadTitle title="لا اتصال الآن" text="تمضي مهلة العرض عند الإدارة. يظهر هنا حين يعود الاتصال، إن بقي لك." /></LeafScreen>;
+  if (missing && !looked) return <LeafScreen ground testID="fast-reading"><LeadTitle title="نفتح العرض" text="لحظة واحدة." /><View style={{ marginTop: 18 }}><Waiting color="#FFFFFF" /></View></LeafScreen>;
+  if (missing && fast.error) return <LeafScreen ground testID="fast-failed" foot={<LeafButton kind="ivory" label="أعد المحاولة" onPress={() => setLooked(false)} />}><LeadTitle title="لم نصل إلى العرض" text={fast.error} /></LeafScreen>;
+  if (held) return <LeafScreen ground tone="off" testID="fast-held" foot={home}><LeadTitle title="توقف هذا العرض" text="اعترض الزبون عليه، ولا شيء عليك الآن." /></LeafScreen>;
+  if (mine) return (
+    <LeafScreen ground testID="fast-taken" tone="done" foot={order ? <LeafButton kind="ivory" label="افتح الطلب" onPress={() => onOrder(order)} /> : undefined}><LeadTitle title={`الطلب ${job?.number ?? order!.order_no} معك`} text={end ? `${end.word} قبل ${clock(end.at)}.` : "لم يعد سريعاً، وهو الآن بين طلباتك."} /></LeafScreen>
   );
-  if (taken) return (
-    <LeafScreen ground testID="fast-taken" tone="done" foot={order ? <LeafButton kind="ivory" label="افتح الطلب" onPress={() => onOrder(order)} /> : undefined}><LeadTitle title={`الطلب ${job.number} معك`} text={`انطلق به قبل ${clock(job.start)}.`} /></LeafScreen>
-  );
+  if (!job || !open) return <LeafScreen ground testID="fast-gone" foot={home}><LeadTitle title="انتهى هذا العرض" text={phase === "review" ? "ينتظر الطلب قرار الإدارة، ولا شيء عليك الآن." : "انتقل إلى كابتن آخر أو سُحب، ولم يتغيّر شيء في جولتك."} /></LeafScreen>;
   const steps = [["اقبله قبل " + clock(job.reply), "بعدها ينتقل إلى كابتن آخر"], ["انطلق به قبل " + clock(job.start), "بعدها يتوقف، والقرار للإدارة"], ["سلّمه قبل " + clock(job.due), hide ? "بعدها تعود أجرتك عادية" : `بعدها تعود أجرتك ${money(job.base)}`]];
   return (
     <LeafPage ground testID="fast-offer-page" title="عرض توصيل سريع"

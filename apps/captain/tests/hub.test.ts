@@ -33,6 +33,13 @@ test("what waits is said in its own cell, and the count agrees with its noun", (
   assert.equal(cell("notifications", { unread: 2 })?.note, "إشعاران جديدان");
   for (const c of all()) assert.equal(c.note, "", c.id + " says nothing when nothing waits");
 });
+test("the fast delivery says what stands behind it: an offer, the order he took, or whether offers reach him", () => {
+  assert.equal(cell("express", { offers: 1, rapid: 3020, receives: true })?.note, "عرض ينتظرك");
+  assert.equal(cell("express", { rapid: 3020, receives: true })?.note, "الطلب 3020 معك");
+  assert.equal(cell("express", { receives: true })?.note, "تصلك العروض");
+  assert.equal(cell("express", { receives: false })?.note, "متوقف");
+  assert.equal(cell("express")?.note, "", "nothing is said before the server has answered");
+});
 test("gold is for what waits on him alone; an ordinary count is plain", () => {
   const hot = (facts: Partial<HubFacts>) => all(facts).filter((c) => c.hot).map((c) => c.id);
   assert.deepEqual(hot({ left: 6, fresh: 5, bags: 4, pickups: 3, unread: 7, unsold: 2, cart: 1, going: 8 }), []);

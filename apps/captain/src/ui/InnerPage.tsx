@@ -5,7 +5,7 @@ import React, { createContext, useCallback, useContext, useEffect, useMemo, useR
 import { Animated, KeyboardAvoidingView, Modal, Platform, StyleSheet, View, useWindowDimensions } from "react-native";
 import { StatusBar } from "expo-status-bar";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { PageFrameProvider, ToastLayer, landRun, type Frame } from "@naturecare/ui";
+import { FeetProvider, PageFrameProvider, ToastLayer, landRun, makeFeet, type Frame } from "@naturecare/ui";
 import { settled } from "@naturecare/ui/src/leaf/spring";
 import { useAnimatedValue } from "./animation";
 import { useMotion, useTheme } from "./base";
@@ -45,7 +45,7 @@ export function InnerPage({ children, onClose, onBack, closeRef, label = "إغل
     if (!moves.current) { done.current(); return; }
     leaving.current = landRun(Animated.timing(a, { toValue: 0, duration: LEAVE, easing: settled, useNativeDriver: native, isInteraction: false }), () => done.current(), LEAVE);
   }, [a]);
-  const back = useCallback(() => { if (!inside.current?.() && !asks.current?.()) leave(); }, [leave]);
+  const back = useCallback(() => { if (!inside.current?.() && !asks.current?.()) leave(); }, [leave]), [feet] = useState(makeFeet);
   useEffect(() => {
     if (!closeRef) return;
     closeRef.current = leave;
@@ -60,22 +60,22 @@ export function InnerPage({ children, onClose, onBack, closeRef, label = "إغل
         <Animated.View style={[StyleSheet.absoluteFill, { backgroundColor: colors.scrim, opacity: a }]} />
         <Animated.View testID={testID} style={[StyleSheet.absoluteFill, { overflow: "hidden", backgroundColor: light ? colors.leaf : colors.bg, opacity: a.interpolate({ inputRange: [0, 0.35, 1], outputRange: [0, 1, 1] }), transform: [{ translateX: a.interpolate({ inputRange: [0, 1], outputRange: [-Math.min(width, 460), 0] }) }] }]}>
           <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : "height"} style={{ flex: 1 }}>
-            <PageFrameProvider value={frame}><InnerContext.Provider value={inner}>{children}</InnerContext.Provider></PageFrameProvider>
+            <PageFrameProvider value={frame}><FeetProvider value={feet}><InnerContext.Provider value={inner}>{children}</InnerContext.Provider></FeetProvider></PageFrameProvider>
           </KeyboardAvoidingView>
         </Animated.View>
       </View>
-      <ToastLayer />
+      <ToastLayer feet={feet} edge={insets.bottom} />
     </Modal>
   );
 }
 
 /** A window from the foot, over the bar and over a page of its own. */
 export function Win({ onClose, ...props }: React.ComponentProps<typeof Sheet>) {
-  const close = useRef<(() => void) | null>(null), mine = props.closeRef ?? close;
+  const close = useRef<(() => void) | null>(null), mine = props.closeRef ?? close, [feet] = useState(makeFeet), insets = useSafeAreaInsets();
   return (
     <Modal visible transparent onRequestClose={() => { if (props.closeDisabled || props.holdClose?.()) return; if (mine.current) mine.current(); else onClose(); }}>
-      <Sheet {...props} closeRef={mine} onClose={onClose} />
-      <ToastLayer />
+      <FeetProvider value={feet}><Sheet {...props} closeRef={mine} onClose={onClose} /></FeetProvider>
+      <ToastLayer feet={feet} edge={insets.bottom} />
     </Modal>
   );
 }
