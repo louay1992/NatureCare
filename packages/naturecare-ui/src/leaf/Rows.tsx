@@ -48,13 +48,22 @@ export function IconTile({ icon, tone, bare }: { icon: string; tone?: LeafTone; 
   return <View style={[{ width: 48, height: 44, alignItems: "center", justifyContent: "center", backgroundColor: bare ? "transparent" : !tone || tone === "plain" ? (on ? c.paper : c.tint) : t.fill }, leaf("key")]}><LeafIcon name={icon} size={22} color={t.ink} /></View>;
 }
 
+/** Something here is not kept yet: a small golden leaf after its name. */
+export function Petal({ label }: { label?: string }) {
+  const c = useLeaf();
+  return <View accessible={!!label} accessibilityLabel={label} style={{ width: 11, height: 10, borderRadius: 5, borderBottomLeftRadius: 2, backgroundColor: c.accent, flexShrink: 0 }} />;
+}
+
 export type RowProps = {
   title: string;
+  /** What the golden leaf after its name says: a change that is not kept yet. */
+  dot?: string;
   note?: string;
   icon?: string;
   /** What the icon's leaf says: needs him, stopped, good, a word. */
   tone?: LeafTone;
   image?: ImageSourcePropType;
+  /** A small drawing in place of the icon. */ art?: React.ReactNode;
   /** At the end of the line: a figure (its currency is said once, beside the total), a state, a small control. */
   end?: React.ReactNode;
   onPress?: () => void;
@@ -75,13 +84,13 @@ export type RowProps = {
 };
 
 /** One line: what it is, one small line about it, and what stands at its end. */
-export function Row({ title, note, icon, tone, image, end, onPress, label, hint, mark, on, disabled, chevron, titleColor, noteColor, children, testID, style, numberOfLines }: RowProps) {
+export function Row({ title, dot, note, icon, tone, image, art, end, onPress, label, hint, mark, on, disabled, chevron, titleColor, noteColor, children, testID, style, numberOfLines }: RowProps) {
   const c = useLeaf(), ground = useOnGround(), big = isBig(useLetters()), { width } = useWindowDimensions();
   const under = big && end != null && !!note;
   const small = note ? <L size={13} color={noteColor ?? c.muted} style={{ marginTop: 3, lineHeight: undefined }}>{note}</L> : null;
   const words = (
     <View style={{ flex: 1, minWidth: 0 }}>
-      <L weight={600} color={titleColor} numberOfLines={numberOfLines}>{title}</L>
+      {dot ? <View style={[rtlRow, { gap: 8 }]}><L weight={600} color={titleColor} numberOfLines={numberOfLines} style={{ flexShrink: 1 }}>{title}</L><Petal /></View> : <L weight={600} color={titleColor} numberOfLines={numberOfLines}>{title}</L>}
       {under && width <= 345 ? <View style={{ alignItems: "flex-end", marginTop: 2 }}>{ending(end)}</View> : null}
       {!under && small}
       {children}
@@ -89,7 +98,7 @@ export function Row({ title, note, icon, tone, image, end, onPress, label, hint,
   );
   const body = (
     <>
-      {image ? <Image source={image} style={[{ width: 48, height: 48, backgroundColor: c.tint }, leaf("tile")]} accessibilityIgnoresInvertColors /> : icon ? <IconTile icon={icon} tone={tone} bare={!onPress && !tone} /> : null}
+      {art ? art : image ? <Image source={image} style={[{ width: 48, height: 48, backgroundColor: c.tint }, leaf("tile")]} accessibilityIgnoresInvertColors /> : icon ? <IconTile icon={icon} tone={tone} bare={!onPress && !tone} /> : null}
       {words}
       {under && width <= 345 ? null : ending(end)}
       {mark && <Mark kind={mark} on={!!on} />}
@@ -100,7 +109,7 @@ export function Row({ title, note, icon, tone, image, end, onPress, label, hint,
   const line = <>{under ? <View style={{ flex: 1, minWidth: 0 }}><View style={[rtlRow, { gap: 13 }]}>{body}</View>{<View style={{ paddingRight: icon || image ? 61 : 0 }}>{small}</View>}</View> : body}</>;
   if (!onPress) return <View testID={testID} accessible={!children && typeof end !== "object"} style={[box, style]}>{line}</View>;
   return (
-    <Lit testID={testID} onPress={onPress} disabled={disabled} past={ground ? -5 : 10} accessibilityLabel={label ?? [title, note, typeof end === "string" ? end : ""].filter(Boolean).join("، ")} accessibilityHint={hint}
+    <Lit testID={testID} onPress={onPress} disabled={disabled} past={ground ? -5 : 10} accessibilityLabel={label ?? [title, dot, note, typeof end === "string" ? end : ""].filter(Boolean).join("، ")} accessibilityHint={hint}
       accessibilityRole={mark === "check" ? "checkbox" : mark === "radio" ? "radio" : mark === "switch" ? "switch" : "button"}
       aria-checked={mark ? !!on : undefined} accessibilityState={{ disabled: !!disabled, ...(mark ? { checked: !!on } : null) }} style={[box, disabled && { opacity: 0.5 }, style]}>
       {line}
@@ -159,8 +168,8 @@ export function BillTotal({ label, value, color, size = 24 }: { label: string; v
   const letters = useLetters(), { width } = useWindowDimensions();
   const most = Math.min(size, Math.floor((Math.min(width, 560) * 0.56) / (widthOf(value) * letters)));
   return (
-    <View accessible accessibilityLabel={`${label}: ${value}`} style={[rtlRow, { justifyContent: "space-between", gap: 16, alignItems: "baseline" }]}>
-      <L size={17} weight={700} style={{ flex: 1 }}>{label}</L>
+    <View accessible accessibilityLabel={`${label}: ${value}`} style={[rtlRow, { justifyContent: "space-between", columnGap: 16, flexWrap: "wrap", alignItems: "baseline" }]}>
+      <L size={17} weight={700} style={{ flexGrow: 1 }}>{label}</L>
       <L size={Math.max(15, most)} weight={800} color={color} numberOfLines={1} style={{ flexShrink: 0 }}>{value}</L>
     </View>
   );
@@ -206,7 +215,7 @@ export function Note({ icon, tone, title, children, action, style, testID, alert
       <View style={{ flex: 1, minWidth: 0 }}>
         {!!title && <L weight={700}>{title}</L>}
         {typeof children === "string" ? <L>{children}</L> : children}
-        {!!action && <View style={{ marginTop: 8, alignItems: "flex-end" }}>{action}</View>}
+        {!!action && <OnGround.Provider value><View style={{ marginTop: 9 }}>{action}</View></OnGround.Provider>}
       </View>
     </View>
   );
@@ -219,14 +228,14 @@ export function StateWord({ icon, label, tone = "plain", testID }: { icon?: stri
 }
 
 /** A choice that stands alone or in a line of its own kind. */
-export function Chip({ label, on, onPress, icon, count, disabled, role = "button", name, testID, style }: {
-  label: string; on?: boolean; onPress: () => void; icon?: string; count?: number; disabled?: boolean; role?: "button" | "radio" | "checkbox" | "tab"; name?: string; testID?: string; style?: StyleProp<ViewStyle>;
+export function Chip({ label, on, onPress, icon, count, disabled, role = "button", name, tight, testID, style }: {
+  label: string; on?: boolean; onPress: () => void; icon?: string; count?: number; disabled?: boolean; role?: "button" | "radio" | "checkbox" | "tab"; name?: string; /** Several short figures that belong in one line. */ tight?: boolean; testID?: string; style?: StyleProp<ViewStyle>;
 }) {
   const c = useLeaf(), ground = useOnGround(), ink = on ? "#FFFFFF" : c.text;
   return (
     <Squeeze testID={testID} onPress={onPress} disabled={disabled} accessibilityRole={role} accessibilityLabel={name ?? (count != null ? `${label}، ${count}` : label)} style={[{ opacity: disabled ? 0.45 : 1 }, style]}
       aria-checked={role === "radio" || role === "checkbox" ? !!on : undefined} accessibilityState={{ disabled: !!disabled, ...(role === "button" || role === "tab" ? { selected: !!on } : { checked: !!on }) }}
-      face={[rtlRow, { minHeight: 48, justifyContent: "center", gap: 8, paddingHorizontal: 16, paddingVertical: 4, backgroundColor: on ? c.action : ground ? c.paper : c.wash }, leaf("chip")]}>
+      face={[rtlRow, { minHeight: 48, justifyContent: "center", gap: 8, paddingHorizontal: tight ? 10 : 16, paddingVertical: 4, backgroundColor: on ? c.action : ground ? c.paper : c.wash }, leaf("chip")]}>
       {!!icon && <LeafIcon name={icon} size={20} color={on ? "#FFFFFF" : c.primary} />}
       <L weight={600} color={ink} numberOfLines={1}>{label}</L>
       {count != null && <L weight={700} color={on ? "#FFFFFF" : c.primary}>{count}</L>}
@@ -239,7 +248,7 @@ export function RoundButton({ icon, label, onPress, box, quiet, on, tone, count,
   icon: string; label: string; onPress: () => void; box?: boolean; quiet?: boolean; on?: boolean; tone?: "warn" | "bad"; count?: number; disabled?: boolean; size?: number; testID?: string; style?: StyleProp<ViewStyle>;
 }) {
   const c = useLeaf(), ground = useOnGround();
-  const fill = on ? c.action : tone === "warn" ? c.warnFill : tone === "bad" ? c.redFill : box ? c.tint : quiet ? "transparent" : ground ? c.paper : c.wash;
+  const fill = on ? c.action : tone === "warn" ? c.warnFill : tone === "bad" ? c.redFill : box ? (ground ? c.bg : c.tint) : quiet ? "transparent" : ground ? c.paper : c.wash;
   const ink = on ? "#FFFFFF" : tone === "warn" ? c.warn : tone === "bad" ? c.red : c.primary;
   return (
     <Squeeze testID={testID} onPress={onPress} disabled={disabled} accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ disabled: !!disabled, ...(on === undefined ? null : { selected: on }) }}
@@ -270,5 +279,5 @@ export function Progress({ value, color, style, label }: { value: number; color?
   );
 }
 
-export type Segment<K extends string> = { key: K; label: string; count?: number; testID?: string; name?: string; disabled?: boolean };
+export type Segment<K extends string> = { key: K; label: string; /** Drawn over its name, in the name's colour. */ lead?: (color: string) => React.ReactNode; count?: number; testID?: string; name?: string; disabled?: boolean };
 

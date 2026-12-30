@@ -37,7 +37,7 @@ function Petal({ index, size, open, delay }: { index: number; size: number; open
   // Its transform turns round the middle of the flower: there and back from its own middle.
   const dx = size / 2 - (left + wide / 2), dy = size / 2 - (top + high / 2);
   return (
-    <Animated.Image source={one.image} fadeDuration={0} accessible={false} style={{ position: "absolute", left, top, width: wide, height: high, opacity: seen, transform: [
+    <Animated.Image source={one.image} fadeDuration={0} style={{ position: "absolute", left, top, width: wide, height: high, opacity: seen, transform: [
       { translateX: dx }, { translateY: dy },
       { scale: at.interpolate({ inputRange: [0, 1], outputRange: [0.32, 1] }) },
       { rotate: at.interpolate({ inputRange: [0, 1], outputRange: [index % 2 ? "14deg" : "-14deg", "0deg"] }) },
@@ -62,9 +62,9 @@ export function DayFlower({ lit, size, pale, style }: { lit: number; size: numbe
   if (!leafArt) return null;
   return (
     <Animated.View pointerEvents="none" importantForAccessibility="no-hide-descendants" accessibilityElementsHidden style={[{ width: size, height: size, transform: [{ scale: nod }] }, style]}>
-      {(!pale || lit < 24) && <Image source={pale ? leafArt.ghost : leafArt.closed} fadeDuration={0} accessible={false} style={{ position: "absolute", left: 0, top: 0, width: size, height: size }} />}
+      {(!pale || lit < 24) && <Image source={pale ? leafArt.ghost : leafArt.closed} fadeDuration={0} style={{ position: "absolute", left: 0, top: 0, width: size, height: size }} />}
       {/* At night the closed leaves would sink into the bar. */}
-      {c.dark && !pale && <Image source={leafArt.closed} fadeDuration={0} accessible={false} style={{ position: "absolute", left: 0, top: 0, width: size, height: size, opacity: 0.22, tintColor: "#FFFFFF" }} />}
+      {c.dark && !pale && <Image source={leafArt.closed} fadeDuration={0} style={{ position: "absolute", left: 0, top: 0, width: size, height: size, opacity: 0.22, tintColor: "#FFFFFF" }} />}
       {leafArt.petals.map((_, i) => (i < Math.max(lit, from) ? <Petal key={i} index={i} size={size} open={i < lit} delay={i >= from ? (i - from) * 55 : (from - 1 - i) * 30} /> : null))}
     </Animated.View>
   );
@@ -76,7 +76,8 @@ export function PaleFlower({ icon, size = 148, onLeaf, color }: { icon: string; 
   return (
     <View style={{ width: size, height: size, alignItems: "center", justifyContent: "center" }} importantForAccessibility="no-hide-descendants" accessibilityElementsHidden>
       {!!leafArt && <Image source={leafArt.ghost} fadeDuration={0} accessible={false} style={{ position: "absolute", left: 0, top: 0, width: size, height: size, opacity: c.dark && !onLeaf ? 0.32 : 1 }} />}
-      <LeafIcon name={icon} size={Math.round(size * 0.24)} color={color ?? (c.dark && onLeaf ? c.onIvory : c.primary)} stroke={1.6} />
+      {/* In a box of its own: a browser draws what is placed over what is not. */}
+      <View><LeafIcon name={icon} size={Math.round(size * (onLeaf ? 0.27 : 0.24))} color={color ?? (c.dark && onLeaf ? c.onIvory : c.primary)} stroke={1.6} /></View>
     </View>
   );
 }

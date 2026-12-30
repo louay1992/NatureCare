@@ -4,7 +4,7 @@
 import React, { useMemo, useState } from "react";
 import { Animated, View, useWindowDimensions } from "react-native";
 import type { EdgeInsets } from "react-native-safe-area-context";
-import { BAR_ROOM, LeafBar, LeafGround, PageStack, PaperPage, gutter, usePageFrame, type BarStyle, type BarTab, type Frame, type GroundTone, type Kept } from "@naturecare/ui";
+import { BAR_ROOM, LeafBar, LeafGround, PageStack, PaperPage, gutter, useLetters, usePageFrame, type BarStyle, type BarTab, type Frame, type GroundTone, type Kept } from "@naturecare/ui";
 import { steppedBack, useWindowOver } from "./Sheet";
 import { useTheme } from "./base";
 
@@ -19,7 +19,7 @@ export function Shell({ id, place, kind, order, tabs, active, onTab, bar, flower
   /** What floats over the pages and steps back with them (the cart of a sale). */ over?: React.ReactNode;
   insets: EdgeInsets; children: React.ReactNode;
 }) {
-  const { colors } = useTheme(), { width } = useWindowDimensions(), covered = useWindowOver();
+  const { colors } = useTheme(), { width } = useWindowDimensions(), letters = useLetters(), covered = useWindowOver();
   const [tone, setTone] = useState<GroundTone>(""), [stripHeight, setStripHeight] = useState(0);
   const top = insets.top + (strip ? stripHeight + 10 : 0);
   const frame = useMemo<Frame>(() => ({ top, bottom: insets.bottom, root: place, bar: place, back: place ? undefined : back, backLabel, kept, onTone: setTone }), [top, insets.bottom, place, back, backLabel, kept]);
@@ -32,7 +32,7 @@ export function Shell({ id, place, kind, order, tabs, active, onTab, bar, flower
         <LeafGround tone={tone} />
         <PageStack id={id} kind={kind} order={order} frame={frame} testID="captain-screen-motion">{children}</PageStack>
         <LeafBar tabs={tabs} active={active} onChange={onTab} inset={insets.bottom} kind={bar} hidden={!place}
-          flower={{ lit: flower.lit, label: "من الكيس", name: `من الكيس: أي كيس في يدك؟ سُلّم ${flower.delivered} من ${flower.all}`, count: flower.cart || undefined, onPress: flower.onPress }} />
+          flower={{ lit: flower.lit, label: width / letters < 340 ? "الكيس" : "من الكيس", name: `من الكيس: أي كيس في يدك؟ سُلّم ${flower.delivered} من ${flower.all}`, count: flower.cart || undefined, onPress: flower.onPress }} />
         {over}
         {!!strip && (
           <View pointerEvents="box-none" onLayout={(event) => setStripHeight(event.nativeEvent.layout.height)} style={{ position: "absolute", top: insets.top + 8, left: 0, right: 0, paddingHorizontal: gutter(width), alignItems: "center", zIndex: 30 }}>

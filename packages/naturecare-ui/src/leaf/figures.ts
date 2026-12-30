@@ -5,6 +5,8 @@ const FIGURE = 0.708, WORD = 0.62;
 const MARKS: Record<string, number> = { ",": 0.26, ".": 0.26, ":": 0.26, " ": 0.27, "\u00a0": 0.27, "-": 0.38, "−": 0.52, "+": 0.52, "%": 1.01, "•": 0.5 };
 export const POUNDS = "ل.س";
 /** The currency beside a figure is written smaller and lighter than it: the figure is what he reads. */
+/** A figure never stands alone on the next line: «بناء 7» and «9 دقائق» stay whole. */
+export const tied = (text: string) => text.replace(/ (?=\d)/g, "\u00a0").replace(/(\d) (?=[\u0621-\u064a])/g, "$1\u00a0");
 export const QUIET = 0.74;
 /** In the regular weight, at the size it is written with. */
 const POUNDS_WIDE = 2.24 * QUIET;

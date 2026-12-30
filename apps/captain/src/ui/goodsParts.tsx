@@ -7,13 +7,13 @@ import { GoodsKind, L, LeafButton, LeafIcon, PageScroll, PaperPage, Section, Ske
 import { kinds } from "../domain/goods";
 import { categoryKey, type StockCategory } from "../domain/stock";
 import { useAnimatedValue } from "./animation";
-import { familyArt } from "./FieldKit";
+import { familyPicture } from "./FieldKit";
 import { Win } from "./InnerPage";
 import type { Refresh } from "./motion";
 import { Empty, UiContext, useMotion } from "./primitives";
 
 export const NO_KIND = "بدون تصنيف";
-export const pictureOf = (x: { image?: string | null; category?: string | null; name: string }): ImageSourcePropType => (x.image ? { uri: x.image } : familyArt(x.category || x.name));
+export const pictureOf = (x: { image?: string | null; category?: string | null; name: string }): ImageSourcePropType => (x.image ? { uri: x.image } : familyPicture([x.category, x.name].filter(Boolean).join(" ")));
 
 type Pictured = { image?: string | null; category?: string | null };
 const seen = new Map<string, Pictured>();
@@ -108,7 +108,7 @@ export function KindTiles({ items, value, onPick, inside }: { items: (StockCateg
     <View accessibilityRole="radiogroup" accessibilityLabel="التصنيفات" style={{ flexDirection: "row-reverse", flexWrap: "wrap", columnGap: 12, rowGap: 18 }}>
       {items.map((x) => {
         const key = categoryKey(x), name = x.name || NO_KIND;
-        return <GoodsKind key={key} width={width} image={familyArt(name)} title={name} note={x.note ?? kinds(x.total)} label={`${name} ${x.total}`} on={value === key} onPress={() => onPick(key)} />;
+        return <GoodsKind key={key} width={width} image={familyPicture(name)} title={name} note={x.note ?? kinds(x.total)} label={`${name} ${x.total}`} on={value === key} onPress={() => onPick(key)} />;
       })}
     </View>
   );

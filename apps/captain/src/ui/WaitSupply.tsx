@@ -101,10 +101,3 @@ export function PickupPage({ list, captainName, customerOf, onOrder, onIncoming,
     </InnerPage>
   );
 }
-
-/** On the round's page: the orders that wait and what he has to fetch for them. */
-export function WaitFollowEntry({ orders, products, ready, onPress }: { orders: number; products: number; ready: number; onPress: () => void }) {
-  if (!orders && !ready) return null;
-  const label = orders ? `${countAr(orders, ORDERS)} بانتظار التوفّر${products ? `، ${countAr(products, PRODUCTS)} للاستلام` : ""}` : `${countAr(ready, ORDERS)} ${ready === 1 ? "صار جاهزاً" : "صارت جاهزة"}`;
-  return <Row testID="home-wait-follow" icon={orders ? "hourglass" : "checkc"} tone={orders ? "info" : "good"} title="قائمة الاستلام" note={label} label={`طلبات بحاجة للمتابعة: ${label}. افتح قائمة الاستلام`} onPress={onPress} />;
-}

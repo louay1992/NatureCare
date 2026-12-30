@@ -14,11 +14,11 @@ const captain = "apps/captain/src/ui/";
 /** Reviewed: file, the function, the value, how many plays, and why it may stay plain. */
 const reviewed: Reviewed[] = [
   [captain + "AnimatedLogo.tsx", "DeliveryTrail", "x", 1, "decoration: the short gold trail in a loop under the waiting logo, out of reach of touch"],
-  [captain + "Dashboard.tsx", "DayRing", "pop", 1, "a mark: the count stays written in the ring until the tick takes its place"],
   [captain + "InvestDeposits.tsx", "ReceiptTicket", "land", 1, "decoration: the stamp, hidden from screen readers; the receipt says «استُلم» in words"],
   [captain + "Odometer.tsx", "CustodyFab", "rise", 1, "the passing «−amount» over a counter that already holds the new figure, and is spoken"],
   [captain + "OrderLens.tsx", "Choice", "check", 1, "a mark that follows a state; the row's own colour and words say it too"],
   [captain + "PlusMark.tsx", "PlusMark", "rise", 1, "decoration: the mark's petals"],
+  [captain + "SettingBlocks.tsx", "Motion", "at", 1, "a trial he asks for: the bag crosses the row and comes back; lost, it stands where it was, beside «جرّبها»"],
   [captain + "ShippingBadge.tsx", "JourneyBar", "v", 1, "bars that fill by width; the stage is written beside them"],
   [captain + "ShippingCamera.tsx", "ShippingCamera", "flash", 1, "decoration: the white flash of a photo"],
   [captain + "ShippingMotion.tsx", "ShippingGlyph", "t", 4, "decoration: the drawing of a state whose title and buttons stand under it"],
@@ -27,7 +27,6 @@ const reviewed: Reviewed[] = [
   [captain + "ShippingSwitcher.tsx", "DirectionalSwap", "v", 1, "read from its first frame: it starts at 0.88"],
   [captain + "Sheet.tsx", "stepBack", "steppedBack", 1, "the page behind a window, a little smaller: lost, it only stays where it was"],
   [captain + "Sheet.tsx", "Sheet", "a", 1, "a drag: the window the finger let go of comes back to its place, from where it is seen"],
-  [captain + "motion.tsx", "UpdateBanner", "pulse", 1, "decoration: a halo in a loop behind the banner"],
   [captain + "primitives.tsx", "Motion", "a", 1, "has its own deadline (duration + 120 ms) and settles when the app comes back"],
 ];
 const folders = ["apps/captain/src"];
@@ -49,9 +48,9 @@ test("an entrance written by hand lands through the kit's landRun", () => {
 
 /** Reviewed: file, the function, what tells the end, how many callbacks, and why it may stay plain. */
 const ends: Reviewed[] = [
-  [captain + "Dashboard.tsx", "DayRing", "start", 1, "a plain wait, always counted from JavaScript; the count stays written in the ring until the tick takes its place"],
   [captain + "InvestDeposits.tsx", "InvestDepositsScreen", "start", 1, "driven from JavaScript with the height, which always reports"],
   [captain + "OrderLens.tsx", "ArrangeRow", "withSpring", 2, "a row let go in the list: awaitDrop delivers the drop at a deadline of its own"],
+  [captain + "Reorder.tsx", "OneRow", "withSpring", 2, "a row let go in the list: awaitDrop delivers the drop at a deadline of its own"],
   [captain + "primitives.tsx", "Motion", "start", 1, "has its own deadline (duration + 120 ms) and settles when the app comes back"],
 ];
 test("what waits for an animation's end lands through the kit", () => {
@@ -60,9 +59,9 @@ test("what waits for an animation's end lands through the kit", () => {
   assert.deepEqual(stale(waiting, ends), [], "the reviewed list says what is really there");
   assert.ok(waiting.some((one) => one.landed), "and the scan really sees them");
   // The reasons above that rest on the code itself (Motion's deadline is read above).
-  assert.match(code("Dashboard.tsx"), /const wait = Animated\.delay\(600\);\n\s*wait\.start\(/);
   assert.match(code("InvestDeposits.tsx"), /Animated\.timing\(room, \{ toValue: 0, [^}]*useNativeDriver: false \}\)\.start\(/);
   assert.match(code("OrderLens.tsx"), /if \(motion\) scheduleOnRN\(awaitDrop, \{ from, to \}\);\n\s*if \(to === from\) \{/, "every release, before either spring starts");
+  assert.match(code("Reorder.tsx"), /if \(motion\) scheduleOnRN\(awaitDrop, \{ from, to \}\);\n\s*if \(to === from\) \{/, "every release, before either spring starts");
 });
 
 const scenes: Scene[] = [
@@ -70,8 +69,12 @@ const scenes: Scene[] = [
     starts: (p, h) => { const at = (step: string) => h(p.use<Kit>(captain + "PeerMotion").PeerStage as never, { stageKey: step } as never, text(p, step)); p.show(at("اكتب المبلغ")); p.render(at("راجع المبلغ")); } },
   { name: "a page laid over the captain's page (InnerPage)", reads: ["عدّ 3 قطع"],
     starts: (p, h) => p.show(h(p.use<Kit>(captain + "InnerPage").InnerPage as never, { onClose: nothing } as never, text(p, "عدّ 3 قطع"))) },
-  { name: "the receipt of a delivery and its mark (DeliveryReceipt, SuccessCheck)", reads: ["إيصال الطلب #", "تم بنجاح"],
-    starts: (p, h) => p.show(h(p.use<Kit>(captain + "Receipt").DeliveryReceipt as never, { order: { id: "o", order_no: 12, customer_name: "زبون", total: 100, delivery_fee: 0, items: [], delivered_at: "2026-12-22T10:00:00Z" }, currency: "ل.س", captain: "كابتن", hasNext: false, onNext: nothing, onClose: nothing } as never)) },
+  { name: "the bill he turns to the customer (CustomerScreen)", reads: ["طلبك رقم 48", "كريم اليدين"],
+    starts: (p, h) => {
+      const order = { id: "o", order_no: 48, customer_name: "زبون", status: "in_delivery", total: 87500, items_total: 67500, delivery_fee: 20000, payment_method: "cash", payment_status: "due", order_items: [{ id: "1", qty: 1, unit_price: 67500, products: { name: "كريم اليدين" } }] };
+      const stop = { order, gate: "give", hand: {}, picture: () => null, known: {}, money: String, hide: false, go: {} };
+      p.show(h(p.use<Kit>(captain + "stop").StopProvider as never, { value: stop } as never, h(p.use<Kit>(captain + "CustomerScreen").CustomerScreen as never, { onClose: nothing, closeRef: { current: null } } as never)));
+    } },
   { name: "every sheet and its foot (Sheet)", reads: ["نص النافذة", "حفظ"],
     starts: (p, h) => p.show(h(p.use<Kit>(captain + "primitives").Sheet as never, { title: "نافذة", onClose: nothing, footer: text(p, "حفظ") } as never, text(p, "نص النافذة"))) },
   { name: "an order's menu (LongPressMenu)", beside: ["order", "طلب"], reads: ["context-menu", "اتصال"],
@@ -82,7 +85,7 @@ const scenes: Scene[] = [
     starts: (p, h) => { const at = (value: number) => h(p.use<Kit>(captain + "Odometer").Odometer as never, { value, ink: "#000" } as never); p.show(at(900)); p.render(at(750)); } },
 ];
 /** Read from the build's environment, which a test has not. */
-const stands = { "apps/captain/src/services/config.ts": { config: {}, isTestApp: false }, "apps/captain/src/services/branding.tsx": { useBranding: () => ({}) } };
+const stands = { "apps/captain/src/ui/useShamAccount.ts": { useShamAccount: () => ({ account: null, waiting: false }) }, "apps/captain/src/services/config.ts": { config: {}, isTestApp: false }, "apps/captain/src/services/branding.tsx": { useBranding: () => ({}) } };
 endsReadable(scenes, stands);
 staysAway([
   { name: "a sheet closed (Sheet)", reads: "نص النافذة",

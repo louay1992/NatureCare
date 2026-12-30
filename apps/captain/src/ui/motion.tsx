@@ -332,79 +332,6 @@ export function MoreButton({ label, onPress }: { label: string; onPress: () => v
   );
 }
 
-/** Update banner pulse (owner's PR #10, reference section 5): a soft glow around the icon and a light wash over the bar,
- *  850 ms up, 1050 ms down, then 1.6 s rest. It stops while downloading or installing, behind sheets, in the background
- *  and when motion is reduced. */
-export function UpdateBanner({ label, version, active, onPress }: { label: string; version: string; active: boolean; onPress: () => void }) {
-  const { colors, s } = useTheme();
-  const motion = useMotion();
-  const pulse = useAnimatedValue(0);
-  useEffect(() => {
-    if (!motion || !active) return;
-    const options = { useNativeDriver: native, isInteraction: false };
-    const loop = Animated.loop(
-      Animated.sequence([
-        Animated.timing(pulse, { ...options, toValue: 1, duration: 850, easing: Easing.inOut(Easing.quad) }),
-        Animated.timing(pulse, { ...options, toValue: 0, duration: 1050, easing: Easing.inOut(Easing.quad) }),
-        Animated.delay(1600),
-      ]),
-    );
-    const stop = () => {
-      loop.stop();
-      pulse.setValue(0);
-    };
-    const sync = (state: string) => {
-      stop();
-      if (state === "active") {
-        loop.reset();
-        loop.start();
-      }
-    };
-    const sub = AppState.addEventListener("change", sync);
-    sync(AppState.currentState || "active");
-    return () => {
-      sub.remove();
-      stop();
-    };
-  }, [motion, active, pulse]);
-  return (
-    <Pressable
-      testID="update-banner"
-      accessibilityRole="button"
-      accessibilityLabel={label + " · " + version}
-      accessibilityHint="يفتح تفاصيل تحديث التطبيق"
-      onPress={onPress}
-      style={[s.row, { backgroundColor: colors.soft, paddingHorizontal: 16, paddingVertical: 6, minHeight: 44, overflow: "hidden" }]}
-    >
-      <Animated.View
-        pointerEvents="none"
-        style={{ position: "absolute", top: 0, bottom: 0, left: 0, right: 0, backgroundColor: colors.accent, opacity: pulse.interpolate({ inputRange: [0, 1], outputRange: [0, 0.18] }) }}
-      />
-      <View style={{ width: 32, height: 32, alignItems: "center", justifyContent: "center" }}>
-        <Animated.View
-          pointerEvents="none"
-          style={{
-            position: "absolute",
-            width: 27,
-            height: 27,
-            borderRadius: 14,
-            backgroundColor: colors.accent,
-            opacity: pulse.interpolate({ inputRange: [0, 1], outputRange: [0, 0.5] }),
-            transform: [{ scale: pulse.interpolate({ inputRange: [0, 1], outputRange: [0.9, 1.3] }) }],
-          }}
-        />
-        <Icon name="refresh" size={18} />
-      </View>
-      <Text style={{ flex: 1, fontSize: 14, fontWeight: "700" }}>
-        {label} · {version}
-      </Text>
-      <View style={{ transform: [{ rotate: "90deg" }] }}>
-        <Icon name="chev" size={16} />
-      </View>
-    </Pressable>
-  );
-}
-
 /** Once per selection. Never keep a destination active just to finish a motion. */
 function useIconArrival(on:boolean, ms:number) {
   const phase=useAnimatedValue(1);
@@ -450,30 +377,6 @@ export function ResultIcon({error,success=false,color="#fff",size=21}:{error:boo
   ]}:error?{transform:[{rotate:"180deg"}]}:undefined}>
     <Icon name={success&&!error?"checkc":"info"} size={size} color={color}/>
   </Animated.View>;
-}
-
-/** A short highlight for the card the captain was taken to (a new order, a due follow-up); nothing when motion is off. */
-export function FlashFrame({ on, children }: { on: boolean; children: React.ReactNode }) {
-  const { colors } = useTheme();
-  const motion = useMotion();
-  const v = useAnimatedValue(0);
-  useEffect(() => {
-    if (!on || !motion) {v.setValue(0);return;}
-    v.setValue(1);
-    const run=Animated.timing(v, { toValue: 0, duration: 1400, delay: 250, easing: Easing.out(Easing.quad), useNativeDriver: native, isInteraction:false });
-    const stop=landRun(run,()=>v.setValue(0),1650);
-    return ()=>{stop();v.setValue(0);};
-  }, [on, motion, v]);
-  // The accent sits on its own layer behind the card and only its opacity fades, so the native driver runs the fade on
-  // the UI thread: the highlight starts right after a navigation, when JavaScript is busiest.
-  return (
-    <View style={{ borderRadius: 22, padding: 2, margin: -2 }}>
-      <Animated.View
-        style={{ position: "absolute", top: 0, right: 0, bottom: 0, left: 0, borderRadius: 22, backgroundColor: colors.accent, opacity: v, pointerEvents: "none" }}
-      />
-      {children}
-    </View>
-  );
 }
 
 /** A count that moves pops once (1 → 1.22 → 1, about 220ms) so the eye sees where an order went; never on first

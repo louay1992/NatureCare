@@ -17,18 +17,20 @@ const art = {
 };
 const families:[RegExp,keyof typeof art][]=[
   [/اسنان|بالاسنان|بالفم|الفم/,"teeth"],[/الشمس|واقي/,"sun"],[/تنظيف|تقشير|غسول/,"cleanse"],[/سيروم/,"serum"],
-  [/مجموع|روتين/,"set"],[/الشعر|الراس|شامبو|بلسم/,"hair"],[/المكياج|مكياج|شفاه/,"makeup"],[/الجسم/,"body"],[/المكمل|مكملات|فيتامين|كولاجين|كبسول/,"supplements"],
-  [/الوزن|تنحيف|رشاق/,"slim"],[/الخاصه|الحميمه/,"private"],[/الصحه|العافيه/,"health"],[/كريم|الوجه|البشره|العين/,"cream"]
+  [/مجموع|روتين|طقم/,"set"],[/الشعر|الراس/,"hair"],[/المكياج|مكياج|شفاه/,"makeup"],[/الجسم/,"body"],[/المكمل|مكملات|فيتامين/,"supplements"],
+  [/الوزن|تنحيف|رشاق/,"slim"],[/الخاصه|الحميمه/,"private"],[/الصحه|العافيه/,"health"],[/كريم|الوجه|البشره|العين/,"cream"],
+  // Names of products that say no category.
+  [/صابون|ميسيلار|رغوي|زهر/,"cleanse"],[/شعر/,"hair"],[/شامبو|لوشن|جسم/,"body"],[/ماسكارا/,"makeup"],[/كبسول|كولاجين/,"supplements"]
 ];
-/** The picture of a kind of goods, for a product that has none of its own. */
-export function familyArt(name:string){
+/** The picture that stands for a kind of goods, by its name. */
+export function familyPicture(name:string):ImageSourcePropType{
  const key=name.normalize("NFKD").replace(/[\u064b-\u065f\u0640]/g,"").replace(/ة/g,"ه");
- return art[families.find(([pattern])=>pattern.test(key))?.[1]??"leaf"] as ImageSourcePropType;
+ return art[families.find(([pattern])=>pattern.test(key))?.[1]??"leaf"];
 }
 export function FamilyArt({name}:{name:string}){
  const {colors}=useTheme();
  return <View style={{width:42,height:42,borderRadius:21,backgroundColor:colors.soft,alignItems:"center",justifyContent:"center"}}>
-  <Image accessible={false} source={familyArt(name)} resizeMode="contain" style={{width:42,height:42}}/>
+  <Image accessible={false} source={familyPicture(name)} resizeMode="contain" style={{width:42,height:42}}/>
  </View>;
 }
 export function Band({children,style,testID}:{children:React.ReactNode;style?:ViewStyle;testID?:string}){

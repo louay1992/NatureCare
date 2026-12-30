@@ -14,6 +14,7 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs/promises");
 const path = require("node:path");
 const http = require("node:http");
+const { dressPrefs } = require("./pref-steps.cjs");
 
 const variants = {
   320: { width: 320, height: 640, theme: "cedar" },
@@ -168,16 +169,7 @@ function warehouse() {
       await page.getByTestId("login-phone").fill("0991234567"); await page.getByTestId("login-password").fill("fixture-password"); await page.getByTestId("login-submit").click();
       await page.getByTestId("dashboard-screen").waitFor({ timeout: 20000 });
       if (v.theme !== "cedar" || v.font) {
-        await page.getByTestId("tab-account").click();
-        await page.getByTestId("account-preferences").click();
-        await page.getByTestId("pref-sections").waitFor();
-        if (v.theme !== "cedar") await page.getByTestId("theme-" + v.theme).click();
-        if (v.font) await page.getByRole("radio", { name: "حجم النص كبير", exact: true }).click();
-        await page.getByTestId("changes-bar").getByRole("button", { name: "مراجعة التغييرات", exact: true }).click();
-        await page.getByTestId("prefs-review-apply").click();
-        await page.getByTestId("prefs-review").waitFor({ state: "detached" });
-        await page.getByRole("button", { name: /^رجوع إلى / }).first().click();
-        await page.getByTestId("pref-sections").waitFor({ state: "detached" });
+        await dressPrefs(page, v);
       }
 
       // 1. The stock: a box and its sachets are one row; opening and assembling have a page of their own.
@@ -253,7 +245,7 @@ function warehouse() {
       await page.getByTestId("sheet-panel").waitFor({ state: "detached" });
 
       // 7. The private sale: a sachet whose next piece opens a box says so, quietly.
-      await page.getByTestId("tab-sale").click();
+      await page.getByTestId("bar-flower").click(); await page.getByTestId("bag-sale").click();
       await openCategory(page, "المتممات الغذائية");
       await page.getByTestId("sale-product-sachet-tea").waitFor();
       assert.equal(await page.getByTestId("sale-opens-box-sachet-tea").count(), 0, "13 open sachets cover the next piece");

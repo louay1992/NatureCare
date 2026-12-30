@@ -125,3 +125,48 @@ test("logout, account switch or a newer tap during loading cannot open stale exc
   });
   assert.equal(await before, null);
 });
+
+test("a task says its two sides: what he takes first, then what he gives", async () => {
+  const { exchangeFace, exchangeLine, exchangeDone } = await import("../src/domain/exchanges.ts");
+  const first = exchangeFace(task);
+  assert.deepEqual([first.title, first.sub, first.tone], ["تبديل عند الزبون", "الخطوة 1 من 2", ""]);
+  assert.deepEqual(first.sides, [{ title: "خذ منه", name: "بلسم", now: true, done: false }, { title: "ثم أعطه", name: "كريم", now: false, done: false }]);
+  const second = exchangeFace({ ...task, picked: true });
+  assert.equal(second.sub, "الخطوة 2 من 2");
+  assert.deepEqual(second.sides.map((x) => [x.title, x.now, x.done]), [["أخذت منه", false, true], ["ثم أعطه", true, false]]);
+  const over = exchangeFace({ ...task, picked: true, status: "closed" });
+  assert.deepEqual([over.sub, over.tone, ...over.sides.map((x) => x.title)], ["تم التبديل", "done", "أخذت منه", "أعطيته"]);
+  assert.ok(over.sides.every((x) => x.done && !x.now));
+  // Money in place of a product comes from the company, and nothing has a name to show for it.
+  assert.deepEqual(exchangeFace({ ...task, solution: "refund", replacement_name: null, customer_delta: -20000 }).sides[1], { title: "ثم أعطه", from: "cash", now: false, done: false });
+  const failed = exchangeFace({ ...task, status: "failed" });
+  assert.deepEqual([failed.sub, failed.tone, ...failed.sides.map((x) => x.title)], ["تعذّرت المهمة", "off", "كنت ستأخذ", "وتعطيه"]);
+  assert.equal(exchangeFace({ ...task, status: "failed", picked: true }).sides[0].title, "أخذت منه");
+  // One step only: a piece for the administration, or one that goes back to its owner.
+  const check = { ...task, leg: "inspection" as const, customer_delta: 0 };
+  assert.deepEqual([exchangeFace(check).title, exchangeFace(check).sub], ["استلام للفحص", "خطوة واحدة"]);
+  assert.deepEqual(exchangeFace(check).sides, [{ title: "خذ منه", name: "بلسم", now: true, done: false }, { title: "ثم سلّمها إلى", from: "office", now: false, done: false }]);
+  assert.deepEqual(exchangeFace({ ...check, picked: true, status: "review" }).sides.map((x) => [x.title, x.now]), [["أخذت منه", false], ["سلّمها إلى", true]]);
+  const back = { ...task, leg: "giveback" as const, picked: true, customer_delta: 0 };
+  assert.deepEqual(exchangeFace(back).sides, [{ title: "رُفض الطلب", from: "office", now: false, done: false }, { title: "أعد إليه", name: "بلسم", now: true, done: false }]);
+  assert.deepEqual(exchangeFace({ ...back, status: "rejected" }).sides[1], { title: "أعدت إليه", name: "بلسم", now: false, done: true });
+
+  assert.equal(exchangeLine(task), "خذ بلسم، وأعطِ كريم");
+  assert.equal(exchangeLine({ ...task, qty: 3 }), "خذ 3 من بلسم، وأعطِ 3 من كريم");
+  assert.equal(exchangeLine({ ...task, picked: true }), "أعطِ كريم");
+  assert.equal(exchangeLine({ ...task, solution: "refund", replacement_name: null }), "خذ بلسم، وأعد المبلغ");
+  assert.equal(exchangeLine(check), "خذ بلسم للفحص");
+  assert.equal(exchangeLine(back), "أعد بلسم إلى الزبون");
+  assert.equal(exchangeLine({ ...task, status: "closed" }), "تم التبديل");
+
+  const cash = (n: number) => n + " ل.س";
+  assert.equal(exchangeDone(task, cash), "استلمت القطعة المطابقة");
+  assert.equal(exchangeDone({ ...task, qty: 2 }, cash), "استلمت القطعتين المطابقتين");
+  assert.equal(exchangeDone({ ...task, qty: 4 }, cash), "استلمت القطع المطابقة");
+  assert.equal(exchangeDone(check, cash), "استلمت القطعة للفحص");
+  assert.equal(exchangeDone(back, cash), "أعدت القطعة إلى الزبون");
+  assert.equal(exchangeDone({ ...task, picked: true }, cash), "سلّمت البديل وحصّلت 20000 ل.س");
+  assert.equal(exchangeDone({ ...task, picked: true, customer_delta: -500 }, cash), "سلّمت البديل ودفعت 500 ل.س");
+  assert.equal(exchangeDone({ ...task, picked: true, customer_delta: 0 }, cash), "سلّمت البديل");
+  assert.equal(exchangeDone({ ...task, picked: true, solution: "refund", customer_delta: -500 }, cash), "أعطيت الزبون 500 ل.س");
+});

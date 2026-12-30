@@ -144,7 +144,7 @@ const names: Record<string, string> = {
   nearby: "تقدير الوصول",
   door: "وصول",
   located: "مشاركة الموقع",
-  upgrade: "ترقية Express",
+  upgrade: "صار توصيلاً سريعاً",
   verified: "تحقّق الاستلام",
   resolved: "تم حل الاعتراض",
   help_admin: "تصعيد للإدارة",

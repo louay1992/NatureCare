@@ -38,6 +38,10 @@ class CaptainInstallerModule : Module() {
       CaptainPushService.setHideAmounts(requireNotNull(appContext.reactContext), hideAmounts)
       true
     }
+    AsyncFunction("keepStartTheme") { dark: Boolean ->
+      StartTheme.keep(requireNotNull(appContext.reactContext), dark)
+      true
+    }
     AsyncFunction("clearPushBinding") {
       CaptainPushStore(requireNotNull(appContext.reactContext)).clear()
       true

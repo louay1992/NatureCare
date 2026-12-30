@@ -2,7 +2,7 @@
 // places of a page, side by side, that run past the edge when they are many; on the green leaf the chosen one is a dark well.
 // The light under the choice is a spring (it answers in 360 ms and never swings past), so a second tap takes it from where it is.
 import React, { useEffect, useRef, useState } from "react";
-import { Animated, Pressable, ScrollView, View, type LayoutRectangle, type StyleProp, type ViewStyle } from "react-native";
+import { Animated, Pressable, ScrollView, useWindowDimensions, View, type LayoutRectangle, type StyleProp, type ViewStyle } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
 import { rtlRow } from "../internal";
 import { native } from "../motion";
@@ -11,6 +11,7 @@ import { lift, mix, useLeaf } from "./colors";
 import { useDew } from "./Ground";
 import { useOnGround, type Segment } from "./Rows";
 import { PANEL, isBig, leaf } from "./shape";
+import { widthOf } from "./figures";
 import { springOf } from "./spring";
 import { L, useLetters } from "./text";
 
@@ -48,10 +49,13 @@ export function Segments<K extends string>({ items, value, onChange, label, role
     run.start();
     return () => run.stop();
   }, [to, slot, reduced, at]);
-  // A count goes under its word in large letters, and wherever the word would break beside it.
-  const widest = (label: string) => (label.length <= 9 ? label.length : Math.max(...label.split(" ").map((word) => word.length)));
-  const breaks = (item: Segment<K>) => item.count != null && !!slot && widest(item.label) * 8 * letters + 34 > slot;
-  const tall = items.length >= 3 && items.some((item) => (big && item.count != null) || breaks(item));
+  // A picture stands over its name. A count goes under its word in large letters, and wherever the word would break beside it.
+  const led = items.some((item) => item.lead), widest = (name: string) => Math.max(...(name.length <= 9 ? [name] : name.split(" ")).map(widthOf));
+  const breaks = (item: Segment<K>) => item.count != null && !!slot && widest(item.label) * 13 * letters + 34 > slot;
+  const tall = led || (items.length >= 3 && items.some((item) => (big && item.count != null) || breaks(item)));
+  // A word is never broken: where the letters are large the names are drawn at the size that keeps the longest one whole.
+  const most = slot && slot < 76 ? 13 : 15, longest = Math.max(...items.flatMap((item) => item.label.split(" ")).map(widthOf)) * 1.12,
+    size = slot ? Math.max(9, Math.min(most, Math.floor((slot - (slot < 76 ? 6 : 14)) / (longest * letters)))) : most;
   return (
     <View testID={testID} accessibilityRole={role === "radio" ? "radiogroup" : "tablist"} accessibilityLabel={label} onLayout={(event) => setWidth(event.nativeEvent.layout.width - 8)}
       style={[rtlRow, { padding: 4, backgroundColor: ground ? mix(c.tint, c.wash, 0.7) : c.wash }, leaf("track"), style]}>
@@ -63,8 +67,9 @@ export function Segments<K extends string>({ items, value, onChange, label, role
             {...(role === "radio" ? { "aria-checked": on, accessibilityState: { checked: on, disabled: !!(disabled || item.disabled) } } : { "aria-selected": on, accessibilityState: { selected: on, disabled: !!(disabled || item.disabled) } })}
             style={({ pressed }) => [{ flex: 1, minWidth: 0, minHeight: tall ? 58 : 48, alignItems: "center", justifyContent: "center", gap: tall ? 0 : 6, flexDirection: tall ? "column" : "row-reverse", paddingHorizontal: slot && slot < 76 ? 2 : 6,
               backgroundColor: pressed && !on ? c.pressed : "transparent", opacity: item.disabled ? 0.45 : 1 }, leaf("key")]}>
+            {item.lead?.(on ? c.primary : c.muted)}
             {/* Not selectable: a quick double tap on the web would otherwise highlight the word. */}
-            <L center selectable={false} numberOfLines={2} size={slot && slot < 76 ? 13 : 15} weight={on ? 700 : 400} color={on ? c.primary : c.muted} style={{ lineHeight: undefined }}>{item.label}</L>
+            <L center selectable={false} numberOfLines={2} size={size} weight={on ? 700 : 400} color={on ? c.primary : c.muted} style={{ lineHeight: undefined }}>{item.label}</L>
             {item.count != null && <CountAfter n={item.count} color={c.primary} />}
           </Pressable>
         );
@@ -73,14 +78,16 @@ export function Segments<K extends string>({ items, value, onChange, label, role
   );
 }
 
-export function Strip<K extends string>({ items, value, onChange, onLeaf, end, label, edge, inset = 18, style, testID }: {
+export function Strip<K extends string>({ items, value, onChange, onLeaf, end, label, edge, inset = 18, fit, style, testID }: {
   items: Segment<K>[]; value: K; onChange: (key: K) => void; /** Stands on the green leaf. */ onLeaf?: boolean; end?: React.ReactNode; label?: string;
-  /** What stands behind it, for the edges where more is hidden. */ edge?: string; /** The page's margin, which it runs through. */ inset?: number; style?: StyleProp<ViewStyle>; testID?: string;
+  /** What stands behind it, for the edges where more is hidden. */ edge?: string; /** The page's margin, which it runs through. */ inset?: number; /** Each name as wide as it is, from the right: beside a page's tools. */ fit?: boolean; style?: StyleProp<ViewStyle>; testID?: string;
 }) {
   const c = useLeaf(), dew = useDew(), scroll = useRef<React.ElementRef<typeof ScrollView>>(null), view = useRef(0), full = useRef(0), offset = useRef(0);
   const [boxes, setBoxes] = useState<Record<string, LayoutRectangle>>({});
   const [more, setMore] = useState({ left: false, right: false });
-  const chosen = boxes[value], follow = useFollow(chosen), many = items.length >= 4;
+  const chosen = boxes[value], follow = useFollow(chosen), many = items.length + (end ? 1 : 0) >= 4, wide = useWindowDimensions().width, tight = wide <= 374, letters = useLetters();
+  // Beside a page's tools on a narrow phone both names stay whole: they give a little of their size and their air.
+  const close = !!fit && wide <= 345, room = wide - 16 - (many ? 0 : 162), size = close ? Math.min(16, (room - items.length * 14) / (items.reduce((n, item) => n + Math.max(4, item.label.length), 0) * 0.56 * letters)) : many ? 15 : 16;
   const measure = () => {
     const past = full.current - view.current, next = { left: past > 4 && offset.current > 4, right: past > 4 && offset.current < past - 4 };
     setMore((was) => (was.left === next.left && was.right === next.right ? was : next));
@@ -107,8 +114,8 @@ export function Strip<K extends string>({ items, value, onChange, onLeaf, end, l
               <Pressable key={item.key} testID={item.testID} disabled={item.disabled} accessibilityRole="tab" accessibilityLabel={item.name ?? (item.count != null ? `${item.label}، ${item.count}` : item.label)} aria-selected={on} accessibilityState={{ selected: on }}
                 onLayout={(event) => { const box = event.nativeEvent.layout; setBoxes((was) => (was[item.key]?.x === box.x && was[item.key]?.width === box.width ? was : { ...was, [item.key]: box })); }}
                 onPress={() => { if (!on) onChange(item.key); }}
-                style={({ pressed }) => [rtlRow, { flexGrow: 1, minHeight: 48, minWidth: 48, paddingHorizontal: many ? 10 : 14, justifyContent: "center", gap: 6, backgroundColor: pressed && !on ? (onLeaf ? dew.lit : c.pressed) : "transparent" }, leaf("key")]}>
-                <L selectable={false} numberOfLines={1} size={many ? 15 : 16} weight={on ? 700 : 400} color={onLeaf ? (on ? dew.wellInk : "rgba(255,255,255,0.98)") : on ? c.primary : c.muted} style={{ flexShrink: 0 }}>{item.label}</L>
+                style={({ pressed }) => [rtlRow, { flexGrow: fit ? 0 : 1, minHeight: 48, minWidth: 48, paddingHorizontal: close ? 6 : many ? (tight ? 8 : 10) : tight ? 11 : 14, justifyContent: "center", gap: 6, backgroundColor: pressed && !on ? (onLeaf ? dew.lit : c.pressed) : "transparent" }, leaf("key")]}>
+                <L selectable={false} numberOfLines={1} size={size} weight={on ? 700 : 400} color={onLeaf ? (on ? dew.wellInk : "rgba(255,255,255,0.98)") : on ? c.primary : c.muted} style={{ flexShrink: 0 }}>{item.label}</L>
                 {item.count != null && <CountAfter n={item.count} color={onLeaf ? (on ? dew.wellCount : dew.gold) : c.primary} />}
               </Pressable>
             );

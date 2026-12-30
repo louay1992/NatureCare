@@ -8,6 +8,7 @@ export const resolutionReasons = {
 };
 export type ResolutionReason = keyof typeof resolutionReasons;
 export type OrderReply = {
+  /** He sent his place from the page of his order (captains only). */ located?: boolean;
   can_settle?: boolean;
   can_correct?: boolean;
   resolved_at?: string | null;
