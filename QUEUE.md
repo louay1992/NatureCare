@@ -11,7 +11,7 @@
 ```json
 {
   "protocol": "NC-CI/1",
-  "revision": 62,
+  "revision": 63,
   "frozen": false,
   "handshake": {
     "round": "NC-20261230-01",
@@ -390,7 +390,7 @@
     "session": "session_01FZihCUP3gMLSzRSt8VZAGo",
     "id": "NC-651-FIX-01",
     "orderId": "NC-ORDER-20261230-02",
-    "state": "running",
+    "state": "merged",
     "action": "push",
     "branch": "claude/apps-gwp-asan",
     "pr": 651,
@@ -421,6 +421,13 @@
       52733079533,
       52733079551,
       52733079615
+    ],
+    "mergedAt": "2026-12-30T14:03:57+03:00",
+    "merge": "54437ee33d9a14c07da171b6d4b1c55ce27ba6bd",
+    "mainRuns": [
+      52736602241,
+      52736602265,
+      52736602298
     ]
   },
   "history": [
