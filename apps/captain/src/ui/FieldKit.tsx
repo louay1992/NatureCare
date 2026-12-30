@@ -20,7 +20,7 @@ const families:[RegExp,keyof typeof art][]=[
   [/مجموع|روتين|طقم/,"set"],[/الشعر|الراس/,"hair"],[/المكياج|مكياج|شفاه/,"makeup"],[/الجسم/,"body"],[/المكمل|مكملات|فيتامين/,"supplements"],
   [/الوزن|تنحيف|رشاق/,"slim"],[/الخاصه|الحميمه/,"private"],[/الصحه|العافيه/,"health"],[/كريم|الوجه|البشره|العين/,"cream"],
   // Names of products that say no category.
-  [/صابون|ميسيلار|رغوي|زهر/,"cleanse"],[/شعر|شامبو/,"hair"],[/لوشن|جسم/,"body"],[/ماسكارا/,"makeup"],[/كبسول|كولاجين/,"supplements"]
+  [/صابون|ميسيلار|رغوي|زهر/,"cleanse"],[/شعر/,"hair"],[/شامبو|لوشن|جسم/,"body"],[/ماسكارا/,"makeup"],[/كبسول|كولاجين/,"supplements"]
 ];
 /** The picture that stands for a kind of goods, by its name. */
 export function familyPicture(name:string):ImageSourcePropType{

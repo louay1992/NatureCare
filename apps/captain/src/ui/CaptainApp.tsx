@@ -352,7 +352,7 @@ function AppContent() {
     [overlay, setOverlay] = useState<Overlay | null>(null),
     [confirmation, setConfirmation] = useState<Confirmation | null>(null),
     [ledger, setLedger] = useState<"orders" | "pay" | "fees">("orders"),
-    [toast, setToast] = useState<{ text: string; error: boolean; /** Said over a page that lies on the others too. */ over?: boolean; icon?: string; action?: { label: string; onPress: () => void } } | null>(null),
+    [toast, setToast] = useState<{ text: string; error: boolean; /** Said over a page that lies on the others too; a number is how high that page's foot stands. */ over?: boolean | number; icon?: string; action?: { label: string; onPress: () => void } } | null>(null),
     [diagnostic, setDiagnostic] = useState<Diagnostic | null>(null),
     [diagBusy, setDiagBusy] = useState(false),
     [otaBusy, setOtaBusy] = useState(false),
@@ -414,7 +414,7 @@ function AppContent() {
   const cartAnchor = useRef<React.ElementRef<typeof View> | null>(null),
     saleRequest = useRef(randomUUID()),
     saleSent = useRef<{ items: ReturnType<typeof cartPayload>; note: string; gift: string | null } | null>(null),
-    saleInnerBack = useRef<(() => boolean) | null>(null);
+    saleInnerBack = useRef<(() => boolean) | null>(null), exchangeInnerBack = useRef<(() => boolean) | null>(null);
   const dismissUpdate = useCallback(() => {
     if (release) setDismissedUpdate(release.versionCode);
   }, [release]);
@@ -885,7 +885,7 @@ function AppContent() {
   /** One step back. A page is asked first: what is on its way to the server keeps him there, and an open part of it closes before the page does. */
   const stepBack = (): boolean => {
     if (arranging) { setArrange(null); return true; }
-    if (screen === "exchanges" && exchangeBusy.current) return true;
+    if (screen === "exchanges" && (exchangeBusy.current || exchangeInnerBack.current?.())) return true;
     if (screen === "payment-requests" && payBusy.current) return true;
     if (screen === "invest-deposits" && investBusy.current) return true;
     if (screen === "shipping-accounts" && (shipBusy.current || shipScreenBack.current?.())) return true;
@@ -2434,7 +2434,7 @@ function AppContent() {
         target={target} unlocked={exchangeReady}
         validate={() => model.validateAccount(data.owner, data.captain.id, model.accountEpoch)}
         prefs={prefs} currency={currency} readonly={model.readonly}
-        backLabel={backLabelTo(exchangeBack)} onBack={() => navigateBack(exchangeBack)} busyRef={exchangeBusy}
+        say={(text, icon, room) => setToast({ text, error: false, over: room, icon })} innerBack={exchangeInnerBack} busyRef={exchangeBusy}
         onChanged={() => void model.refresh().catch(() => {})} />;
     } else if (screen === "club-rewards") {
       page=<ClubRewards prefs={prefs} readonly={model.readonly} onBack={() => navigateBack("hub")}/>;
@@ -3518,7 +3518,7 @@ function AppContent() {
         {/* On the pages of money the custody and its falling amount stand at the foot: the word comes from above there. Always across from
             the card of a fast order that rings. */}
         <LeafToast news={news} at={toastHigh ? "head" : "foot"}
-          inset={toastHigh ? insets.top + 10 : insets.bottom + (overSale ? (overlay?.kind === "sale" ? 132 : 84) : place ? NEWS_OVER_BAR : NEWS_OVER_EDGE)} />
+          inset={toastHigh ? insets.top + 10 : insets.bottom + (typeof toast?.over === "number" ? toast.over : overSale ? (overlay?.kind === "sale" ? 132 : 84) : place ? NEWS_OVER_BAR : NEWS_OVER_EDGE)} />
         {updatePrompt && release && (
           <Sheet title="تحديث جديد متاح" onClose={dismissUpdate}>
             <ApkUpdate

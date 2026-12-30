@@ -1,42 +1,39 @@
-import { resolveExchangeNotice, type ExchangeNotice } from "../domain/exchangeNotice";
-import React, { useCallback, useEffect, useEffectEvent, useRef, useState } from "react";
-import { AccessibilityInfo, Linking, Pressable, ScrollView, TextInput, View } from "react-native";
+// «التبديل والإرجاع»: the pieces he takes from a customer, and what he gives for them. Two acts that are never one: first the piece in his hand,
+// then the product or the money. Only the server chooses the solution and the amount; here he sees which side of the exchange is now.
+import React, { useCallback, useEffect, useEffectEvent, useImperativeHandle, useRef, useState } from "react";
+import { AccessibilityInfo, Animated, Image, Linking, TextInput, View, useWindowDimensions } from "react-native";
 import { randomUUID } from "expo-crypto";
+import { Amount, DewButton, Field, L, LeafButton, LeafIcon, LeafPage, Note, OrderRow, PageScroll, PaperPage, SkeletonBlock, Strip, landRun, leaf, useDew, useGutter, useLeaf, useLetters } from "@naturecare/ui";
+import { native } from "@naturecare/ui/src/motion";
 import { api, NetworkError } from "../services/api";
-import { countAr, PIECES } from "../domain/arabic";
-import { date, money, phone } from "../domain/model";
-import { cashForTask, confirmedExchange, exchangeCommand, exchangeStage, exchangeStep,
-  type ExchangeCommand, type ExchangeTask } from "../domain/exchanges";
+import { money, phone } from "../domain/model";
+import { clock, damascusDay } from "../domain/operations34";
+import { dayWords } from "../domain/sales";
+import { cashForTask, confirmedExchange, exchangeCommand, exchangeDone, exchangeFace, exchangeLine, exchangeStage, exchangeStep, type ExchangeCommand, type ExchangeSide, type ExchangeTask } from "../domain/exchanges";
+import { resolveExchangeNotice, type ExchangeNotice } from "../domain/exchangeNotice";
 import type { Preferences } from "../domain/preferences";
-import { BackBar, Button, Card, Empty, Icon, SegmentTabs, Sheet, StatusBadge, Text, useTheme } from "./primitives";
-import { PullRefresh, Stagger } from "./motion";
+import { useAnimatedValue } from "./animation";
 import { HoldToConfirm } from "./DeliveryConfirm";
-import { ListLoading } from "./Loading";
-import { AnimatedLogo } from "./AnimatedLogo";
+import { useMotion } from "./primitives";
+import { Nothing } from "./sale/Gallery";
+import { OverPage, Window, pictureOf, twoActs } from "./sale/parts";
 
+/** Says something over the page's foot, which is `room` high. */
+type Say = (text: string, icon?: string, room?: number) => void;
 type Props = {
   target?: ExchangeNotice; unlocked: boolean; validate: () => Promise<boolean>;
-  prefs: Preferences; readonly: boolean; currency: string; backLabel: string;
-  busyRef: React.RefObject<boolean>; onBack: () => void; onChanged: () => void;
+  prefs: Preferences; readonly: boolean; currency: string; say: Say;
+  busyRef: React.RefObject<boolean>; /** Closes the task that lies over the list; false when there is none. */ innerBack: React.Ref<() => boolean>; onChanged: () => void;
 };
+const TITLE = "التبديل والإرجاع";
 
 function errorMessage(e: unknown) {
   return e instanceof Error && /[ء-ي]/.test(e.message) ? e.message : "تعذّر تحميل المهمة. حاول مجددًا.";
 }
-
-const reference = (n: number) => "\u2066#" + n + "\u2069";
-
-function cashLabel(t: ExchangeTask, currency: string, receipt = false) {
-  const amount = cashForTask(t);
-  if (amount === null) return "تأكّد من المبلغ مع الإدارة";
-  if (!amount) return "دون تحصيل أو دفع";
-  const direction = amount > 0 ? (receipt ? "استلمت من الزبون" : "حصّل من الزبون")
-    : (receipt ? "سلّمت للزبون" : "أعطِ الزبون");
-  return direction + " " + money(Math.abs(amount), currency);
-}
+const when = (at: string) => `${dayWords(damascusDay(at))}، ${clock(at)}`;
 
 export function ExchangeTasks(props: Props) {
-  const { s, colors } = useTheme();
+  const side = useGutter(), { prefs, readonly, say } = props;
   const [rows, setRows] = useState<ExchangeTask[]>([]);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
@@ -44,11 +41,11 @@ export function ExchangeTasks(props: Props) {
   const [filter, setFilter] = useState<"active" | "history">("active");
   const [opened, setOpened] = useState<ExchangeTask>();
   // The parent keys this screen by owner and event. A later tap or logout
-  // unmounts the old request before its response can populate the sheet.
+  // unmounts the old request before its response can populate the page.
   const [noticeState, setNoticeState] = useState<"waiting" | "retry" | "missing" | "done">(props.target ? "waiting" : "done");
   const validate = useEffectEvent(props.validate);
   const target = props.target;
-  const canResolve = props.unlocked && !props.readonly && noticeState === "waiting";
+  const canResolve = props.unlocked && !readonly && noticeState === "waiting";
   useEffect(() => {
     if (!target || !canResolve) return;
     let live = true;
@@ -90,198 +87,246 @@ export function ExchangeTasks(props: Props) {
   const active = rows.filter((t) => t.status === "assigned");
   const shown = filter === "active" ? active : rows.filter((t) => t.status !== "assigned");
   const reload = () => { if (!opened && !loading) void load(); };
+  // A list that could not be read again may be behind: a task is opened from what the server said last, never from it.
+  const open = (t: ExchangeTask) => { if (error) say("حدّث المهام أولاً، ثم افتح المهمة", "refresh"); else if (!loading) setOpened(t); };
+
   if (noticeState !== "done") {
-    const unavailable = noticeState === "missing";
-    const offline = props.readonly || noticeState === "retry";
-    return <ScrollView contentContainerStyle={s.content} testID="exchange-notice">
-      <BackBar label={props.backLabel} title="مهام التبديل" onPress={props.onBack} />
-      {unavailable || offline ? <Card style={{ gap: 12 }}>
-        <Text accessibilityRole="alert">{unavailable ? "لم تعد هذه المهمة متاحة لحسابك." : "تعذّر التحقق من المهمة. أعد المحاولة عند الاتصال."}</Text>
-        {!unavailable && <Button label="إعادة المحاولة" icon="refresh" disabled={props.readonly} onPress={() => setNoticeState("waiting")} />}
-        <Button label="عرض مهامي" icon="swap" outline onPress={() => setNoticeState("done")} />
-      </Card> : <ListLoading label="جارٍ التحقق من المهمة" count={1} lines={3} />}
-    </ScrollView>;
+    const missing = noticeState === "missing", stuck = readonly || noticeState === "retry", mine = <LeafButton kind={missing ? "second" : "text"} icon={missing ? "swap" : undefined} label="اعرض مهامي" onPress={() => setNoticeState("done")} />;
+    return (
+      <PaperPage title={TITLE} testID="exchange-notice">
+        <PageScroll>
+          {missing ? <Nothing alert icon="swap" title="انتهت هذه المهمة" note="لم تعد هذه المهمة متاحة لحسابك." action={mine} />
+            : stuck ? <Nothing alert icon="refresh" title="لم نتحقق من المهمة" note="انقطع الاتصال قبل أن تصل. لم يتغير شيء فيها." action={
+              <View style={{ gap: 4 }}><LeafButton icon="refresh" label="أعد المحاولة" disabled={readonly} onPress={() => setNoticeState("waiting")} />{mine}</View>} />
+            : <TasksLoading label="جارٍ التحقق من المهمة" count={1} />}
+        </PageScroll>
+      </PaperPage>
+    );
   }
-  return <View style={{ flex: 1 }} testID="exchanges-screen">
-    <PullRefresh refreshing={loading && rows.length > 0} onRefresh={reload}>
-      <ScrollView contentContainerStyle={[s.content, { gap: 14 }]}>
-        <BackBar label={props.backLabel} title="مهام التبديل" onPress={props.onBack} />
-        <SegmentTabs<"active" | "history"> items={[{ key: "active", label: "بانتظارك", badge: active.length },
-          { key: "history", label: "السجل" }]} value={filter} onChange={setFilter} />
-        {props.readonly && <Text style={{ color: colors.warning }}>للعرض فقط. اتصل بالخادم قبل تنفيذ أي خطوة.</Text>}
-        {!!error && <Text accessibilityRole="alert" style={{ color: colors.red }}>{error}</Text>}
-        {loading && !rows.length ? <ListLoading label="جارٍ تحميل مهام التبديل" count={2} lines={3} /> :
-          !shown.length && !error ? <Empty icon={filter === "active" ? "swap" : "receipt"}
-            title={next ? "لا توجد نتائج ضمن الصفحة الحالية" : filter === "active" ? "أنجزت مهامك الحالية" : "لا توجد مهام سابقة"}
-            detail={filter === "active" ? "ستظهر مهام التبديل هنا عند إسنادها إليك." : "ستجد هنا إيصالاتك والمهام المحالة للإدارة."} /> :
-            shown.map((t, i) => <Stagger key={t.id} index={i} group={"exchanges-" + filter}>
-              <Card style={{ gap: 10 }}>
-                <View style={[s.row, { justifyContent: "space-between", flexWrap: "wrap" }]}>
-                  <StatusBadge label={exchangeStage(t)} tone={t.status === "failed" ? "warning" : t.status === "assigned" ? "info" : "neutral"} />
-                  <Text style={s.muted}>{"تبديل " + reference(t.request_no)}</Text>
-                </View>
-                <Text style={s.heading}>{t.customer_name || "طلب " + reference(t.order_no)}</Text>
-                {t.status === "assigned" ? <>
-                  {!!t.customer_address && <Text style={s.muted}>{t.customer_address}</Text>}
-                  <Text>{!t.picked ? "استلام " + (t.actual_name || t.product_name)
-                    : t.leg === "giveback" ? "إعادة " + (t.actual_name || t.product_name)
-                    : t.solution === "refund" ? "القطعة مستلمة" : "تسليم " + (t.replacement_name || "البديل")} · {countAr(t.qty, PIECES)}</Text>
-                  {!props.prefs.hideBalance && <Text style={{ color: colors.primary, fontWeight: "700" }}>{cashLabel(t, props.currency)}</Text>}
-                </> : <Text style={s.muted}>{date(t.updated_at)}</Text>}
-                <Button testID={"exchange-open-" + t.request_no} label={t.status === "assigned" ? "تفاصيل المهمة" : "عرض السجل"}
-                  outline icon="eye" disabled={loading || !!error} onPress={() => setOpened(t)} />
-              </Card>
-            </Stagger>)}
-        {!!next && !error && <Button label="عرض المزيد" outline icon="more" disabled={loading} onPress={() => void load(next)} />}
-        <Button label={error ? "إعادة المحاولة" : "تحديث المهام"} icon="refresh" outline disabled={loading} onPress={reload} />
-      </ScrollView>
-    </PullRefresh>
-    {!!opened && props.unlocked && <TaskSheet {...props} initial={opened} onDismiss={(refresh) => {
-      setOpened(undefined);
-      if (refresh) { props.onChanged(); void load(); }
-    }} />}
-  </View>;
+  return (
+    <View style={{ flex: 1 }} testID="exchanges-screen">
+      <PaperPage title={TITLE} refresh={{ refreshing: loading && rows.length > 0, onRefresh: reload }}
+        strip={<Strip inset={side} label="المهام" value={filter} onChange={setFilter} items={[{ key: "active", label: "بانتظارك", count: active.length || undefined }, { key: "history", label: "السجل" }]} />}>
+        <PageScroll>
+          {readonly && <Note icon="info" tone="warn" style={{ marginBottom: 10 }}>تراها فقط الآن. تُنفَّذ الخطوات حين يعود الاتصال.</Note>}
+          {!!error && <Note alert icon="info" tone="bad" title="لم تتحدّث المهام" style={{ marginBottom: 10 }} action={<LeafButton size="small" kind="second" icon="refresh" label="أعد المحاولة" onPress={reload} />}>{error}</Note>}
+          {loading && !rows.length ? <TasksLoading label="جارٍ تحميل المهام" /> : shown.map((t) => <TaskRow key={t.id} task={t} hidden={prefs.hideBalance} onPress={() => open(t)} />)}
+          {!loading && !error && !shown.length && <Nothing icon={filter === "active" ? "swap" : "receipt"} title="لا مهام هنا"
+            note={next ? "قد تجد مهام أقدم في الصفحة التالية." : filter === "active" ? "تظهر المهام عند إسنادها إليك." : "تجد هنا ما أنجزته، وما أحلته إلى الإدارة."} />}
+          {!!next && !error && <LeafButton kind="quiet" label="مهام أقدم" disabled={loading} onPress={() => void load(next)} style={{ marginTop: 14 }} />}
+        </PageScroll>
+      </PaperPage>
+      {!!opened && props.unlocked && <TaskPage key={opened.id} {...props} initial={opened} onDismiss={(refresh) => {
+        setOpened(undefined);
+        if (refresh) { props.onChanged(); void load(); }
+      }} />}
+    </View>
+  );
 }
 
-function TaskSheet({ initial, prefs, currency, readonly, busyRef, onDismiss }: Props & {
-  initial: ExchangeTask; onDismiss: (refresh: boolean) => void;
-}) {
-  const { s, colors } = useTheme();
+const MARK = { inspection: "search", giveback: "undo", exchange: "swap" } as const;
+function TaskRow({ task: t, hidden, onPress }: { task: ExchangeTask; hidden: boolean; onPress: () => void }) {
+  const open = t.status === "assigned", cash = open ? cashForTask(t) : 0, face = exchangeFace(t), name = t.customer_name || "زبون", figure = cash ? (hidden ? "••••" : money(Math.abs(cash), "")) : undefined, word = cash && cash > 0 ? "حصّل" : "أعطه";
+  const line = open ? exchangeLine(t) : `${exchangeStage(t)}، ${when(t.updated_at)}`;
+  return (
+    <OrderRow testID={"exchange-open-" + t.request_no} no={t.order_no} name={name} place={t.customer_address || undefined} amount={figure} amountWord={word} done={!open} tone={open ? "" : t.status === "failed" ? "wait" : face.tone === "done" ? "done" : "off"}
+      lines={[{ icon: MARK[t.leg], text: line, tone: open || t.status !== "failed" ? "quiet" : "warn" }]}
+      label={[face.title, `الطلب ${t.order_no}`, name, t.customer_address, figure && `${word} ${hidden ? "مبلغاً مخفياً" : figure}`, line].filter(Boolean).join("، ")} onPress={onPress} />
+  );
+}
+
+/** The tasks that come, in their shape: the number, the name and its amount, the place, and what to do there. */
+function TasksLoading({ label, count = 3 }: { label: string; count?: number }) {
+  return (
+    <View testID="list-loading" accessible accessibilityRole="progressbar" accessibilityLabel={label} accessibilityState={{ busy: true }} accessibilityLiveRegion="polite">
+      {Array.from({ length: count }, (_, n) => (
+        <View key={n} style={{ flexDirection: "row-reverse", gap: 14, paddingVertical: 11 }}>
+          <View style={[{ overflow: "hidden" }, leaf("key")]}><SkeletonBlock width={58} height={50} /></View>
+          <View style={{ flex: 1, gap: 10, paddingTop: 5 }}>
+            <View style={{ flexDirection: "row-reverse", justifyContent: "space-between" }}><SkeletonBlock width={n % 2 ? "46%" : "36%"} height={15} /><SkeletonBlock width="22%" height={15} /></View>
+            <View style={{ alignItems: "flex-end", gap: 10 }}><SkeletonBlock width="54%" height={11} /><SkeletonBlock width="78%" height={11} /></View>
+          </View>
+        </View>
+      ))}
+    </View>
+  );
+}
+
+function TaskPage({ initial, prefs, currency, readonly, busyRef, innerBack, say, onDismiss }: Props & { initial: ExchangeTask; onDismiss: (refresh: boolean) => void }) {
+  const c = useLeaf();
   const [t, setTask] = useState(initial);
-  const [fail, setFail] = useState(false);
-  const [note, setNote] = useState("");
+  const [failing, setFailing] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [checked, setChecked] = useState(false);
   const [issue, setIssue] = useState("");
   const [retry, setRetry] = useState<ExchangeCommand>();
   const [reveal, setReveal] = useState(!prefs.hideBalance);
-  const [callError, setCallError] = useState(false);
-  const closeRef = useRef<(() => void) | null>(null);
-  const scroll = useRef<React.ComponentRef<typeof ScrollView>>(null);
+  const close = useRef<(() => void) | null>(null);
+  useImperativeHandle(innerBack, () => () => { close.current?.(); return true; }, []);
   const changed = t.revision !== initial.revision;
-  const active = t.status === "assigned";
-  const paid = ["closed", "completed"].includes(t.status);
-  const step = exchangeStep(t);
-  const incoming = t.actual_name || t.product_name;
-  const outgoing = t.leg === "giveback" ? incoming : t.leg === "inspection" || t.solution === "refund" ? null : t.replacement_name;
-  const amount = cashForTask(t);
-  const number = phone(t.customer_phone || "", "");
-  const action = fail ? "تسجيل التعذّر" : step === "pickup" ? "تأكيد استلام القطعة"
-    : t.leg === "giveback" ? "تأكيد إعادة القطعة" : t.solution === "refund" ? "تأكيد ردّ المبلغ"
-    : amount ? "تأكيد التسليم والمبلغ" : "تأكيد تسليم البديل";
+  const active = t.status === "assigned", step = exchangeStep(t), face = exchangeFace(t), over = face.tone === "done", bad = face.tone === "off";
+  const amount = cashForTask(t), hidden = !reveal && !!amount;
+  const cash = (n: number) => money(n, currency);
 
-  async function record() {
-    if (readonly || busyRef.current || (!fail && !step)) return;
+  async function record(action: ExchangeCommand["action"], note = "") {
+    if (readonly || busyRef.current) return;
     busyRef.current = true;
     setBusy(true);
     let command = retry;
+    const asked = !!retry;
     try {
-      command ??= exchangeCommand(t, fail ? "fail" : step!, randomUUID(), note);
+      command ??= exchangeCommand(t, action, randomUUID(), note);
       const result = await api.executeExchange(command);
       if (!result) throw new NetworkError("لم يصل تأكيد التنفيذ.");
       if (!confirmedExchange(command, result)) throw Error("تغيّرت حالة المهمة. لا تكرّر الدفع أو التسليم. حدّث المهام وراجع الإدارة.");
       setTask(result);
-      setFail(false);
       setIssue("");
       setRetry(undefined);
-      setChecked(false);
-      scroll.current?.scrollTo({ y: 0, animated: false });
-      AccessibilityInfo.announceForAccessibility?.(result.status === "assigned" ? "تم استلام القطعة" : exchangeStage(result));
+      const said = asked ? "وُجدت العملية مسجّلة. لا تكرّر التسليم أو الدفع" : result.status === "failed" ? "أُحيلت المهمة إلى الإدارة"
+        : result.status === "assigned" ? "القطعة مسجلة معك. بقيت الخطوة الثانية" : result.leg === "inspection" ? "القطعة معك للفحص. سلّمها للإدارة"
+        : result.leg === "giveback" ? "سُجّلت إعادة القطعة إلى الزبون" : exchangeStage(result) + (cashForTask(result) ? "، وسُجّل المال مرة واحدة" : "");
+      say(said, "checkc", result.status === "assigned" ? 152 : 88);
+      AccessibilityInfo.announceForAccessibility?.(said);
     } catch (e) {
       // Lost reply: retry only the identical operation with the same id and revision.
       const uncertain = e instanceof NetworkError;
       setRetry(uncertain ? command : undefined);
-      setIssue(uncertain ? "لم يصل التأكيد. لا تكرّر التسليم أو الدفع. تحقّق من العملية عند عودة الاتصال." : errorMessage(e));
+      setIssue(uncertain ? "انقطع الردّ بعد الإرسال. لا تكرّر التسليم أو الدفع، وتحقّق من النتيجة عند عودة الاتصال." : errorMessage(e));
     } finally {
+      setFailing(false);
       busyRef.current = false;
       setBusy(false);
     }
   }
-  const close = () => closeRef.current?.();
-  const cashDone = cashLabel(t, currency, true);
-  const confirmation = step === "pickup" ? "استلمت الصنف والكمية المطابقين" : t.leg === "giveback" ? "أعدت القطعة للزبون"
-    : t.solution === "refund" ? cashDone : amount ? "سلّمت البديل و" + cashDone : "سلّمت الصنف والكمية المطابقين";
-  const hidden = !reveal && !!amount;
-  const footer = <View style={{ gap: 8 }}>
-    {!!issue && <Text accessibilityRole="alert" style={{ color: colors.red }}>{issue}</Text>}
-    {retry ? <Button testID="exchange-retry" icon="refresh" label="تحقّق من العملية" disabled={busy || readonly} onPress={() => void record()} />
-      : issue || !active || readonly ? <Button testID="exchange-done" label={issue ? "العودة وتحديث المهام" : "تم"} onPress={close} />
-      : <>
-        {!fail && step && (hidden ?
-          <Button label="إظهار المبلغ قبل التأكيد" icon="eye" outline onPress={() => setReveal(true)} /> :
-          <Pressable testID="exchange-check" accessibilityRole="checkbox" accessibilityLabel={confirmation}
-            accessibilityState={{ checked, disabled: busy }} style={[s.row, { minHeight: 44 }]} disabled={busy} onPress={() => setChecked(!checked)}>
-            <View style={{ width: 24, height: 24, alignItems: "center", justifyContent: "center", borderRadius: 7,
-              borderWidth: 2, borderColor: checked ? colors.action : colors.field, backgroundColor: checked ? colors.action : colors.paper }}>
-              {checked && <Icon name="check" size={18} color="#fff" />}
-            </View>
-            <Text style={{ flex: 1, fontWeight: "700", fontSize: 14 }}>{confirmation}</Text>
-          </Pressable>)}
-        {(fail || step) && <HoldToConfirm key={action + t.revision} testID="exchange-confirm" prefs={prefs} action={action}
-          pending={busy} pendingLabel="جارٍ تثبيت العملية…" onConfirm={() => void record()}
-          disabled={fail ? !note.trim() : !checked || hidden} />}
-        <Button testID="exchange-fail" label={fail ? "العودة إلى المهمة" : "تعذّر التنفيذ"} outline icon={fail ? "back" : "flag"}
-          disabled={busy} onPress={() => { setFail(!fail); setChecked(false); scroll.current?.scrollTo({ y: 0, animated: false }); }} />
-      </>}
-  </View>;
-  return <Sheet title={"تبديل " + reference(t.request_no)} testID="exchange-sheet" closeRef={closeRef} holdHeight steady scrollRef={scroll}
-    onClose={() => onDismiss(changed || !!issue)} closeDisabled={busy} footer={footer}>
-    <Stagger key={String(t.revision) + fail} index={0} group="exchange-details">
-      <View style={{ gap: 12 }}>
-        {changed && !fail && <View style={{ flexDirection: active ? "row-reverse" : "column", alignItems: "center", gap: 6 }} testID="exchange-receipt">
-          <AnimatedLogo variant="done" size={active ? 36 : 64} label="تم التسجيل" />
-          <Text style={s.heading}>{active ? "تم استلام القطعة" : t.status === "failed" ? "أُحيلت المهمة للإدارة" : exchangeStage(t)}</Text>
-        </View>}
-        <View style={[s.row, { justifyContent: "space-between", flexWrap: "wrap" }]}>
-          <StatusBadge label={exchangeStage(t)} tone={active ? "info" : t.status === "failed" ? "warning" : "neutral"} />
-          <Text style={s.muted}>{"الطلب " + reference(t.order_no)}</Text>
-        </View>
-        {(!active || changed) && <Text style={s.muted}>{"مرجع التبديل " + reference(t.request_no) + " · " + date(t.updated_at)}</Text>}
-        {fail ? <>
-          <Text style={s.heading}>ما الذي منعك من إتمام المهمة؟</Text>
-          <Text style={s.muted}>{t.picked ? "الاستلام مسجّل. احتفظ بالقطعة واتّبع تعليمات الإدارة." : "إن استلمت القطعة، سجّل استلامها أولًا."} لا تُسلّم أو تُحصّل أي مبلغ.</Text>
-          <TextInput testID="exchange-failure-reason" accessibilityLabel="سبب التعذّر" placeholder="مثلاً، الصنف لا يطابق المهمة" multiline
-            placeholderTextColor={colors.muted} style={[s.input, { textAlign: "right", minHeight: 100, textAlignVertical: "top" }]}
-            value={note} editable={!busy && !issue} onChangeText={setNote} maxLength={500} />
-        </> : <>
-          {!!t.customer_name && <Text style={s.heading}>{t.customer_name}</Text>}
-          {active && !!t.customer_address && <Text style={s.muted}>{t.customer_address}</Text>}
-          <View style={{ backgroundColor: colors.soft, padding: 14, borderRadius: 16, gap: 10 }}>
-            {active && !t.picked && t.leg === "exchange" && <Text style={s.muted}>سجّل الاستلام أولًا، ثم أتمّ التسوية.</Text>}
-            {t.leg !== "giveback" && <ProductLine label={t.picked ? "تم الاستلام" : active ? "استلم من الزبون" : "القطعة المطلوبة"}
-              name={incoming} qty={t.qty} icon={t.picked ? "checkc" : "inbound"} />}
-            {!!outgoing && <ProductLine label={paid || t.status === "rejected" ? "تم التسليم" : !active ? "القطعة المقررة" : t.leg === "giveback" ? "أعِد للزبون" : "سلّم للزبون"}
-              name={outgoing} qty={t.qty} icon={t.leg === "giveback" ? "undo" : "box"} />}
-          </View>
-          {active && t.leg === "inspection" && <Text style={s.muted}>سلّم القطعة للإدارة للفحص. تتولى الإدارة قرار قبول الطلب.</Text>}
-          {active && !step && <Text style={{ color: colors.red }}>تعليمات التنفيذ غير مكتملة. راجع الإدارة قبل المتابعة.</Text>}
-          {active || paid ? reveal || (!amount && !t.fee) ?
-            <View style={{ backgroundColor: amount && amount < 0 ? colors.warningFill : colors.infoFill, padding: 14, borderRadius: 16, gap: 6 }}>
-              <Text testID="exchange-cash" style={s.heading}>{cashLabel(t, currency, paid)}</Text>
-              {active && !!amount && amount < 0 && <Text>استخدم المبلغ الذي سلّمته لك الشركة فقط.</Text>}
-              {!!t.fee && t.leg === "exchange" && <Text style={s.muted}>{"أجرتك منفصلة عن مبلغ الزبون · " + money(t.fee, currency)}</Text>}
-            </View>
-            : hidden && active ? <Text style={s.muted}>المبلغ مخفي لحماية خصوصيتك.</Text>
-              : <Button label="إظهار تفاصيل المبلغ" icon="eye" outline onPress={() => setReveal(true)} />
-            : t.status === "failed" && <Text style={s.muted}>بانتظار مراجعة الإدارة. لم تُسجّل حركة نقدية.</Text>}
-          {!!t.task_note && <Text>{t.task_note}</Text>}
-          {active && !!number && <Button label={"اتصال · " + number} icon="phone" outline disabled={busy}
-            onPress={() => void Linking.openURL("tel:" + (number.startsWith("0") ? "" : "+") + number).catch(() => setCallError(true))} />}
-          {callError && <Text style={s.muted}>تعذّر فتح الاتصال. استخدم الرقم أعلاه.</Text>}
-          {active && readonly && <Text style={{ color: colors.warning }}>يلزم الاتصال بالخادم لتنفيذ المهمة.</Text>}
-        </>}
+  const number = phone(t.customer_phone || "", "");
+  const call = () => void Linking.openURL("tel:" + (number.startsWith("0") ? "" : "+") + number).catch(() => say(`لم تُفتح المكالمة. الرقم ${number}`, "phone", 152));
+  const cut = () => say("الخطوة تحتاج اتصالاً. لم يُسجَّل شيء بعد", "info", 152);
+  const verb = step === "pickup" ? "تأكيد استلام القطعة" : t.leg === "giveback" ? "تأكيد إعادة القطعة" : t.solution === "refund" ? "تأكيد ردّ المبلغ" : amount ? "تأكيد التسليم والمبلغ" : "تأكيد تسليم البديل";
+  // The first step has no money in it. The second is never confirmed on an amount he does not see.
+  const blind = step === "complete" && hidden;
+  const foot = retry ? <LeafButton testID="exchange-retry" kind="gold" icon="replyWait" label={busy ? "جارٍ التحقق" : "تحقّق من النتيجة"} busy={busy} disabled={readonly} onPress={() => void record(retry.action)} />
+    : issue ? <LeafButton testID="exchange-done" icon="refresh" label="عُد وحدّث المهام" onPress={() => close.current?.()} />
+    : !active ? <LeafButton testID="exchange-done" kind="second" label="تم" onPress={() => close.current?.()} />
+    : (
+      <View style={{ gap: 4 }}>
+        {step && (blind ? <LeafButton testID="exchange-reveal" kind="second" icon="eye" label="أظهر المبلغ لتؤكده" onPress={() => setReveal(true)} />
+          : <HoldToConfirm key={step + t.revision} testID="exchange-confirm" icon="" prefs={twoActs(prefs)} pending={busy} pendingLabel="تُسجَّل الخطوة" disabled={readonly} onWhy={cut} action={verb} label={exchangeDone(t, cash)} onConfirm={() => void record(step)} />)}
+        <LeafButton testID="exchange-fail" kind="text" label="تعذّر التنفيذ" disabled={busy} onPress={() => { if (readonly) cut(); else setFailing(true); }} />
       </View>
-    </Stagger>
-  </Sheet>;
+    );
+  return (
+    <OverPage testID="exchange-sheet" onLeaf closeRef={close} locked={busy} onLocked={() => say("انتظر حتى يصلك تأكيد المهمة", "replyWait", 152)} onClose={() => onDismiss(changed || !!issue)}>
+      <LeafPage ground tone={face.tone} title={face.title} sub={active ? face.sub : `${face.sub}، ${when(t.updated_at)}`} foot={foot} lead={<View testID={changed ? "exchange-receipt" : undefined}>
+        <Who no={t.order_no} name={t.customer_name || "زبون"} address={t.customer_address} call={active && !!number ? call : undefined} />
+        <Sides sides={face.sides} qty={t.qty} label={t.leg === "exchange" ? "خذ من الزبون ثم أعطه" : face.title} />
+      </View>}>
+        <View style={{ gap: 12 }}>
+          {!!issue && <Note alert icon={retry ? "replyWait" : "info"} tone={retry ? "warn" : "bad"} title={retry ? "النتيجة غير مؤكدة" : "لم تُسجَّل الخطوة"}>{issue}</Note>}
+          {active && !step && <Note alert icon="info" tone="bad" title="تعليمات المهمة غير مكتملة">راجع الإدارة قبل أن تأخذ أو تعطي شيئاً.</Note>}
+          {active && readonly && !issue && <Note icon="info" tone="warn">تراها فقط الآن. تُنفَّذ الخطوات حين يعود الاتصال.</Note>}
+          {!!t.task_note && !over && <Note icon="note">{t.task_note}</Note>}
+          {!bad && (amount ? <Money amount={amount} hidden={hidden} over={over} now={t.picked} currency={currency} /> : amount === 0 && <L testID="exchange-cash" color={c.muted}>{over ? "لم يكن في هذه المهمة مال." : "لا مال في هذه المهمة. لا تحصّل ولا تدفع شيئاً."}</L>)}
+          {!bad && hidden && !blind && <LeafButton kind="text" size="small" icon="eye" label={active ? "أظهر المبلغ قبل التأكيد" : "أظهر المبلغ"} onPress={() => setReveal(true)} style={{ alignSelf: "center" }} />}
+          {!bad && t.leg === "exchange" && !!t.fee && (
+            <View style={{ flexDirection: "row-reverse", gap: 7, paddingHorizontal: 2 }}>
+              <View style={{ paddingTop: 3 }}><LeafIcon name="wallet" size={20} color={c.muted} /></View>
+              <L color={c.muted} style={{ flex: 1 }}>أجرتك <L weight={700} color={c.muted}>{reveal ? cash(t.fee) : "••••"}</L>{over ? " خُصمت مما عليك للإدارة، فتبقى معك." : "، منفصلة عن مبلغ الزبون."}</L>
+            </View>
+          )}
+          {bad && t.status === "failed" && <Note icon="msg" tone="warn" title={t.picked ? "القطعة معك. احتفظ بها واتبع تعليمات الإدارة." : undefined}>أُحيلت إلى الإدارة، ولم تُسجَّل حركة نقدية.</Note>}
+          {!bad && t.leg === "inspection" && (t.picked
+            ? <Note icon="shield" tone="info" title="سلّم القطعة للإدارة للفحص">هي التي تقرر قبول الطلب، ثم تصلك مهمة جديدة إن لزم.</Note>
+            : <Note icon="shield" tone="info">بعد أن تستلمها، تسلّمها للإدارة. هي التي تقرر قبول الطلب، فلا تَعِد الزبون بشيء.</Note>)}
+          {!bad && t.leg === "exchange" && t.picked && <Note icon="box" tone="info">{over ? "القطعة التي أخذتها محجوزة للإدارة، ولا تدخل المتاح في مخزونك." : "القطعة مسجلة معك، ومحجوزة للإدارة."}</Note>}
+          <L size={14} color={c.muted}>{`رقم التبديل ${t.request_no}`}</L>
+        </View>
+      </LeafPage>
+      {failing && <FailWindow held={t.picked} pending={busy} onClose={() => setFailing(false)} onSend={(why) => void record("fail", why)} />}
+    </OverPage>
+  );
 }
 
-function ProductLine({ label, name, qty, icon }: { label: string; name: string; qty: number; icon: string }) {
-  const { s, colors } = useTheme();
-  return <View style={s.row}>
-    <Icon name={icon} color={colors.primary} size={22} />
-    <View style={{ flex: 1, gap: 2 }}>
-      <Text style={s.muted}>{label} · {countAr(qty, PIECES)}</Text>
-      <Text style={{ fontWeight: "700" }}>{name}</Text>
+/** Whose task it is: the order's number as large as on his bag, and where to go. */
+function Who({ no, name, address, call }: { no: number; name: string; address?: string | null; call?: () => void }) {
+  const dew = useDew(), { width } = useWindowDimensions(), letters = useLetters(), w = Math.min(width, 600), text = String(no), long = text.length > 3;
+  const size = long ? Math.min(62, w * (text.length > 4 ? 0.13 : 0.16)) : Math.min(96, w * 0.255), big = letters >= 1.3 && w < 400;
+  // The building is what he looks for now; the area he already knows stands quiet under it.
+  const [area, ...near] = (address ?? "").split(/\s*،\s*/).filter(Boolean), place = near.length ? near.join("، ") : area;
+  return (
+    <View accessible={!call} style={{ flexDirection: "row-reverse", alignItems: "flex-start", gap: width <= 345 ? 12 : 16, flexWrap: big ? "wrap" : "nowrap" }}>
+      <L weight={800} size={size / letters} color="#FFFFFF" numberOfLines={1} style={{ lineHeight: Math.round(size * (long ? 1.18 : 1)), writingDirection: "ltr", letterSpacing: -size * 0.01, fontVariant: ["proportional-nums"] }}>{text}</L>
+      <View style={{ flex: 1, minWidth: big ? 190 : 0, paddingTop: long ? 4 : 8 }}>
+        <L accessibilityRole="header" size={Math.min(25, (w * 0.084) / letters)} weight={800} color="#FFFFFF">{name}</L>
+        {!!place && <L color="#FFFFFF">{place}</L>}
+        {!!near.length && <L size={14} color={dew.soft}>{area}</L>}
+      </View>
+      {!!call && <View style={{ paddingTop: 4 }}><DewButton icon="phone" label={"اتصل بـ " + name} onPress={call} /></View>}
     </View>
-  </View>;
+  );
+}
+
+/** The two hands of the exchange. The ivory one is what he does now; the check says what is done. */
+function Sides({ sides, qty, label }: { sides: readonly [ExchangeSide, ExchangeSide]; qty: number; label: string }) {
+  const { height } = useWindowDimensions(), low = height <= 700;
+  return (
+    <View accessibilityLabel={label} style={{ flexDirection: "row-reverse", gap: 14, paddingTop: 18 }}>
+      {sides.map((side, n) => <Side key={n} side={side} qty={qty} low={low} last={!!n} />)}
+      <View pointerEvents="none" style={{ position: "absolute", top: low ? 40 : 56, left: "50%", marginLeft: -22, width: 44, height: 44, borderRadius: 22, backgroundColor: "#FFFFFF", alignItems: "center", justifyContent: "center", boxShadow: "0px 6px 16px -6px rgba(0,16,6,0.55)" }}>
+        <LeafIcon name="leftArrow" size={21} color="#0E6B34" />
+      </View>
+    </View>
+  );
+}
+function Side({ side, qty, low, last }: { side: ExchangeSide; qty: number; low: boolean; last: boolean }) {
+  const c = useLeaf(), dew = useDew(), motion = useMotion(), lit = useAnimatedValue(side.now ? 1 : 0), ink = side.now ? c.onIvory : "#FFFFFF", size = low ? 68 : 92;
+  const corners = { borderRadius: 30, ...(last ? { borderBottomRightRadius: 10 } : { borderBottomLeftRadius: 10 }) };
+  useEffect(() => {
+    if (!motion) { lit.stopAnimation(); lit.setValue(side.now ? 1 : 0); return; }
+    return landRun(Animated.timing(lit, { toValue: side.now ? 1 : 0, duration: 240, useNativeDriver: native, isInteraction: false }), () => lit.setValue(side.now ? 1 : 0), 240);
+  }, [side.now, motion, lit]);
+  const what = side.from ? (side.from === "cash" ? "نقداً من الشركة" : "الإدارة") : (side.name ?? "").replace(/(\d) (?=\S{1,5}$)/, "$1\u00a0") + (qty > 1 ? ` \u200F×${qty}` : "");
+  return (
+    <View accessible accessibilityLabel={`${side.title}: ${what}`} accessibilityState={{ selected: side.now }} style={{ flex: 1, minWidth: 0 }}>
+      <View pointerEvents="none" style={[{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0 }, dew.face, corners]} />
+      <Animated.View pointerEvents="none" style={[{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0, backgroundColor: c.ivory, opacity: lit, boxShadow: "0px 16px 28px -16px rgba(0,0,0,0.7)" }, corners]} />
+      <View style={{ alignItems: "center", paddingTop: low ? 10 : 14, paddingBottom: 16, paddingHorizontal: 8 }}>
+        {side.from ? <View style={{ height: size, justifyContent: "center" }}><LeafIcon name={side.from === "cash" ? "handcash" : "shield"} size={46} color={ink} /></View>
+          : <Image source={pictureOf(null, side.name)} resizeMode="cover" accessible={false} accessibilityIgnoresInvertColors style={{ width: size, height: size, borderRadius: 26, borderBottomLeftRadius: 9, opacity: side.now || side.done ? 1 : 0.86 }} />}
+        <View style={{ flexDirection: "row-reverse", alignItems: "center", justifyContent: "center", gap: 6, paddingTop: 10 }}>
+          {side.done && <LeafIcon name="check" size={20} color={ink} />}
+          <L center size={17} weight={700} color={ink} style={{ flexShrink: 1 }}>{side.title}</L>
+        </View>
+        <L center size={14} color={ink}>{what}</L>
+      </View>
+    </View>
+  );
+}
+
+/** What passes between them in cash. It is quiet until its step comes. */
+function Money({ amount, hidden, over, now, currency }: { amount: number; hidden: boolean; over: boolean; now: boolean; currency: string }) {
+  const c = useLeaf(), { width } = useWindowDimensions(), letters = useLetters(), takes = amount > 0, under = letters >= 1.3 && width < 400;
+  const text = takes ? (over ? "حصّلت منه" : now ? "حصّل منه" : "ثم حصّل منه") : over ? "أعطيته نقداً" : now ? "أعطه نقداً" : "ثم أعطه نقداً";
+  return (
+    <View testID="exchange-cash" style={[{ flexDirection: under ? "column" : "row-reverse", alignItems: under ? "flex-end" : "center", justifyContent: "space-between", gap: under ? 4 : 12, minHeight: 60, paddingVertical: 12, paddingHorizontal: 18, backgroundColor: c.wash }, leaf("body")]}>
+      <View style={{ flexShrink: 1 }}>
+        <L weight={now ? 700 : 400}>{text}</L>
+        {!takes && !over && <L size={13} color={c.muted}>من المبلغ الذي سلّمته لك الشركة فقط</L>}
+      </View>
+      <Amount quick value={Math.abs(amount)} hidden={hidden} currency={currency} size={now ? 27 : 21} weight={now ? 800 : 700} name={text} />
+    </View>
+  );
+}
+
+/** Why it could not be done: the administration reads it and decides. Nothing is taken or given by this. */
+function FailWindow({ held, pending, onClose, onSend }: { held: boolean; pending: boolean; onClose: () => void; onSend: (why: string) => void }) {
+  const close = useRef<(() => void) | null>(null), field = useRef<React.ElementRef<typeof TextInput>>(null), [why, setWhy] = useState(""), [missing, setMissing] = useState(false);
+  const send = () => { if (why.trim()) onSend(why.trim()); else { setMissing(true); field.current?.focus(); } };
+  return (
+    <Window testID="exchange-fail-window" title="ما الذي منعك؟" onClose={onClose} closeRef={close} closeDisabled={pending}
+      footer={<View style={{ gap: 4 }}><LeafButton testID="exchange-fail-go" label={pending ? "تُحال إلى الإدارة" : "أحلها إلى الإدارة"} busy={pending} soft={!why.trim()} onPress={send} /><LeafButton kind="text" label="ارجع إلى المهمة" disabled={pending} onPress={() => close.current?.()} /></View>}>
+      <View style={{ gap: 14 }}>
+        <Note icon="info">{held ? "القطعة معك. احتفظ بها واتبع تعليمات الإدارة." : "لم تستلم شيئاً بعد. إن استلمت القطعة فسجّل استلامها أولاً."}</Note>
+        <Field ref={field} testID="exchange-failure-reason" label="السبب" placeholder="مثلاً: الصنف لا يطابق المهمة" value={why} multiline maxLength={500} editable={!pending} onChangeText={(text) => { setWhy(text); setMissing(false); }} error={missing ? "اكتب السبب" : undefined} />
+      </View>
+    </Window>
+  );
 }
