@@ -7,7 +7,6 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { Pressable, StyleSheet, View } from "react-native";
 import { UsersRound, Bell, CalendarClock, ChevronDown, ChevronLeft, CircleCheck, Link2, Megaphone, PackageCheck, ReceiptText, Tag, Undo2, Wallet, X, type LucideIcon, PackageSearch } from "lucide-react-native";
 import { FlashList, type ViewToken } from "@shopify/flash-list";
-import { listCell } from "../web/ListCell";
 import { Landing, RefreshControl, Segmented, SkeletonBlock } from "@naturecare/ui";
 import { Banner, Button, Card, Empty, Txt } from "../../design/kit";
 import { BrandLoading } from "../../design/BrandLoading";
@@ -258,7 +257,7 @@ export function ActivityScreen({ activity, reload, open, markAll, loading = fals
     {!activity && loading ? <View style={styles.skeletons} accessibilityRole="progressbar" accessibilityLabel="نحمّل الإشعارات">
       {Array.from({ length: 6 }, (_, i) => <RowSkeleton key={i} />)}
     </View> : <Landing key={filter + ":" + (kind ?? "")} ms={140} style={styles.fill}>
-      <FlashList ref={list} data={items} CellRendererComponent={listCell} keyExtractor={(item) => item.key} getItemType={(item) => item.type} style={styles.fill}
+      <FlashList ref={list} data={items} keyExtractor={(item) => item.key} getItemType={(item) => item.type} style={styles.fill}
         contentContainerStyle={styles.page} maintainVisibleContentPosition={{ disabled: true }}
         viewabilityConfig={{ itemVisiblePercentThreshold: 90, minimumViewTime: 250 }} onViewableItemsChanged={viewable}
         refreshControl={<RefreshControl refreshing={pulling} onRefresh={() => void pull()} tintColor={color.brand} colors={[color.brand]} />}

@@ -1,5 +1,4 @@
 import { FlashList } from "@shopify/flash-list";
-import { listCell } from "../web/ListCell";
 import { useJasmine } from "../../design/Theme";
 import React, { useCallback, useMemo, useRef, useState } from "react";
 import { ActivityIndicator, View } from "react-native";
@@ -114,7 +113,7 @@ export function ExchangeHub({ order, catalog, owner, hidden, offline, balance }:
       <ExchangeReceipt key={selected.id + ":" + selected.revision} owner={owner} hidden={hidden} balance={balance} item={selected}
         records={records} close={close} list={list} update={track} follow={() => setForm({ order: selected.order_id, parent: selected })} /> :
       history && <Sheet expanded selfScrolling={jasmine} title={order ? "تبديلات الطلب " + order.order_no : "طلبات التبديل"} onClose={close}>
-        {jasmine ? <FlashList data={records} CellRendererComponent={listCell} keyExtractor={row => row.id} renderItem={({item}) => <View style={{marginBottom:10}}>{record(item)}</View>}
+        {jasmine ? <FlashList data={records} keyExtractor={row => row.id} renderItem={({item}) => <View style={{marginBottom:10}}>{record(item)}</View>}
           contentContainerStyle={{padding:14}} keyboardShouldPersistTaps="handled" onEndReachedThreshold={0.75}
           onEndReached={() => {if (more && !error && !loading && !offline) void load(cursor.current);}}
           ListHeaderComponent={header}

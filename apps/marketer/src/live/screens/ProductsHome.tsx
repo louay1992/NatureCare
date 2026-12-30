@@ -32,7 +32,6 @@ import { WEB_COLUMN, columnWidth } from "../../design/webColumn";
 import { productRowKey, renderProductRow } from "../cataloguePages";
 import { useProductRows } from "../storefront/useProductRows";
 import { FlashList, type FlashListRef } from "@shopify/flash-list";
-import { listCell } from "../web/ListCell";
 import { CatalogueImage as Image } from "../imageCache/CatalogueImage";
 
 import Animated, { Easing, ReduceMotion, useAnimatedStyle, useSharedValue, withTiming, type SharedValue } from "react-native-reanimated";
@@ -473,7 +472,7 @@ export const ProductsHome = memo(function ProductsHome({ catalog, cart, favorite
       {pickingProvince && <ProvinceFilterSheet catalog={catalog} current={provinceFilter?.province_id} close={()=>setPickingProvince(false)} apply={changeProvince} />}
       <ProvinceScope.Provider value={provinceFilter}>
       <CollectionPull enabled={!!selling && here && !filterOpen && !pickingProvince} atTop={()=>offset.current<=0} refresh={view?.refresh}>
-      {(refreshing,refresh)=><FlashList ref={listRef} key={layout.columns} CellRendererComponent={listCell}
+      {(refreshing,refresh)=><FlashList ref={listRef} key={layout.columns}
         refreshing={refreshing} onRefresh={selling && platformRefresh ? refresh : undefined} data={rows} onEndReached={here ? more : undefined} onEndReachedThreshold={1} keyExtractor={productRowKey}
         keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" showsVerticalScrollIndicator={false}
         onScroll={(event) => { cardPass.scroll(); if (hereNow.current) offset.current = event.nativeEvent.contentOffset.y; }} scrollEventThrottle={64}

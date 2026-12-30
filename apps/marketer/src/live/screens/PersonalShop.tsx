@@ -10,7 +10,6 @@ import {
 } from "react-native";
 import { randomUUID } from "expo-crypto";
 import { FlashList } from "@shopify/flash-list";
-import { listCell } from "../web/ListCell";
 import { ShoppingBag, WalletCards } from "lucide-react-native";
 import {
   Banner,
@@ -952,7 +951,6 @@ export function PersonalShop({
       behavior={Platform.OS === "ios" ? "padding" : "height"}
     >
       <FlashList
-        CellRendererComponent={listCell}
         data={entries}
         keyExtractor={(entry) => (entry.kind === "product" ? "p:" + entry.product.id : "o:" + entry.order.id)}
         getItemType={(entry) => entry.kind}

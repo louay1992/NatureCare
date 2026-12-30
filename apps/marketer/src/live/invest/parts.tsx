@@ -15,7 +15,6 @@ import { timing, useReducedMotionSetting } from "../../design/motion";
 import { themedStyles, useCorners, usePalette, useTextScale } from "../../design/Theme";
 import { shadow, space, tabular, touch } from "../../design/tokens";
 import { FlashList } from "@shopify/flash-list";
-import { listCell } from "../web/ListCell";
 import { useFeedback } from "../../design/Feedback";
 import { Photo, safeUrl } from "../parts";
 import { amountTyping, formatAmountText, rawAmountText } from "../screens/wallet/amountInput";
@@ -102,7 +101,7 @@ export function ListPage<T>({ data, renderItem, keyExtractor, getItemType, extra
   const styles = useStyles();
   return (
     <KeyboardRoom reveal style={styles.flex} behavior={Platform.OS === "ios" ? "padding" : undefined} testID={testID}>
-      <FlashList data={data} CellRendererComponent={listCell} keyExtractor={keyExtractor} getItemType={getItemType} extraData={extraData} renderItem={({ item }) => renderItem(item)}
+      <FlashList data={data} keyExtractor={keyExtractor} getItemType={getItemType} extraData={extraData} renderItem={({ item }) => renderItem(item)}
         style={styles.flex} contentContainerStyle={styles.list} keyboardShouldPersistTaps="handled"
         ListHeaderComponent={<View style={styles.listHead}>{onRefresh && <WebRefreshBar refreshing={refreshing} onRefresh={onRefresh} />}{header}</View>}
         ListEmptyComponent={empty} ListFooterComponent={more ? <View style={styles.listFoot}>{more}</View> : null}
