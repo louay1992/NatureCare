@@ -4,6 +4,7 @@ import {
   checkWatch,
   draftText,
   replyClock,
+  replySay,
   replyStamp,
   timeline,
   validReminder,
@@ -119,4 +120,23 @@ test("read-only view rejects the wrong order, version, expiry and malformed tota
   ]) {
     assert.throws(() => verify({ ...page, ...change } as typeof page));
   }
+});
+
+test("the customer's answer says what the captain does now", () => {
+  const said = (over: object, order?: object) => replySay({ ...reply, ...over }, order as never);
+  const stop = said({ approval: "dispute", issue: "price", can_settle: true });
+  assert.deepEqual([stop.tone, stop.title, stop.text], ["bad", "اعتراض على المبلغ", "لا تسلّم ولا تحصّل الآن. اتصل بالزبون واتفق معه، ثم سجّل كيف حُلّ."]);
+  assert.match(said({ approval: "dispute", issue: "price" }).text, /تراجعه الإدارة/, "he is not asked for a resolution the server would refuse");
+  assert.deepEqual([said({ approval: "unknown" }).tone, said({ approval: "unknown" }).title], ["bad", "قال إن الطلب لا يخصّه"]);
+  assert.match(said({ approval: "unknown" }).text, /القرار للإدارة وحدها\. لا تسلّم ولا تحصّل/);
+  assert.equal(said({ review: true, first_opened: start }).tone, "bad", "a review stops the order as an objection does");
+  assert.match(said({ review: true }).text, /لا تسلّم ولا تحصّل قبل ردها/);
+  const opened = said({ first_opened: start }, { status: "in_delivery" });
+  assert.deepEqual([opened.tone, opened.title], ["plain", "فتح صفحة الطلب ولم يؤكد"]);
+  assert.match(opened.text, /ولا يمنع عدمه التسليم\. رابط الطلب يُرسل قبل بدء التوصيل فقط/);
+  assert.doesNotMatch(said({}, { status: "new" }).text, /قبل بدء التوصيل فقط/, "a new order can still be sent its link");
+  assert.equal(said({}).title, "لم يفتح صفحة الطلب بعد");
+  assert.deepEqual([said({ approval: "confirmed", decision_at: last }).tone, said({ approval: "confirmed", decision_at: last }).title], ["good", "أكّد الزبون الطلب"]);
+  assert.equal(said({ decision_at: last }).title, "تأكيد هاتفي موثّق");
+  assert.equal(said({ approval: "resolved", resolved_at: end }).title, "حُلّ الاعتراض");
 });

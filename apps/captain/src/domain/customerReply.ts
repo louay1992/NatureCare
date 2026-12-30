@@ -187,3 +187,15 @@ export function timeline(r: OrderReply) {
   }
   return rows.sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
 }
+export type ReplySaying = { icon: string; tone: "bad" | "warn" | "good" | "plain"; title: string; text: string };
+/** The customer's answer on its page: what he said, and what the captain does now. */
+export function replySay(r: OrderReply, order?: Pick<Order, "status">): ReplySaying {
+  const at = replyClock(r.resolved_at || r.decision_at, true);
+  if (r.approval === "unknown") return { icon: "unavailable", tone: "bad", title: "قال إن الطلب لا يخصّه", text: "القرار للإدارة وحدها. لا تسلّم ولا تحصّل أي مبلغ." };
+  if (r.approval === "dispute") return { icon: "unavailable", tone: "bad", title: replyStamp(r).title, text: r.can_settle ? "لا تسلّم ولا تحصّل الآن. اتصل بالزبون واتفق معه، ثم سجّل كيف حُلّ." : "تراجعه الإدارة. لا تسلّم ولا تحصّل قبل ردها." };
+  if (r.review) return { icon: "unavailable", tone: "bad", title: "الطلب قيد المراجعة", text: "تراجعه الإدارة. لا تسلّم ولا تحصّل قبل ردها." };
+  if (r.approval === "resolved") return { icon: "checkc", tone: "good", title: "حُلّ الاعتراض", text: at ? `سُجّل الحل ${at}، والتسليم متاح.` : "سُجّل الحل، والتسليم متاح." };
+  if (r.approval === "confirmed" || r.decision_at) return { icon: "checkc", tone: "good", title: r.approval === "confirmed" ? "أكّد الزبون الطلب" : "تأكيد هاتفي موثّق", text: ["المنتجات والكميات والمبلغ", at].filter(Boolean).join("، ") + "." };
+  const late = order && order.status !== "new" && order.status !== "assigned" ? " رابط الطلب يُرسل قبل بدء التوصيل فقط." : "";
+  return { icon: r.first_opened || r.last_opened ? "eye" : "replyPage", tone: "plain", title: r.first_opened || r.last_opened ? "فتح صفحة الطلب ولم يؤكد" : "لم يفتح صفحة الطلب بعد", text: "التأكيد اختياري، ولا يمنع عدمه التسليم." + late };
+}

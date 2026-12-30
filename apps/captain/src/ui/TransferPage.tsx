@@ -15,6 +15,7 @@ import { HIDDEN, ago } from "../domain/stand";
 import { receiptStand, shortWallet, transferFace, transferMessage, validUntil, type TransferAs, type TransferFace, type TransferStage } from "../domain/transfer";
 import type { Order } from "../domain/types";
 import { waLink, waNumber } from "../domain/whatsapp";
+import { useAnimatedValue } from "./animation";
 import { Sheet } from "./Sheet";
 import { useTick } from "./tick";
 import { Became, Foot, SaveError } from "./WindowParts";
@@ -22,7 +23,7 @@ import { Became, Foot, SaveError } from "./WindowParts";
 const PAD = { paddingVertical: 14, paddingHorizontal: 16 };
 /** Who has it now: the ivory leaf stands on the payer until it is said that he sent it, then it goes over to the administration. */
 function TwoLeaves({ face }: { face: TransferFace }) {
-  const c = useLeaf(), dew = useDew(), reduced = useReduceMotion(), over = face.at === "admin", [box, setBox] = useState<{ far: number; near: number; w: number } | null>(null), at = useRef(new Animated.Value(over ? 1 : 0)).current;
+  const c = useLeaf(), dew = useDew(), reduced = useReduceMotion(), over = face.at === "admin", [box, setBox] = useState<{ far: number; near: number; w: number } | null>(null), at = useAnimatedValue(over ? 1 : 0);
   useEffect(() => {
     if (reduced) { at.setValue(over ? 1 : 0); return; }
     const run = Animated.spring(at, { toValue: over ? 1 : 0, ...springOf("choice"), useNativeDriver: native });
@@ -104,13 +105,13 @@ function CopyLine({ label, value, shown = value, copy, onCopied, onFailed, main,
 }
 /** The clipboard refused: he copies the code by hand, and pasting it here shows that he has it. */
 function PasteCheck({ code, paste, confirm }: { code: string; paste: () => Promise<string>; confirm: () => void }) {
-  const c = useLeaf(), it = useCodePaste({ code, paste, confirm });
+  const c = useLeaf(), { input, error, typed, fromClipboard } = useCodePaste({ code, paste, confirm });
   return (
     <View style={{ gap: 8, marginTop: 10 }}>
-      {Platform.OS === "web" && <TextInput testID="tsa-manual" ref={it.input} accessibilityLabel="لصق رمز الدفع" value="" placeholder="ألصق الرمز هنا لتأكيد النسخ" placeholderTextColor={c.muted} onChangeText={it.typed}
+      {Platform.OS === "web" && <TextInput testID="tsa-manual" ref={input} accessibilityLabel="لصق رمز الدفع" value="" placeholder="ألصق الرمز هنا لتأكيد النسخ" placeholderTextColor={c.muted} onChangeText={typed}
         style={{ minHeight: 54, borderRadius: 18, borderWidth: 1.5, borderColor: c.field, backgroundColor: c.bg, color: c.text, paddingHorizontal: 16, textAlign: "right", fontSize: 16 }} />}
-      <LeafButton size="small" kind="quiet" label="ألصق الرمز من الحافظة" onPress={it.fromClipboard} />
-      {!!it.error && <L size={14} color={c.red} accessibilityLiveRegion="polite">{it.error}</L>}
+      <LeafButton size="small" kind="quiet" label="ألصق الرمز من الحافظة" onPress={fromClipboard} />
+      {!!error && <L size={14} color={c.red} accessibilityLiveRegion="polite">{error}</L>}
     </View>
   );
 }

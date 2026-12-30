@@ -37,7 +37,7 @@ export function EditItemsForm({ order, currency, readonly, stock, pending, onSav
     api.catalog(order.id).then((v) => { if (live) { setCatalog(v); setError(""); } }).catch((e) => { if (live) setError((e as Error).message); });
     return () => { live = false; };
   }, [order.id, readonly, again]);
-  const sold = useMemo(() => editLines(order), [order]), own = useMemo(() => new Map(sold.map((l) => [l.product_id, l.qty])), [sold]), byId = useMemo(() => new Map((catalog || []).map((p) => [p.id, p])), [catalog]);
+  const sold = editLines(order), own = new Map(sold.map((l) => [l.product_id, l.qty])), byId = useMemo(() => new Map((catalog || []).map((p) => [p.id, p])), [catalog]);
   const capOf = (id: string) => editQtyMax(byId.get(id), own.get(id) ?? 0);
   const summary = useMemo(() => editSummary(order, draft), [order, draft]), changes = useMemo(() => editChangeList(order, draft, dropGifts), [order, draft, dropGifts]), problem = editProblem(draft);
   // With the gifts removed no offer condition binds the paid lines any more.

@@ -94,10 +94,11 @@ import { OrderDetails } from "./forms";
 import { StatusForm, type AttemptExtra } from "./StatusForm";
 import { PriceSheet } from "./PriceForm";
 import { PublicNoteSheet } from "./PublicNote";
+import { ReplyPage, type ReplyStart } from "./ReplyPage";
 import { PlanSheet } from "./PlanSheet";
 import { CallReturn } from "./CallReturn";
 import { ConfirmSheet } from "./Confirm";
-import { GoneSheet } from "./WindowParts";
+import { GoneSheet, who } from "./WindowParts";
 import { reminderMoment, statusSaved, type Reminder } from "../domain/order-windows";
 import {
   AccountScreen,
@@ -257,6 +258,8 @@ type Overlay =
   | { kind: "call" | "postpone" | "outcome" | "decision" | "whatsapp" | "revision"; order: Order; priceMode?: undefined; conflict?: boolean }
   // What the customer reads on the order's page, and the customer's own answer: its log, its page, the link and a dispute settled.
   | { kind: "public-note"; order: Order; priceMode?: undefined }
+  // The customer's answer: its page, the link that is sent to him, or how an objection was settled.
+  | { kind: "reply"; order: Order; start?: ReplyStart; priceMode?: undefined }
   // 3.7: the captain's private note and planned time, when a delivery starts or later from the card.
   | { kind: "plan"; order: Order; start: boolean; priceMode?: undefined }
   // Shipping orders: hand-over to the company, its stages, delivery, and the returned parcel.
@@ -495,7 +498,7 @@ function AppContent() {
   // The customer replies follow the live channel: re-read on each Express signal, and a 15-minute safety read while it
   // is covered (15 s otherwise, as before).
   const liveExpress = useLiveExpress();
-  const customerReplies = useOrderReplies((deliveryVisible || screen==="home" || overlay?.kind==="details" || overlay?.kind==="door" || !!confirmation?.delivery || overlay?.kind==="call-result") && !config.quickPreview && !model.gate && !model.stopped ? data?.captain.id : undefined, String(data?.notifications[0]?.id) + ":" + liveExpress.tick, api.orderReplies, { every: liveExpress.period, paused:model.readonly });
+  const customerReplies = useOrderReplies((deliveryVisible || screen==="home" || overlay?.kind==="details" || overlay?.kind==="reply" || overlay?.kind==="door" || !!confirmation?.delivery || overlay?.kind==="call-result") && !config.quickPreview && !model.gate && !model.stopped ? data?.captain.id : undefined, String(data?.notifications[0]?.id) + ":" + liveExpress.tick, api.orderReplies, { every: liveExpress.period, paused:model.readonly });
   const [introTouched, setIntroTouched] = React.useState(false);
   const latestChanges=useRoundUpdates(data,customerReplies||undefined);
   const [areaFocus,focusArea]=useState("");
@@ -3109,6 +3112,12 @@ function AppContent() {
     if (overlay.kind === "public-note") {
       const o = data.orders.find((x) => x.id === overlay.order.id) || overlay.order;
       return <PublicNoteSheet key={o.id} order={o} onSave={(note) => savePublicNote(o, note)} onClose={() => setOverlay(null)} />;
+    }
+    if (overlay.kind === "reply") {
+      const o = data.orders.find((x) => x.id === overlay.order.id && x.captain_id === data.captain.id), answer = o && customerReplies?.[o.id];
+      if (!o || !answer) return <GoneSheet title="رد الزبون" detail={who(overlay.order)} onClose={() => setOverlay(null)}>لا رد للزبون على هذا الطلب الآن. حدّث الطلب ثم أعد المحاولة.</GoneSheet>;
+      return <ReplyPage key={o.id} order={o} reply={answer} disabled={model.readonly} hidden={prefs.hideBalance} start={overlay.start} onClose={() => setOverlay(null)} onDone={(message) => { setOverlay(null); show(message); }}
+        info={{ number: o.order_no, total: o.total, paid: o.payment_status === "paid", area: data.operations?.areas?.find((a) => a.id === o.area_id)?.name, order: o, currency }} />;
     }
     if (overlay.kind === "price") {
       const o = overlay.order;
