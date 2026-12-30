@@ -81,7 +81,7 @@ const SECTIONS=[
   fields:{company:['شركة الشحن',by('data-ship-filter')],stage:['المرحلة',by('data-ship-filter')],cod:['المال',by('data-ship-filter')],waiting:['بحاجة لإجراء',by('data-ship-filter')]}},
  peer('stock','operations','peer-stock'),peer('cash','operations','peer-cash'),peer('requests','requests'),peer('analytics','analytics'),
  ops('followups','filter','المتابعات','postponed'),ops('decisions','status','الحالة','open'),ops('versions','filter','الإصدار','all'),
- (r=>({...r,fields:{...r.fields,captain:['الكابتن',()=>'[data-ops-field="captain"]']}}))(ops('rounds','status','الحالة','submitted')),
+ {...ops('rounds'),fields:{captain:['الكابتن',()=>'[data-ops-field="captain"]']},none:{}},
  {key:'captain-requests',on:at('captain-requests'),of:s=>s.captainRequests,bar:'.creq-toolbar,.creq-panel > .pl-tools',search:'q',none:{status:'pending'},
   fields:{status:['الحالة',pressed('creq-tab')],kind:['النوع',by('data-creq-field')],method:['طريقة الدفع',by('data-creq-field')],captain:['الكابتن',by('data-creq-field')]}},
  {key:'incentives',on:at('incentives'),of:s=>s.incentives,bar:'.creq-toolbar,.inc-panel > .pl-tools',search:'q',fields:{status:['الحالة',by('data-inc-field')],province:['المحافظة',by('data-inc-field')]}},

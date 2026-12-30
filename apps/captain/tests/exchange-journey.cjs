@@ -16,6 +16,9 @@ module.exports = function exchangeJourney() {
   // A localised title cannot be used to identify the transaction.
   const notice = { id: "00000000-0000-4000-8000-000000000081", kind: "order", title: "استلام قطعة",
     body: "مهمة جديدة", exchange_id: list[0].id, created_at: new Date().toISOString(), read_by: [] };
+  // The answer to a read mark can be held until the journey lets it go. That mark is then kept, as the server keeps it.
+  let held = null;
+  const read = async (reader) => { if (held) { notice.read_by = [reader]; await held; } };
   let reads = 0;
   const details = (body) => {
     assert.deepEqual(body, { p_notice: notice.id, p_exchange: notice.exchange_id });
@@ -132,11 +135,22 @@ module.exports = function exchangeJourney() {
     await page.screenshot({ path: path.join(out, "captain-exchange-history.png") });
     // The same old notification may still be in the bell after completion.
     await page.getByTestId("notifications-button").click();
+    // His finger is already on the button when the read mark arrives: nothing may move, or the release falls beside the
+    // button and the press is lost.
+    let arrive;
+    held = new Promise((resolve) => { arrive = resolve; });
     await page.getByText(notice.title, { exact: true }).click();
-    await page.getByText("تفاصيل مهمة التبديل", { exact: true }).click();
+    const places = () => Promise.all([notice.title, "تفاصيل مهمة التبديل"].map((text) => page.getByText(text, { exact: true }).boundingBox()));
+    const before = await places(), button = before[1];
+    await page.mouse.move(button.x + button.width / 2, button.y + button.height / 2);
+    await page.mouse.down();
+    arrive();
+    await page.getByText("كل الإشعارات مقروءة", { exact: true }).waitFor();
+    assert.deepEqual(await places(), before, "the opened notice stays in its place when its read mark arrives");
+    await page.mouse.up();
     await page.getByText("لم تعد هذه المهمة متاحة لحسابك.", { exact: true }).waitFor();
     assert.equal(await by("sheet").count(), 0);
     assert.equal(writes.size, 5);
   }
-  return { rpc, run, notice, details };
+  return { rpc, run, notice, details, read };
 };

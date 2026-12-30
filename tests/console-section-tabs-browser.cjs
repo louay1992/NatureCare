@@ -24,9 +24,9 @@ test('every old address opens its own section, with its tab and its entry of the
   await settle();
   // A tab is a link: it opens its section without a new load, the back button returns to the one before.
   await page.locator('.sidebar .nav-item[data-routes^="followups"]').click();
-  await page.locator('#section-tabs').getByRole('link',{name:'إقفال الجولات',exact:true}).click();
+  await page.locator('#section-tabs').getByRole('link',{name:'كشوف الجولات',exact:true}).click();
   await page.waitForFunction(()=>location.hash==='#rounds'&&document.getElementById('main').dataset.route==='rounds');
-  assert.equal(await page.getByRole('heading',{level:1}).textContent(),'إقفال الجولات');
+  assert.equal(await page.getByRole('heading',{level:1}).textContent(),'كشوف الجولات');
   await page.goBack();await page.waitForFunction(()=>document.getElementById('main').dataset.route==='followups');
   assert.deepEqual((await strip(page))[0],['followups',true]);
   assert.deepEqual(faults,[]);
@@ -75,7 +75,7 @@ test('a pin, the start page and a search entry of a gathered section still lead 
   await pin.click();await page.waitForFunction(()=>document.getElementById('main').dataset.route==='versions');
   assert.equal(await pin.getAttribute('aria-current'),'page');
   await settle();
-  await page.keyboard.press('Control+k');await page.locator('#global-search').fill('إقفال الجولات');
+  await page.keyboard.press('Control+k');await page.locator('#global-search').fill('كشوف الجولات');
   const found=page.locator('#search-results [data-value="route:rounds"]');await found.waitFor();
   assert.match(await found.textContent(),/ضمن «متابعة الكباتن»/);
   await found.click();await page.waitForFunction(()=>location.hash==='#rounds');
@@ -87,7 +87,7 @@ test('a person who may open one of the gathered sections sees that one, with no 
   const {page,mode,settle}=await open();
   const as=async perms=>{mode.answers.my_access={role:'staff',perms};await page.evaluate(()=>{history.replaceState(null,'','/console');});await page.reload();await settle();
    return page.locator('.sidebar .nav-item').evaluateAll(all=>all.map(a=>[a.hash.slice(1),a.querySelector('span').textContent]));};
-  assert.deepEqual(await as(['console:orders:read','console:rounds:read']),[['orders','الطلبات'],['rounds','إقفال الجولات']]);
+  assert.deepEqual(await as(['console:orders:read','console:rounds:read']),[['orders','الطلبات'],['rounds','كشوف الجولات']]);
   await page.locator('.sidebar .nav-item[href$="#rounds"]').click();
   assert.deepEqual(await strip(page),[]);
   // A section that is not granted stays closed, whatever the address says.

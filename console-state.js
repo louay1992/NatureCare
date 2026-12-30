@@ -72,7 +72,7 @@ export const OPS_PAGE=50;
 export const blankCaptainOps=()=>({
  followups:{filter:'postponed',offset:0,result:null,loading:false,error:''},
  decisions:{status:'open',offset:0,after:[],result:null,loading:false,error:''},
- rounds:{status:'submitted',captain:'',offset:0,result:null,loading:false,error:''},
+ rounds:{captain:'',offset:0,result:null,loading:false,error:''},
  versions:{filter:'all',result:null,latest:null,loading:false,error:''},
  summary:null,
  // Whether the server can record what a call ended with (admin_followup_result): null until a list of follow-ups says so.
