@@ -13,7 +13,7 @@ import type { Order } from "./types.ts";
 /** What the app knows about an order beside the order itself. */
 export type Known = {
   reply?: OrderReply; /** His warehouse does not hold all of it. */ hold?: boolean; wait?: OrderWaitLine[]; /** Its goods just arrived. */ ready?: boolean;
-  revision?: RevisionAlert; call?: Followup; postpone?: Followup; decision?: Decision; express?: "offered" | "rapid"; /** Something about it is being saved now. */ saving?: boolean;
+  revision?: RevisionAlert; call?: Followup; postpone?: Followup; decision?: Decision; express?: "offered" | "rapid"; /** Something about it is being saved now. */ saving?: boolean; /** Its delivery was sent and no answer came: neither delivered nor not. */ unsure?: boolean;
   /** Pieces in its bag, when he has begun it. */ bag?: { have: number; all: number }; /** He keeps amounts to himself. */ hidden?: boolean; /** His cards show the order's note. */ note?: boolean; now?: number;
 };
 export type Take = { kind: "cash" | "free" | "wait" | "stop"; due: number; say: string; why: string; sham: boolean };
@@ -40,6 +40,7 @@ export function amountOf(o: Order, known: Known, money: (n: number) => string): 
   if (gone) return { text: gone, tone: "off" };
   if (o.status === "delivered") { const got = cashDue(o); return { text: got > 0 ? (known.hidden ? HIDDEN : money(got)) : "سُلّم", tone: "done" }; }
   const it = take(o, known.reply);
+  if (known.unsure) return { text: it.due ? "لا تحصّل الآن" : "لا تكرّره", tone: "wait" };
   return it.kind === "cash" ? { text: known.hidden ? HIDDEN : money(it.due), tone: "" } : { text: it.say, tone: it.kind };
 }
 export const HIDDEN = "•••••";
@@ -47,17 +48,19 @@ export const HIDDEN = "•••••";
 export function rowTone(o: Order, known: Known): NumberTone {
   if (o.status === "delivered") return "done";
   if (over[o.status]) return "off";
+  if (known.unsure) return "wait";
   const it = take(o, known.reply).kind;
   return it === "stop" ? "stop" : known.hold || known.wait?.length || it === "wait" ? "wait" : it === "free" ? "free" : "";
 }
 
-export type ActKey = "offer" | "stopped" | "call" | "resume" | "hold" | "review" | "payment" | "start" | "retry" | "customer" | "ship" | "receipt" | "restore";
+export type ActKey = "check" | "offer" | "stopped" | "call" | "resume" | "hold" | "review" | "payment" | "start" | "retry" | "customer" | "ship" | "receipt" | "restore";
 export type Act = { key: ActKey; label: string; icon: string };
 const act = (key: ActKey, label: string, icon: string): Act => ({ key, label, icon });
 /** The one thing to do next with it. What stops the order comes first, then what cannot wait, then the way to the customer. */
 export function actOf(o: Order, known: Known): Act | undefined {
   const now = known.now ?? Date.now();
   if (o.status === "delivered") return act("receipt", "الإيصال", "receipt");
+  if (known.unsure) return act("check", "تحقّق من النتيجة", "refresh");
   if (o.status === "cancelled") return canRestore(o) ? act("restore", "استرجاع الطلب", "undo") : undefined;
   if (!openStatuses.includes(o.status)) return undefined;
   if (known.express === "offered") return act("offer", "راجع العرض السريع", "flash");
@@ -91,14 +94,14 @@ export function etaWord(o: Pick<Order, "captain_eta">, now: number) {
   return !at || at - now > 15 * 60_000 ? "" : `${at < now ? "فات موعده" : "اقترب موعده"} ${clock(at)}`;
 }
 
-export type Line = { key: string; icon: string; text: string; tone?: "warn" | "quiet" | "bad" | "info" };
+export type Line = { key: string; icon: string; text: string; tone?: "warn" | "quiet" | "bad" | "info"; /** The part of the words that no longer holds, to be struck through. */ was?: string };
 /** What changed on the order since he last looked, in one line. */
 export function changeLine(o: Order, known: Known, money: (n: number) => string): Line | null {
   const now = known.now ?? Date.now(), it = known.revision;
   if (!it || !unseen(it)) return null;
   const at = it.latest?.at, since = at ? ago(at, now) : "", total = it.changes.find((c) => c.field === "total"), before = typeof total?.before === "number" ? total.before : null;
   const say = (text: string, sep = " ") => ({ key: "revision", icon: "edit", text: since ? text + sep + since : text });
-  if (before !== null && before !== Number(o.total)) return known.hidden ? say("تغيّر المبلغ") : say("كان " + money(before), "، ");
+  if (before !== null && before !== Number(o.total)) return known.hidden ? say("تغيّر المبلغ") : { ...say("كان " + money(before), "، "), was: money(before) };
   const has = (...fields: string[]) => it.changes.some((c) => fields.includes(c.field));
   return say(has("address", "map_url", "area", "province") ? "تغيّر العنوان" : has("items") ? "تغيّرت المنتجات" : has("delivery_fee") ? "تغيّرت الأجرة" : "تغيّر الطلب");
 }
@@ -107,6 +110,7 @@ export function linesOf(o: Order, known: Known, money: (n: number) => string): L
   const now = known.now ?? Date.now(), out: Line[] = [], open = openStatuses.includes(o.status);
   const add = (key: string, icon: string, text: string, tone?: Line["tone"]) => out.push(tone ? { key, icon, text, tone } : { key, icon, text });
   if (!open) return out;
+  if (known.unsure) add("unsure", "hourglass", "أُرسل تسليمه ولم يصل الردّ");
   if (known.saving) add("saving", "hourglass", "يُحفظ الآن", "quiet");
   const change = changeLine(o, known, money);
   if (change) out.push(change);

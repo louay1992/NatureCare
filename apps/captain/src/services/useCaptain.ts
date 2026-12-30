@@ -18,6 +18,7 @@ import {
   leaseAge,
   localSubscriptionExpired,
 } from "../domain/model";
+import { loginProblem, type EntryProblem } from "../domain/entry";
 import type { Snapshot, Subscription } from "../domain/types";
 import {
   defaults,
@@ -104,6 +105,8 @@ export function useCaptain() {
     [opening, setOpening] = useState(false),
     [busy, setBusy] = useState(false),
     [error, setError] = useState(""),
+    // Why the last sign-in did not work; the sign-in says it in its own words.
+    [entry, setEntry] = useState<EntryProblem | null>(null),
     [stopped, setStopped] = useState<Subscription | null>(null),
     [gate, setGate] = useState<Gate | null>(null),
     [prefs, setPrefs] = useState(defaults),
@@ -803,6 +806,7 @@ export function useCaptain() {
     mutation.current = true;
     setBusy(true);
     setError("");
+    setEntry(null);
     try {
       setAccountEpoch(++epoch.current);
       locked.current = true;
@@ -816,8 +820,8 @@ export function useCaptain() {
       await vault.remove("logged-out");
       locked.current = false;
       await refresh();
-    } catch {
-      setError("فشل الدخول: تحقق من رقم الموبايل وكلمة المرور");
+    } catch (e) {
+      setEntry(loginProblem(e, online.current));
     } finally {
       mutation.current = false;
       locked.current = false;
@@ -828,6 +832,7 @@ export function useCaptain() {
   const logout = async () => {
     if (locked.current) return;
     locked.current = true;
+    setEntry(null);
     setBusy(true);
     setAccountEpoch(++epoch.current);
     setPoint(undefined);
@@ -1011,6 +1016,7 @@ export function useCaptain() {
     opening,
     busy,
     error,
+    entry,
     stopped,
     gate,
     prefs,

@@ -19,7 +19,7 @@ export type ButtonSize = "large" | "medium" | "small";
 function faceOf(c: LeafColors, dew: Dew, kind: ButtonKind, onGround: boolean): { ink: string; box: ViewStyle } {
   switch (kind) {
     case "main": return { ink: "#FFFFFF", box: { backgroundColor: c.action, boxShadow: glow(c.action) } };
-    case "second": return { ink: c.primary, box: { backgroundColor: c.tint } };
+    case "second": return { ink: c.primary, box: { backgroundColor: onGround ? c.paper : c.tint } };
     case "quiet": return { ink: c.primary, box: { backgroundColor: onGround ? c.paper : c.wash } };
     case "gold": return { ink: c.onAccent, box: { backgroundColor: c.accent, boxShadow: glow(c.accent) } };
     case "danger": return { ink: "#FFFFFF", box: { backgroundColor: c.redAction, boxShadow: glow(c.redAction) } };

@@ -2,7 +2,7 @@
 import React from "react";
 import { View, useWindowDimensions } from "react-native";
 import Svg, { Path } from "react-native-svg";
-import { L, LeafGround, LeafIcon, SkeletonBlock, isBig, leaf, useDew, useLeaf, useLetters } from "@naturecare/ui";
+import { L, LeafGround, LeafIcon, isBig, leaf, useDew, useLeaf, useLetters } from "@naturecare/ui";
 import { useOnLeaf } from "@naturecare/ui/src/leaf/onLeaf";
 import { money } from "../../domain/model";
 
@@ -35,23 +35,23 @@ export function Hands({ way, done }: { way: "in" | "out"; done?: boolean }) {
 }
 
 /** What he owes the administration, before this and with it. */
-export function CustodyFlow({ before, after, done, hidden, say, good }: { before: number; /** Not read yet: its place waits. */ after: number | null; done?: boolean; hidden: boolean; say: string; /** What it became stands in green. */ good?: boolean }) {
+export function CustodyFlow({ before, after, done, hidden, say }: { before: number; after: number; done?: boolean; hidden: boolean; say: string }) {
   const c = useLeaf(), { width } = useWindowDimensions(), letters = useLetters(), text = (n: number) => (hidden ? "•••••" : n ? money(n, "") : "لا شيء");
-  const size = Math.max(text(before).length, text(after ?? before).length) * 15.5 * letters > (Math.min(width, 600) - 116) / 2 ? 18 : 24;
-  const side = (label: string, n: number | null, color?: string) => (
+  const size = Math.max(text(before).length, text(after).length) * 15.5 * letters > (Math.min(width, 600) - 116) / 2 ? 18 : 24;
+  const side = (label: string, n: number) => (
     <View style={{ flex: 1, minWidth: 0 }}>
       <L center size={14} color={c.muted}>{label}</L>
-      {n === null ? <View style={{ height: size * 1.6 * letters, alignItems: "center", justifyContent: "center" }}><SkeletonBlock width={92} height={18} /></View> : <L center size={size} weight={800} color={color} numberOfLines={1} adjustsFontSizeToFit>{text(n)}</L>}
+      <L center size={size} weight={800} numberOfLines={1} adjustsFontSizeToFit>{text(n)}</L>
     </View>
   );
   return (
-    <View accessible accessibilityLabel={`عهدتك ${done ? "كانت" : "الآن"} ${hidden ? "مخفية" : text(before)}، ${done ? "صارت" : "تصير"} ${after === null ? "تُحسب الآن" : hidden ? "مخفية" : text(after)}. ${say}`} style={[{ backgroundColor: c.wash, paddingVertical: 14, paddingHorizontal: 14 }, leaf("body")]}>
+    <View accessible accessibilityLabel={`عهدتك ${done ? "كانت" : "الآن"} ${hidden ? "مخفية" : text(before)}، ${done ? "صارت" : "تصير"} ${hidden ? "مخفية" : text(after)}. ${say}`} style={[{ backgroundColor: c.wash, paddingVertical: 14, paddingHorizontal: 14 }, leaf("body")]}>
       <View style={{ flexDirection: "row-reverse", alignItems: "center", gap: 10 }}>
         {side(`عهدتك ${done ? "كانت" : "الآن"}`, before)}
         <LeafIcon name="leftArrow" size={20} color={c.field} />
-        {side(done ? "صارت" : "تصير", after, good && after !== null && after > before ? c.green : undefined)}
+        {side(done ? "صارت" : "تصير", after)}
       </View>
-      <L center size={13} color={c.muted} style={{ marginTop: 8, paddingHorizontal: 6 }}>{hidden ? "المبالغ مخفية" : say || " "}</L>
+      <L center size={13} color={c.muted} style={{ marginTop: 8, paddingHorizontal: 6 }}>{hidden ? "المبالغ مخفية" : say}</L>
     </View>
   );
 }

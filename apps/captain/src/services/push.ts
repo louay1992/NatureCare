@@ -184,6 +184,7 @@ export const push = {
       Platform.OS === "web" ? null : await Notifications.getPermissionsAsync();
     return {
       permission: permission?.status || "غير متاح في المعاينة",
+      canAsk: permission?.canAskAgain,
       bound: !!d?.binding,
       configured: config.firebaseConfigured,
       preview: config.preview,
