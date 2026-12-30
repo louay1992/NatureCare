@@ -6,7 +6,7 @@ import { FlatList, View, type LayoutChangeEvent, type StyleProp, type ViewStyle 
 import Animated, { FadeOut, ReduceMotion, useAnimatedStyle, useSharedValue, withSpring } from "react-native-reanimated";
 import Svg, { Rect } from "react-native-svg";
 import {
-  AreaHead, Chip, FoldCell, Ground, L, LeafButton, LeafIcon, Lit, Note, PageList, PageScroll, PageTool, PaperPage, RoundButton, Row, Rows, SearchField, Section, Segments, Squeeze, Strip, Stub, TitlePair,
+  AreaHead, Chip, FoldCell, Ground, L, LeafButton, LeafIcon, Lit, Note, PageList, PageScroll, PageTool, PaperPage, Row, Rows, SearchField, Section, Segments, Squeeze, Strip, Stub, TitlePair,
   leaf, springOf, useFolding, useLeaf, useLetters, useGutter, type LeafSegment, type PageRefresh,
 } from "@naturecare/ui";
 import type { AreaGroup } from "../domain/operations34";
@@ -20,7 +20,7 @@ import { HIDDEN, roundSum, rowTone, take } from "../domain/stand";
 import type { Order } from "../domain/types";
 import { rowPlace } from "../domain/where";
 import { Empty, Sheet, useMotion } from "./primitives";
-import { figures } from "./OrderTag";
+import { DenseHint, figures } from "./OrderTag";
 import { Reorder } from "./Reorder";
 import type { Day } from "./useDay";
 
@@ -47,16 +47,6 @@ function News({ count, onPress, slim }: { count: number; onPress: () => void; sl
         <L size={15} weight={700} color={c.onAccent} numberOfLines={1}>{short ? (count === 1 ? "طلب جديد" : countAr(count, NEW_ORDERS)) : text}</L>
       </Squeeze>
     </Animated.View>
-  );
-}
-
-/** More orders than a screen of cards can hold: the statement shows them all. */
-export function DenseHint({ count, onShow, onHide }: { count: number; onShow: () => void; onHide: () => void }) {
-  return (
-    <View style={{ flexDirection: "row-reverse", alignItems: "center", gap: 4, marginBottom: 6 }}>
-      <LeafButton kind="second" size="small" icon="receipt" label={`${countAr(count, ORDERS)}، اعرضها في كشف واحد`} onPress={onShow} testID="dense-hint" style={{ flex: 1 }} />
-      <RoundButton icon="x" label="أخفِ هذا الاقتراح" onPress={onHide} testID="dense-hint-hide" />
-    </View>
   );
 }
 

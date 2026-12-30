@@ -8,8 +8,8 @@ import { native } from "@naturecare/ui/src/motion";
 import { useAnimatedValue } from "./animation";
 import { useMotion, useTheme } from "./base";
 
-/** Leaf by leaf, then a breath with the whole flower open. */
-const BLOOM = 1650, LAND = 640, SIZE = 196;
+/** Leaf by leaf, then a breath with the whole flower open. The phone's own first window (app.config.js) shows it closed, as wide and in the same place. */
+const BLOOM = 1650, LAND = 640, SIZE = 190, RISE = 30;
 let played = false;
 
 export function Opening({ bar, lit, hurry, bottom }: {
@@ -18,11 +18,17 @@ export function Opening({ bar, lit, hurry, bottom }: {
   /** Something of his own comes first. */ hurry: boolean; bottom: number;
 }) {
   const motion = useMotion(), { colors } = useTheme(), { width, height } = useWindowDimensions();
+  const [tall, setTall] = useState(height), rise = useAnimatedValue(0);
   const [stage, setStage] = useState<"bloom" | "land" | "gone">(() => (played ? "gone" : "bloom")), [open, setOpen] = useState(0);
   const at = useAnimatedValue(0), name = useAnimatedValue(0), target = useRef(lit);
   const shown = stage !== "gone" && motion;
   useEffect(() => { played = true; }, []);
   useEffect(() => { target.current = lit; }, [lit]);
+  // It rises a little as it opens, and leaves room for the name under it.
+  useEffect(() => {
+    if (!shown) return;
+    return landRun(Animated.spring(rise, { toValue: 1, ...springOf("fold"), delay: 120, useNativeDriver: native, isInteraction: false }), () => rise.setValue(1), 720);
+  }, [shown, rise]);
   useEffect(() => {
     if (!shown || stage !== "bloom") return;
     const land = () => setStage("land");
@@ -42,19 +48,19 @@ export function Opening({ bar, lit, hurry, bottom }: {
   }, [shown, stage, at]);
   if (!shown) return null;
   const place = bar ? flowerPlace(bar, width) : null;
-  // The flower stands a little over the middle, with the name under it.
-  const middle = height / 2 - 30, down = place ? height - bottom - place.up - middle : 0;
+  // The flower comes to stand a little over the middle, with the name under it.
+  const middle = tall / 2 - RISE, down = place ? tall - bottom - place.up - middle : 0;
   const part = (from: number, to: number) => at.interpolate({ inputRange: [0, from, to, 1], outputRange: [1, 1, 0, 0], extrapolate: "clamp" });
   return (
-    <View pointerEvents="none" importantForAccessibility="no-hide-descendants" accessibilityElementsHidden aria-hidden style={[StyleSheet.absoluteFill, { zIndex: 90, elevation: 90, overflow: "hidden" }]}>
+    <View pointerEvents="none" importantForAccessibility="no-hide-descendants" accessibilityElementsHidden aria-hidden onLayout={(e) => setTall(e.nativeEvent.layout.height)} style={[StyleSheet.absoluteFill, { zIndex: 90, elevation: 90, overflow: "hidden" }]}>
       <Animated.View style={[StyleSheet.absoluteFill, { top: -40, paddingTop: 40, backgroundColor: colors.bg, borderTopLeftRadius: 32, borderTopRightRadius: 32, opacity: part(place ? 0.62 : 0, place ? 0.95 : 0.6),
-        transform: [{ translateY: place ? at.interpolate({ inputRange: [0, 1], outputRange: [0, height * 0.46] }) : 0 }] }]}>
+        transform: [{ translateY: place ? at.interpolate({ inputRange: [0, 1], outputRange: [0, tall * 0.46] }) : 0 }] }]}>
         <Animated.View style={{ position: "absolute", left: 0, right: 0, top: 40 + middle + SIZE / 2 + 18, alignItems: "center", opacity: stage === "land" ? part(0, 0.18) : name, transform: [{ translateY: name.interpolate({ inputRange: [0, 1], outputRange: [6, 0] }) }] }}>
           <WordMark size={32} />
         </Animated.View>
       </Animated.View>
       <Animated.View style={{ position: "absolute", left: width / 2 - SIZE / 2, top: middle - SIZE / 2, opacity: place ? part(0.9, 1) : part(0, 0.6),
-        transform: [{ translateY: at.interpolate({ inputRange: [0, 1], outputRange: [0, down] }) }, { scale: at.interpolate({ inputRange: [0, 1], outputRange: [1, place ? place.size / SIZE : 1] }) }] }}>
+        transform: [{ translateY: Animated.add(rise.interpolate({ inputRange: [0, 1], outputRange: [RISE, 0] }), at.interpolate({ inputRange: [0, 1], outputRange: [0, down] })) }, { scale: at.interpolate({ inputRange: [0, 1], outputRange: [1, place ? place.size / SIZE : 1] }) }] }}>
         <DayFlower lit={open} size={SIZE} />
       </Animated.View>
     </View>

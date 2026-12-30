@@ -2,7 +2,7 @@ import { staggeredPoll } from "../../../../packages/naturecare-ui/src/staggeredP
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { AppState } from "react-native";
 import NetInfo from "@react-native-community/netinfo";
-import { applyNotificationPrivacy, native } from "./native";
+import { applyNotificationPrivacy, keepStartTheme, native } from "./native";
 import { reportAppVersion } from "./deviceReport";
 import { isAuthRetryableFetchError, type Session } from "@supabase/supabase-js";
 import { api, client, AccessError, NetworkError } from "./api";
@@ -688,6 +688,8 @@ export function useCaptain() {
   }, []);
   // The native notification service masks amounts unless the captain turned that off (lock-screen privacy).
   useEffect(() => applyNotificationPrivacy(prefs.hideNotificationAmounts), [prefs.hideNotificationAmounts]);
+  const startsDark = snapshot ? prefs.theme === "night" : null;
+  useEffect(() => { if (startsDark !== null) keepStartTheme(startsDark); }, [startsDark]);
   // Management sees which build each captain runs (console → الكباتن → إصدارات التطبيق).
   const owner = snapshot?.owner;
   useEffect(() => { if (!readonly) reportAppVersion(owner); }, [owner, readonly]);

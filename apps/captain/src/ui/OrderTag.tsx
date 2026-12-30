@@ -6,6 +6,7 @@ import { Platform, Text, View } from "react-native";
 import * as Haptics from "expo-haptics";
 import { SwipeActions } from "@naturecare/ui/src/SwipeActions";
 import { L, LeafButton, LeafIcon, OrderRow, RoundButton, useLeaf, type NameParts } from "@naturecare/ui";
+import { countAr, ORDERS } from "../domain/arabic";
 import { money as pounds, openStatuses } from "../domain/model";
 import { actOf, amountOf, linesOf, rowTone, take, type Act, type Known, type Line } from "../domain/stand";
 import type { Order } from "../domain/types";
@@ -19,6 +20,16 @@ export type TagLook = { density: Density; hidden: boolean; call: boolean; items:
 /** An amount at the end of a line stands without its currency. */
 export const figures = (n: number) => pounds(n, "");
 const products = (order: Order) => order.order_items.map((item) => item.products.name + (Number(item.qty) > 1 ? ` ×${item.qty}` : "")).join("، ");
+
+/** More orders than a screen of cards can hold: the statement shows them all. */
+export function DenseHint({ count, onShow, onHide }: { count: number; onShow: () => void; onHide: () => void }) {
+  return (
+    <View style={{ flexDirection: "row-reverse", alignItems: "center", gap: 4, marginBottom: 6 }}>
+      <LeafButton kind="second" size="small" icon="receipt" label={`${countAr(count, ORDERS)}، اعرضها في كشف واحد`} onPress={onShow} testID="dense-hint" style={{ flex: 1 }} />
+      <RoundButton icon="x" label="أخفِ هذا الاقتراح" onPress={onHide} testID="dense-hint-hide" />
+    </View>
+  );
+}
 
 /** The words of a line, with what no longer holds struck through. */
 export function Said({ line }: { line: Line }) {

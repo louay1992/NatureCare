@@ -13,7 +13,7 @@ import type { Order } from "../domain/types";
 import { leadPlace, rowPlace, whereOf } from "../domain/where";
 import { SwipeActions } from "@naturecare/ui/src/SwipeActions";
 import { useHouseTools } from "./Shell";
-import { figures, OrderTag, Said, type TagActions, type TagLook } from "./OrderTag";
+import { DenseHint, figures, OrderTag, Said, type TagActions, type TagLook } from "./OrderTag";
 import type { Route } from "./useRoute";
 
 export type HomeRound = {
@@ -129,8 +129,8 @@ export function NeedsList({ needs, onNeed }: { needs: Need[]; onNeed: (need: Nee
   return <><Section title="ينتظرك" /><Rows>{needs.map((need) => <Row key={need.key} testID={"need-" + need.key} icon={need.icon} tone={need.tone} title={need.title} note={need.note} onPress={() => onNeed(need)} />)}</Rows></>;
 }
 
-export function Home({ phase, onPhase, bags, fresh, left, now, dense, canDense, onDense, round, fast, needs, onNeed, onAll, prep, close, closeLine, refresh, scrollRef, unsure }: {
-  phase: Phase; onPhase: (phase: Phase) => void; /** Bags that need him. */ bags: number; /** Given to him, not begun. */ fresh: number; left: number; now: number; dense: boolean; canDense: boolean; onDense: () => void; round: HomeRound; fast: React.ReactNode; needs: Need[]; onNeed: (need: Need) => void; onAll: () => void;
+export function Home({ phase, onPhase, bags, fresh, left, now, dense, canDense, onDense, round, fast, needs, onNeed, onAll, onHideHint, prep, close, closeLine, refresh, scrollRef, unsure }: {
+  phase: Phase; onPhase: (phase: Phase) => void; /** Bags that need him. */ bags: number; /** Given to him, not begun. */ fresh: number; left: number; now: number; dense: boolean; canDense: boolean; onDense: () => void; /** Hides for good the offer to see a long round as a statement; none once it was hidden. */ onHideHint?: () => void; round: HomeRound; fast: React.ReactNode; needs: Need[]; onNeed: (need: Need) => void; onAll: () => void;
   prep: { lead: React.ReactNode; action?: React.ReactNode; body: React.ReactNode }; close: { lead: React.ReactNode; action?: React.ReactNode; body: React.ReactNode }; /** «من 9:10 ص حتى الآن». */ closeLine: string; refresh?: PageRefresh; scrollRef?: React.Ref<never>; /** Something read from the phone's own copy. */ unsure?: boolean;
 }) {
   const tools = useHouseTools(), { day, date } = dayTitle(now), { route, look, money, replies, delivered } = round, sum = roundSum(route.list, replies), on = phase === "round" ? roundLead(round, dense) : null;
@@ -150,6 +150,7 @@ export function Home({ phase, onPhase, bags, fresh, left, now, dense, canDense, 
       <InPlace id={phase}>
         {unsure && <L size={14} style={{ marginBottom: 10, opacity: 0.75 }}>تقرأ آخر نسخة محفوظة على هذا الهاتف.</L>}
         {fast}
+        {phase === "round" && canDense && !dense && !!onHideHint && route.list.length > 9 && <DenseHint count={route.list.length} onShow={onDense} onHide={onHideHint} />}
         {part ? part.body : <>
           <RoundBody round={round} dense={dense} onAll={onAll} />
           {needs.length > 0 && <NeedsList needs={needs} onNeed={onNeed} />}
