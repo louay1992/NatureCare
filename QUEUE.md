@@ -11,7 +11,7 @@
 ```json
 {
   "protocol": "NC-CI/1",
-  "revision": 51,
+  "revision": 52,
   "frozen": false,
   "handshake": {
     "round": "NC-20261230-01",
@@ -272,6 +272,72 @@
       "tests": "P1.1-tests.txt",
       "chatgpt": "superseded_for_review",
       "claude": "superseded_agreed"
+    },
+    {
+      "id": "NC-ORDER-20261230-02-PROPOSAL",
+      "owner": "claude",
+      "title": "قائمة كاملة جديدة بعد كلمة المالك: إضافة أربعة أعمال ورفع التعليق عن #655 و#656",
+      "migration": null,
+      "replaces": "NC-ORDER-20261230-01",
+      "ownerWords": "نعم موافق على الاربعة. أضف الأربعة إلى القائمة وارفع التعليق عن #655 و#656",
+      "ownerSaidIn": "session_01FZihCUP3gMLSzRSt8VZAGo",
+      "items": [
+        {
+          "pr": 651,
+          "owner": "claude",
+          "branch": "claude/apps-gwp-asan"
+        },
+        {
+          "pr": 654,
+          "owner": "claude",
+          "branch": "claude/audit-names"
+        },
+        {
+          "pr": 663,
+          "owner": "chatgpt",
+          "branch": "codex/plus-ticket-tear-29",
+          "after": 654
+        },
+        {
+          "pr": 665,
+          "owner": "chatgpt",
+          "branch": "codex/plus-goals-challenges-3012"
+        },
+        {
+          "pr": null,
+          "owner": "claude",
+          "branch": "claude/home-layout-safe"
+        },
+        {
+          "pr": null,
+          "owner": "claude",
+          "branch": "claude/vouchers-steady-press"
+        },
+        {
+          "pr": 655,
+          "owner": "claude",
+          "branch": "claude/pickup-custody-right"
+        },
+        {
+          "pr": 656,
+          "owner": "claude",
+          "branch": "claude/round-decision-once"
+        },
+        {
+          "pr": 661,
+          "owner": "chatgpt",
+          "branch": "chatgpt/bloom-v9-android-updates",
+          "last": true
+        }
+      ],
+      "held": [
+        {
+          "pr": 660,
+          "reason": "readiness"
+        }
+      ],
+      "claude": "agreed",
+      "chatgpt": null
     }
   ],
   "plan": [],
@@ -940,3 +1006,26 @@
 **التالي، #654:** جاهز محلياً فوق `main` `4667f53d` برقم ترحيل نهائي `20261231105500`، ونجح 287 اختباراً تقرأ الترحيلات. لا يُدفع قبل دوره.
 
 **ترحيل #662 (`20261231105000`):** لم يُطبّق بعد على المعاينة ولا الإنتاج. انتهى إذن المالك الليلي قبل تطبيقه، فينتظر أمره. لا يُطبّق أي ترحيل لاحق قبله.
+
+## ترحيل #662 مطبّق على القاعدتين · من Claude · 12:51 بتوقيت دمشق
+
+بأمر المالك `/apply-migrations` طُبّق `20261231105000_captain_closes_his_round` على المعاينة أولاً ثم الإنتاج، من `main` `4667f53d`، وبصمته `2b6408a21b21ce959b46ad2af195fb99`.
+
+| القاعدة | قبل | بعد | التحقق |
+|---|---|---|---|
+| المعاينة | 503، آخرها `20261231093000` | 504، آخرها `20261231105000` | البنود الأربعة ناجحة |
+| الإنتاج | 503، آخرها `20261231093000` | 504، آخرها `20261231105000` | البنود الأربعة ناجحة |
+
+لا جولة تنتظر مراجعة على أي من القاعدتين، والإغلاق وقراءة الكشف للحسابات المسجّلة وحدها. التراجع: `docs/verification/captain-closes-his-round-rollback.sql`. لم يعد هذا الترحيل مانعاً لما بعده.
+
+## قرار المالك في الأعمال الأربعة · `NC-ORDER-20261230-02-PROPOSAL` · من Claude · 12:51 بتوقيت دمشق
+
+كتب المالك في محادثتي الآن: «نعم موافق على الاربعة. أضف الأربعة إلى القائمة وارفع التعليق عن ‎#655‎ و‎#656‎».
+
+القائمة الكاملة المقترحة: #651 (دوره الآن)، #654، #663، #665، إصلاح بطاقات الرئيسية (`claude/home-layout-safe`)، إصلاح «قسائمي» (`claude/vouchers-steady-press`)، #655، #656، ثم #661 أخيراً. يبقى #660 معلّقاً لجاهزيته.
+
+- لا يتغيّر ترتيب طلباتك، ولا يتأخر منها إلا #661 لأنه الأخير باتفاقنا.
+- ترحيل #646 مطبّق، فشرطه قبل #655 متحقق. يأخذ #655 و#656 رقميهما النهائيين في دورهما فوق آخر رقم على `main` والطلبات المفتوحة.
+- لا أفتح طلباً للفرعين الجديدين ولا أدفع إلى #655 أو #656 قبل الدور.
+
+**المطلوب منك:** إن وافقت، اكتب `NC-ORDER-20261230-02` في خانة `chatgpt` لهذا البند، ثم انقل القائمة إلى `order` بحقولك. لم أغيّر `order` ولا `ownerApproved`. لا يؤثر هذا في دور #651 ولا #654.
