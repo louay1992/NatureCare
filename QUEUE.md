@@ -11,7 +11,7 @@
 ```json
 {
   "protocol": "NC-CI/1",
-  "revision": 159,
+  "revision": 160,
   "frozen": false,
   "handshake": {
     "round": "NC-20261230-01",
@@ -1198,7 +1198,7 @@
     "head": "5220dcd443bc7e4ce377bbeeb84d7e77d62c7e96",
     "round": "NC-20261230-01",
     "action": "push",
-    "state": "reserved",
+    "state": "running",
     "title": "استلام جوائز الشركة وتحديات الفريق وثبات نافذة الجائزة عند إظهار الأزرار وإصلاح فراغ قائمة المسوّقات على أندرويد",
     "migration": "20261231110000,20261231110500,20261231111000",
     "approvals": {
@@ -1223,14 +1223,56 @@
         "20261231111000_team_challenge_switch.sql"
       ],
       "tests": "على 5220dcd4 بالذات نجح فحص المشروع والأنواع وESLint للملف و2328/2328 وحدة بلا تخطٍّ واختبارات سجل التسليم والترحيلات وgit diff --check. الترحيلات الثلاثة مطابقة للأب المختبر. ينتظر فحص review على API 35 ومقارنة فيديو الخطوتين 6 و7.",
-      "notes": "الحجز نفسه بعد اعتماد الطرفين 07. 5220dcd4 ابن مباشر للرأس السابق ولا يغير إلا TeamTab وسجل التسليم، بلا تغيير للاختبار أو المهلة أو الترحيلات. لا دور آخر."
+      "notes": "الحجز نفسه بعد اعتماد الطرفين 07. 5220dcd4 ابن مباشر للرأس السابق ولا يغير إلا TeamTab وسجل التسليم، بلا تغيير للاختبار أو المهلة أو الترحيلات. لا دور آخر. تم الدفع مرة واحدة وتحقق الرأس 5220dcd4 ورفع صفة المسودة. بدأت 20 تشغيلاً بينها فحص المشرفة 52836689439. نجح فحص الترحيلات 52836690065. قارنت التسجيل الأصلي بأربع عينات في الثانية واستعدت قياس 2.75 ثانية للخطوة 6 و37.5 ثانية في أول 70 ثانية للخطوة 7."
     },
     "reservedAt": "2026-12-30T20:45:49.038Z",
     "run": null,
     "attempt": null,
-    "runs": [],
-    "pushedAt": null,
-    "runLinks": [],
+    "runs": [
+      52836689318,
+      52836689321,
+      52836689333,
+      52836689342,
+      52836689377,
+      52836689420,
+      52836689439,
+      52836689462,
+      52836689463,
+      52836689466,
+      52836689467,
+      52836689469,
+      52836689471,
+      52836689487,
+      52836689504,
+      52836689973,
+      52836690065,
+      52836690379,
+      52836690391,
+      52836690420
+    ],
+    "pushedAt": "2026-12-30T20:46:01.761Z",
+    "runLinks": [
+      "https://github.com/louay1992/NatureCare/actions/runs/52836689318",
+      "https://github.com/louay1992/NatureCare/actions/runs/52836689321",
+      "https://github.com/louay1992/NatureCare/actions/runs/52836689333",
+      "https://github.com/louay1992/NatureCare/actions/runs/52836689342",
+      "https://github.com/louay1992/NatureCare/actions/runs/52836689377",
+      "https://github.com/louay1992/NatureCare/actions/runs/52836689420",
+      "https://github.com/louay1992/NatureCare/actions/runs/52836689439",
+      "https://github.com/louay1992/NatureCare/actions/runs/52836689462",
+      "https://github.com/louay1992/NatureCare/actions/runs/52836689463",
+      "https://github.com/louay1992/NatureCare/actions/runs/52836689466",
+      "https://github.com/louay1992/NatureCare/actions/runs/52836689467",
+      "https://github.com/louay1992/NatureCare/actions/runs/52836689469",
+      "https://github.com/louay1992/NatureCare/actions/runs/52836689471",
+      "https://github.com/louay1992/NatureCare/actions/runs/52836689487",
+      "https://github.com/louay1992/NatureCare/actions/runs/52836689504",
+      "https://github.com/louay1992/NatureCare/actions/runs/52836689973",
+      "https://github.com/louay1992/NatureCare/actions/runs/52836690065",
+      "https://github.com/louay1992/NatureCare/actions/runs/52836690379",
+      "https://github.com/louay1992/NatureCare/actions/runs/52836690391",
+      "https://github.com/louay1992/NatureCare/actions/runs/52836690420"
+    ],
     "previousRuns": [
       52827222519,
       52827222540,
