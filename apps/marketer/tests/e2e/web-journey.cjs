@@ -1007,6 +1007,9 @@ const server = http.createServer((q, r) => {
       if(status==="other") await page.getByText("يرجى الاتصال لتحديد موعد جديد",{exact:true}).waitFor();
       await shot("tracking-"+(attempt||status));
     }
+    // Where a control stands: its middle, which the smaller drawing of a pressed control does not move.
+    const middle=async(control)=>{const box=await control.boundingBox();return [box.x+box.width/2,box.y+box.height/2];};
+    const stayed=(before,after,what)=>assert.ok(before.every((at,i)=>Math.abs(at-after[i])<=1),`${what} stays under her finger (${before.map(Math.round)} → ${after.map(Math.round)})`);
     // An answer that arrives while she presses a row of the index (the campaigns take the products' place) waits for her
     // finger: the row stays under it, one press opens the card she pressed, and the campaign is there right after.
     {
@@ -1016,18 +1019,18 @@ const server = http.createServer((q, r) => {
       trackingFeed=[{...live,status:"cancelled",revision:7}];
       await page.reload();
       await page.getByRole("button",{name:/^فهرس البطاقات/}).click();
-      const row=page.getByRole("button",{name:"متابعة التوصيل المباشرة",exact:true}), place=async()=>{const box=await row.boundingBox();return box&&[box.x,box.y].map(Math.round);};
+      const row=page.getByRole("button",{name:"متابعة التوصيل المباشرة",exact:true}), place=()=>middle(row);
       await row.waitFor();
       for(let before,still=0;still<3;){const now=JSON.stringify(await place());still=now===before?still+1:0;before=now;await page.waitForTimeout(100);}
       assert.equal(await page.getByRole("button",{name:"عناية مختارة",exact:true}).count(),0,"the campaign has not arrived yet");
       const box=await row.boundingBox();
       await page.mouse.move(box.x+box.width/2,box.y+box.height/2);
       await page.mouse.down(); await page.waitForTimeout(150);
-      const pressed=await place(); // Under a press the row draws slightly smaller.
+      const pressed=await place();
       const arrived=page.waitForResponse(feed); answer(); await arrived; await page.waitForTimeout(400);
       const during=await place();
       await page.mouse.up();
-      assert.deepEqual(during,pressed,"the pressed row of the index stays under her finger");
+      stayed(pressed,during,"the pressed row of the index");
       await page.getByRole("heading",{name:"أُلغي الطلب",exact:true}).waitFor();
       await page.getByRole("button",{name:/^فهرس البطاقات/}).click();
       await page.getByRole("button",{name:"عناية مختارة",exact:true}).waitFor();
@@ -1038,19 +1041,29 @@ const server = http.createServer((q, r) => {
     {
       const sync=/\/rpc\/catalogue_sync/, notice=page.getByTestId("price-check-notice");
       let answer; const late=new Promise((resolve)=>{answer=resolve;});
-      await page.route(sync,async(route)=>{await late;await route.fallback();});
-      await page.reload();
-      const opener=page.getByRole("button",{name:/^فهرس البطاقات/}), top=async()=>Math.round((await opener.boundingBox()).y);
-      await opener.waitFor();
-      // On a phone on its side the strip starts under the bottom bar.
-      await opener.evaluate((node)=>node.scrollIntoView({block:"center",behavior:"instant"}));
-      const box=await opener.boundingBox();
-      await page.mouse.move(box.x+box.width/2,box.y+box.height/2);
-      await page.mouse.down(); await page.waitForTimeout(150);
-      const pressed=await top(); await page.waitForTimeout(2500);
-      const during=await top();
+      await page.route(sync,async(route)=>{await late;await route.fallback().catch(()=>{});});
+      const opener=page.getByRole("button",{name:/^فهرس البطاقات/});
+      // Only a press that is down on the opener before the line shows proves anything: on a slow machine, open again.
+      let ready=false;
+      for(let attempt=0;attempt<8&&!ready;attempt++){
+        await page.reload(); await opener.waitFor();
+        // On a phone on its side the strip starts under the bottom bar. Still for ten frames, then the press at once.
+        const [x,y]=await opener.evaluate(async(node)=>{
+          node.scrollIntoView({block:"center",behavior:"instant"});
+          const at=()=>{const box=node.getBoundingClientRect();return [box.x+box.width/2,box.y+box.height/2];};
+          for(let before,still=0;still<10;){const now=at().join();still=now===before?still+1:0;before=now;await new Promise(requestAnimationFrame);}
+          return at();
+        });
+        await page.mouse.move(x,y); await page.mouse.down();
+        ready=await opener.evaluate((node,point)=>!document.querySelector('[data-testid="price-check-notice"]')&&node.contains(document.elementFromPoint(...point)),[x,y]);
+        if(!ready){await page.mouse.move(1,1);await page.mouse.up();}
+      }
+      assert.ok(ready,"she presses the opener before the line shows");
+      await page.waitForTimeout(150);
+      const pressed=await middle(opener); await page.waitForTimeout(2500);
+      const during=await middle(opener);
       await page.mouse.up();
-      assert.equal(during,pressed,"the pressed opener of the index stays under her finger");
+      stayed(pressed,during,"the pressed opener of the index");
       await page.getByRole("button",{name:"متابعة التوصيل المباشرة",exact:true}).waitFor();
       await notice.waitFor();
       answer(); await notice.waitFor({state:"detached"});
