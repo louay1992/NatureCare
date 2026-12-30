@@ -11,9 +11,9 @@ import type { CatalogProduct } from "../../domain/types";
 import { UiContext } from "../primitives";
 import { Pill, Unit, Window, pictureOf } from "./parts";
 
-export function ProductWindow({ p, count, category, currency, withProfit, starred, canStar, offline, onStar, onAdd, onChange, onCart, onClose }: {
+export function ProductWindow({ p, count, category, currency, withProfit, starred, canStar, offline, onStar, onMoves, onAdd, onChange, onCart, onClose }: {
   p: CatalogProduct; count: number; category?: string; currency: string; withProfit: boolean; starred: boolean; canStar: boolean; offline: boolean;
-  onStar: () => void; onAdd: () => void; onChange: (count: number) => void; onCart: () => void; onClose: () => void;
+  onStar: () => void; /** Opens the product's own page in his stock, when there is a way to it. */ onMoves?: () => void; onAdd: () => void; onChange: (count: number) => void; onCart: () => void; onClose: () => void;
 }) {
   const c = useLeaf(), { prefs } = React.useContext(UiContext), { width } = useWindowDimensions(), letters = useLetters();
   const max = privateQtyMax(p), words = offerWords(p), free = saleFree(p), deal = productOffer(p)?.offer, gone = !(Number(p.available) > 0), left = Math.max(0, Number(p.available) - count);
@@ -46,7 +46,8 @@ export function ProductWindow({ p, count, category, currency, withProfit, starre
             <Pill name={p.name} value={count} max={max} onAdd={onAdd} onChange={onChange} disabled={offline} />
           </View>
         )}
-        <Rows><Row icon="star" tone={starred ? "warn" : undefined} label={"تفضيل " + p.name} title={starred ? "في مفضّلتك، المس لإزالته" : "أضفه إلى المفضّلة"} disabled={!canStar} onPress={onStar} /></Rows>
+        <Rows><Row icon="star" tone={starred ? "warn" : undefined} label={"تفضيل " + p.name} title={starred ? "في مفضّلتك، المس لإزالته" : "أضفه إلى المفضّلة"} disabled={!canStar} onPress={onStar} />
+          {!!onMoves && <Row testID="sale-moves" icon="boxes" title="رصيده وحركاته" onPress={onMoves} />}</Rows>
       </View>
     </Window>
   );
