@@ -8,6 +8,7 @@ import { formatMoney } from "../../design/format";
 import { space } from "../../design/tokens";
 import { rpc } from "../api";
 import { rewardDeliveryContext, type RewardDeliveryContext, type RewardRecipient } from "../programme";
+import { SteadyWhilePressed, usePressHeld } from "../SteadyWhilePressed";
 import { Sheet } from "../storefront/controls";
 import { SyrianMobileField } from "../SyrianMobileField";
 import { validateSyrianMobile } from "../syrianMobile";
@@ -23,6 +24,8 @@ export function RewardVouchers({ onWheelSale, channel, selected, onSelect, disab
  const [attempt, setAttempt] = useState(0);
  const [claim, setClaim] = useState<RewardVoucher>();
  const money = (n: number) => hidden ? "••••" : formatMoney(n);
+ // Her goal vouchers come under these: an answer, or its failure, never moves them under her finger.
+ const pressHeld = usePressHeld();
  useEffect(() => {
   let live = true;
   rpc<RewardVoucher[]>("marketer_reward_vouchers").then((data) => { if (live) { setRows(data); setError(""); } }).catch(() => { if (live) setError("تعذّر تحميل قسائم الجوائز. تحققي من الاتصال وأعيدي المحاولة."); });
@@ -33,6 +36,7 @@ export function RewardVouchers({ onWheelSale, channel, selected, onSelect, disab
  // Do not show an empty coupon message when the stock panel offers an action.
  const shown = stock.length && !ordinary?.length ? undefined : ordinary;
  return <View style={{ gap: space.sm }} testID="reward-vouchers">
+  <SteadyWhilePressed held={pressHeld}>
   <Txt kind="heading">قسائمي</Txt>
   {channel && <Txt kind="caption" tone="soft">قسيمة واحدة لكل طلب. السعر والربح والتوصيل والشروط يتحقق منها النظام عند المراجعة والتأكيد.</Txt>}
   {!!selected && onSelect && !stock.some(v => selected === v.id + ":sale" || selected === v.id + ":gift") && <Button title={isSupervisorVoucher(selected) ? "إزالة قسيمة المشرفة" : "إزالة قسيمة الجائزة"} variant="ghost" small disabled={disabled} onPress={() => onSelect(null)} />}
@@ -57,6 +61,7 @@ export function RewardVouchers({ onWheelSale, channel, selected, onSelect, disab
     {!!v.claim_id && <Txt kind="small" tone="brand">طلب الاستلام مسجل في «استبدالاتي».</Txt>}
    </Card>;
   })}
+  </SteadyWhilePressed>
   {claim && <ProductClaim voucher={claim} onClose={() => setClaim(undefined)} onDone={() => { setClaim(undefined); setAttempt((n) => n + 1); onClaimed?.(); }} />}
  </View>;
 }

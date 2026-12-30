@@ -1690,10 +1690,39 @@ const server = http.createServer((q, r) => {
   const arrival = page.getByTestId("company-goal-arrival");
   if (await arrival.isVisible()) await arrival.getByRole("button", { name: "متابعة", exact: true }).click();
   await page.getByTestId("company-goals-gallery-details-cue").click();
+  // The prize vouchers above her goal vouchers answer (here: refuse) while she presses «القسائم السابقة»: their message
+  // waits for her finger, so the button stays under it and one press opens the list.
+  const prizeVouchers = /\/rpc\/marketer_(reward|supervisor)_vouchers/;
+  let answerPrizeVouchers;
+  const prizeAnswer = new Promise((resolve) => { answerPrizeVouchers = resolve; });
+  const prizeAsks = [];
+  await page.route(prizeVouchers, async (route) => { prizeAsks.push(route.request().url()); await prizeAnswer; await route.fulfill({ status: 500, json: { message: "unavailable" } }); });
   await page.getByRole("button", { name: "فتح قسائمي", exact: true }).click();
   await page.getByText("قسيمتان جاهزتان للاستخدام", { exact: true }).waitFor();
   // Used and expired vouchers are folded under «القسائم السابقة» while some are usable.
-  await page.getByRole("button", { name: "القسائم السابقة، 2", exact: true }).click();
+  const pastVouchers = page.getByRole("button", { name: "القسائم السابقة، 2", exact: true });
+  await page.getByText("جارٍ تحميل القسائم…", { exact: true }).waitFor();
+  for (let wait = 0; prizeAsks.length < 2 && wait < 100; wait++) await page.waitForTimeout(100);
+  assert.equal(prizeAsks.length, 2, "both lists above are still being read");
+  // Still for ten frames, then the press at its middle, which the smaller drawing of a pressed control does not move.
+  const pastMiddle = () => pastVouchers.evaluate((node) => { const box = node.getBoundingClientRect(); return [box.x + box.width / 2, box.y + box.height / 2]; });
+  await pastVouchers.evaluate(async (node) => {
+    node.scrollIntoView({ block: "center", behavior: "instant" });
+    for (let before, still = 0; still < 10;) { const now = node.getBoundingClientRect().y; still = now === before ? still + 1 : 0; before = now; await new Promise(requestAnimationFrame); }
+  });
+  await page.mouse.move(...await pastMiddle());
+  await page.mouse.down();
+  await page.waitForTimeout(150);
+  const pastPressed = await pastMiddle();
+  const prizesAnswered = Promise.all(["reward", "supervisor"].map((kind) => page.waitForResponse((r) => r.url().includes(`/rpc/marketer_${kind}_vouchers`))));
+  answerPrizeVouchers();
+  await prizesAnswered;
+  await page.waitForTimeout(400);
+  const pastDuring = await pastMiddle();
+  await page.mouse.up();
+  assert.ok(pastPressed.every((at, i) => Math.abs(at - pastDuring[i]) <= 1), `«القسائم السابقة» stays under her finger (${pastPressed.map(Math.round)} → ${pastDuring.map(Math.round)})`);
+  for (const message of ["تعذّر تحميل قسائم مشرفتكِ. تحققي من الاتصال وأعيدي المحاولة.", "تعذّر تحميل قسائم الجوائز. تحققي من الاتصال وأعيدي المحاولة."]) await page.getByText(message, { exact: true }).waitFor();
+  await page.unroute(prizeVouchers);
   // The previous vouchers are mounted by Collapsible after the click. Wait for the
   // actual badges before checking visibility and exact counts, including duplicates.
   for (const label of ["مستخدمة", "منتهية"]) await page.getByLabel(label, { exact: true }).first().waitFor();
