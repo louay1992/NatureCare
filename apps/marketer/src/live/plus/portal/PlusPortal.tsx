@@ -308,6 +308,18 @@ export const PlusPortal = React.forwardRef<PortalHandle, PlusPortalProps>(functi
   const tossPlan = useRef<TossPlan | null>(null);
   const [tossing, setTossing] = React.useState(false);
   const [held, setHeld] = React.useState(false);
+  /** It is on its way to its place on another screen, by itself: it flies over that screen's rows, and a press there is
+   * theirs, never the flower's. */
+  const seatedOn = props.seated ? props.dock?.page : undefined;
+  const [seenOn, setSeenOn] = React.useState(seatedOn);
+  const [flying, setFlying] = React.useState(false);
+  // Every move starts a new flight, a quick return to the screen it has just left too.
+  if (seenOn !== seatedOn) { setSeenOn(seatedOn); setFlying(true); }
+  const travelling = flying && !reduced && !!seatedOn && seatedOn !== "home";
+  useEffect(() => {
+    const timer = setTimeout(() => setFlying(false), 280);
+    return () => clearTimeout(timer);
+  }, [seatedOn]);
   const onMoving = props.onMoving;
   useEffect(() => {
     if (!onMoving) return;
@@ -1176,7 +1188,7 @@ export const PlusPortal = React.forwardRef<PortalHandle, PlusPortalProps>(functi
         style={[styles.word, wordStyle]}>
         <PlusWord cap={WORD_CAP} bend={1} radius={WORD_ARC} halo={c.surface} relief={relief.word} />
       </Animated.View>
-      <Animated.View testID="portal-logo" collapsable={false} pointerEvents={hidden ? "none" : "auto"}
+      <Animated.View testID="portal-logo" collapsable={false} pointerEvents={hidden || travelling ? "none" : "auto"}
         importantForAccessibility={hidden ? "no-hide-descendants" : "auto"} accessibilityElementsHidden={hidden}
         accessible accessibilityRole="button" accessibilityLabel="NatureCare Plus — المكافآت والنمو"
         accessibilityHint="يفتح مساحة المكافآت. اضغطي مطوّلاً ثم اسحبي لتغيير مكانها."
@@ -1188,7 +1200,7 @@ export const PlusPortal = React.forwardRef<PortalHandle, PlusPortalProps>(functi
           if (name === "moveRight") props.onMoveBy("right");
           if (name === "reset") props.onMoveBy("reset");
         }}
-        onStartShouldSetResponder={() => !hidden}
+        onStartShouldSetResponder={() => !hidden && !travelling}
         onResponderGrant={onGrant} onResponderMove={onMove} onResponderRelease={onRelease}
         onResponderTerminationRequest={() => phase.current === "pressed" || phase.current === "rest"}
         onResponderTerminate={onTerminate}

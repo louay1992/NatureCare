@@ -37,7 +37,7 @@ test("the portal's full-area root stays layout-only, so Android flattens it and 
 
 test("a hidden mark is hidden from TalkBack on the mark itself, and takes no touch", () => {
   const logo = openingTag(/testID="portal-logo"/);
-  assert.match(logo, /pointerEvents=\{hidden \? "none" : "auto"\}/);
+  assert.match(logo, /pointerEvents=\{hidden \|\| travelling \? "none" : "auto"\}/);
   assert.match(logo, /importantForAccessibility=\{hidden \? "no-hide-descendants" : "auto"\}/);
   assert.match(logo, /accessibilityElementsHidden=\{hidden\}/);
 });
