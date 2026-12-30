@@ -383,6 +383,10 @@ laterConsoleFiles.push('20261231105000_captain_closes_his_round.sql');
 laterConsoleFiles.push('20261231105500_audit_log_scope.sql');
 // Present a sales draw ticket once and keep the same ticket for deferred deposit.
 laterConsoleFiles.push('20261231105700_plus_ticket_tear.sql');
+// Goal receipts precede the challenge review. Switching uses the reviewed join and leave functions.
+laterConsoleFiles.push('20261231110000_company_goal_receipts.sql');
+laterConsoleFiles.push('20261231110500_team_challenge_schedule_review.sql');
+laterConsoleFiles.push('20261231111000_team_challenge_switch.sql');
 // The captain's custody in pickups with the finance right (29 December 2026).
 laterConsoleFiles.push('20261231111500_pickup_custody_right.sql');
 

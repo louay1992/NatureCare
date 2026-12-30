@@ -14,8 +14,11 @@
 //   duration, her balance purchases count from the later of the start and her joining, it closes at the target or the
 //   end, and the prize is paid at the next run with no waiting time. A challenge announced on the first terms keeps its
 //   own words: nothing published is changed silently.
+import { readEligibility, type Eligibility } from "./teamEligibility.ts";
 import { formatMoney, formatQty } from "../../design/format.ts";
 import { ordersCount } from "./model.ts";
+import { appointment, damascusMoment, defaultSchedule, scheduleFrom, scheduleProblem, type Schedule } from "./challengeSchedule.ts";
+export { damascusDayOf, damascusHourOf, damascusInstant, damascusMoment } from "./challengeSchedule.ts";
 
 export type ChallengeMetric = "orders" | "sales_value" | "product_orders" | "product_units";
 export type ChallengeState = "draft" | "open" | "reached" | "settled" | "failed" | "cancelled";
@@ -40,11 +43,13 @@ export type ChallengePolicies = { close_policy: "at_target" | "at_end" | null; v
 export type ChallengesPage = {
   enabled: boolean; fundingEnabled: boolean; now: string; role: "sponsor" | "member" | "none";
   /** A marketer's team now; a challenge of another team is one she joined before a transfer. Empty from an older server. */
-  myTeamId: string;
+  myTeamId: string; switchEnabled?: boolean;
   teams: { id: string; name: string; marketers: number }[]; policies: ChallengePolicies; challenges: Challenge[];
 };
 export type StockCheck = { state: "not_needed" | "ok" | "short" | "unknown"; required: number; free: number; warehouses: number };
 export type ChallengeCheck = {
+  eligibility?: Eligibility;
+  revision?: string;
   challenge: Challenge; balance: { available: number; prize: number; after: number; enough: boolean }; stock: StockCheck;
   sharing: { marketers: number; if_equal: number | null; if_one: number }; blockers: { code: string; message: string }[]; canPublish: boolean;
   /** Every rule of the challenge in words, as the server announces it (none from an older server). */
@@ -99,6 +104,7 @@ export function readChallengesPage(value: unknown): ChallengesPage {
   return {
     enabled: d.enabled === true, fundingEnabled: d.funding_enabled === true, now: text(d.now), role: pick(d.role, ["sponsor", "member", "none"] as const, "none"),
     myTeamId: text(d.my_team_id),
+    ...(d.switch_enabled === true ? { switchEnabled:true } : {}),
     teams: list(d.teams).filter((t) => text(t.id)).map((t) => ({ id: text(t.id), name: text(t.name), marketers: Math.max(0, num(t.marketers)) })),
     policies: { close_policy: pickOrNull(p.close_policy, CLOSE), value_basis: pickOrNull(p.value_basis, BASIS), settle_hours: maybe(p.settle_hours),
       max_days: Math.max(1, num(p.max_days, 31)), max_prize: maybe(p.max_prize) },
@@ -112,6 +118,9 @@ export function readChallengeCheck(value: unknown): ChallengeCheck {
   if (d.terms && typeof d.terms === "object") challenge.terms = readTerms(d.terms, challenge.state === "draft");
   return {
     challenge,
+    ...(Object.prototype.hasOwnProperty.call(d, "eligibility") ? { eligibility: readEligibility(d.eligibility) } : {}),
+    // Keep the review token opaque. Only an absent key identifies an older server.
+    ...(Object.prototype.hasOwnProperty.call(d, "revision") ? { revision: typeof d.revision === "string" ? d.revision : "" } : {}),
     balance: { available: num(b.available), prize: num(b.prize), after: num(b.after), enough: b.enough === true },
     stock: { state: pick(s.state, ["not_needed", "ok", "short", "unknown"] as const, "unknown"), required: num(s.required), free: num(s.free), warehouses: num(s.warehouses) },
     sharing: { marketers: Math.max(0, num(sh.marketers)), if_equal: maybe(sh.if_equal), if_one: num(sh.if_one) },
@@ -154,30 +163,6 @@ export const METRIC_CHOICES: { key: ChallengeMetric; title: string; detail: stri
 export const needsProduct = (metric: ChallengeMetric) => metric === "product_orders" || metric === "product_units";
 
 // ───────────── time ─────────────
-const DAMASCUS = 3 * 3600000;
-const WEEK = ["الأحد", "الإثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة", "السبت"];
-const MONTHS = ["كانون الثاني", "شباط", "آذار", "نيسان", "أيار", "حزيران", "تموز", "آب", "أيلول", "تشرين الأول", "تشرين الثاني", "كانون الأول"];
-const two = (n: number) => String(n).padStart(2, "0");
-/** «الخميس 10 كانون الأول · 18:00» in Damascus time (UTC+3 all year). */
-export function damascusMoment(iso: string) {
-  const t = Date.parse(iso);
-  if (!Number.isFinite(t)) return "";
-  const d = new Date(t + DAMASCUS);
-  return `${WEEK[d.getUTCDay()]} ${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]} · ${two(d.getUTCHours())}:${two(d.getUTCMinutes())}`;
-}
-/** An instant from a Damascus calendar day and hour, for the supervisor's form. */
-export function damascusInstant(day: string, hour: number) {
-  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(day);
-  return m ? new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]), hour) - DAMASCUS).toISOString() : "";
-}
-export function damascusDayOf(iso: string) {
-  const t = Date.parse(iso);
-  return Number.isFinite(t) ? new Date(t + DAMASCUS).toISOString().slice(0, 10) : "";
-}
-export function damascusHourOf(iso: string) {
-  const t = Date.parse(iso);
-  return Number.isFinite(t) ? new Date(t + DAMASCUS).getUTCHours() : 0;
-}
 /** What is left until `until`, coarse on purpose: days and hours, then hours and minutes, then minutes. It changes at
  * most once a minute, so nothing ticks every second on screen or in a screen reader. */
 export function timeLeft(until: string, now: number) {
@@ -239,12 +224,27 @@ export const sponsorLine = (c: Pick<Challenge, "sponsor" | "mine">, viewer: Chal
 /** Under a challenge the supervisor took over with the team. */
 export const INHERITED_NOTE = "أُعلن قبل تسلّمكِ الفريق، ويستمر بشروطه وجائزته المحجوزة من رصيد من أعلنته حتى إغلاقه. تتابعينه هنا للاطلاع: لا يُعدَّل ولا يُلغى من حسابكِ.";
 /** Under a challenge of the team she was moved from. */
-export const MOVED_NOTE = "نُقلتِ إلى فريق آخر بعد انضمامكِ، وتبقين مشاركة في هذا التحدّي بشروطه حتى إغلاقه.";
-/** Why she cannot join a challenge she sees, or null when she can (or is in it). One live challenge at a time. */
+export const MOVED_NOTE = "نُقلتِ إلى فريق آخر. تبقى مشاركتكِ في هذا التحدّي بشروطها بعد النقل.";
+/** State, not the client clock, releases a team or a member. Reaching the goal still requires settlement. */
+export function liveChallenge(c: Challenge) {
+  return c.state === "open" || c.state === "reached";
+}
+
+export const ANOTHER_CHALLENGE = "أنتِ مشاركة في تحدٍّ آخر قائم. بعد إغلاقه يمكنكِ الانضمام إذا بقي التسجيل مفتوحاً.";
+export function joinedElsewhere(page: Pick<ChallengesPage, "challenges">, c: Challenge) {
+  return !c.joined && !c.mine && c.state === "open" && c.phase === "joining" &&
+    page.challenges.some(x => x.id !== c.id && x.joined && liveChallenge(x));
+}
+/** Only offer an atomic switch. In particular a closed source never offers to withdraw. */
+export function switchFrom(page: Pick<ChallengesPage, "challenges" | "myTeamId" | "switchEnabled">, c: Challenge) {
+  if (!page.switchEnabled || !page.myTeamId || page.myTeamId !== c.team_id || !joinedElsewhere(page, c)) return;
+  return page.challenges.find(x => x.id !== c.id && x.joined && x.can_leave && x.state === "open" && x.phase === "joining");
+}
+/** Why she cannot join a challenge she sees, or null when she can (or is in it). */
 export function joinBlockedLine(page: Pick<ChallengesPage, "challenges">, c: Challenge): string | null {
-  if (c.joined || c.mine || (c.state === "open" && c.phase === "joining" && c.can_join)) return null;
-  if (c.state === "open" && c.phase === "joining" && page.challenges.some((x) => x.id !== c.id && x.joined && (x.state === "open" || x.state === "reached")))
-    return "أنتِ مشاركة في تحدٍّ آخر قائم. تنضمين إلى هذا بعد إغلاق ذاك.";
+  if (c.joined || c.mine) return null;
+  if (joinedElsewhere(page, c)) return ANOTHER_CHALLENGE;
+  if (c.state === "open" && c.phase === "joining" && c.can_join) return null;
   return "أُغلق الانضمام لهذا التحدّي";
 }
 /** Said only for a challenge the server has announced: announcing and holding the prize are one step there. */
@@ -309,7 +309,7 @@ const valueLine = (c: Challenge) => (c.terms.value_basis === "customer_invoice" 
 export function termsLines(c: Challenge) {
   if (c.terms.version === 2) {
     const second = [
-      "الانضمام اختياري ومجاني بلا أي اقتطاع من رصيدكِ، ومفتوح حتى انقضاء نصف مدة التحدّي.",
+      "الانضمام اختياري ومجاني بلا أي اقتطاع من رصيدكِ، ويُغلق في الموعد المحدّد أعلاه أو عند بلوغ الهدف، أيهما أسبق.",
       "يُحتسب لكِ كل طلب جديد لزبوناتكِ أو من مشترياتكِ من رصيدكِ يُنشأ ويُسلَّم ضمن المدة، من لحظة انضمامكِ أو من بداية التحدّي، أيهما أحدث. بيع المشرفة نفسها لا يُحتسب.",
       "المرتجع قبل الصرف يُنقص القطع والقيمة، ويبقى الطلب في عدد الطلبات ما دام فيه جزء مؤهل.",
       "تُوزَّع الجائزة كاملة بحسب مساهمة كل مسوّقة من مجموع مساهمات المنضمات. من لا مساهمة لها لا حصة لها.",
@@ -317,7 +317,7 @@ export function termsLines(c: Challenge) {
       "عند بلوغ الهدف يُعاد التحقق من الطلبات، وتُصرف الحصص في دورة المعالجة التالية دون مهلة تثبيت.",
       "إن لم يبلغ الفريق الهدف في المدة لا تُصرف جائزة، وتعود كاملة إلى المشرفة.",
       "المرتجع بعد صرف الحصص لا يُسترد من حصتكِ في الجائزة، ويُعكس ربحكِ من القطع المرتجعة كأي مرتجع.",
-      "إن نُقلتِ إلى فريق آخر تبقين مشاركة في هذا التحدّي بشروطه حتى إغلاقه.",
+      "انتقالكِ إلى فريق آخر لا يلغي مشاركتكِ في هذا التحدّي.",
     ];
     if (c.metric === "sales_value") second.splice(2, 0, valueLine(c));
     return second;
@@ -347,9 +347,8 @@ export function stockLine(stock: StockCheck) {
   if (stock.state === "short") return { ok: false, text: `المتاح الآن ${unitsCount(stock.free)} والهدف يحتاج ${unitsCount(stock.required)} على الأقل. خفّضي الهدف أو اختاري منتجاً آخر أو اطلبي تزويد المخزون.` };
   return { ok: false, text: "تعذّر التحقق من توفر المنتج لفريقكِ الآن، ولا يُعلن تحدّي منتج دون هذا التحقق." };
 }
-export type ChallengeDraft = {
+export type ChallengeDraft = Schedule & {
   title: string; metric: ChallengeMetric; target: string; product_id: string; min_qty: string; prize: string; team_id: string;
-  joinDay: string; joinHour: number; startDay: string; startHour: number; endDay: string; endHour: number;
 };
 const digits = (value: string) => { const d = value.replace(/[٠-٩]/g, (x) => String(x.charCodeAt(0) - 0x660)).replace(/[۰-۹]/g, (x) => String(x.charCodeAt(0) - 0x6f0)).replace(/[^\d]/g, ""); return d ? Number(d) : NaN; };
 /** The first thing that stops the draft from being saved; null when it can go to the server, which checks it all again. */
@@ -357,32 +356,28 @@ export function challengeDraftProblem(d: ChallengeDraft, now: number, policies: 
   const title = d.title.trim();
   if (!title) return "اكتبي اسماً قصيراً للتحدّي";
   if (title.length > 80) return "اسم التحدّي حتى 80 حرفاً";
-  if (!(digits(d.target) > 0)) return "اكتبي هدف التحدّي برقم أكبر من صفر";
+  const target = digits(d.target);
+  if (!(target > 0)) return "اكتبي هدف التحدّي برقم أكبر من صفر";
+  if (target > 1_000_000_000) return "هدف التحدّي لا يتجاوز 1,000,000,000";
   if (needsProduct(d.metric) && !d.product_id) return "اختاري منتج التحدّي";
   if (d.metric === "product_orders" && !(digits(d.min_qty || "1") >= 1 && digits(d.min_qty || "1") <= 100)) return "أقل كمية في الطلب بين 1 و100";
   const prize = digits(d.prize);
   if (!(prize > 0)) return "اكتبي الجائزة بالليرة رقماً أكبر من صفر";
-  if (policies.max_prize != null && prize > policies.max_prize) return `أعلى جائزة مسموحة ${formatMoney(policies.max_prize)}`;
-  const join = Date.parse(damascusInstant(d.joinDay, d.joinHour)), start = Date.parse(damascusInstant(d.startDay, d.startHour)), end = Date.parse(damascusInstant(d.endDay, d.endHour));
-  if (![join, start, end].every(Number.isFinite)) return "اختاري المواعيد الثلاثة";
-  if (join <= now) return "موعد إغلاق الانضمام يجب أن يكون في المستقبل";
-  if (end <= start) return "نهاية التحدّي بعد بدايته";
-  // Joining may stay open after counting starts, until half the duration at most (the server checks the same).
-  if (join > start + (end - start) / 2) return "يُغلق الانضمام عند منتصف مدة التحدّي أو قبله";
-  if (end - start > policies.max_days * 86400000) return `مدة التحدّي ${policies.max_days} يوماً على الأكثر`;
-  return null;
+  const prizeLimit = Math.min(1_000_000_000, policies.max_prize ?? 1_000_000_000);
+  if (prize > prizeLimit) return `أعلى جائزة مسموحة ${formatMoney(prizeLimit)}`;
+  return scheduleProblem(d, now, policies.max_days);
 }
 /** The draft as the server takes it. */
 export function challengePayload(d: ChallengeDraft) {
   return {
     title: d.title.trim(), metric: d.metric, target: digits(d.target), prize: digits(d.prize), team_id: d.team_id || null,
     product_id: needsProduct(d.metric) ? d.product_id : null, min_qty: d.metric === "product_orders" ? digits(d.min_qty || "1") : 1,
-    join_closes_at: damascusInstant(d.joinDay, d.joinHour), starts_at: damascusInstant(d.startDay, d.startHour), ends_at: damascusInstant(d.endDay, d.endHour),
+    join_closes_at: appointment(d, "join"), starts_at: appointment(d, "start"), ends_at: appointment(d, "end"),
   };
 }
 /** The lists a page is split into. */
 export function challengeGroups(page: ChallengesPage) {
-  const live = page.challenges.filter((c) => c.state === "open" || c.state === "reached");
+  const live = page.challenges.filter(liveChallenge);
   return { live, drafts: page.challenges.filter((c) => c.state === "draft"), past: page.challenges.filter((c) => c.state === "settled" || c.state === "failed" || c.state === "cancelled") };
 }
 
@@ -498,17 +493,13 @@ export function rowShare(c: Challenge, row: ChallengeRow): { contribution: strin
   if (c.state === "failed" || c.state === "cancelled" || !(row.contribution > 0) || row.estimated_share == null) return { contribution, share: null, note: null };
   return { contribution, share: `نحو ${formatMoney(row.estimated_share)}`, note: "حصة تقديرية" };
 }
-const shiftDay = (day: string, by: number) => { const d = new Date(day + "T00:00:00Z"); d.setUTCDate(d.getUTCDate() + by); return d.toISOString().slice(0, 10); };
-/** A first draft: counting starts tomorrow at 18:00 Damascus time and runs a week; joining stays open three days, before
- * half the week. */
-export function newChallengeDraft(now: number, team_id: string): ChallengeDraft {
-  const day = shiftDay(damascusDayOf(new Date(now).toISOString()), 1);
+/** Counting starts tomorrow evening and runs a week, or less if the administrator set a shorter limit. */
+export function newChallengeDraft(now: number, team_id: string, maxDays = 31): ChallengeDraft {
   return { title: "", metric: "orders", target: "", product_id: "", min_qty: "1", prize: "", team_id,
-    joinDay: shiftDay(day, 3), joinHour: 18, startDay: day, startHour: 18, endDay: shiftDay(day, 7), endHour: 18 };
+    ...defaultSchedule(now, maxDays) };
 }
-/** A saved draft as the form holds it. */
+/** A saved draft opens unchanged. The editor flags expired appointments before offering a correction. */
 export function draftOf(c: Challenge): ChallengeDraft {
   return { title: c.title, metric: c.metric, target: String(c.target || ""), product_id: c.product?.id ?? "", min_qty: String(c.min_qty), prize: String(c.prize || ""), team_id: c.team_id,
-    joinDay: damascusDayOf(c.join_closes_at), joinHour: damascusHourOf(c.join_closes_at), startDay: damascusDayOf(c.starts_at), startHour: damascusHourOf(c.starts_at),
-    endDay: damascusDayOf(c.ends_at), endHour: damascusHourOf(c.ends_at) };
+    ...scheduleFrom(Date.parse(c.starts_at), Date.parse(c.join_closes_at), Date.parse(c.ends_at)) };
 }

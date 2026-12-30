@@ -287,6 +287,11 @@ jobs:
               # Team challenges (invitation and countdown, joining, shared track and estimated share, results and receipt, the supervisor from draft to announcement)
               REVIEW_CHALLENGES=1 VIEWPORT_WIDTH=390 VIEWPORT_HEIGHT=844 node tests/e2e/web-journey.cjs dist out/shots/review-challenges
               REVIEW_CHALLENGES=1 DESIGN_THEME=night DESIGN_TEXT_SIZE=larger REDUCED_MOTION=1 VIEWPORT_WIDTH=360 VIEWPORT_HEIGHT=640 node tests/e2e/web-journey.cjs dist out/shots/review-challenges-night
+          - group: goal-prizes
+            title: 'Goal prize loading, rejected receipts, redemption and gift availability on short screens'
+            runs: |
+              REVIEW_GOAL_PRIZES=1 VIEWPORT_WIDTH=390 VIEWPORT_HEIGHT=844 node tests/e2e/web-journey.cjs dist out/shots/goal-prizes
+              REVIEW_GOAL_PRIZES=1 DESIGN_THEME=night REDUCED_MOTION=1 VIEWPORT_WIDTH=360 VIEWPORT_HEIGHT=640 node tests/e2e/web-journey.cjs dist out/shots/goal-prizes-night
           - group: jasmine
             title: 'The Jasmine look: home, orders, account, the original look and back'
             runs: |
