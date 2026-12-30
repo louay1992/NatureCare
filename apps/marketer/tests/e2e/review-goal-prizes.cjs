@@ -35,6 +35,12 @@ async function inspect(paper, selectors, { focus, scroll = false } = {}) {
     for (const sel of selectors) visible(sel);
     if (focus && !get(focus).matches(":focus")) issues.push(focus + " did not receive focus");
     if (scroll) {
+      // Scrolling to a control may move the paper viewport, never the clipped artwork.
+      const clip = get("#stageClip"), viewport = get("#goalScroll");
+      const savedTop = viewport.scrollTop;
+      get(selectors[0]).scrollIntoView({ block: "start", behavior: "instant" });
+      if (clip.scrollTop || clip.scrollLeft) issues.push("artwork shifted by " + clip.scrollLeft + "," + clip.scrollTop);
+      viewport.scrollTop = savedTop;
       for (let box = stage.parentElement; box; box = box.parentElement) {
         if (!/auto|scroll/.test(getComputedStyle(box).overflowY)) continue;
         if (box.scrollWidth > box.clientWidth + 1) issues.push("horizontal overflow " + (box.scrollWidth - box.clientWidth));

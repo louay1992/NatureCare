@@ -174,7 +174,7 @@ const markup = `<style>*{box-sizing:border-box}button,select,summary{font:inheri
 #phone.reduced *,#phone.reduced *::after,#phone.reduced *::before{animation:none!important;transition:none!important}
 @media(min-width:520px){#phone{border-radius:28px;height:min(calc(100dvh - 26px),920px)}}
 #goalScroll{position:absolute;inset:0;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain}
-#stageClip{position:relative;overflow:hidden;height:100%;min-height:calc(58px + 720px * var(--sx))}
+#stageClip{position:relative;overflow:clip;height:100%;min-height:calc(58px + 720px * var(--sx))}
 #party{position:absolute;inset:0;pointer-events:none;z-index:10;width:100%;height:100%}
 #after{top:496px;left:22px;right:22px;gap:7px;z-index:14}
 #choices,#complete{width:100%;display:flex;flex-direction:column;align-items:center;gap:6px}
