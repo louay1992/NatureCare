@@ -5,7 +5,7 @@ import { productIndex } from "./options.ts";
 export type NoticeKind = "team" | "order" | "pickup" | "points" | "offer" | "update" | "system" | "product";
 export type Notice = {
   id: string; kind: NoticeKind; title: string; body: string; order_id?: string | null;
-  plus_activity?: "draw"|"wheel"|"month"|null; plus_campaign?:string|null;
+  plus_activity?: "draw"|"wheel"|"month"|null; plus_campaign?:string|null; plus_ticket?:string|null;
   team_announcement?: string | null;
   team_route?: "requests" | "account" | "decision" | "order" | "chat" | null;
   team_order_id?: string | null; chat_thread?: string | null; chat_member?: string | null; team_id?: string | null; applicant_id?: string | null;
@@ -17,7 +17,7 @@ export type Notice = {
   target?: "ads_campaign" | "ads_pages" | "ads" | "showcase" | "customer_chat" | null; customer_room?: string | null; ads_campaign_id?: string | null; ads_quote_id?: string | null; ads_quote_version?: number | null;
 };
 export type Followup = { id: string; order_id: string; opened_at: string };
-export type Activity = { notices: Notice[]; unread: number; followups: Followup[] };
+export type Activity = { plus_ticket_pending?: boolean; notices: Notice[]; unread: number; followups: Followup[] };
 export type RepeatOrder = { province: string | null; area: string | null; customer: Customer; items: Item[] };
 
 export function repeatDraft(order: RepeatOrder, catalog: Catalog, saved: Record<string, number>) {

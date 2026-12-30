@@ -379,6 +379,10 @@ laterConsoleFiles.push('20261231090500_rounds_oldest_first.sql');
 laterConsoleFiles.push('20261231091000_console_push.sql');
 // A captain closes his own round: it writes the captains' statement again and patches the notices of the two files above.
 laterConsoleFiles.push('20261231105000_captain_closes_his_round.sql');
+// Whose lines of the activity log an account reads (29 December 2026).
+laterConsoleFiles.push('20261231105500_audit_log_scope.sql');
+// Present a sales draw ticket once and keep the same ticket for deferred deposit.
+laterConsoleFiles.push('20261231105700_plus_ticket_tear.sql');
 // The ring of a fast order patches Express (20261216190000) and asks for a captain's phones as the console's notices do.
 laterConsoleFiles.push('20261231113000_express_ring.sql');
 

@@ -105,7 +105,7 @@ export const PortalHost = React.forwardRef<PortalHostHandle, {
   /** Opens Plus from the mark's rectangle (the area's coordinates), at a destination when an event asked for one; `word`
    * is where «PLUS» is drawn at that moment (a tap mid-scene), so the flight starts from it. */
   open: (origin: Rect, target: PlusTarget | null, notice: string | null, word?: PortalWord) => void;
-}>(function PortalHost({ anchors, dock, area, reserved = NO_ZONES, surface, overlay, masked, memory, ready, update, notices, programme, open }, ref) {
+}>(function PortalHost({ anchors, dock, area, reserved = NO_ZONES, surface, overlay, masked: covered, memory, ready, update, notices, programme, open }, ref) {
   const reduced = useReducedMotionSetting();
   const impact = useImpact();
   const sound = useSound();
@@ -114,6 +114,9 @@ export const PortalHost = React.forwardRef<PortalHostHandle, {
   const [interacting, setInteracting] = useState(false);
   const quietTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const anchor = useSyncExternalStore(anchors.subscribe, anchors.current, anchors.current);
+  // Its row has scrolled away: the flower and the team mark leave with it (a flower she moved herself stays).
+  const gone = !!anchor?.away, moved = !!(anchor && memory.jasmineSpots?.[anchor.page]);
+  const masked = covered || (gone && !moved);
   // A header dock sits directly over actions such as the team picker and the eye.
   // Keep the flower interactive there. Save its one-time messages for the home rail.
   const messageRoom = !anchor || anchor.page === "home";
@@ -232,7 +235,7 @@ export const PortalHost = React.forwardRef<PortalHostHandle, {
       onBeat={(strong) => impact(strong)}
       onSound={(id, strength) => sound(id, { intensity: strength })}
       onMoveBy={moveBy} />
-    {dock && area && layout && (!moving || !!anchor) && visibility !== "hidden" && !masked &&
+    {dock && area && layout && (!moving || !!anchor) && visibility !== "hidden" && !covered && !gone &&
       <TeamDock free={!!anchor} key={dock.preference.mode + side + area.width + ":" + area.height}
         {...dock} width={area.width} layout={layout} onExpand={setExpanded} />}
     </>
