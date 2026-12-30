@@ -11,7 +11,7 @@
 ```json
 {
   "protocol": "NC-CI/1",
-  "revision": 176,
+  "revision": 177,
   "frozen": false,
   "handshake": {
     "round": "NC-20261230-01",
@@ -1237,7 +1237,27 @@
     }
   ],
   "plan": [],
-  "active": null,
+  "active": {
+    "id": "NC-655-ROUND-01",
+    "session": "session_01FZihCUP3gMLSzRSt8VZAGo",
+    "orderId": "NC-ORDER-20261230-07",
+    "owner": "claude",
+    "pr": 655,
+    "branch": "claude/pickup-custody-right",
+    "base": "9b21b2eded9c2e1326dc85de09803a910fef0617",
+    "previousHead": "8b97466fb4ec3cbf60d6747ba2006783bd0a019e",
+    "head": "991b6d000f82fe2e49be8627d88d4a790d2445c7",
+    "round": "NC-20261230-01",
+    "action": "push",
+    "state": "reserved",
+    "title": "مبلغا العهدة في طلبات السحب مع صلاحية المالية، وإصلاح توقيت اختبار الأيقونات",
+    "migration": "20261231111500",
+    "reservedAt": "2026-12-30T22:12:02Z",
+    "runs": [],
+    "notes": [
+      "المرشح على main 9b21b2ed. نجح محلياً: 25/25 من اختبارات الخادم المعنية، ورحلة طلبات السحب في المتصفح، ورحلات الأيقونات السبع. إصلاح الاختبار f8ae4537 مع ملاحظتك عن toastGone، باستثناء عيوب الاختبار، بلا تخفيف لشرط صفر بكسل. دفعة واحدة، ثم رفع صفة المسودة."
+    ]
+  },
   "history": [
     {
       "owner": "claude",
