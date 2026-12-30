@@ -57,6 +57,8 @@ function counted(n: number, one: string, two: string, few: string, many: string)
 }
 
 /** «لا طلبات»، «طلب واحد»، «طلبان»، «5 طلبات»، «11 طلباً». */
+export const deliveriesCount = (n: number) => (Math.round(n) <= 0 ? "لا تسليمات" : counted(n, "تسليم واحد", "تسليمين", "تسليمات", "تسليماً"));
+export const tasksCount = (n: number) => counted(n, "مهمة واحدة", "مهمتان", "مهام", "مهمة");
 export const ordersCount = (n: number) => (Math.round(n) <= 0 ? "لا طلبات" : counted(n, "طلب واحد", "طلبان", "طلبات", "طلباً"));
 
 /** The sheet's primary button: what applying it will show. */

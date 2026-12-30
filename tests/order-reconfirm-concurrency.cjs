@@ -243,7 +243,20 @@ const sleep=ms=>new Promise(r=>setTimeout(r,ms));
    assert.equal((await raw('select count(*)::int n from naturecare_private.captain_rounds where request_id=$1',[request]))[0].n,1);
    assert.equal((await raw("select count(*)::int n from notifications where kind='round_closed'"))[0].n,1);
    assert.equal((await call(writer,'cap1','select captain_round_preview()')).last_seq,preview.last_seq);
-   console.log('8. one wallet hold, one admin adjustment and one round closure under overlapping RPCs');
+
+   // The administration approves his payment after the closing began and before its turn came: he reads the new sum first, and no
+   // statement holds that cash without its payment.
+   const paid=key(++n);await call(writer,'cap1',"select captain_payment_request_submit($1,'transfer','cash',$2,$3)",[paid,1,'Handed to the office']);
+   const shown=await call(writer,'cap1','select captain_round_preview()'),late=key(++n),kept=(await raw('select count(*)::int n from naturecare_private.captain_rounds'))[0].n;
+   await admin.query('begin');await admin.query("select pg_advisory_xact_lock(hashtextextended('captain-close-round:'||$1,0))",[late]);
+   const closing=Promise.allSettled([call(reader,'cap1','select captain_close_round($1,$2)',[late,shown.last_seq])]);
+   while(!(await raw('select $1::int=any(pg_blocking_pids($2::int)) blocked',[admin.processID,reader.processID]))[0].blocked)await sleep(10);
+   await call(writer,'admin','select admin_decide_captain_payment_request($1,true)',[paid]);
+   await admin.query('commit');
+   const [answer]=await closing;
+   assert.equal(answer.status,'rejected');assert.equal(JSON.parse(answer.reason.detail).code,'round_changed');
+   assert.equal((await raw('select count(*)::int n from naturecare_private.captain_rounds'))[0].n,kept);
+   console.log('8. one wallet hold, one admin adjustment and one round closure under overlapping RPCs, and none over an approval');
   }
  }finally{await Promise.allSettled(conns.map(x=>x.end()));}
 })().then(()=>process.exit(0),e=>{console.error(e);process.exit(1);});

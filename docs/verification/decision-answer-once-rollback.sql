@@ -1,4 +1,4 @@
--- The way back from supabase/migrations/20261231101000_decision_answer_once.sql: the reply with its three arguments and without
+-- The way back from supabase/migrations/20261231112000_decision_answer_once.sql: the reply with its three arguments and without
 -- the refusal. A console that names the reply it stands after falls back to three arguments by itself.
 set local lock_timeout = '800ms';
 

@@ -464,7 +464,7 @@ export class ConsoleBackend {
   decisionList(status,after,limit,sort='oldest'){return this.rpc('admin_decisions',{p_status:status,p_sort:sort,p_after:after,p_limit:limit});}
   decisionDetail(id){return this.rpc('admin_decision_detail',{p_id:id});}
   resolveDecision(id,action,data,note,request){return this.rpc('admin_decision_resolve',{p_id:id,p_action:action,p_data:data,p_note:note,p_request:request});}
-  // `seen`: the answered_at of the reply this one stands after; without it a second reply is refused (20261231101000). A server
+  // `seen`: the answered_at of the reply this one stands after; without it a second reply is refused (20261231112000). A server
   // from before that knows no such argument and takes the reply as it did.
   async answerDecision(id,answer,close,seen=null){
     const args={p_id:id,p_answer:answer,p_close:!!close};
@@ -473,7 +473,6 @@ export class ConsoleBackend {
   }
   rounds(captain,status,offset=0){return this.rpc('admin_rounds',{p_captain:captain||null,p_status:status,p_offset:offset});}
   appVersions(captain=null){return this.rpc('admin_captain_app_versions',{p_captain:captain||null});}
-  ackRound(id,note){return this.rpc('admin_ack_round',{p_id:id,p_note:note?.trim()||null});}
   orderRevisions(id){return this.rpc('admin_order_revisions',{p_order:id});}
   earningsAssign(id,captain){return this.rpc('earnings_admin_assign_withdrawal',{p_id:id,p_captain:captain});}
   // The captains with their cash for this pickup, or for all of them (20261231084000).

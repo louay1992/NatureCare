@@ -101,8 +101,11 @@ export function NotificationsPanel({
             {x.amounts[1]>x.amounts[0]?" زيادة ":" نقص "}{money(Math.abs(x.amounts[1]-x.amounts[0]),data.settings.currency||"")}</Text>}
         </Pressable>)}
       </Card>}
+      {/* A read mark arrives while his finger may already be on a button of the notice he opened. What it takes away (the
+          button of this row, the dot of the notice) leaves its room behind: nothing moves under the finger. The row has
+          room for the button, and for two lines of the large letters at 320 points. */}
       <View
-        style={[s.row, { justifyContent: "space-between", flexWrap: "wrap" }]}
+        style={[s.row, { justifyContent: "space-between", flexWrap: "wrap", alignContent: "center", minHeight: 52 }]}
       >
         <Text style={[s.muted, { flex: 1 }]} accessibilityLiveRegion="polite">
           {unseen.length
@@ -217,16 +220,14 @@ export function NotificationsPanel({
                       {date(n.created_at)}
                     </Text>
                   </View>
-                  {isUnread && (
-                    <View
-                      style={{
-                        height: 9,
-                        width: 9,
-                        borderRadius: 5,
-                        backgroundColor: colors.accent,
-                      }}
-                    />
-                  )}
+                  <View
+                    style={{
+                      height: 9,
+                      width: 9,
+                      borderRadius: 5,
+                      backgroundColor: isUnread ? colors.accent : "transparent",
+                    }}
+                  />
                 </View>
                 <Text
                   numberOfLines={open ? undefined : 2}

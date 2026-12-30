@@ -53,6 +53,7 @@ test("new installs use customer prices while saved choices and current navigatio
     homeTaskKinds: ["pricing", "followup", "pickup", "points"], homePickupShortcut: false, autofillFromBalance: false,
     haptics: true, navSwipe: true,
     orderDensity: "compact", categoryLayout: "grid", tabMode: "original", transition: "fade", cartIcon: "bag", rewardsLayout: "cards", investLayout: "cards", sound: "full", soundStyle: "zumurrud",
+    homeMotion: { transition: "leaf", roll: "polished", drum: true },
   };
   assert.deepEqual(readStorefrontOptions(), defaults);
   assert.equal(readStorefrontOptions({ orderDensity: "detailed" }).orderDensity, "detailed");

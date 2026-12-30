@@ -53,6 +53,7 @@ import type {
   AccountOverview, CustodyLog, CustodyRow, Decision, DecisionReason, Followup, Operations, PickupPage, PickupState, PostponeReason,
   Round, RoundSummary, StatementDoc, CaptainSettings, Change,
 } from "../domain/operations34";
+import type { countPayload } from "../domain/round-count";
 import { validDepositPage, type InvestDepositPage, type InvestDepositReceipt, type InvestDepositRow, type InvestDepositState } from "../domain/invest-deposits";
 import { submitPayload, validRequestsPage, type PaymentProof, type PaymentRequestRow, type PaymentRequestsPage, type RequestDraft } from "../domain/payment-requests";
 import { validCarrierOrders, validCarrierOverview, validCarrierPayments, type CarrierOrder, type CarrierPayment, type CarrierTab, type FlagKind } from "../domain/carrier-accounts";
@@ -599,11 +600,18 @@ const methods = {
   async roundPreview() {
     return unwrap<RoundSummary>(await client.rpc("captain_round_preview"));
   },
-  async closeRound(request: string, lastSeq: number | null) {
-    return unwrap<Round>(await client.rpc("captain_close_round", { p_request: request, p_expected_last_seq: lastSeq }));
+  /** Closes the round at once: nobody reviews it. The server refuses when the movements, the round itself (`from`) or the sum
+   *  he counted against changed since he opened the statement. A server without the count takes the first two only. */
+  async closeRound(request: string, p: RoundSummary, count: ReturnType<typeof countPayload>) {
+    return unwrap<Round>(await client.rpc("captain_close_round", { p_request: request, p_expected_last_seq: p.last_seq,
+      ...(p.cash ? { p_count: count, p_from: p.from } : {}) }));
   },
-  async rounds() {
-    return unwrap<Round[]>(await client.rpc("captain_rounds", { p_offset: 0 }));
+  /** 30 statements a page, the newest first, without their orders and movements: `round` brings the whole one. */
+  async rounds(offset = 0) {
+    return unwrap<Round[]>(await client.rpc("captain_rounds", { p_offset: offset }));
+  },
+  async round(id: string) {
+    return unwrap<Round>(await client.rpc("captain_round", { p_id: id }));
   },
   async stockTransfers(offset: number) {
     return unwrap<{ rows: TransferRow[]; total: number }>(

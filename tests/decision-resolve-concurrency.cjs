@@ -94,7 +94,7 @@ const {orderWorld}=require('./support/console-order-world.cjs');
    assert.deepEqual(await answer,{code:'PT409',message:'سبق الرد من full: نتصل بها'});assert.equal((await row(o)).status,'in_delivery');
    const [,next]=await question();await a.query('begin');assert.ok((await resolve(a,'ordersWrite',next,'cancel',{reason:'لا تريد'})).ok);
    const later=ask(b,'full','admin_answer_decision',{p_id:next,p_answer:'نتصل بها',p_close:true});await held(b);await a.query('commit');
-   // It names no reply that it has seen, so the one that came first stays (20261231101000).
+   // It names no reply that it has seen, so the one that came first stays (20261231112000).
    assert.deepEqual(await later,{code:'PT409',message:'سبق الرد على هذا الطلب من ordersWrite'});
   });
 

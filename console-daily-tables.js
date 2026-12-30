@@ -40,6 +40,7 @@ const TABLES = {
   transfers: { selector:'.stock-data table:has([data-transfer-row])', title:'المناقلات', count:7, required:[3] },
   staff: { selector:'.users-table', title:'المستخدمون', end:1 },
   followups: { selector:'.ops-table', title:'المتابعات', count:9, required:[6,8], lead:[8] },
+  rounds: { selector:'.rounds-table', title:'كشوف الجولات', count:6, required:[5] },
   'captain-requests': { selector:'.creq-table', title:'الدفعات والمصاريف', count:7, required:[3,6] },
   incentives: { selector:'.inc-table', title:'الحوافز', count:8, required:[5,7] },
   'wait-supply': { selector:'.wsup-table', title:'انتظار المنتجات', count:6, required:[5] },
@@ -169,9 +170,9 @@ function editColumns({spec,labels}, saved, commit, onClose) {
   return dialog;
 }
 
-const recordSelector = '.teams-table tbody tr,[data-row-order],[data-finance-row],[data-ops-followup],[data-creq-row],[data-inc-row],[data-wsup-row],[data-row-product],[data-transfer-row],[data-stock-row],tr:has([data-action="invoice-view"]),.users-table tbody tr';
+const recordSelector = '.teams-table tbody tr,[data-row-order],[data-finance-row],[data-ops-followup],[data-ops-round],[data-creq-row],[data-inc-row],[data-wsup-row],[data-row-product],[data-transfer-row],[data-stock-row],tr:has([data-action="invoice-view"]),.users-table tbody tr';
 function recordId(el) {
-  return el.dataset.rowOrder || el.dataset.financeRow || el.dataset.opsFollowup || el.dataset.creqRow ||
+  return el.dataset.rowOrder || el.dataset.financeRow || el.dataset.opsFollowup || el.dataset.opsRound || el.dataset.creqRow ||
     el.dataset.incRow || el.dataset.wsupRow || el.dataset.rowProduct || el.dataset.transferRow || el.dataset.stockRow || el.querySelector('[data-action="invoice-view"]')?.dataset.value ||
     el.querySelector('[data-action="user-details"],[data-action="team-details"]')?.dataset.value;
 }

@@ -70,7 +70,7 @@ import {
 import { Login } from "./Login";
 import { activeTab, backTarget, barTabs, hiddenDestinations, openedFrom, parseTabs, tabCatalog } from "../domain/navigation";
 import { FinanceCenter, LedgerScreen as CustodyLedger, StatementScreen } from "./Finance";
-import { RoundCloseScreen } from "./RoundClose";
+import { RoundCloseScreen, roundLeft, useRoundClosed } from "./RoundClose";
 import { FollowupPreferences } from "./FollowupPrefs";
 import { AnimatedLogo, CaptainBoot } from "./AnimatedLogo";
 import { KitBridge } from "./KitBridge";
@@ -184,7 +184,7 @@ const permissionText = (p: string) =>
   p === "granted" ? "مسموح" : p === "denied" ? "مرفوض: اسمح بها من إعدادات الجهاز" : p === "undetermined" ? "لم يُطلب بعد" : p;
 /** The header's way back, named after where it leads. */
 const backLabelTo = (screen: string) =>
-  ({ settings: "رجوع إلى الأمان والتحديثات", hub: "رجوع إلى الأقسام", account: "رجوع إلى حسابي", orders: "رجوع إلى الطلبات" } as Record<string, string>)[screen] || "رجوع إلى اليوم";
+  ({ settings: "رجوع إلى الأمان والتحديثات", hub: "رجوع إلى الأقسام", account: "رجوع إلى حسابي", orders: "رجوع إلى الطلبات", round: "رجوع إلى كشف الجولة" } as Record<string, string>)[screen] || "رجوع إلى اليوم";
 type Screen =
   | "telecom"
   | "finance-log"
@@ -342,6 +342,7 @@ function AppContent() {
     [diagBusy, setDiagBusy] = useState(false),
     [otaBusy, setOtaBusy] = useState(false),
     [refreshing, setRefreshing] = useState(false),
+    [refreshed, setRefreshed] = useState(0),
     [confirmationError, setConfirmationError] = useState(""),
     [changingOrder, setChangingOrder] = useState<string | null>(null),
     [now, setNow] = useState(() => new Date().getTime()),
@@ -646,6 +647,12 @@ function AppContent() {
     if (!prefs.basketHintSeen) void model.savePreferences({ ...prefs, basketHintSeen: true });
   };
   const telecomBack = useRef<(() => boolean) | null>(null);
+  // «إغلاق الجولة»: where it was opened from, and the statement as he left it for one of the pages it leads to. While it closes he
+  // stays there until the answer; the phone's Back steps out of its inner pages first.
+  const [roundBack, setRoundBack] = useState<Screen>("account"), [logBack, setLogBack] = useState<Screen>("account"), [pickupsBack, setPickupsBack] = useState<Screen>("home");
+  const roundBusy = useRef(false), roundInnerBack = useRef<(() => boolean) | null>(null);
+  const [roundWas] = useState(roundLeft);
+  const roundClosed = useRoundClosed(data?.owner);
   const [prefTab,setPrefTab]=useState<"look"|"nav"|"sale"|"orders"|undefined>(undefined);
   const [preferencesBack, setPreferencesBack] = useState<Screen>("account");
   const [updatesBack, setUpdatesBack] = useState<Screen>("settings");
@@ -726,6 +733,13 @@ function AppContent() {
       setShipBack(openedFrom(screen));
     if (to === "payment-requests" && screen !== "payment-requests")
       setPayBack(openedFrom(screen));
+    if (to === "finance-log" && screen !== "finance-log") setLogBack(screen === "round" ? "round" : "account");
+    if (to === "withdrawals" && screen !== "withdrawals") setPickupsBack(screen === "round" ? "round" : "home");
+    // Coming back to it from one of its own pages finds it as it was; opened anew, it begins from its first number.
+    if (to === "round" && kind !== "back") {
+      roundWas.keep(null);
+      setRoundBack(openedFrom(screen));
+    }
     if (to === "incentives" && screen !== "incentives" && screen !== "incentive-orders") {
       setIncentiveBack(screen === "orders" || screen === "home" || screen === "account" ? screen : "hub");
       setIncentiveCycle(null);
@@ -739,6 +753,7 @@ function AppContent() {
     if (shipBusy.current && screen === "shipping-accounts" && to !== "shipping-accounts") { show("انتظر لحظة حتى يصل رد الخادم على الدفعة."); return; }
     if (exchangeBusy.current && screen === "exchanges" && to !== "exchanges") { show("انتظر حتى يصلك تأكيد المهمة."); return; }
     if (payBusy.current && screen === "payment-requests" && to !== "payment-requests") { show("انتظر لحظة: يُرسَل طلبك أو تُرفع صورته الآن."); return; }
+    if (roundBusy.current && screen === "round" && to !== "round") { show("انتظر لحظة: تُغلق جولتك الآن."); return; }
     if (screen === "preferences" && to !== "preferences" && prefsGuard.current?.(() => go(to, kind))) return;
     go(to, kind);
   };
@@ -916,6 +931,14 @@ function AppContent() {
         return true;
       }
       if (screen === "telecom" && telecomBack.current?.()) return true;
+      if (screen === "round") {
+        if (!roundBusy.current && !roundInnerBack.current?.()) setScreen(roundBack, "back");
+        return true;
+      }
+      if (screen === "finance-log" || screen === "withdrawals") {
+        setScreen(screen === "withdrawals" ? pickupsBack : logBack, "back");
+        return true;
+      }
       const parent = backTarget(screen);
       if (!parent) return false;
       setScreen(parent as Screen, "back");
@@ -936,6 +959,9 @@ function AppContent() {
     exchangeBack,
     shipBack,
     payBack,
+    roundBack,
+    logBack,
+    pickupsBack,
     incentiveBack,
     updatePrompt,
     dismissUpdate,
@@ -958,7 +984,7 @@ function AppContent() {
     }
   };
   const openOrder = async (id: string) => {
-    if (!data) return;
+    if (!data) return false;
     try {
       const o =
         data.orders.find((o) => o.id === id) ||
@@ -966,8 +992,10 @@ function AppContent() {
       if (!o)
         throw Error("هذا الطلب غير متاح لحسابك الحالي أو غير محفوظ على الجهاز");
       setOverlay({ kind: "details", order: o });
+      return true;
     } catch (e) {
       show((e as Error).message, true);
+      return false;
     }
   };
   const [notice, setNotice] = useState<{ id: string; owner?: string; epoch: number }>();
@@ -1482,6 +1510,7 @@ function AppContent() {
     } finally {
       refreshFlight.current = false;
       setRefreshing(false);
+      setRefreshed((n) => n + 1);
     }
   };
   // Pulling to refresh also brings in the orders waiting behind «طلبات جديدة» (the header button keeps the list still).
@@ -1554,7 +1583,7 @@ function AppContent() {
   }, [notice, owner, model.accountEpoch, noticeReady]);
   const openExchange = (target: ExchangeNotice & { owner: string }) => {
     if (!exchangeReady || target.owner !== owner) return;
-    if (exchangeBusy.current || investBusy.current || shipBusy.current || payBusy.current || confirming) {
+    if (exchangeBusy.current || investBusy.current || shipBusy.current || payBusy.current || roundBusy.current || confirming) {
       show("أكمل العملية الحالية ثم افتح المهمة من جرس الإشعارات.");
       return;
     }
@@ -1781,7 +1810,7 @@ function AppContent() {
     );
     if (screen === "home") {
       page = (
-        <Dashboard onRapidChange={setRapid}
+        <Dashboard onRapidChange={setRapid} roundClosedAt={roundClosed.at} onRound={() => navigate("round")}
           dueCall={o=>isDue(byOrder.get(o.id)?.call,now)}
           postponed={o=>!!byOrder.get(o.id)?.postpone}
           hasCall={o=>!!byOrder.get(o.id)?.call||isDue(byOrder.get(o.id)?.postpone,now)}
@@ -2506,13 +2535,37 @@ function AppContent() {
           onExit={()=>navigateBack("account")} onChanged={()=>{void model.refresh().catch(()=>{})}}
           onStatement={()=>{setLedgerQuery({kind:"telecom"});navigate("finance-log")}}/>;
     else if (screen === "finance-log")
-      page = <CustodyLedger key={JSON.stringify(ledgerQuery)} currency={currency} hidden={prefs.hideBalance} start={ledgerQuery} investDeposits={invest.visible} onBack={() => navigateBack("account")} onOrder={(id) => void openOrder(id)} onPeer={(id) => openPeer("cash", id)} />;
+      page = <CustodyLedger key={JSON.stringify(ledgerQuery)} currency={currency} hidden={prefs.hideBalance} start={ledgerQuery} investDeposits={invest.visible} backLabel={backLabelTo(logBack)} onBack={() => navigateBack(logBack)} onOrder={(id) => void openOrder(id)} onPeer={(id) => openPeer("cash", id)} />;
     else if (screen === "statement")
       page = <StatementScreen onLedger={q=>{setLedgerQuery(q);navigate("finance-log")}} key={statementKind} currency={currency} hidden={prefs.hideBalance} start={statementKind} onBack={() => navigateBack("account")} />;
     else if (screen === "round")
-      page = <RoundCloseScreen key={data.owner} stock={data.stock} orders={work} followups={ops?.followups}
-        onPayments={()=>navigate("payment-requests")} onPeer={data.peerAvailable?(kind,id)=>openPeer(kind,id):undefined} readonly={model.readonly} currency={currency} hidden={prefs.hideBalance} onBack={() => navigateBack("account")} onOrder={(id) => void openOrder(id)}
-        onLedger={(q) => { setLedgerQuery(q); navigate("finance-log"); }} />;
+      page = (
+        <RoundCloseScreen
+          key={data.owner}
+          owner={data.owner}
+          currency={currency}
+          hidden={prefs.hideBalance}
+          onToggleHidden={() => void model.savePreferences({ hideBalance: !prefs.hideBalance }).catch((e) => show(e.message, true))}
+          readonly={model.readonly}
+          orders={work}
+          stock={data.stock}
+          followups={ops?.followups}
+          pickups={data.withdrawals?.open}
+          left={roundWas}
+          refresh={{ ...refreshControl, done: refreshed }}
+          backLabel={backLabelTo(roundBack)}
+          onBack={() => navigateBack(roundBack)}
+          covered={!!overlay}
+          onOrder={openOrder}
+          onLedger={(q) => { setLedgerQuery(q); navigate("finance-log"); }}
+          onPayments={() => navigate("payment-requests")}
+          onPeer={data.peerAvailable ? (kind, id) => openPeer(kind, id) : undefined}
+          onPickups={() => navigate("withdrawals")}
+          onClosed={roundClosed.keep}
+          registerBack={(back) => { roundInnerBack.current = back; }}
+          onBusy={(busy) => { roundBusy.current = busy; }}
+        />
+      );
     else if (screen === "hub")
       page = (
         <ScrollView contentContainerStyle={s.content} keyboardShouldPersistTaps="handled" testID="hub-screen" stickyHeaderIndices={[0]}>
@@ -2550,7 +2603,7 @@ function AppContent() {
             {showShip && <PrefAction testID="hub-shipping-accounts" icon={<Icon name="truck" size={18} color={colors.primary} />} title="الشحن والتسوية" detail="حساباتك مع شركات الشحن: المقبوض وغير المقبوض والدفعات"
               onPress={() => navigate("shipping-accounts")} />}
             {data.peerAvailable && <PrefAction testID="hub-peer" badge={data.peerAttention} icon={<Icon name="swap" size={18} color={colors.primary} />} title="عمليات بين الكباتن" detail="تحويل عهدة أو مخزون إلى كابتن آخر، وما يصلك" onPress={() => openPeer()} />}
-            <PrefAction testID="hub-round" icon={<Icon name="lock" size={18}/>} title="إقفال الجولة" onPress={()=>navigate("round")}/>
+            <PrefAction testID="hub-round" icon={<Icon name="lock" size={18}/>} title="إغلاق الجولة" detail="كشف يومك وعدّ نقدك" onPress={()=>navigate("round")}/>
             <PrefAction testID="hub-log" icon={<Icon name="wallet" size={18}/>} title="حركات العهدة" onPress={()=>{setLedgerQuery({});navigate("finance-log");}}/>
             <PrefAction testID="hub-statement" icon={<Icon name="receipt" size={18}/>} title="كشف حساب" onPress={()=>{setStatementKind("all");navigate("statement");}}/>
             <PrefAction testID="hub-wages" icon={<Icon name="star" size={18}/>} title="أجوري" onPress={()=>{setStatementKind("wages");navigate("statement");}}/>
@@ -3418,7 +3471,7 @@ function AppContent() {
                   >
                     {model.error ||
                       "وضع القراءة دون اتصال — اضغط لإعادة الاتصال"}
-                    {model.readonly&&!!data.savedAt&&" · آخر نسخة محفوظة "+new Date(data.keptAt??data.savedAt).toLocaleString("ar-SY",{timeZone:"Asia/Damascus",day:"numeric",month:"numeric",hour:"numeric",minute:"2-digit"})}
+                    {model.readonly&&!!data.savedAt&&" · آخر نسخة محفوظة "+new Date(data.keptAt??data.savedAt).toLocaleString("ar-SY-u-nu-latn",{timeZone:"Asia/Damascus",day:"numeric",month:"numeric",hour:"numeric",minute:"2-digit"})}
                   </Text>
                 </Pressable>
               )}

@@ -173,9 +173,9 @@ test('the console searches find a phone, a number or a name however it is typed'
    for(const note of ['transfer-draft-days-rollback.sql','console-waiting-work-rollback.sql','stock-low-rule-rollback.sql'])await db.exec(fs.readFileSync(path.join(__dirname,'../docs/verification',note),'utf8'));
    const now=(await db.query(definitions)).rows;
    await db.exec(undo());
-   // The way back leaves the definitions there were, except what later migrations changed, added or dropped themselves (a
-   // function given one more argument is dropped under its old name).
-   const later=new Set([...now.filter(r=>!applied.some(a=>a.name===r.name&&a.body===r.body)),...applied.filter(a=>!now.some(r=>r.name===a.name))].map(r=>r.name)),kept=rows=>rows.filter(r=>!later.has(r.name));
+   // The way back leaves the definitions there were, except what later migrations changed, added or dropped themselves.
+   const other=(rows,than)=>rows.filter(r=>!than.some(x=>x.name===r.name&&x.body===r.body)).map(r=>r.name);
+   const later=new Set([...other(now,applied),...other(applied,now)]),kept=rows=>rows.filter(r=>!later.has(r.name));
    const back=(await db.query(definitions)).rows;
    assert.deepEqual(kept(back),kept(before));
    for(const r of back)assert.doesNotMatch(r.body,/naturecare_private\.(order_)?search_/,r.name);

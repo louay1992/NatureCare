@@ -377,8 +377,12 @@ laterConsoleFiles.push('20261231090500_rounds_oldest_first.sql');
 // The console's phone notices patch the withdrawal request and the browser registration of the chain above, and take the map
 // from a notice to its section from the notification centre.
 laterConsoleFiles.push('20261231091000_console_push.sql');
+// A captain closes his own round: it writes the captains' statement again and patches the notices of the two files above.
+laterConsoleFiles.push('20261231105000_captain_closes_his_round.sql');
+// Whose lines of the activity log an account reads (29 December 2026).
+laterConsoleFiles.push('20261231105500_audit_log_scope.sql');
 // No reply to a captain's request over another one unseen (29 December 2026).
-laterConsoleFiles.push('20261231101000_decision_answer_once.sql');
+laterConsoleFiles.push('20261231112000_decision_answer_once.sql');
 
 function productionMigrationPlan(files) {
   assert.equal(new Set(files.map(file => file.slice(0, 14))).size, files.length, 'Duplicate source migration version');
