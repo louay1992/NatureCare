@@ -353,6 +353,26 @@ async function run() {
       await page.getByRole("heading", { name: "مظهر التطبيق", exact: true }).waitFor({ state: "hidden" });
     }
     if (hidden) {
+      // On this move the Plus flower flies from the home to its seat here, over the rows. While it travels it must not
+      // take the press meant for what is under it: that is where the touch below was lost on busy runners.
+      await page.evaluate(() => {
+        const flower = document.querySelector('[data-testid="portal-logo"]');
+        const flight = window.__flight = { moving: 0, took: [] };
+        const place = () => { const box = flower.getBoundingClientRect(); return [box.left + box.width / 2, box.top + box.height / 2]; };
+        const start = place();
+        let last = start;
+        const watch = () => {
+          const now = place();
+          const here = [...document.querySelectorAll('[role="switch"][aria-label="إخفاء المبالغ والأرباح"]')].some((row) => row.offsetParent);
+          if (here && Math.hypot(now[0] - last[0], now[1] - last[1]) > 2 && Math.hypot(now[0] - start[0], now[1] - start[1]) > 8) {
+            flight.moving++;
+            if (flower.contains(document.elementFromPoint(now[0], now[1]))) flight.took.push(now.map(Math.round));
+          }
+          last = now;
+          flight.timer = requestAnimationFrame(watch);
+        };
+        watch();
+      });
       await tap(page.getByRole("tab", { name: "حسابي", exact: true }));
       const privacy = { name: "إخفاء المبالغ والأرباح", exact: true };
       const before = page.getByRole("switch", { ...privacy, checked: false, disabled: false });
@@ -369,6 +389,10 @@ async function run() {
         console.log("the touch on the switch:", JSON.stringify(await page.evaluate(() => window.__touches)));
         throw error;
       });
+      const flight = await page.evaluate(() => { cancelAnimationFrame(window.__flight.timer); return { moving: window.__flight.moving, took: window.__flight.took }; });
+      console.log("the flower's flight:", JSON.stringify(flight));
+      assert.ok(flight.moving > 0, "The flower's move to its seat was seen");
+      assert.deepEqual(flight.took, [], "The flower takes no press while it travels by itself");
     }
     let rejectedChunk = false;
     if (variant === "states") {
