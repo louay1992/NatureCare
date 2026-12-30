@@ -11,7 +11,7 @@
 ```json
 {
   "protocol": "NC-CI/1",
-  "revision": 84,
+  "revision": 85,
   "frozen": false,
   "handshake": {
     "round": "NC-20261230-01",
@@ -541,7 +541,7 @@
     "head": "7fc96dd4e48bb252daca68b09f3b3cbe30143a16",
     "round": "NC-20261230-01",
     "action": "push",
-    "state": "reserved",
+    "state": "running",
     "title": "إعادة تحميل الكوبون وإبعاد التنبيهات عن أزرار الإيداع والتأجيل",
     "migration": "20261231105700",
     "approvals": {
@@ -565,7 +565,54 @@
       "tests": "تحققت من تطابق شجرة 7fc96dd4 مع النسخة المختبرة. نجح فحص المشروع وفحص الترحيلات والأنواع وESLint بلا أخطاء مع 3 تحذيرات سابقة خارج التعديل. نجح 2295/2295 للتطبيق، منها 23 للكوبون والروابط والتنبيهات. فشل اختبار إعادة فتح كوبون آخر بعد انقطاع التحميل قبل الإصلاح ثم نجح، وفتح زر إعادة المحاولة الكوبون نفسه على 320×568 و740×410. فشل اختبار موضع الانتظار قبل الإصلاح ثم نجحت رحلات الكوبون الست في الويب ومستند الهاتف، بما فيها 320×568 و375×553 و740×410، مع تحقق ظهور رسالتي الانتظار والخطأ بعيداً عن الأزرار وعدم اعتراض اللمس. نجحت لوحة القرعة بمقاسين وطبقة التنبيهات بأربعة مقاسات وفحص التسليم. لا تغيير لترحيل 20261231105700 أو الإيداع. لم تُشغّل حزمة المستودع كاملة أو محاكيات Android محلياً.",
       "notes": "ضمن الدور نفسه وفق NC-663-REVIEW-01. الترحيل كما هو، ولا تعديل على فحوص الطلبات الأخرى."
     },
-    "reservedAt": "2026-12-30T17:08:47+03:00"
+    "reservedAt": "2026-12-30T17:08:47+03:00",
+    "pushedAt": "2026-12-30T17:08:54+03:00",
+    "runs": [
+      52766685185,
+      52766685191,
+      52766685211,
+      52766685232,
+      52766685234,
+      52766685236,
+      52766685279,
+      52766685280,
+      52766685318,
+      52766685326,
+      52766685394,
+      52766685469,
+      52766685478,
+      52766685499,
+      52766685512,
+      52766685851,
+      52766685876,
+      52766685899,
+      52766686320,
+      52766687605
+    ],
+    "checks": "https://github.com/louay1992/NatureCare/pull/663/checks",
+    "commit": "https://github.com/louay1992/NatureCare/commit/7fc96dd4e48bb252daca68b09f3b3cbe30143a16",
+    "runLinks": {
+      "Build connected marketer APK": "https://github.com/louay1992/NatureCare/actions/runs/52766687605",
+      "Check marketer app": "https://github.com/louay1992/NatureCare/actions/runs/52766686320",
+      "Commerce foundation validation": "https://github.com/louay1992/NatureCare/actions/runs/52766685899",
+      "Check marketer native tracking": "https://github.com/louay1992/NatureCare/actions/runs/52766685394",
+      "Catalogue wide event at 5,200 SKUs": "https://github.com/louay1992/NatureCare/actions/runs/52766685232",
+      "Captain transfers on Android": "https://github.com/louay1992/NatureCare/actions/runs/52766685478",
+      "Captain peer operations in the browser": "https://github.com/louay1992/NatureCare/actions/runs/52766685280",
+      "Check notification flow": "https://github.com/louay1992/NatureCare/actions/runs/52766685236",
+      "Pricing and store management": "https://github.com/louay1992/NatureCare/actions/runs/52766685191",
+      "Customer store": "https://github.com/louay1992/NatureCare/actions/runs/52766685512",
+      "Console on phone engines": "https://github.com/louay1992/NatureCare/actions/runs/52766685234",
+      "Marketer web app": "https://github.com/louay1992/NatureCare/actions/runs/52766685499",
+      "Automatic app diagnostics acceptance": "https://github.com/louay1992/NatureCare/actions/runs/52766685279",
+      "Captain peer operations acceptance": "https://github.com/louay1992/NatureCare/actions/runs/52766685318",
+      "Marketer acceptance (isolated server and Android)": "https://github.com/louay1992/NatureCare/actions/runs/52766685876",
+      "Migration check": "https://github.com/louay1992/NatureCare/actions/runs/52766685326",
+      "Catalogue sync concurrency": "https://github.com/louay1992/NatureCare/actions/runs/52766685185",
+      "Reviewed preview APKs and Expo OTA": "https://github.com/louay1992/NatureCare/actions/runs/52766685211",
+      "Supervisor acceptance (isolated server and Android)": "https://github.com/louay1992/NatureCare/actions/runs/52766685851",
+      "Marketer web navigation": "https://github.com/louay1992/NatureCare/actions/runs/52766685469"
+    }
   },
   "history": [
     {
