@@ -9,7 +9,7 @@ import { EntryReceipt } from "./EntryReceipt";
 import { InnerPages } from "./InnerPages";
 import { EyeTool, Failure, FigureLoading, LinesLoading, MoneyWindow, MovementRow, RunButton, useSay, moment, type Say } from "./MoneyKit";
 import type { Refresh } from "./motion";
-import { usePackHaptic } from "./Packs";
+import { usePackHaptic } from "./usePackHaptic";
 import { RoundStock } from "./RoundChecks";
 import { RoundCount, useCountDraft } from "./RoundCount";
 import { CountResult, GapReasons, RoundFigure, RoundLines, RoundList, stillRows, useRoundList, type RoundListKind } from "./RoundParts";

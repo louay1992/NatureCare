@@ -1,28 +1,16 @@
 // Boxes and open sachets (docs/packs.ar.md): «علب وظروف». Each pair stands with its picture and what is on hand of both; he says what he does
 // (open boxes, put sachets together), how many, and sees what he will have before he does it. The numbers after it come from the server, and
 // what is reserved for orders is never touched. An answer that got lost is settled by the pair's own numbers (domain/goods packVerdict).
-import React, { useCallback, useRef, useState } from "react";
-import { Image, Platform, View } from "react-native";
-import * as Haptics from "expo-haptics";
-import { Beside, L, LeafButton, LeafIcon, Note, PageScroll, PaperPage, Quantity, Row, Rows, Segments, leaf, useLeaf, useToast, type HapticHandler } from "@naturecare/ui";
+import React, { useRef, useState } from "react";
+import { Image, View } from "react-native";
+import { Beside, L, LeafButton, LeafIcon, Note, PageScroll, PaperPage, Quantity, Row, Rows, Segments, leaf, useLeaf, useToast } from "@naturecare/ui";
 import { api, NetworkError } from "../services/api";
 import { BOXES, BOXES_OF, countAr, packVerdict, SACHETS } from "../domain/goods";
 import { packBlock, packDone, packLimit, packPreview, type PackAction, type PackState } from "../domain/packs";
 import { pictureOf, Part } from "./goodsParts";
 import { InnerPage } from "./InnerPage";
-import { Empty, UiContext } from "./primitives";
-
-const native = Platform.OS !== "web";
-/** The kit's touches as the phone's: a tick for a step, a knock for a result. */
-export function usePackHaptic(): HapticHandler {
-  const { prefs } = React.useContext(UiContext);
-  return useCallback((kind) => {
-    if (!prefs.haptics || !native) return;
-    if (kind === "success") void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
-    else if (kind === "error" || kind === "warning") void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning).catch(() => {});
-    else void Haptics.selectionAsync().catch(() => {});
-  }, [prefs.haptics]);
-}
+import { Empty } from "./primitives";
+import { usePackHaptic } from "./usePackHaptic";
 
 type Op = { is: "idle" } | { is: "saving" | "checking" } | { is: "refused" | "unknown"; why: string };
 const IDLE: Op = { is: "idle" };

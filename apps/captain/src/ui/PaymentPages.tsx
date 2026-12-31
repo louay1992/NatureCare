@@ -38,13 +38,13 @@ export function PaymentRow({ row, say, onPress }: { row: PaymentRequestRow; say:
   );
 }
 
-export function PaymentList({ rows, balance: b, say, tools, refresh, back, readonly, error, onOpen, onPay, onExpense }: {
-  rows: PaymentRequestRow[]; balance: PaymentRequestsBalance; say: Say; tools?: React.ReactNode; refresh: React.ComponentProps<typeof PaperPage>["refresh"]; back?: () => void; readonly: boolean; error: string;
+export function PaymentList({ rows, balance: b, say, tools, refresh, back, backLabel, readonly, error, onOpen, onPay, onExpense }: {
+  rows: PaymentRequestRow[]; balance: PaymentRequestsBalance; say: Say; tools?: React.ReactNode; refresh: React.ComponentProps<typeof PaperPage>["refresh"]; back?: () => void; backLabel?: string; readonly: boolean; error: string;
   onOpen: (row: PaymentRequestRow) => void; onPay: () => void; onExpense: () => void;
 }) {
   const c = useLeaf(), { m, bare } = say, open = rows.filter((r) => r.status === "pending"), ended = rows.filter((r) => r.status !== "pending"), left = Math.max(0, b.total - b.pending);
   return (
-    <PaperPage testID="payment-list" title="ما سدّدته للإدارة" titleTestID="page-title" sub="التسديدات والمصاريف وقراراتها" back={back} tools={tools} refresh={refresh}
+    <PaperPage testID="payment-list" title="ما سدّدته للإدارة" titleTestID="page-title" sub="التسديدات والمصاريف وقراراتها" back={back} backLabel={backLabel} tools={tools} refresh={refresh}
       foot={<>{readonly && <L size={14} color={c.muted}>اتصل بالإنترنت لتسجيل دفعة.</L>}<LeafButton testID="payment-start" icon="payoutleft" label="سدّد للإدارة" onPress={onPay} /><LeafButton testID="payment-start-expense" kind="text" label="سجّل مصروف عمل" onPress={onExpense} /></>}>
       <PageScroll gap={0}>
         <SumPanel testID="payment-balance" items={b.pending || b.shipping > 0 ? [

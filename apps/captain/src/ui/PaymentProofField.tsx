@@ -7,7 +7,7 @@ import { randomUUID } from "expo-crypto";
 import { L, LeafButton, Note, Waiting, leaf, useLeaf } from "@naturecare/ui";
 import { proofFileName, proofHint, proofNeed, proofSubject, requestRefusal, type PaymentProof, type RequestDraft } from "../domain/payment-requests";
 import type { api as captainApi } from "../services/api";
-import { usePackHaptic } from "./Packs";
+import { usePackHaptic } from "./usePackHaptic";
 import { ShippingCamera, type CapturedPhoto } from "./ShippingCamera";
 import { native } from "./ShippingKit";
 

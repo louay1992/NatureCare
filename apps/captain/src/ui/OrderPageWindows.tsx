@@ -10,7 +10,6 @@ import { sachetLine } from "../domain/packs";
 import { HIDDEN, take, timeOf } from "../domain/stand";
 import { cashAnswer } from "../domain/stop";
 import type { OrderEvent } from "../domain/types";
-import { api } from "../services/api";
 import { Sheet } from "./Sheet";
 import { useStop } from "./stop";
 import { useTick } from "./tick";
@@ -37,13 +36,13 @@ export function PictureSheet({ at, onAt, closeRef, onClose }: Way & { at: number
 
 /** «سجل الطلب»: every step of it, the newest first. */
 export function HistorySheet({ closeRef, onClose }: Way) {
-  const { order: o, now, readonly } = useStop(), c = useLeaf(), [events, setEvents] = useState<OrderEvent[] | null>(null), [error, setError] = useState(""), [turn, setTurn] = useState(0), [shown, setShown] = useState(40), note = fulfillmentNote(o)?.trim();
+  const { order: o, now, readonly, history } = useStop(), c = useLeaf(), [events, setEvents] = useState<OrderEvent[] | null>(null), [error, setError] = useState(""), [turn, setTurn] = useState(0), [shown, setShown] = useState(40), note = fulfillmentNote(o)?.trim();
   useEffect(() => {
     if (readonly) return;
     let live = true;
-    api.history(o.id).then((list) => { if (live) { setEvents([...(list ?? [])].reverse()); setError(""); } }).catch((e: Error) => { if (live) setError(e.message); });
+    history(o.id).then((list) => { if (live) { setEvents([...(list ?? [])].reverse()); setError(""); } }).catch((e: Error) => { if (live) setError(e.message); });
     return () => { live = false; };
-  }, [o.id, o.status, readonly, turn]);
+  }, [o.id, o.status, readonly, turn, history]);
   const line = (e: OrderEvent, i: number, last: boolean) => (
     <View key={e.id ?? `${e.created_at}-${i}`} accessible accessibilityLabel={[historyWord(e.status), e.note, timeOf(e.created_at, now)].filter(Boolean).join("، ")} style={{ flexDirection: "row-reverse", gap: 14 }}>
       <View style={{ alignItems: "center", width: 40 }}>

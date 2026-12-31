@@ -1,6 +1,6 @@
 // Web review only. Metro removes this module from every other build. No client, sign-in or persisted state.
 import React, { useRef, useState } from "react";
-import { Modal, Platform, Pressable, ScrollView, View } from "react-native";
+import { Modal, Platform, Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { useFonts } from "expo-font";
@@ -23,6 +23,7 @@ import { confirmWords, gateOf } from "../domain/stop";
 import { payName } from "../domain/order-page";
 
 const iso = () => new Date().toISOString();
+const noHistory = async () => [], noAccount = async () => null;
 const unsupported = async (): Promise<never> => { throw Error("هذه التجربة مخصّصة لشام كاش فقط."); };
 const customer: Order = {
   id: "demo-sale", order_no: 814, customer_name: "زبون تجريبي", customer_phone: "", captain_id: "demo",
@@ -109,7 +110,7 @@ function AtCustomer({ order, onClose, onPayment, onDelivered }: { order: Order; 
     stock: idle, sources: idle, withdrawGive: idle, withdrawEdit: idle, ask: idle, share: idle, copy: idle, open: idle, read: async () => {}, fill: idle, settle: idle, takeOut: idle, check: idle } satisfies StopGo;
   const words = confirmWords(order, hand, money, false), known = {}, gate = gateOf(order, known, hand, calm);
   return <OrderPage closeRef={close} stop={{ order, face, onFace, known, gate, bagged: calm, bag: { order, items: [], out: [], have: 0, all: 0, held: 0, state: "none" }, names: (o) => o.customer_name, money: (n) => money(n), now: opened, readonly: false, busy: false, hide: false, onShow: idle, shown: false,
-    hand, onHand: (patch) => setHand((was) => ({ ...was, ...patch })), sending: "", problem: "", picture: () => null, stock: () => undefined, strip: null, count: { done: 0, all: 1 }, nextLine: () => null, twins: [], mine: () => undefined, canPrice: false, sun: false, onSun: idle,
+    hand, onHand: (patch) => setHand((was) => ({ ...was, ...patch })), sending: "", problem: "", history: noHistory, account: noAccount, picture: () => null, stock: () => undefined, strip: null, count: { done: 0, all: 1 }, nextLine: () => null, twins: [], mine: () => undefined, canPrice: false, sun: false, onSun: idle,
     hold: <HoldToConfirm testID="confirm-delivery-hold" prefs={{ ...defaults, deliveryHold: "tap" }} pending={false} pendingLabel="يُسجَّل التسليم" action={words.label} label={words.label} onConfirm={onDelivered} />, go }} />;
 }
 
@@ -174,8 +175,10 @@ function Review({ toggle }: { toggle: () => void }) {
         <Button label="بدء تجربة جديدة" icon="refresh" outline onPress={() => { reset(makeReview()); deliver(false); }} />
       </Landing>
     </ScrollView>
-    {page === "captain" && <PaymentRequestsScreen api={demo.api} simulation={simulation} hidden={false} readonly={false}
-      currency="ل.س" onBack={home} backLabel="العودة للتجربة" onChanged={() => refresh(n => n + 1)} />}
+    {page === "captain" && <View style={[StyleSheet.absoluteFill, { backgroundColor: colors.bg }]}>
+      <PaymentRequestsScreen api={demo.api} simulation={simulation} hidden={false} readonly={false}
+        currency="ل.س" onBack={home} backLabel="العودة للتجربة" onChanged={() => refresh(n => n + 1)} />
+    </View>}
     {page !== "home" && page !== "captain" && <Modal visible transparent onRequestClose={home}>
       {page === "door" && <AtCustomer order={order} onClose={home} onPayment={() => go("sale")} onDelivered={() => { deliver(true); home(); }} />}
       {page === "sale" && <ManagedPaymentSheet source={{ order, onMethod: home }} hidden={false} readonly={false}

@@ -17,7 +17,7 @@ import {
 import type { Withdrawal } from "../domain/types";
 import { InnerPages, useInnerBack } from "./InnerPages";
 import { EyeTool, Failure, LinesLoading, Part, useBackOnline, useSay, usePlaces, useShown } from "./MoneyKit";
-import { usePackHaptic } from "./Packs";
+import { usePackHaptic } from "./usePackHaptic";
 import { PaymentList, PaymentPage, ReviewWindow, WalletWindow, scopeNames, ways } from "./PaymentPages";
 import { ProofField, type Photo } from "./PaymentProofField";
 import { Empty } from "./primitives";
@@ -219,7 +219,7 @@ export function PaymentRequestsScreen({ api, simulation, currency, hidden, onTog
             </PageScroll>
           </PaperPage>
         ) : v.at === "list" ? (
-          <PaymentList rows={rows} balance={page.balance} say={say} tools={tools} back={away} readonly={readonly} error={loadError}
+          <PaymentList rows={rows} balance={page.balance} say={say} tools={tools} back={away} backLabel={stack.length > 1 ? undefined : backLabel} readonly={readonly} error={loadError}
             refresh={{ refreshing: pulling, onRefresh: () => { setPulling(true); void load().finally(() => { if (mounted.current) setPulling(false); }); } }}
             onOpen={(r) => (r.tsa_managed ? setPayment({ row: r }) : open({ at: "one", id: r.id }))} onPay={() => form("transfer")} onExpense={() => form("expense")} />
         ) : v.at === "one" && row ? (

@@ -3,7 +3,7 @@
 import React, { useEffect, useEffectEvent, useMemo, useState } from "react";
 import { Image } from "react-native";
 import { RingCard, type RingCardOffer } from "@naturecare/ui/src/RingCard";
-import { usePackHaptic } from "./Packs";
+import { usePackHaptic } from "./usePackHaptic";
 import { UiContext, useKeyboardHold } from "./primitives";
 import { cardActions, ended, lineTone, onItsWay, shrinks, spoken, timed, timeLeft, words, type RingAct } from "../domain/ring";
 import { ring, useRing, useRingShown, type RingOn } from "../services/ring";

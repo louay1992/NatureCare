@@ -4,7 +4,7 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { View, type TextInput } from "react-native";
 import { Field, L, LeafButton, LeafPage, MoneyLead, NoteLine, PageTool, Segments, StateWord, WordLink, useDew, useLeaf } from "@naturecare/ui";
-import { usePackHaptic } from "./Packs";
+import { usePackHaptic } from "./usePackHaptic";
 import { useSay } from "./MoneyKit";
 import { money } from "../domain/model";
 import { cashNotes, comparison, countProgress, mustHave, newCount, notesTotal, ownMoney, restoreCount, shamExpected, sumTyped, type CountDraft } from "../domain/round-count";
