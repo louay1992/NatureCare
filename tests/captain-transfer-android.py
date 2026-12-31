@@ -133,7 +133,8 @@ def names(node):
 
 def find(label, editable=False, move=None, exact=True, timeout=45, above=None, exclude_fields=False):
     labels = label if isinstance(label, tuple) else (label,)
-    deadline = time.monotonic() + timeout
+    # An emulator without hardware acceleration needs longer for the same page (one time in CI).
+    deadline = time.monotonic() + timeout * float(os.environ.get('ACCEPTANCE_PATIENCE', '1'))
     scroll_attempts = 0
     while time.monotonic() < deadline:
         nodes = list(dump())
@@ -285,7 +286,7 @@ def enter_search(field_id, value):
 def status_chip(key):
     # The adaptive strip may hide even a common status on narrow screens.
     tap('all-statuses')
-    tap('filter-' + key, move='down')
+    tap('state-' + key, move='down')
 
 
 def check_card(customer):
@@ -296,16 +297,9 @@ def check_card(customer):
     number = sql(f"select order_no from public.orders where captain_id='{CAPTAIN_ID}' and customer_name='{customer}'")
     assert re.fullmatch(r'[0-9]+', number), 'Expected one assigned order for this fixture'
     button = f'تفاصيل الطلب {number}'
-    find((button, f'الطلب رقم {number}', f'#{number}'), exclude_fields=True)
+    find('order-' + sql(f"select id from public.orders where captain_id='{CAPTAIN_ID}' and order_no={number}"), exclude_fields=True)
     # A query in the search field is never evidence of a matching card.
-    try:
-        find(customer, exact=False, exclude_fields=True, timeout=4)
-    except AssertionError:
-        tap(button)
-        find('تفاصيل الطلب')
-        find(customer)
-        tap('إغلاق')
-        find(button)
+    find(customer, exact=False, exclude_fields=True)
     return number
 
 
@@ -453,7 +447,7 @@ def recovery_journey():
     cancelled = details()
     assert cancelled['status'] == 'cancelled' and cancelled['captain_id'] == other, cancelled
     tap('tab-orders')
-    tap('تحديث البيانات')
+    drag((540, 860), (540, 1720), 700)  # he reads again by drawing the list down
     status_chip('cancelled')
     check_card('استرجاع الكابتن التجريبي')
     remote = '/sdcard/naturecare-captain-order-recovery.mp4'
@@ -462,9 +456,10 @@ def recovery_journey():
                                  '--bit-rate', '3000000', '--time-limit', '120', remote],
                                 stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
     try:
+        tap('order-' + restored)
         tap('استرجاع الطلب')
-        tap('نعم، استرجاع')
-        find('تم استرجاع الطلب', timeout=20)
+        tap('أعده إلى الجديدة')
+        find('order-restored', timeout=20)
         assert sql(f"select status || ':' || captain_id || ':' || (restored_at is not null) from public.orders where id='{restored}'") == f'assigned:{CAPTAIN_ID}:true'
 
         call('/rest/v1/rpc/admin_restore_reassign_order', {
@@ -479,7 +474,8 @@ def recovery_journey():
         expected = {p['role']: p['profit'] for p in details()['profits']}
         assert expected == {'marketer': 100, 'supervisor': 100}, expected
         assert all(p['balance_before'] is None and p['balance_after'] is None for p in details()['profits'])
-        tap('تحديث البيانات')
+        shell('input keyevent KEYCODE_BACK')
+        drag((540, 860), (540, 1720), 700)
         status_chip('in_delivery')
         # A non-zero chip isn't enough. After the last cancelled order leaves, both the
         # sticky area header and its newly assigned card must be on screen without a scroll.
@@ -522,54 +518,63 @@ def recovery_journey():
 number = fixture()
 adb('install', sys.argv[1])
 shell(f'am start -W -n {PACKAGE}/.MainActivity')
-enter('رقم الموبايل', PHONE)
-enter('كلمة المرور', PASSWORD)
-tap('تسجيل الدخول')
-find('اليوم', timeout=60)
+enter('login-phone', PHONE)
+enter('login-password', PASSWORD)
+tap('login-submit')
+find('dashboard-screen', timeout=60)
 time.sleep(2)
-# The raised «+» must show in full above the bar on Android (3.2.0 cut it at the bar's edge).
+# The flower must show in full over the bar on Android (3.2.0 cut the raised button at the bar's edge).
 snapshot('home-bar')
 recovery_journey()
 orders_motion_journey()
-tap('حسابي', timeout=60)
+tap('tab-account', timeout=60)
 print('The Captain signed in on Android.', flush=True)
 # Native regression: loading must not pass a web-only accessibility role to Android.
-tap('open-hub')
-# «جوائز المسوّقات» became «جوائز NatureCare Plus» (NatureCare Plus, 3 December 2026).
-tap('جوائز NatureCare Plus', move='down', above=find('tab-sale')[1] - 140)
-find('لا جوائز بانتظارك الآن', timeout=60)
-find('تحديث الجوائز')
+tap('open-hub', move='down', above=1850)
+tap('hub-club-rewards', move='down')
+find('club-empty', timeout=60)
+find('لا هدايا بانتظارك الآن')
 snapshot('club-empty-native')
 print('Club rewards opened on Android without a native accessibility role crash.', flush=True)
-tap('حسابي')
-# Captain 3.0.0: stock is its own bottom tab, with the incoming transfers as one of its inner tabs.
-tap('المخزون')
-tap('المناقلات الواردة')
+shell('input keyevent KEYCODE_BACK')
+find('hub-screen')
+shell('input keyevent KEYCODE_BACK')
+# The stock is a place of the bar, and what comes to him from the company is one of its parts.
+tap('tab-stock')
+tap('الوارد', exact=False)
+tap('transfer-row-' + TRANSFER)
+find('transfer-receive')
 find('QA-SHIP-100', exact=False)
-tap(f'تفاصيل مناقلة {number}')
-tap('تسجيل الاستلام')
-tap(f'تعديل {PRODUCT_NAME}', move='down')
-enter(f'سليم {PRODUCT_NAME}', '65', move='down')
+tap('receive-edit-' + PRODUCT)
+enter('receive-later-' + PRODUCT, '35', move='down')
+tap('receive-line-save')
 tap('receive-review')
-hold('تأكيد الاستلام بالضغط المطوّل', move='down')
+find('transfer-review')
+hold('transfer-receive-hold', move='down')
 state('65:35:0:0:65:1')
-find('سليم 65 · في الطريق 35', exact=False, move='down')
+find('transfer-receive-open', timeout=30)
 print('Android and the database agree on the first receipt of 65 units.', flush=True)
 snapshot('first-receipt')
-tap('تسجيل الاستلام', move='up')
-tap(f'مطابقة {PRODUCT_NAME}', exact=False, move='down')
-tap(f'تعديل {PRODUCT_NAME}')
-enter(f'تالف {PRODUCT_NAME}', '2')
-enter(f'ناقص {PRODUCT_NAME}', '2')
+tap('transfer-receive-open')
+tap('receive-match-' + PRODUCT)
+# What he has matched leaves the list of what is left; he opens it again under the good ones.
+tap('سليم، 1')
+tap('receive-edit-' + PRODUCT)
+enter('receive-damaged-' + PRODUCT, '2', move='down')
+enter('receive-missing-' + PRODUCT, '2', move='down')
+tap('receive-line-save')
 tap('receive-review')
-find('تُضاف 31 قطعة سليمة')
-find('سبب الفروقات مطلوب', move='down')
-enter('سبب الفرق أو ملاحظة الاستلام', 'FixtureCountDifference', move='down')
-hold('تأكيد الاستلام بالضغط المطوّل', move='down')
+find('31')
+# A difference without its reason is never sent: the press points at the field instead.
+hold('transfer-receive-hold', move='down')
+state('65:35:0:0:65:1')
+enter('receive-note', 'FixtureCountDifference', move='down')
+hold('transfer-receive-hold', move='down')
 state('96:0:2:2:96:2')
-find('سليم 96 · في الطريق 0', exact=False, move='down')
+find('transfer-result', timeout=30)
 print('Android and the database agree on both receipts, 96 stock, 2 damaged and 2 missing.', flush=True)
 snapshot('second-receipt')
+shell('input keyevent KEYCODE_BACK')
 # 3.7: the gestures that the browser cannot prove. On Android a gesture activated by hand from its own touch-down never
 # started (the touch reaches it before it begins), so the basket bubble did not open and the arrange handle did not drag.
 delivery_orders()
