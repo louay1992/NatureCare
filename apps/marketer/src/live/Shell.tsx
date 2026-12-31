@@ -1813,7 +1813,7 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
         {top?.k === "programme" && <IconButton icon={ChevronRight} label="رجوع" onPress={pop} />}
       </View>}
       <WebColumn>
-      {!top && tab === "home" && <UpdateNotice />}
+      {!top && (tab === "home" || (Platform.OS === "android" && tab === "orders")) && <UpdateNotice />}
       {!top && tab === "home" && !shownOffline && chats.unread > 0 && <View style={{ paddingHorizontal: space.md }} testID="home-chats">
         <ChatsNote unread={chats.unread} open={() => push({ k: "chats" })} /></View>}
       {((!top && tab === "products") || top?.k === "product" || top?.k === "cart") && <AvailabilityNotice offline={shownOffline} />}
