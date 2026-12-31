@@ -337,9 +337,10 @@ def heads_up():
     return tuple(map(int, it.groups())) if it else None
 
 
-def press(nth, rests=0.8):
+def press(nth, rests=1.5):
     """His finger on a button of that card, counted from the left: 0 or 1. A clock runs on the card, so uiautomator never finds it at rest, and
-    the places are those of Android's own drawing, in points from its left and lower edges. A new question does not listen in its first moment."""
+    the places are those of Android's own drawing, in points from its left and lower edges. A new question does not listen in its first moment,
+    and the phone draws a card nearly a second after it has it: a touch before that falls on the old one."""
     dense = density()
     places, high = ((95, 186), 34) if android() > 30 else ((104, 299), 40)
     left, _, _, bottom = wait('the card over the app', heads_up)
@@ -407,8 +408,9 @@ def press_own(nth):
 
 
 def touch(name):
-    """His finger on a button of the page. He has seen it: neither the page nor a new question listens in its first moment."""
-    x, y, w, h = wait(f'«{name}» on the page', lambda: views().get(name))
+    """His finger on a button of the page. He has seen it: neither the page nor a new question listens in its first moment, and a button that
+    the page does not show yet has no size."""
+    x, y, w, h = wait(f'«{name}» on the page', lambda: (at := views().get(name)) and at[2] and at)
     time.sleep(0.8)
     shell(f'input tap {x + w // 2} {y + h // 2}')
 
@@ -682,7 +684,8 @@ def accepted_by_the_leaf():
     shell(f'input swipe {x} {hangs} {x} {heart} {round(500 * PATIENCE)}')
     wait('his acceptance on the server', lambda: world.phase(order) == 'accepted', 12)
     silent('his acceptance')
-    assert titled('صار الطلب معك', 'express_ring') and front() == (PAGE, True)
+    wait('what he reads', lambda: titled('صار الطلب معك', 'express_ring'))  # the server has his answer a moment before the phone has the server's
+    assert front() == (PAGE, True)
     picture('leaf-1-his')
     touch('nc_ring_later')
     wait('the lock screen', lambda: front()[0] != PAGE)
@@ -875,8 +878,17 @@ def swept_away():
     wait('his acceptance on the server', lambda: world.phase(order) == 'accepted', 12)
     silent('his acceptance')
     wait('what he reads', lambda: titled('صار الطلب معك', 'express_ring'))
-    press(0, 0)
-    wait('the app', lambda: front()[0].startswith('.MainActivity'))
+
+    def opens_it():
+        """This card leaves by itself after some seconds, so he touches at once, and again when the touch came before the phone had drawn it."""
+        if heads_up():
+            press(0, 0)
+        end = time.monotonic() + 2 * PATIENCE
+        while time.monotonic() < end:
+            if front()[0].startswith('.MainActivity'):
+                return True
+            time.sleep(0.25)
+    wait('the app', opens_it)
     wait('the order in it', lambda: found('تفاصيل الطلب'), 90)
     picture('card-4-the-order')
 
