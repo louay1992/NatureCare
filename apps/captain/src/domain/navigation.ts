@@ -93,7 +93,7 @@ export function hiddenDestinations(tabs: TabId[], privateProfit: boolean): TabId
 export function backTarget(screen: string): string | null {
   if (screen === "home") return null;
   if (screen === "stock-invoices" || screen === "stock-transfers") return "stock";
-  if (screen === "diagnostics") return "settings";
+  if (screen === "diagnostics" || screen === "ring") return "settings";
   // «الإعدادات» and the team destinations open from «متجرك».
   if (screen === "settings" || screen === "club-rewards" || screen === "incentives") return "hub";
   if (screen === "incentive-orders") return "incentives";

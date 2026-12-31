@@ -8,7 +8,7 @@ import { Band, Tool } from "./FieldKit";
 import { replyClock, replyStamp } from "../domain/customerReply";
 import { orderPhoto } from "../domain/field-stop";
 import { CashCheck, OrderTool, ProductCheck } from "./OrderChecks";
-import { Express } from "./Express";
+import { Express, type RapidOrders } from "./Express";
 import React, { useEffect, useState } from "react";
 import { Image, Modal, Animated, Easing, View, TextInput, Pressable, Linking, Share, useWindowDimensions } from "react-native";
 import { useAnimatedValue } from "./animation";
@@ -662,6 +662,9 @@ export function OrderDetails({
   const [pay,setPay]=useState(false);
   const {tools,picker}=useOrderTools(o,{snapshot,onOpenOrder,closeRef,onClose},()=>setManage(!manage));
   const [disputedOrder, setDisputedOrder] = useState<string | null>(null);
+  const [rapid, setRapid] = useState<RapidOrders>();
+  // Until its offers are read nobody knows whether it is a fast one, and it is not called an ordinary one.
+  const ways = o.delivery_mode==="door" || !!rapid;
   const [changeOpen,setChangeOpen]=useState(false);
   const directReply=o.fulfillment_type!=="shipping" && openStatuses.includes(o.status) ? customerReply : undefined;
   const disputed = (!directReply && disputedOrder === o.id) || directReply?.review || directReply?.approval==="dispute" || directReply?.approval==="unknown";
@@ -834,7 +837,7 @@ export function OrderDetails({
           </View>
           <View style={[s.row,{borderTopWidth:1,borderTopColor:"#ffffff40",paddingTop:tight?3:6,justifyContent:"space-between",flexWrap:"wrap"}]}>
             <View style={[s.row,{gap:5}]}><Icon name="wallet" color={colors.accent} size={15}/><Text style={{color:"#fff",fontSize:12.4}}>{paymentLabels[o.payment_method||"cash"]}</Text></View>
-            <View style={[s.row,{gap:5}]}><Icon name="truck" color={colors.accent} size={15}/><Text style={{color:"#fff",fontSize:12.4}}>{o.delivery_mode==="door"?"لباب المنزل":"عادي"}</Text></View>
+            <View importantForAccessibility={ways?"auto":"no-hide-descendants"} style={[s.row,{gap:5,opacity:ways?1:0}]}><Icon name="truck" color={colors.accent} size={15}/><Text testID="order-way" style={{color:"#fff",fontSize:12.4}}>{o.delivery_mode==="door"?"لباب المنزل":rapid?.has(o.id)?"سريع":"عادي"}</Text></View>
             <View style={[s.row,{gap:5}]}><Icon name="box" color={colors.accent} size={15}/><Text style={{color:"#fff",fontSize:12.4}}>{pieceLabel}</Text></View>
           </View>
         </LinearGradient>:<View style={[s.row,{flexWrap:"wrap",gap:8,justifyContent:"space-between"}]}>
@@ -850,7 +853,7 @@ export function OrderDetails({
           <CashCheck key={o.id} order={o} currency={currency} inline suggest/>
         </Sheet>
       </Modal>}
-      <Express mode="detail" orders={snapshot.orders} omitReply={!!directReply} orderId={o.id} onHoldChange={setDisputedOrder} disabled={readonly} refresh={()=>onOpenOrder?.(o.id)}/>
+      <Express mode="detail" orders={snapshot.orders} omitReply={!!directReply} orderId={o.id} onRapidChange={setRapid} onHoldChange={setDisputedOrder} disabled={readonly} refresh={()=>onOpenOrder?.(o.id)}/>
       <DuplicateMark
         variant="notice"
         orders={duplicateNumbers(o)}

@@ -1,5 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { createRequire } from "node:module";
 import { redirectSystemPath } from "../src/app/+native-intent.ts";
 import { orderLink } from "../src/domain/orderNotice.ts";
 
@@ -34,4 +35,23 @@ test("wrong app, untrusted origin, ambiguous and malformed order URLs never sele
     assert.equal(redirectSystemPath({ path, initial: true }), "/");
     assert.equal(redirectSystemPath({ path, initial: false }), null);
   }
+});
+
+test("a notice touched after the phone closed the app keeps its link until React starts", () => {
+  const load = createRequire(import.meta.url);
+  const { instrument } = load("../plugins/with-latest-link.js");
+  const source = "class MainActivity : ReactActivity() {\n  override fun onCreate(savedInstanceState: Bundle?) { super.onCreate(null) }\n}\n";
+  const code = instrument(source);
+  assert.match(code, /override fun onNewIntent\(intent: android\.content\.Intent\) \{\s+setIntent\(intent\)\s+super\.onNewIntent\(intent\)\s+\}/);
+  assert.equal(instrument(code), code);
+  // Beside the other change of the same window, in either order.
+  const privacy = load("../plugins/with-private-recents.js").instrument;
+  for (const both of [privacy(code), instrument(privacy(source))]) {
+    assert.match(both, /setIntent\(intent\)/);
+    assert.match(both, /captainRecentsShield = false/);
+  }
+  // A window that Expo writes differently one day is looked at before it is changed.
+  assert.throws(() => instrument("class MainActivity : OtherActivity() {}"));
+  assert.throws(() => instrument(source.replace("{\n", "{\n  override fun onNewIntent(intent: Intent) {}\n")));
+  assert.ok(load("../app.config.js").expo.plugins.includes("./plugins/with-latest-link.js"));
 });

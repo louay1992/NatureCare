@@ -261,8 +261,11 @@ export function Button({
   busy,
   style,
   testID,
+  about,
 }: {
   label: string;
+  /** What it is about, for a screen reader, where several buttons on a page say the same word. */
+  about?: string;
   onPress: (event: GestureResponderEvent) => void;
   icon?: string;
   color?: string;
@@ -299,7 +302,7 @@ export function Button({
     >
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel={label}
+        accessibilityLabel={about?label+": "+about:label}
         testID={testID}
         disabled={locked}
         aria-busy={pending}

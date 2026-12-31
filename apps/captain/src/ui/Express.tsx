@@ -10,6 +10,8 @@ import React, { useEffect, useRef, useState } from "react";
 import { AppState, Pressable, useWindowDimensions, Linking, Modal, TextInput, View } from "react-native";
 import { api } from "../services/api";
 import { config } from "../services/config";
+import { countAr, PIECES } from "../domain/arabic";
+import { replyClock } from "../domain/customerReply";
 import { money } from "../domain/model";
 import {
   Button, Icon, UiContext,
@@ -22,6 +24,8 @@ import {
 } from "./primitives";
 import { Stagger } from "./motion";
 import { liveBus } from "../services/liveBus";
+import { ring } from "../services/ring";
+import { RingEntry } from "./RingScreen";
 
 type Job = {
   stage?: string;
@@ -62,12 +66,6 @@ export type ExpressSnapshot = {
   jobs: Job[];
   shift: { areas: string[]; until_at: string } | null;
 };
-const clock = (value: string) =>
-  new Date(value).toLocaleTimeString("ar", {
-    timeZone: "Asia/Damascus",
-    hour: "numeric",
-    minute: "2-digit",
-  });
 const phases: Record<string, string> = {
   regular: "عادي",
   offered: "بانتظار قبولك",
@@ -162,7 +160,7 @@ function DeliveryTools({
             <>
               <Text style={s.muted}>
                 {r.eta
-                  ? "الوصول المتوقع " + clock(r.eta)
+                  ? "الوصول المتوقع " + replyClock(r.eta)
                   : "أخبر الزبون بموعد وصولك"}
               </Text>
               <View
@@ -286,17 +284,19 @@ function JobCard({
     .join(":");
   const objection = ["dispute", "unknown"].includes(job.approval);
   const simple=detail && job.phase==="regular" && !deadline;
+  // A line parts one order of a list from the next. The page of one order has nothing above it to part.
+  const apart=!detail;
   return (
     <View
       style={{
         gap: 8,
-        borderTopWidth: simple?0:1,
+        borderTopWidth: apart?1:0,
         borderColor: colors.border,
-        paddingTop: simple?0:10,
+        paddingTop: apart?10:0,
       }}
     >
       {!simple&&<><Text style={{ fontWeight: "700" }}>
-        #{job.number} · {job.area} · {job.pieces} قطع
+        #{job.number} · {job.area} · {countAr(job.pieces, PIECES)}
       </Text>
       <Text>{phases[job.phase]}</Text></>}
       {!omitReply && job.response && (
@@ -342,13 +342,13 @@ function JobCard({
             : job.phase === "accepted"
               ? "الانطلاق"
               : "التسليم"}{" "}
-          حتى {clock(deadline)} · {left ? remaining : "انتهت المهلة"}
+          حتى {replyClock(deadline)} · {left ? remaining : "انتهت المهلة"}
         </Text>
       )}
       {!objection && deadline && (
         <Text style={s.muted}>
           أجرتك {money(job.base)} ×{job.factor} · {money(job.fee)} إذا سلّمت حتى{" "}
-          {clock(job.due)}
+          {replyClock(job.due)}
         </Text>
       )}
       {objection ? (job.response && (!omitReply || detail) ? null :
@@ -395,7 +395,7 @@ function JobCard({
         />
       )}
       {!!job.arrived && (
-        <Text>سُجّلت محاولة الوصول {clock(job.arrived)} للمراجعة</Text>
+        <Text>سُجّلت محاولة الوصول {replyClock(job.arrived)} للمراجعة</Text>
       )}
       {open && <Button outline label="فتح الطلب" onPress={open} />}
     </View>
@@ -414,6 +414,7 @@ export function Express({
   orderId,
   onHoldChange,
   hideBalance,
+  onRing,
 }: {
   mode: "home" | "jobs" | "detail";
   orders?:Order[];
@@ -428,6 +429,8 @@ export function Express({
   orderId?: string;
   onHoldChange?: (order: string | null) => void;
   hideBalance?: boolean;
+  /** The page that checks whether this phone rings for these offers. */
+  onRing?: () => void;
 }) {
   const [snapshot, setSnapshot] = useState<ExpressSnapshot>();
   const [offset, setOffset] = useState(0);
@@ -446,11 +449,15 @@ export function Express({
     const n = ++version.current;
     lock.current = name !== "read";
     if (lock.current) { setBusy(true); setMessage(""); }
+    // The phone is silent with his touch, and rings on if his answer was not recorded.
+    const answered = name === "accept" ? "accepted" as const : name === "decline" ? "declined" as const : null;
+    const settle = answered && ring.carry(String(data.order));
     try {
       const next = await api.express(
         name,
         name === "read" && orderId ? { order: orderId } : data,
       );
+      settle?.(answered);
       if (version.current !== n) return;
       setOffset(Date.parse(next.now) - Date.now());
       setSnapshot(next);
@@ -474,6 +481,7 @@ export function Express({
         refresh?.();
       }
     } catch (e) {
+      settle?.(null);
       if (version.current === n) setError((e as Error).message);
     } finally {
       if (version.current === n) {
@@ -549,11 +557,17 @@ export function Express({
     act={(name,order)=>void run(name,{order,note:name==="arrive"?"وصلت ولم يرد الزبون":undefined})}
     refresh={()=>void run()} detail={mode==="detail"}
     open={open&&!busy?()=>{close();open(j.id)}:undefined}/></Stagger>;
-  if(mode==="detail")return disabled||(!jobs.length&&!error)?null:
-    <Card testID="express-captain">{errorNote}{jobs.map(card)}</Card>;
   const responses=jobs.filter(j=>followTasks(j.response).some(k=>k!=="risk"));
   const actionable=responses.filter(j=>followTasks(j.response).some(k=>!["unopened","opened","risk"].includes(k)));
   const offers=jobs.filter(j=>j.phase==="offered"&&!orders?.some(o=>o.id===j.id));
+  // An offer that stands here with its own buttons needs no card over it.
+  const before=(mode==="detail"?disabled?[]:jobs:pane==="offers"&&!routeOpen?offers:[]).filter(j=>j.phase==="offered"&&!["dispute","unknown"].includes(j.approval)).map(j=>j.id).join();
+  useEffect(()=>{
+    const off=before.split(",").filter(Boolean).map(ring.shows);
+    return ()=>off.forEach(end=>end());
+  },[before]);
+  if(mode==="detail")return disabled||(!jobs.length&&!error)?null:
+    <Card testID="express-captain">{errorNote}{jobs.map(card)}</Card>;
   const shown=filter?responses.filter(j=>followTasks(j.response).includes(filter)):actionable;
   const panel=routeOpen?"settings":pane;
   const chosen=selected??snapshot?.shift?.areas??[];
@@ -576,6 +590,7 @@ export function Express({
         <Text style={{fontWeight:"700",fontSize:13,color:actionable.length?colors.onAccent:colors.primary,paddingHorizontal:6,borderRadius:9,backgroundColor:actionable.length?colors.accent:colors.soft}}>{actionable.length}</Text>
       </Pressable>
     </View>}
+    {ready&&onRing&&!panel&&<RingEntry badOnly testID="ring-warning" onPress={onRing}/>}
     {!!offers.length&&<Button label={"عروض بانتظار قبولك · "+offers.length} accent onPress={()=>showPane("offers")}/>}
     {panel&&<Modal visible transparent onRequestClose={close}>
       <Sheet edge testID={"rapid-"+panel} title={panel==="responses"?"متابعة الزبائن":panel==="offers"?"عروض بانتظار قبولك":"استقبال التوصيل السريع"} onClose={close} closeDisabled={busy}>
@@ -584,11 +599,12 @@ export function Express({
           panel==="settings"?<>
           <View style={[s.notice,{gap:5,padding:14,borderRadius:17,backgroundColor:ready?colors.successFill:colors.soft}]}>
             <View style={[s.row,{gap:9}]}><Icon name="motorcycle" size={24} color={colors.primary}/>
-              <Text style={{fontWeight:"700",fontSize:17,flex:1,color:colors.primary}}>{ready?"الاستقبال مفعّل حتى "+clock(snapshot.shift!.until_at):"استقبال العروض متوقف"}</Text>
+              <Text style={{fontWeight:"700",fontSize:17,flex:1,color:colors.primary}}>{ready?"الاستقبال مفعّل حتى "+replyClock(snapshot.shift!.until_at):"استقبال العروض متوقف"}</Text>
             </View>
             {ready&&<Text style={{fontWeight:"700"}}>{areas.filter(a=>snapshot.shift!.areas.includes(a.id)).map(a=>a.name).join("، ")}</Text>}
             <Text style={s.muted}>هذا الخيار للعروض الجديدة فقط. تقبل كل عرض على حدة، وتبقى طلباتك الحالية ومتابعاتك كما هي.</Text>
           </View>
+          {onRing&&<RingEntry onPress={()=>{close();onRing()}}/>}
           {!!message&&<Text accessibilityLiveRegion="polite" style={{color:colors.green,fontWeight:"700"}}>{message}</Text>}
           {editing&&!!areas.length&&<>
             <View style={[s.row,{justifyContent:"space-between",gap:6}]}>
