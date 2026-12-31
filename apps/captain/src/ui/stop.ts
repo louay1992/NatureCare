@@ -26,7 +26,7 @@ export type Stop = {
   hand: Hand; onHand: (patch: Partial<Hand>) => void; sending: "" | "busy" | "checking"; problem: string; done?: Done;
   picture: (item: Item) => { uri: string; mismatch: boolean } | null; stock: (item: Item) => number | undefined; strip: ReactNode; /** What he did is kept for this many orders of his round. */ count: { done: number; all: number };
   next?: Order; nextLine: (order: Order) => ReactNode; price?: PriceRequest; give?: OutgoingHandoff; pendingEdit?: PendingEdit; twins: number[]; mine: (no: number) => Order | undefined; canPrice: boolean; /** When the copy he reads was fetched. */ savedAt?: string | number;
-  /** The amount changed before his eyes, and nobody said who changed it. */ moved?: { was: number };
+  /** The order changed before his eyes, and nobody said who changed it: its amount until then, and how it was paid when that changed. */ moved?: { was: number; pay?: string };
   /** A fast order that has lost its time. */ slow?: boolean; /** Its amount is being put right. */ settling?: boolean; /** The place the customer sent from his page. */ point?: string;
   /** Its last button as he likes it: held, dragged or pressed. */ hold: ReactNode; sun: boolean; onSun: () => void; go: StopGo;
 };

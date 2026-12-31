@@ -3,7 +3,7 @@
 // reviews or confirms it, and closing moves no cash and no stock. The statements he closed stay in «كشوف الجولات».
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { View, type ScrollView } from "react-native";
-import { DewButton, L, LeafButton, LeafPage, MoneyLead, Note, NumberLead, Row, Rows, Section, Squeeze, WordLink, useDew, useLeaf } from "@naturecare/ui";
+import { DewButton, L, LeafButton, LeafPage, MoneyLead, Note, NumberLead, Row, Rows, Section, Squeeze, WordLink, useDew, useLeaf, useThumbRow } from "@naturecare/ui";
 import { randomUUID } from "expo-crypto";
 import { EntryReceipt } from "./EntryReceipt";
 import { InnerPages } from "./InnerPages";
@@ -318,6 +318,7 @@ function CountPart({ p, count, state, say, reasons, onCount, onLooked, onGo }: {
 
 /** Closed today with nothing new since: the day is done. */
 function ClosedToday({ p, say, refresh, tools, onPast, onHistory, children }: { p: RoundSummary; say: Say; refresh: Refresh; tools: React.ReactNode; onPast: (id: string) => void; onHistory: () => void; children: React.ReactNode }) {
+  const hand = useThumbRow();
   const dew = useDew(), previous = p.previous!, now = moneyWith(p), gap = Number(previous.gap ?? 0);
   return (
     <LeafPage ground tone="done" testID="round-screen" title="" tools={tools} refresh={refresh}
@@ -328,7 +329,7 @@ function ClosedToday({ p, say, refresh, tools, onPast, onHistory, children }: { 
           {!!gap && <L weight={700} color={dew.gold}>أغلقتها {gap < 0 ? "بنقص" : "بزيادة"} {say.m(Math.abs(gap))}</L>}
         </View>}
       action={
-        <View style={{ flexDirection: "row-reverse", gap: 12, paddingTop: 18 }}>
+        <View style={{ flexDirection: hand, gap: 12, paddingTop: 18 }}>
           <LeafButton testID="round-today-open" kind="ivory" icon="receipt" label="اعرض الكشف" onPress={() => (previous.id ? onPast(previous.id) : onHistory())} style={{ flex: 1 }} />
           <DewButton testID="round-history-open" icon="clock" size={62} label="كشوف الجولات" onPress={onHistory} />
         </View>}>{children}</LeafPage>

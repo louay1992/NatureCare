@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { alikeOf, cashAnswer, confirmWords, gateOf, keepHands, leafTone, mayShow, moneySay, whyHidden, type Hand } from "../src/domain/stop.ts";
+import { alikeOf, asRead, cashAnswer, changedSince, confirmWords, gateOf, keepHands, leafTone, mayShow, moneySay, whyHidden, type Hand } from "../src/domain/stop.ts";
 import type { Order } from "../src/domain/types.ts";
 
 const order = (over: Partial<Order> = {}) => ({ id: "a", order_no: 48, customer_name: "رغد الأتاسي", status: "in_delivery", total: 87500, items_total: 67500, delivery_fee: 20000, payment_method: "cash", payment_status: "due", fulfillment_type: "delivery", order_items: [{ id: "i1", qty: 1 }, { id: "i2", qty: 2 }], ...over }) as unknown as Order;
@@ -26,6 +26,21 @@ test("the step at the customer: what stops the order comes before what he still 
   assert.equal(gate(order(), {}, {}, { short: 1 }), "short");
   assert.equal(gate(order(), changed, {}, { out: 1 }), "edit", "he reads what changed before he takes the piece out");
   assert.equal(gate(order(), {}, {}, { moved: true }), "edit", "an amount that moved while he read the page is read before it is taken");
+});
+test("what he read at the customer: other money, pieces, payer or person stop the hand-over; a payment that arrives does not", () => {
+  const line = { id: "i1", product_id: "p", qty: 2, unit_price: 100, products: { name: "صابون" } }, other = { ...line, id: "i2" };
+  const o = order({ customer_address: "المزة", captain_id: "c", order_items: [line, other] as never }), read = asRead(o);
+  assert.equal(changedSince(null, o), false);
+  assert.equal(changedSince(read, order({ id: "b", total: 1 })), false, "another order is read for itself");
+  assert.equal(changedSince(read, { ...o, tracking_revision: 17, delivery_note: "اتصل قبل الوصول" } as never), false);
+  assert.equal(changedSince(read, { ...o, order_items: [other, line] as never }), false, "the same pieces in another order of the list");
+  for (const patch of [{ total: 90000 }, { payment_method: "shamcash_cod" }, { customer_name: "سلمى الأتاسي" }, { customer_address: "المالكي" }, { fulfillment_type: "shipping" },
+    { fulfillment_warehouse_id: "w2" }, { order_items: [line] }, { order_items: [{ ...line, qty: 3 }, other] }, { order_items: [{ ...line, unit_price: 120 }, other] }])
+    assert.equal(changedSince(read, { ...o, ...patch } as never), true, JSON.stringify(patch));
+  const sham = order({ payment_method: "shamcash_prepaid", tsa_managed: true }), waiting = asRead(sham);
+  assert.equal(changedSince(waiting, { ...sham, tsa_review: true }), false, "the office looks into the transfer: the page says so itself");
+  assert.equal(changedSince(waiting, { ...sham, payment_status: "paid" }), false, "the transfer arrived: he waited for it");
+  assert.equal(changedSince(waiting, { ...sham, tsa_managed: false }), true, "the money now goes to another wallet");
 });
 test("an answer that never came back stands above everything until it is checked", () => {
   assert.equal(gate(order(), { unsure: true }), "unsure");

@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
-import { canReviewCall, deliveryChanged, orderPhoto, phoneTarget, tenderOptions } from "../src/domain/field-stop.ts";
+import { canReviewCall, orderPhoto, pausedOrder, phoneTarget, tenderOptions } from "../src/domain/field-stop.ts";
 import { reviewPackingDraft, numberBags, packingLines } from "../src/domain/packing.ts";
 import { roundUpdates, mergeUpdates } from "../src/domain/round-updates.ts";
 import { normalizePreferences,defaults } from "../src/domain/preferences.ts";
@@ -22,13 +22,10 @@ test("a dial is one phone number and a short-lived review for this active delive
   assert.equal(canReviewCall({...o,status:"delivered"},"c",50),false);
   assert.equal(canReviewCall({...o,fulfillment_type:"shipping"},"c",50),false);
 });
-test("confirmation rechecks prices, recipient, assignment, contents, method and dispute",()=>{
-  assert.equal(deliveryChanged(o,{...o,tracking_revision:17}),false);
-  for(const patch of [{total:350000},{customer_address:"new"},{captain_id:"x"},{content_revision:13},{payment_method:"shamcash_cod" as const},
-    {payment_status:"paid" as const},{order_items:[]},{order_items:[{...o.order_items[0],qty:3}]}])
-    assert.equal(deliveryChanged(o,{...o,...patch}),true);
-  assert.ok(deliveryChanged(o,o,{approval:"dispute"} as OrderReply));
-  assert.ok(deliveryChanged(o,o,{approval:"pending",review:true} as OrderReply));
+test("a dispute or an open question of the customer holds the order, and the notes offered fit its bill",()=>{
+  assert.ok(pausedOrder({approval:"dispute"} as OrderReply));
+  assert.ok(pausedOrder({approval:"pending",review:true} as OrderReply));
+  assert.equal(pausedOrder({approval:"confirmed"} as OrderReply),false);
   assert.deepEqual(tenderOptions(o.total),[358102,360000,400000]);
 });
 test("draft packing is never replayed on another version, quantity or previously matched line",()=>{

@@ -9,7 +9,7 @@ import { arrival, fastLine, overdue, won, type Won } from "../domain/fast";
 import { orderPhoto } from "../domain/field-stop";
 import { takeOut } from "../domain/bags";
 import { askOf, askWords, firstAct } from "../domain/customerReply";
-import { alikeOf, cashAnswer, confirmWords, gateOf, type Bagged } from "../domain/stop";
+import { alikeOf, asRead, cashAnswer, changedSince, confirmWords, gateOf, type Bagged, type Read } from "../domain/stop";
 import { take } from "../domain/stand";
 import { destination as savedDestination, fullAddress } from "../domain/location";
 import type { Preferences } from "../domain/preferences";
@@ -220,18 +220,18 @@ export function useDay(it: Outside) {
     return <OrderMenu order={o} known={known(o)} readonly={readonly || it.busy} phone={o.customer_phone} on={actions} onClose={close}
       facts={{ pinned: route.pinned === o.id, canPin: !done && route.list.includes(o) && !route.stopped.includes(o), address: !!fullAddress(o, area(o)), first: firstAct(o, r, prefs.quickAction), eta: o.status === "in_delivery" && !!r && !r.door, tracked: false, pickupDue: false, reminded: false, inside: w.inside }} />;
   };
-  // The order as he read it when he came to the customer. Another sum or other pieces under his eyes, before the office's own word about it has come,
+  // The order as he read it when he came to the customer. Another sum, other pieces or another payment under his eyes, before the office's own word has come,
   // stop the hand-over until he has seen them. What he changes himself, in a window over the page, is not news to him.
-  const at = it.stop && it.stop.face === "customer" && !it.covered ? latest(it.stop.order) : null, markOf = (o: Order) => o.order_items.map((i) => `${i.id}x${i.qty}`).join();
-  const [read, setRead] = useState<{ id: string; total: number; items: string } | null>(null);
-  if (at ? read?.id !== at.id : read) setRead(at ? { id: at.id, total: Number(at.total), items: markOf(at) } : null);
+  const at = it.stop && it.stop.face === "customer" && !it.covered ? latest(it.stop.order) : null;
+  const [read, setRead] = useState<Read | null>(null);
+  if (at ? read?.id !== at.id : read) setRead(at ? asRead(at) : null);
   /** The page of one order, over whatever he came from. */
   const pageClose = useRef<(() => void) | null>(null);
   const stop = () => {
     const on = it.stop ?? (mate && { order: mate, face: "order" as const, listed: true });
     if (!on || !data) return null;
     const { face, listed } = on, o = latest(on.order), id = o.id, k = known(o), hand = hands.of(id), away_ = away(o), sending = delivery.sending?.id === id ? delivery.sending.how : "", bag = packing.bag(o), r = replies?.[id], close = () => { if (sending) { it.say("انتظر حتى تظهر نتيجة التسليم"); return; } delivery.clear(); it.onStop(null); };
-    const twins = !hand.bag && o.status === "in_delivery" ? alikeOf(o, work) : [], changed = read?.id === id && (read.total !== Number(o.total) || read.items !== markOf(o)), out = bag.out.reduce((n, x) => n + x.qty, 0);
+    const twins = !hand.bag && o.status === "in_delivery" ? alikeOf(o, work) : [], changed = changedSince(read, o), out = bag.out.reduce((n, x) => n + x.qty, 0);
     const bagged: Bagged = { out, short: bag.have > 0 ? bag.all - bag.have : 0, alike: twins.length > 0, away: away_, moved: changed && !unseen(k.revision), late: slow(o) }, gate = gateOf(o, k, hand, bagged);
     const all = delivered.some((x) => x.id === id) || o.status !== "delivered" ? delivered.length : delivered.length + 1, left = route.list.filter((x) => x.id !== id), next = left.find((x) => !route.stopped.includes(x)), open_ = openNow(o), hide = hidden && shown !== id, said = take(o, r), words = confirmWords(o, hand, money, hide);
     const outgoing = (data.workbench?.outgoing ?? []).filter((x) => x.order_id === id), gone = listed && !data.orders.some((x) => x.id === id && x.captain_id === data.captain.id), cash = cashAnswer(said.sham ? 0 : said.due, hand);
@@ -241,14 +241,14 @@ export function useDay(it: Outside) {
       picture: (item) => { const found = orderPhoto(item, data.stock.find((row) => row.product_id === item.product_id)); return found ? { uri: found.uri, mismatch: !!found.mismatch } : null; }, stock: (item) => data.stock.find((row) => row.product_id === item.product_id)?.qty,
       strip: open_ ? round.strip(o) : null, count: { done: all, all: all + (open_ && inRound([o], away).length ? left.length + 1 : left.length) }, next, nextLine: (x) => line(x, { look: { ...look, density: "compact" }, quiet: true }),
       price: data.prices.find((p) => p.order_id === id), give: outgoing.find((x) => x.status === "pending") ?? (gone ? outgoing.find((x) => x.status === "accepted") : undefined), pendingEdit: data.workbench?.edits.find((x) => x.order_id === id), twins: duplicateNumbers(o), mine: (no) => work.find((x) => x.order_no === no), canPrice: data.settings.captain_can_edit_price === "true", savedAt: it.savedAt,
-      moved: bagged.moved && read ? { was: read.total } : undefined, sun: it.sun, onSun: it.onSun,
+      moved: bagged.moved && read ? { was: read.total, pay: read.way === asRead(o).way ? undefined : read.pay } : undefined, sun: it.sun, onSun: it.onSun,
       hold: <HoldToConfirm key={`${id}:${o.content_revision}:${said.due}:${hand.took ?? hand.saw ?? ""}`} testID="confirm-delivery-hold" prefs={prefs} pending={!!sending} pendingLabel="يُسجَّل التسليم" action={prefs.deliveryHold === "swipe" ? `تسجيل تسليم ${o.order_no}` : words.label} label={words.label} note={cash.back ? words.back : undefined} disabled={it.busy && !sending} onConfirm={() => void delivery.deliver(o)} />,
       go: {
         close, closing: () => { it.onStop(null); pick({ auto, phase: "close" }); go.page("home"); }, menu: () => open({ kind: "menu", order: o, inside: true }), call: () => go.dial(o), whatsapp: () => go.whatsapp(o), map: () => map(o), eta: o.status === "in_delivery" && r && !r.door && !readonly ? () => open({ kind: "eta", order: o }) : undefined, code: () => open({ kind: "code", order: o }), act: (x) => act(o, x),
         result: () => go.status(o), postpone: () => go.ops("postpone", o), edit: () => go.edit(o), price: (mode) => go.price(o, mode), plan: () => go.plan(o), give: () => go.give(o), decide: () => go.ops("decision", o), outcome: () => go.ops("outcome", o), reply: (start) => go.reply(o, start), publicNote: () => go.publicNote(o),
         ack: async () => { if (!r) return; try { await api.deliveryAction(id, r.revision, "ack", { choice: r.readiness, at: r.ready_at }); tick("success"); it.say(r.readiness === "call" ? "سُجّل أنك اتصلت به" : "عرف الزبون أنك وافقت على موعده"); go.again(); } catch (e) { it.say((e as Error).message, true); } },
         payment: (kind) => go.payment(o, kind), stock: () => go.hold(o), sources: () => go.wait(o), withdrawGive: go.withdrawGive, withdrawEdit: go.withdrawEdit, ask: (url) => void Linking.openURL(url).catch(() => it.say("تعذّر فتح واتساب", true)), share: () => void Share.share({ message: orderShareText(o, currency) }).catch(() => it.say("تعذّرت المشاركة", true)), copy: say,
-        open: (x, side = "order") => { delivery.clear(); it.onStop({ order: x, face: side, listed: true }); }, read: async () => { if (k.revision && unseen(k.revision)) await go.ack(o, k.revision.revision); setRead({ id, total: Number(o.total), items: markOf(o) }); tick(); },
+        open: (x, side = "order") => { delivery.clear(); it.onStop({ order: x, face: side, listed: true }); }, read: async () => { if (k.revision && unseen(k.revision)) await go.ack(o, k.revision.revision); setRead(asRead(o)); tick(); },
         settle: () => void fast.run("refresh", { order: id }).then((ok) => { if (!ok) it.say("لم يصل المبلغ الجديد. حاول مرة أخرى.", true); }), fill: () => (open_ && o.status === "in_delivery" ? packing.fill(o) : open({ kind: "bag", order: o })), takeOut: () => void it.packing.save((saved) => bag.out.reduce((next_, x) => takeOut(next_, o, x.id), saved)).then(() => tick()).catch((e: Error) => it.say(e.message, true)), check: () => void delivery.check(o, (text) => it.say(text, true)),
       },
     };

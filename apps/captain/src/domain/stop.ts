@@ -3,6 +3,7 @@
 import type { GroundTone } from "../../../../packages/naturecare-ui/src/leaf/Ground";
 import { adminPayment, awaitingPayment, cashDue, openStatuses, walletPaid } from "./model.ts";
 import { unseen } from "./operations34.ts";
+import { payName } from "./order-page.ts";
 import { isShipping } from "./shipping.ts";
 import { take, type Known } from "./stand.ts";
 import type { Order } from "./types.ts";
@@ -41,6 +42,18 @@ export function cashAnswer(due: number, hand: Hand): CashAnswer {
   if (due <= 0 || got <= 0) return { typed: false, got: 0, miss: 0, back: 0, odd: false };
   const back = Math.max(0, got - due);
   return { typed: true, got, miss: Math.max(0, due - got), back, odd: back >= due && back >= 100_000 && hand.odd !== got };
+}
+
+/** An order as he read it when he came to its customer. */
+export type Read = { id: string; total: number; /** Its pieces and their prices. */ items: string; /** Who pays how, and into whose wallet. */ way: string; /** The words for that. */ pay: string; /** Who takes it, and where. */ who: string };
+export const asRead = (o: Order): Read => ({
+  id: o.id, total: Number(o.total), items: o.order_items.map((i) => `${i.id}:${i.product_id}x${i.qty}@${i.unit_price}`).sort().join(), way: `${o.payment_method || "cash"}${adminPayment(o) ? "+" : ""}`, pay: payName(o),
+  who: [o.captain_id, o.customer_name, o.customer_address, o.fulfillment_type, o.fulfillment_warehouse_id].join("|"),
+});
+/** Something he would do otherwise changed under his eyes. A payment that arrives is no such change: the page has a step of its own for it. */
+export function changedSince(read: Read | null, o: Order) {
+  const now = asRead(o);
+  return !!read && read.id === now.id && (read.total !== now.total || read.items !== now.items || read.way !== now.way || read.who !== now.who);
 }
 
 /** The step he is at. */

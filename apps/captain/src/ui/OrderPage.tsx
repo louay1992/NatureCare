@@ -145,7 +145,7 @@ function Notices() {
 /** What changed, piece by piece, and what it leaves for him to do with the bag. */
 export function ChangeNote() {
   const stop = useStop(), { order: o, known, money, hide, now, bag, bagged, moved } = stop, c = useLeaf(), amount = (n: number) => (hide ? HIDDEN : money(n)), box = changeBox(known.revision, amount, now);
-  const facts = box?.facts ?? (moved && moved.was !== Number(o.total) ? [{ label: "المبلغ", was: amount(moved.was), is: amount(Number(o.total)) }] : []);
+  const facts = box?.facts ?? [moved && moved.was !== Number(o.total) && { label: "المبلغ", was: amount(moved.was), is: amount(Number(o.total)) }, !!moved?.pay && { label: "الدفع", was: moved.pay, is: payName(o) }].filter((f) => !!f);
   return (
     <Note icon="edit" tone="warn" title={box?.title ?? (known.fast && stop.slow ? "انتهت مهلة التوصيل السريع" : "تغيّر الطلب وأنت تراجعه")} testID="order-change">
       <View style={{ gap: 5, marginTop: 6 }}>

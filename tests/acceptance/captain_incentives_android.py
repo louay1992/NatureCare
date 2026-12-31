@@ -35,6 +35,8 @@ SERVICE = os.environ['SERVICE_KEY']
 PACKAGE = 'net.naturecare.delivery.captain.preview'
 PASSWORD = 'CaptainIncentiveFixture208'
 PHONE = '0990000208'
+# A phone without the processor's help needs more time for every answer.
+PATIENCE = float(os.environ.get('ACCEPTANCE_PATIENCE', '1'))
 ADMIN = 'captain-incentive-administration@example.test'
 CAPTAIN = f'{PHONE}@captain.local'
 WAREHOUSE, CAPTAIN_ID = str(uuid4()), str(uuid4())
@@ -189,8 +191,9 @@ def scroll(direction):
     shell(f'input swipe 540 {start} 540 {end} 420')
 
 
-def find(label, editable=False, move=None, exact=True, timeout=45):
-    deadline = time.monotonic() + timeout
+def find(label, editable=False, move=None, exact=True, timeout=45, above=None):
+    """`above`: a row lower than this lies under the bar that floats over the foot of the page, so the page moves on first."""
+    deadline = time.monotonic() + timeout * PATIENCE
     moves = 0
     while time.monotonic() < deadline:
         for node in dump():
@@ -202,11 +205,12 @@ def find(label, editable=False, move=None, exact=True, timeout=45):
                 continue
             if any(label == n if exact else label in n for n in names(node)):
                 position = center(node)
-                if position:
+                if position and not (above and position[1] > above):
                     return position
-        if move and moves < 6:
+        if move and moves < 12:
             scroll(move)
             moves += 1
+            deadline = max(deadline, time.monotonic() + 15 * PATIENCE)
         time.sleep(0.5)
     raise AssertionError(f'Missing Android control: {label}')
 
@@ -302,11 +306,11 @@ def no_celebration(seconds=16):
 
 def tap_incentives(timeout=12):
     """The row stands among «خدمات وحوافز», below the first screen of the account."""
-    tap('quick-incentives', move='down', timeout=timeout)
+    tap('quick-incentives', move='down', timeout=timeout, above=1850)
 
 
 def open_incentives(marker='incentive-hero'):
-    tap('حسابي', timeout=60)
+    tap('tab-account', timeout=60)
     tap_incentives()
     find(marker, timeout=45)
     time.sleep(1.2)
@@ -318,10 +322,10 @@ adb('install', '-r', sys.argv[1], timeout=240)
 adb('shell', 'pm', 'grant', PACKAGE, 'android.permission.POST_NOTIFICATIONS', check=False)
 recorder.start('00-not-activated')
 shell(f'am start -W -n {PACKAGE}/.MainActivity')
-enter('رقم الموبايل', PHONE)
-enter('كلمة المرور', PASSWORD)
-tap('ادخل إلى حسابي')
-find('اليوم', timeout=90)
+enter('login-phone', PHONE)
+enter('login-password', PASSWORD)
+tap('login-submit')
+find('dashboard-screen', timeout=90)
 open_incentives('incentive-inactive')
 find('لم تبدأ حوافزك بعد', exact=False)
 find('تبدأ عندما تفعّلها الإدارة', exact=False)
@@ -345,7 +349,7 @@ time.sleep(1.5)
 
 recorder.start('02-reopen-no-repeat')
 relaunch()
-find('اليوم', timeout=60)
+find('dashboard-screen', timeout=60)
 no_celebration()
 snapshot('02-reopened-no-repeat')
 note('Android: after a cold restart the bronze celebration did not come back.')
@@ -394,7 +398,7 @@ snapshot('07-incentives-gold')
 
 recorder.start('05-reopen-gold-no-repeat')
 relaunch()
-find('اليوم', timeout=60)
+find('dashboard-screen', timeout=60)
 no_celebration()
 snapshot('08-reopened-gold-no-repeat')
 note('Android: after another cold restart no celebration came back.')
@@ -468,7 +472,7 @@ snapshot('11-saved-order')
 note('Android: «أنقذت طلباً اليوم» opened at the first calm moment, with no extra amount.')
 tap('saved-order-continue')
 relaunch()
-find('اليوم', timeout=60)
+find('dashboard-screen', timeout=60)
 deadline = time.monotonic() + 16
 while time.monotonic() < deadline:
     assert not visible('أنقذت طلباً اليوم', exact=False), 'the saved-order moment came back'
