@@ -15,6 +15,7 @@ import { NatureCareUIProvider, ToastProvider, type UITheme } from "@naturecare/u
 import { accentInk, isDark } from "./palettes";
 import { useCorners, usePalette, useTextScale, useThemeName } from "./Theme";
 import { font } from "./tokens";
+import { useSalesMotion } from "./interaction/useSalesMotion";
 import { useReducedMotionSetting } from "./motion";
 
 const family = (name: string) => (Platform.OS === "web" ? `${name}, Roboto, "Segoe UI", "Noto Sans", Arial, sans-serif` : name);
@@ -36,6 +37,7 @@ function useKitTheme(): Partial<UITheme> {
 }
 
 export function KitBridge({ children, topInset }: { children: ReactNode; topInset?: number }) {
+  useSalesMotion();
   const insets = useSafeAreaInsets();
   const top = topInset ?? insets.top;
   const theme = useKitTheme();

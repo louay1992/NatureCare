@@ -2,6 +2,8 @@ import { TeamPicker } from "../supervisor/TeamPicker";
 import { RewardAdvice, RewardVoucherEntry } from "../plus/RewardVoucherEntry";
 import { RewardVoucherReceipt } from "../plus/RewardVoucherReceipt";
 import React, { useCallback, useEffect, useRef, useState } from "react";
+import {Canopy} from "../../design/interaction/Artwork";
+import {Choice} from "../../design/interaction/Choice";
 import {
   AppState,
   Platform,
@@ -426,8 +428,8 @@ export function PersonalShop({
   // A failed review or payment, right above the button that asked for it: at the top of the page it was out of sight.
   const checkoutError = !!error && errorAt === "checkout" && <Banner tone="danger" message={error} />;
   const header = (
-    <View style={{ gap: space.md, paddingBottom: space.md }}>
-      <View
+    <View testID="personal-head" style={{ gap: space.md, paddingBottom: space.md }}>
+      <View testID="personal-intro"
         style={{
           flexDirection: "row-reverse",
           gap: space.sm,
@@ -448,8 +450,9 @@ export function PersonalShop({
           />
         )}
       </View>
-      <Card tone="gold">
-        <View style={{ flexDirection: "row-reverse", gap: space.sm }}>
+      <Card testID="personal-funds" tone="gold">
+        <Canopy type="funds" />
+        <View testID="funds-value" style={{ flexDirection: "row-reverse", gap: space.sm }}>
           <WalletCards color={color.brand} size={22} />
           <View style={{ flex: 1 }}>
             <Txt kind="small">المتاح للشراء من رصيدك</Txt>
@@ -479,33 +482,9 @@ export function PersonalShop({
           message="إرسال سابق بانتظار التأكيد. تحققي من العملية نفسها لمنع خصم مكرر."
         />
       )}
-      <View
-        style={{
-          flexDirection: "row-reverse",
-          gap: space.sm,
-          flexWrap: "wrap",
-        }}
-      >
-        {(
-          [
-            ["shop", "المنتجات"],
-            ["checkout", `السلة (${items.reduce((n, i) => n + i.qty, 0)})`],
-            ["history", "طلباتي الشخصية"],
-          ] as const
-        ).map(([v, label]) => (
-          <Chip
-            key={v}
-            title={label}
-            active={view === v}
-            onPress={() => {
-              if (!busy && !pending) {
-                setView(v);
-                setConfirmation(undefined);
-              }
-            }}
-          />
-        ))}
-      </View>
+      <Choice prefix="personal" title="طلب لنفسي" value={view} disabled={!!(busy||pending)}
+        options={[{key:"shop",label:"المنتجات"},{key:"checkout",label:`السلة (${items.reduce((n,i)=>n+i.qty,0)})`},{key:"history",label:"طلباتي الشخصية"}] as const}
+        onChange={next=>{if(!busy&&!pending){setView(next);setConfirmation(undefined)}}}/>
       {view === "shop" && (
         <>
           {(() => {
@@ -748,6 +727,7 @@ export function PersonalShop({
           <Button
             small
             variant="ghost"
+            testID="self-refresh"
             title="تحديث الطلبات والرصيد"
             loading={busy}
             onPress={() => void run(() => refresh(team || undefined))}

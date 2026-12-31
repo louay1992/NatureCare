@@ -1,7 +1,7 @@
 import type { TeamLayout } from "../../storefront/teamAccess.ts";
 
 export type Anchor = { x: number; y: number };
-export type JasmineDock = { page: "account" | "orders" | "home" | "team"; plus: Anchor; team: Anchor; away?: boolean };
+export type JasmineDock = { flow?: import("./rowFlow").RowFlow; page: "account" | "orders" | "home" | "team"; plus: Anchor; team: Anchor; away?: boolean };
 
 const HOME_TOP = 98, HOME_FLOOR = 16;
 /** The home flower sits in a row that scrolls. While its place is under the header or below the screen it leaves with

@@ -22,7 +22,7 @@ import { isShippingOutcome, shippingBadgeLabel, shippingMeaning, type ShippingOr
 import { ShippingOutcome } from "../storefront/ShippingParts";
 import { trackingRoute, type TrackingStatus } from "../storefront/orderTracking";
 import { timing, useReducedMotionSetting } from "../../design/motion";
-import Animated, { useAnimatedStyle, useSharedValue } from "react-native-reanimated";
+import Animated, { Easing,withTiming,useAnimatedStyle, useSharedValue } from "react-native-reanimated";
 import { dragClickGuard } from "../storefront/navigationGeometry";
 import { useStableCallback } from "../stable";
 
@@ -95,8 +95,8 @@ export function Toolbar({ wallet, customers, hidden, setHidden, density, setDens
   </View>;
 }
 
-export function StatusTab({ name, title = name, count, selected, choose, attention }: {
-  name: string; title?: string; count?: number; selected: boolean; choose: () => void; attention?: boolean;
+export function StatusTab({ travel=0,name, title = name, count, selected, choose, attention }: {
+  travel?:number;name: string; title?: string; count?: number; selected: boolean; choose: () => void; attention?: boolean;
 }) {
   const c = usePalette(), tick = useFeedback();
   const bg = selected ? c.brand : attention && count ? c.warningSoft : "transparent";
@@ -107,8 +107,18 @@ export function StatusTab({ name, title = name, count, selected, choose, attenti
       style={{ minWidth: 20, paddingHorizontal: 5, lineHeight: 20, borderRadius: 10, overflow: "hidden", textAlign: "center", backgroundColor: bg }}>
       {count ?? "…"}
     </Label>
-    {selected && <LinearGradient colors={["#e8be64","#95651d"]} start={{x:0,y:0}} end={{x:1,y:0}} style={s.indicator} />}
+    {selected && (Platform.OS!=="web"?<StatusMarker travel={travel}/>:<LinearGradient colors={["#e8be64","#95651d"]} start={{x:0,y:0}} end={{x:1,y:0}} style={s.indicator} />)}
   </Pressable>;
+}
+
+function StatusMarker({travel}:{travel:number}){
+ const quiet=useReducedMotionSetting(), progress=useSharedValue(quiet?1:0), start=useRef(travel).current;
+ React.useEffect(()=>{progress.set(quiet?1:withTiming(1,{duration:404,easing:Easing.linear}))},[quiet,progress])
+ const style=useAnimatedStyle(()=>{
+  const t=progress.get(),k=Math.exp(-6.3*t)*(Math.cos(6*t)+1.05*Math.sin(6*t))*(1-t*t);
+  return {transform:[{translateX:start*k},{scaleX:1+.24*Math.sin(Math.PI*t)*Math.exp(-1.3*t)}]}
+ })
+ return <Animated.View pointerEvents="none" style={[s.indicator,style]}><LinearGradient colors={["#e8be64","#95651d"]} start={{x:0,y:0}} end={{x:1,y:0}} style={StyleSheet.absoluteFill}/></Animated.View>
 }
 
 export function OrderArt() {

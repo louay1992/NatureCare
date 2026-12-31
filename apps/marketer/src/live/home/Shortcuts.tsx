@@ -1,5 +1,6 @@
 import React, { useEffect, useState, type ReactNode } from "react";
-import { Pressable, View, StyleSheet } from "react-native";
+import { LinearGradient } from "expo-linear-gradient";
+import { Platform, Pressable, View, StyleSheet } from "react-native";
 import { ChevronDown, ChevronLeft, ChevronRight, ChevronUp } from "lucide-react-native";
 import { Landing } from "@naturecare/ui";
 import { JasmineIcon } from "../../design/JasmineIcon";
@@ -104,17 +105,19 @@ export function HomeShortcuts({ openPlus, openTeam, plus, team, actions, data, o
   // too, as the words of the shortcuts beside it do, without a second stop.
   const anchor = (item: ReactNode, label: string, open?: () => void) => item != null && <View style={s.slot}>
     <View style={s.mark}>{item}</View>
-    <Pressable onPress={open} accessible={false} focusable={false} tabIndex={-1} aria-hidden importantForAccessibility="no-hide-descendants"
+    <Pressable testID={item===team?"team-label103":undefined} onPress={open} accessible={false} focusable={false} tabIndex={-1} aria-hidden importantForAccessibility="no-hide-descendants"
       accessibilityElementsHidden style={({ pressed }) => [s.word, pressed && s.down]}>
       <Txt kind="small" numberOfLines={2} tone="brand" style={[s.bold, title]}>{label}</Txt>
     </Pressable>
   </View>;
   const close = () => setSheet(undefined);
   const show = (id: string) => { close(); actions.openOrder(id); };
-  return <View style={s.shortcuts} onLayout={() => onJasmineScroll?.()}>
-    {anchor(team, "فريقي", openTeam)}
-    {shortcut("truck", "التوصيل", () => setSheet("tracking"), data.tracking.filter(row => !trackingPresentation(row).terminal).length)}
+  return <View testID="home-shortcuts" style={s.shortcuts} onLayout={() => onJasmineScroll?.()}>
+    {Platform.OS !== "web" && <LinearGradient colors={["#ffffff22", "#ffffff88"]} pointerEvents="none"
+      style={[StyleSheet.absoluteFill, {top:-1,bottom:-3,borderRadius:20}]} />}
     {shortcut("wallet", "رصيدي", actions.openWallet)}
+    {shortcut("truck", "التوصيل", () => setSheet("tracking"), data.tracking.filter(row => !trackingPresentation(row).terminal).length)}
+    {anchor(team, "فريقي", openTeam)}
     {shortcut("repeat", "إعادة طلب", () => setSheet("repeat"))}
     {anchor(plus, "بلاس", openPlus)}
     {sheet && <Sheet title={sheet === "repeat" ? "إعادة الطلب" : "متابعة التوصيل"} onClose={close}>

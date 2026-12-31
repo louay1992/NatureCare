@@ -99,7 +99,13 @@ export type StageControls = {
 };
 export type StageTransition = "leaf" | "slide" | "dissolve" | "original";
 
+export type StageTrackProps = {
+  panels: StagePanel[]; index: number; width: number; height: number; transition: StageTransition;
+  reduced: boolean; still: boolean; hold: (held: boolean) => void; advance: (direction:number) => void;
+  draw: (panel:StagePanel, key:number, parked:boolean)=>ReactNode;
+};
 export type HeroStageProps = {
+  track?: React.ComponentType<StageTrackProps>;
   footer?: (controls: StageControls) => ReactNode;
   transition?: StageTransition;
   panels: StagePanel[];
@@ -116,7 +122,7 @@ export type HeroStageProps = {
   testID?: string;
 };
 
-export function HeroStage({ panels, index, onStep, autoplay, onHaptic, height: fixed, testID, footer, transition = "original" }: HeroStageProps) {
+export function HeroStage({ track: Track, panels, index, onStep, autoplay, onHaptic, height: fixed, testID, footer, transition = "original" }: HeroStageProps) {
   const theme = useUITheme();
   const reduced = useReduceMotion();
   const { width: windowWidth, fontScale } = useWindowDimensions();
@@ -127,12 +133,12 @@ export function HeroStage({ panels, index, onStep, autoplay, onHaptic, height: f
 
   // The panels drawn: the one in front and, for 180 ms after a turn, the one leaving.
   const cache = useRef(new Map<string, StagePanel>());
-  for (const panel of panels) cache.current.set(panel.id, panel);
+  if (!Track) for (const panel of panels) cache.current.set(panel.id, panel);
   const pending = useRef<{ dir: number; quick: boolean }>({ dir: 0, quick: false });
   const serial = useRef(0);
   const [layers, setLayers] = useState<Layer[]>(() => current ? [{ id: current.id, dir: 0, leaving: false, key: 0 }] : []);
   const front = layers.find((layer) => !layer.leaving);
-  if (current && front?.id !== current.id) {
+  if (!Track && current && front?.id !== current.id) {
     const { dir, quick } = pending.current;
     pending.current = { dir: 0, quick: false };
     serial.current += 1;
@@ -229,7 +235,11 @@ export function HeroStage({ panels, index, onStep, autoplay, onHaptic, height: f
       <LinearGradient colors={[theme.heroFrom, theme.heroTo]} start={{ x: 1, y: 0 }} end={{ x: 0, y: 1 }} style={StyleSheet.absoluteFill} />
       {/* A sheen from the top edge, like light on lacquer. */}
       <LinearGradient pointerEvents="none" colors={[withAlpha(theme.onHero, 0.09), withAlpha(theme.onHero, 0)]} start={{ x: 0.5, y: 0 }} end={{ x: 0.5, y: 0.55 }} style={StyleSheet.absoluteFill} />
-      <GestureDetector gesture={pan}>
+      {Track ? <Track panels={panels} index={index} width={width} height={body} transition={transition} reduced={reduced}
+        still={!autoplay} hold={setHolding} advance={commitDrag}
+        draw={(panel,key,parked)=><StageLayer layer={{id:panel.id, key, dir:0, leaving:false}}
+          panel={panel} width={width} height={body} drag={drag} reduced={reduced} still={!autoplay||parked}
+          onGone={gone} transition="original" />} /> : <GestureDetector gesture={pan}>
         <View collapsable={false} style={[styles.body, { height: body }]} {...hold}>
           {layers.map((layer) => {
             const panel = cache.current.get(layer.id);
@@ -238,7 +248,7 @@ export function HeroStage({ panels, index, onStep, autoplay, onHaptic, height: f
               still={!autoplay} onGone={gone} transition={transition} />;
           })}
         </View>
-      </GestureDetector>
+      </GestureDetector>}
       {!footer && <StageFooter {...controls} />}
     </View>
   );

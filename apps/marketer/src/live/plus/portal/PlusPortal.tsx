@@ -33,9 +33,9 @@
 // drag stays on the touch responder (no gesture library) so the change reaches the owner's preview build by OTA; moving
 // it to react-native-gesture-handler (one more frame of latency saved) waits for the next app build.
 import React, { memo, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef } from "react";
-import { AppState, Pressable, StyleSheet, View, type GestureResponderEvent } from "react-native";
+import { AppState, Platform, Pressable, StyleSheet, View, type GestureResponderEvent } from "react-native";
 import Animated, {
-  cancelAnimation, Easing, ReduceMotion, useAnimatedReaction, useAnimatedStyle, useFrameCallback, useSharedValue, withDelay, withSequence, withSpring, withTiming, type FrameInfo,
+  cancelAnimation, Easing, ReduceMotion, useAnimatedReaction, useDerivedValue, useAnimatedStyle, useFrameCallback, useSharedValue, withDelay, withSequence, withSpring, withTiming, type FrameInfo,
   type SharedValue,
 } from "react-native-reanimated";
 import { Gift, X } from "lucide-react-native";
@@ -49,7 +49,8 @@ import {
   type Size, type TossPlan, type TossPoint, type TossRows, type TossSound, type TrackName,
 } from "@naturecare/ui";
 import { Txt } from "../../../design/kit";
-import { usePalette } from "../../../design/Theme";
+import { RowLayer } from "./RowLayer";
+import { useJasmine, usePalette } from "../../../design/Theme";
 import { EASE_IN_OUT, EASE_OUT, rubberClamp, springRelease } from "../../../design/motion";
 import { watchScreenReader } from "../../../design/screenReader";
 import { font, radius, space } from "../../../design/tokens";
@@ -163,6 +164,7 @@ export type PortalHandle = {
   restRect(): Rect | null;
 };
 export type PlusPortalProps = {
+  surface?: string;
   dock?: JasmineDock;
   seated?: boolean;
   blocked?: boolean;
@@ -201,6 +203,7 @@ type Values = Record<TrackName, SharedValue<number>>;
 
 export const PlusPortal = React.forwardRef<PortalHandle, PlusPortalProps>(function PlusPortal(props, ref) {
   const c = usePalette();
+  const jasmine = useJasmine();
   const { area, visibility, masked, personality, reduced, spot } = props;
   const live = useRef(props);
   live.current = props;
@@ -469,6 +472,41 @@ export const PlusPortal = React.forwardRef<PortalHandle, PlusPortalProps>(functi
   );
 
   // ------------------------------------------------------------------------------------------------- the machine
+  // The artwork shrinks only at the small seats. The original throw,
+  // independent word, rotation, catch and drop coordinates stay full size.
+  const compact = props.dock ? !!props.seated && props.dock.page !== "home"
+    : !jasmine && (props.surface === "orders" || props.surface === "account");
+  const focus = useSharedValue(compact ? 1 : 0);
+  const seatX = useSharedValue(0), seatY = useSharedValue(0);
+  const destination = home();
+  const targetX = destination?.x, targetY = destination?.y;
+  const quiet = reduced || personality === "still";
+  useLayoutEffect(() => {
+    if (compact && targetX !== undefined && targetY !== undefined) { seatX.set(targetX); seatY.set(targetY); }
+    const end = compact ? 1 : 0;
+    focus.set(quiet || !placed.current || shown.get() < .01 ? end :
+      withTiming(end, {duration:jasmine ? 218 : 178, easing:EASE_IN_OUT, reduceMotion:ReduceMotion.System}));
+  },[targetX,targetY,quiet,compact,focus,jasmine,seatX,seatY,shown]);
+  const blend = useDerivedValue(() => {
+    const weight = focus.get();
+    if (!weight) return 0;
+    const smooth = (v:number) => v <= 0 ? 0 : v >= 1 ? 1 : v*v*(3-2*v);
+    const d = Math.hypot(bx.get()-seatX.get(), by.get()-seatY.get());
+    const range = 1-smooth((d-1)/(jasmine ? 52 : 45));
+    const flight = tossOn.get() ? smooth(Math.min(clock.get(),tossRows.get().total-clock.get())/136) : 0;
+    return weight*range*(1-flight);
+  });
+  const compactWord = useDerivedValue(() => {
+    const k=blend.get(), x=bx.get()+v.x.get(), y=by.get()+v.y.get()-3*lift.get();
+    const angle=tilt.get()+v.wr.get()+seat.get();
+    return { x:wx.get()*(1-k)+k*(x+Math.max(-1,Math.min(1,v.wx.get()*.24))),
+      y:wy.get()*(1-k)+k*(y-20.35+.15*v.wy.get()),angle:angle*(1-k)+k*3*Math.tanh(angle/5),scale:1-(1-32/WORD_W)*k };
+  });
+  function flowerBox(x:number,y:number) {
+    const size=LOGO-12*blend.get();
+    return {x:x-size/2,y:y-size/2,width:size,height:size};
+  }
+
   const dispatch = useCallback((event: PortalEvent): PortalEffect[] => {
     const step = portalStep(phase.current, event);
     phase.current = step.phase;
@@ -694,6 +732,23 @@ export const PlusPortal = React.forwardRef<PortalHandle, PlusPortalProps>(functi
       for (const step of scene.tracks.x ?? []) step.to *= 0.74;
       for (const step of scene.tracks.gy ?? []) step.to *= -1;
     }
+    if(!scene.tracks.wr && scene.total>500){
+      const sign=Math.sign(scene.tracks.rotate?.[0]?.to||scene.tracks.x?.[0]?.to||1);
+      const amp=(jasmine?4.7:6.8)*sign;
+      const wait=Math.round(scene.total*.14),snap=Math.round(scene.total*.25),swing=Math.round(scene.total*.28);
+      scene.tracks.wr=[{ms:wait,to:0,ease:"linear"},{ms:snap,to:-amp,ease:"inOut"},
+        {ms:swing,to:amp*.62,ease:"inOut"},{ms:scene.total-wait-snap-swing,to:0,ease:"settle"}];
+    }
+    if (compact) {
+      const limits = { x:1.55, y:1.15, wx:2.35, wy:1.55, gy:1.2, wr:5.1, scaleX:.039, scaleY:.039 };
+      for (const key of Object.keys(limits) as (keyof typeof limits)[]) {
+        const track=scene.tracks[key];
+        if (!track) continue;
+        const base=key.startsWith("scale") ? 1 : 0;
+        const max=Math.max(limits[key],...track.map(frame=>Math.abs(frame.to-base)));
+        for (const frame of track) frame.to=base+(frame.to-base)*limits[key]/max;
+      }
+    }
     const token = ++sceneToken.current;
     dispatch({ type: "sceneStart" });
     sessionHistory.push(id);
@@ -720,7 +775,7 @@ export const PlusPortal = React.forwardRef<PortalHandle, PlusPortalProps>(functi
     });
     // The UI thread's callback ends the scene; this covers a lost callback.
     timers.current.fallback = setTimeout(() => endScene(token), scene.total + 500);
-  }, [dispatch, endScene, home]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [dispatch, endScene, home, compact, jasmine]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const schedule = useCallback((first: boolean) => {
     clearTimer("scene");
@@ -728,8 +783,14 @@ export const PlusPortal = React.forwardRef<PortalHandle, PlusPortalProps>(functi
     const untilNext = 10000 - ((Date.now() - epoch.current) % 10000);
     const gap = live.current.dock ? (untilNext < 80 ? 10000 : untilNext) : sceneGap(live.current.personality, Math.random, first);
     if (gap === null) return;
-    timers.current.scene = setTimeout(() => {
+    timers.current.scene = setTimeout(function waitForRest() {
       if (!canPlay() || phase.current !== "rest") { schedule(false); return; }
+      // Keep the pending random scene. Only its start waits for the row to
+      // stop scrolling. A throw, a catch or a scene in flight is independent.
+      if (live.current.seated && live.current.dock?.flow?.following?.()) {
+        timers.current.scene = setTimeout(waitForRest, 400);
+        return;
+      }
       const at = home();
       const limitsNow = boundsRef.current;
       if (!at || !limitsNow) return;
@@ -754,7 +815,7 @@ export const PlusPortal = React.forwardRef<PortalHandle, PlusPortalProps>(functi
     // (A scene always starts from the kept place: playScene reads it, never a folded one.)
     restRect() {
       const at = home();
-      return at ? { x: at.x - LOGO / 2, y: at.y - LOGO / 2, width: LOGO, height: LOGO } : null;
+      return at ? flowerBox(at.x,at.y) : null;
     },
   }), [home, playScene, restScene, startToss, dispatch]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -764,7 +825,7 @@ export const PlusPortal = React.forwardRef<PortalHandle, PlusPortalProps>(functi
   // she holds it.
   const boundsKey = bounds ? `${bounds.minX},${bounds.maxX},${bounds.minY},${bounds.maxY}` : "";
   const lastBounds = useRef(boundsKey);
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!bounds) return;
     // A throw is planned for this area: a new area (a rotation) stops it at home; a new kept place waits for its end.
     const areaChanged = lastBounds.current !== boundsKey;
@@ -859,7 +920,7 @@ export const PlusPortal = React.forwardRef<PortalHandle, PlusPortalProps>(functi
   function liftUp() {
     if (live.current.reduced) lift.set(1);
     else lift.set(withTiming(1, { duration: PORTAL_MOTION.lift, easing: EASE_OUT, reduceMotion: NEVER }));
-    if (live.current.onMoving) setHeld(true);
+    setHeld(true);
     live.current.onLift();
     // The hint shows now; it is remembered on the drop, so nothing renders the whole shell while she holds the mark.
     if (live.current.dragHint) { setHintToss(canThrow()); setHinting(true); grab.current.hinted = true; }
@@ -882,7 +943,7 @@ export const PlusPortal = React.forwardRef<PortalHandle, PlusPortalProps>(functi
         putDown(120);
         // Plus opens from where the flower and the word are now (mid-scene too). The mark stays exactly there until the
         // flight covers it (masked), and only then goes back to its kept place for the way back.
-        const origin = { x: bx.get() + v.x.get() - LOGO / 2, y: by.get() + v.y.get() - LOGO / 2, width: LOGO, height: LOGO };
+        const origin = flowerBox(bx.get()+v.x.get(),by.get()+v.y.get());
         live.current.onOpen(origin, wordNow());
         dispatch({ type: "opened" });
       }
@@ -894,7 +955,8 @@ export const PlusPortal = React.forwardRef<PortalHandle, PlusPortalProps>(functi
   }
 
   function wordNow(): PortalWord {
-    return { x: wx.get() - WORD_W / 2, y: wy.get() - WORD_H / 2, width: WORD_W, height: WORD_H, tilt: tilt.get() + v.wr.get() + seat.get() };
+    const w=compactWord.get(),width=WORD_W*w.scale,height=WORD_H*w.scale;
+    return {x:w.x-width/2,y:w.y-height/2,width,height,tilt:w.angle};
   }
 
   /** Where her drag last put the flower, if it moved. */
@@ -995,6 +1057,10 @@ export const PlusPortal = React.forwardRef<PortalHandle, PlusPortalProps>(functi
     const next = { x: rubberClamp(rawX, b.minX, b.maxX, Math.max(RUBBER_MIN, b.maxX - b.minX)), y: rubberClamp(rawY, b.minY, b.maxY, Math.max(RUBBER_MIN, b.maxY - b.minY)) };
     g.px = next.x + g.ox * outside;
     g.py = next.y + g.oy * outside;
+    if(compact && live.current.dock && Math.abs(g.by-seatY.get())<6 && Math.abs(g.bx-seatX.get())<6){
+      const t=Math.min(1,Math.abs(g.px-g.bx)/47);
+      g.py+=t*t*(3-2*t)*Math.max(0,Math.min(56,seatY.get()+53-g.py));
+    }
     bx.set(g.px);
     by.set(g.py);
     carry.current.push({ t: stampOf(e), x: g.px, y: g.py });
@@ -1028,15 +1094,23 @@ export const PlusPortal = React.forwardRef<PortalHandle, PlusPortalProps>(functi
     const s = (1 + lift.get() * (PORTAL_MOTION.liftScale - 1)) * (1 - press.get() * 0.04) * (0.94 + 0.06 * shown.get());
     // Squash and stretch about the flower's base, so it presses into the ground instead of shrinking in the air.
     const squash = (1 - v.scaleY.get()) * LOGO / 2;
+    const k=blend.get(),hit=1-k/7;
     return {
       opacity: shown.get(),
       transform: [
-        { translateX: bx.get() + v.x.get() - TOUCH / 2 },
-        { translateY: by.get() + v.y.get() - TOUCH / 2 + squash - lift.get() * 3 },
-        { scaleX: v.scaleX.get() * s },
-        { scaleY: v.scaleY.get() * s },
+        { translateX: bx.get() + v.x.get()*(1-k) - TOUCH / 2 },
+        { translateY: by.get() - TOUCH / 2 + (v.y.get()+squash-lift.get()*3)*(1-k) },
+        { scaleX: hit*(1+(s*v.scaleX.get()-1)*(1-k)) },
+        { scaleY: hit*(1+(s*v.scaleY.get()-1)*(1-k)) },
       ],
     };
+  });
+  const drawingStyle=useAnimatedStyle(()=>{
+    const k=blend.get(), hit=1-k/7, ratio=(1-k*12/LOGO)/hit;
+    const squash=(1-v.scaleY.get())*LOGO/2;
+    const s=(1+lift.get()*(PORTAL_MOTION.liftScale-1))*(1-.04*press.get())*(.94+.06*shown.get());
+    return {transform:[{translateX:k*v.x.get()/hit},{translateY:k*(3+v.y.get()+squash-3*lift.get())/hit},
+      {scaleX:ratio*(1+k*(s*v.scaleX.get()-1))},{scaleY:ratio*(1+k*(s*v.scaleY.get()-1))}]};
   });
   const turnStyle = useAnimatedStyle(() => ({ transform: [{ rotate: `${v.rotate.get() + turn.get() + tossTurn.get()}deg` }] }));
   const shadeTurnStyle = useAnimatedStyle(() => ({ transform: [{ rotate: `${v.rotate.get() + turn.get() + tossTurn.get()}deg` }] }));
@@ -1069,7 +1143,7 @@ export const PlusPortal = React.forwardRef<PortalHandle, PlusPortalProps>(functi
   //   flower rises, and is darkest as it lands.
   // Each is a soft dark ellipse whose opacity and scale move (never an animated elevation).
   const handShadowStyle = useAnimatedStyle(() => ({
-    opacity: shown.get() * lift.get() * 0.9,
+    opacity: shown.get() * lift.get() * 0.9 * (1-.84*blend.get()),
     transform: [
       { translateX: bx.get() + v.x.get() - SHADOW_W / 2 },
       { translateY: by.get() + v.y.get() + LOGO / 2 - 5 + lift.get() * 3 },
@@ -1080,7 +1154,7 @@ export const PlusPortal = React.forwardRef<PortalHandle, PlusPortalProps>(functi
     const height = Math.max(0, v.gy.get() - v.y.get());
     const far = Math.min(1, height / 80);
     return {
-      opacity: shown.get() * airborne.get() * (1 - far * 0.6),
+      opacity: shown.get() * airborne.get() * (1 - far * 0.6) * (1-.9*blend.get()),
       transform: [
         { translateX: bx.get() + v.x.get() - SHADOW_W / 2 },
         { translateY: by.get() + v.gy.get() + LOGO / 2 - 5 },
@@ -1089,15 +1163,13 @@ export const PlusPortal = React.forwardRef<PortalHandle, PlusPortalProps>(functi
     };
   });
 
-  const wordStyle = useAnimatedStyle(() => ({
-    opacity: shown.get(),
-    transform: [
-      { translateX: wx.get() - WORD_W / 2 },
-      { translateY: wy.get() - WORD_H / 2 },
-      { rotate: `${tilt.get() + v.wr.get() + seat.get()}deg` },
-      { scale: 0.94 + 0.06 * shown.get() },
-    ],
-  }));
+  const safeWord=!!props.dock && compact;
+  const wordStyle=useAnimatedStyle(()=>{
+    const w=compactWord.get(),y=w.y-WORD_H/2;
+    return {opacity:shown.get(),transform:[{translateX:w.x-WORD_W/2},
+      {translateY:safeWord&&y<5?2+3*Math.exp((y-5)/3):y},
+      {rotate:w.angle+"deg"},{scale:w.scale*(.94+.06*shown.get())}]};
+  });
 
   // The fetch's leaf: rooted at the flower's heart (hidden behind it), it reaches toward the word where it is now and
   // holds it while the flower draws it home. Only `arm` (0 at rest, so every other scene never shows it) grows it.
@@ -1105,7 +1177,7 @@ export const PlusPortal = React.forwardRef<PortalHandle, PlusPortalProps>(functi
     const dx = wx.get() - (bx.get() + v.x.get());
     const dy = wy.get() - (by.get() + v.y.get());
     return {
-      opacity: shown.get() * Math.min(1, v.arm.get() * 5),
+      opacity: shown.get() * Math.min(1, v.arm.get() * 5)*(1-blend.get()),
       transform: [
         { translateX: bx.get() + v.x.get() },
         { translateY: by.get() + v.y.get() },
@@ -1166,6 +1238,7 @@ export const PlusPortal = React.forwardRef<PortalHandle, PlusPortalProps>(functi
     // Layout-only on purpose: React Native flattens it, so no screen-sized native view ever sits over the content and takes
     // its taps (tests/portal-touch.test.ts). Hiding from TalkBack is done on the mark itself.
     <View pointerEvents="box-none" style={StyleSheet.absoluteFill}>
+      <RowLayer flow={props.seated ? props.dock?.flow : undefined} free={held||tossing} reduced={reduced}>
       {/* Two soft shadows, each a wide faint ellipse and a narrow darker core (no blur on Android): the floor's, then the
           one under her hand. */}
       <Animated.View pointerEvents="none" style={[styles.shadow, floorShadowStyle]}>
@@ -1195,7 +1268,7 @@ export const PlusPortal = React.forwardRef<PortalHandle, PlusPortalProps>(functi
         accessibilityActions={[{ name: "activate" }, { name: "moveLeft", label: "نقل إلى اليسار" }, { name: "moveRight", label: "نقل إلى اليمين" }, { name: "reset", label: "استعادة الموضع الافتراضي" }]}
         onAccessibilityAction={(e) => {
           const name = e.nativeEvent.actionName;
-          if (name === "activate") { const rest = home(); if (rest) props.onOpen({ x: rest.x - LOGO / 2, y: rest.y - LOGO / 2, width: LOGO, height: LOGO }, wordNow()); }
+          if (name === "activate") { const rest = home(); if (rest) props.onOpen(flowerBox(rest.x,rest.y), wordNow()); }
           if (name === "moveLeft") props.onMoveBy("left");
           if (name === "moveRight") props.onMoveBy("right");
           if (name === "reset") props.onMoveBy("reset");
@@ -1205,12 +1278,14 @@ export const PlusPortal = React.forwardRef<PortalHandle, PlusPortalProps>(functi
         onResponderTerminationRequest={() => phase.current === "pressed" || phase.current === "rest"}
         onResponderTerminate={onTerminate}
         style={[styles.logo, logoStyle]}>
+        <Animated.View testID={compact && !quiet && !held && !tossing ? "plus-seated105":undefined} pointerEvents="none" style={[{width:TOUCH,height:TOUCH,alignItems:"center",justifyContent:"center"},drawingStyle]}>
         <Animated.View style={[styles.shade, shadeTurnStyle]}><FlowerShade size={LOGO} strength={dark ? 1.4 : 1} /></Animated.View>
         <Animated.View style={[styles.side, sideTurnStyle]}><FlowerSide size={LOGO} color={relief.flower.side} /></Animated.View>
         {cues && <Animated.View pointerEvents="none" style={[styles.side, angrySideStyle]}><FlowerSide size={LOGO} color={angry.side} /></Animated.View>}
         <Animated.View style={turnStyle}>{props.dock ? <JasmineIcon name="petal" size={LOGO}/> :
           <NatureCareFlower size={LOGO} side={false} relief={relief.flower} />}</Animated.View>
         {cues && <Animated.View pointerEvents="none" style={[styles.flush, angryStyle]}><NatureCareFlower size={LOGO} side={false} relief={angry} /></Animated.View>}
+        </Animated.View>
       </Animated.View>
       {/* A throw's cues: the daze stars over the fallen flower and the anger vein (they never take a touch). */}
       {cues && (
@@ -1246,7 +1321,7 @@ export const PlusPortal = React.forwardRef<PortalHandle, PlusPortalProps>(functi
             onPress={props.capsule.onPress} hitSlop={8}
             style={({ pressed }) => [styles.capsule, { backgroundColor: c.surface, borderColor: c.gold, transform: [{ scale: pressed ? 0.97 : 1 }] }]}>
             <Gift size={15} color={c.goldInk} strokeWidth={1.8} aria-hidden />
-            <Txt kind="small" numberOfLines={1} maxFontSizeMultiplier={1.3} style={{ fontFamily: font.bold, color: c.ink, flexShrink: 1 }}>{props.capsule.label}</Txt>
+            <Txt kind="small" numberOfLines={1} maxFontSizeMultiplier={1.3} style={{ fontFamily: font.bold, color: c.ink, flexShrink: 1 }}>{Platform.OS!=="web" && !jasmine && area.width<=470 && props.capsule.label.startsWith("جديد في مكافآتك") ? "جديد" : props.capsule.label}</Txt>
           </Pressable>
         </Animated.View>
       )}
@@ -1268,6 +1343,7 @@ export const PlusPortal = React.forwardRef<PortalHandle, PlusPortalProps>(functi
           </View>
         </Animated.View>
       )}
+      </RowLayer>
     </View>
   );
 });
