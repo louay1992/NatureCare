@@ -8,6 +8,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.net.ServerSocket
 import java.net.Socket
+import java.net.SocketTimeoutException
 import kotlin.concurrent.thread
 
 @RunWith(RobolectricTestRunner::class)
@@ -56,6 +57,17 @@ class RingServerTest {
     val closed = ServerSocket(0).run { close(); localPort }
     assertEquals(Reply.NotSent, RingServer("http://127.0.0.1:$closed/", "k", 300, 300).say(Answer.ACCEPT, offer, phone))
     assertEquals(Reply.NotSent, RingServer("http://no-such-host.invalid/", "k", 300, 300).say(Answer.ACCEPT, offer, phone))
+  }
+  /** Seen on a phone (31 December 2026): the network lost everything for four seconds just as he answered, as when it looks for another station. The one
+   *  try waited for its way longer than the app goes on trying, so he read that he has no connection when the network was already back. */
+  @Test fun aNetworkThatLosesWhatIsSentLeavesTimeForAnotherTry() {
+    val deaf = ServerSocket(0, 1); val waiting = mutableListOf<Socket>()
+    try { repeat(8) { waiting += Socket().apply { connect(deaf.localSocketAddress, 200) } } } catch (_: SocketTimeoutException) { } // from here on it answers nobody
+    val began = System.nanoTime()
+    assertEquals(Reply.NotSent, RingServer("http://127.0.0.1:${deaf.localPort}/", "k").say(Answer.ACCEPT, offer, phone))
+    val took = (System.nanoTime() - began) / 1_000_000
+    assertTrue("a try of $took ms, and three of them in ${Ringer.NO_WAY} ms", 2 * took + Ringer.AGAIN < Ringer.NO_WAY)
+    (waiting + deaf).forEach { it.close() }
   }
   /** Seen on a phone (29 December 2026): the network was gone, his answer went out on the connection that the ring's own report had left open,
    *  and nobody could tell him that it had never arrived. */

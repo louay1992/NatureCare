@@ -200,7 +200,7 @@ class RingerTest {
   }
   @Test fun aPhoneWithoutANetworkSaysSoSoonAndKeepsHisButton() {
     arrives(); stub.close()
-    touch("أقبل الطلب"); pass(6000)
+    touch("أقبل الطلب"); pass(7500)
     assertEquals(Stage.OFFLINE to "لا يوجد اتصال", front!!.stage to card!!.title)
     assertEquals(listOf("أقبل الطلب", "أعتذر عنه"), card!!.buttons)
   }

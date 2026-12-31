@@ -364,8 +364,9 @@ class Ringer(context: Context, private val server: RingServer = RingServer(), pr
     private const val HEARD = 2_600L
     private const val HOLD = 7_000L
     private const val AWAY = 600L
-    private const val AGAIN = 800L
-    private const val NO_WAY = 4_000L
+    internal const val AGAIN = 800L
+    /** So long his answer looks for a way to the server: three tries of [RingServer] on a network that loses what is sent. */
+    internal const val NO_WAY = 6_500L
     private const val SILENT = 12_000L
     private val CHECKS = listOf(3_000L, 5_000L, 12_000L, 25_000L, 45_000L, 120_000L)
     private val REPORTS = listOf(3_000L, 5_000L, 12_000L)

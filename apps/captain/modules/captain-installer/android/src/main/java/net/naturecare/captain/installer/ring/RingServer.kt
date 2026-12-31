@@ -13,7 +13,7 @@ data class Phone(val installation: String, val secret: String, val binding: Stri
 
 /** Tells the server his answer straight from the phone. An answer said twice is recorded once, and is told how the first one ended. */
 class RingServer(private val url: String = BuildConfig.SUPABASE_URL + "/functions/v1/native-device", private val key: String = BuildConfig.SUPABASE_ANON_KEY,
-  private val connect: Int = 5000, private val read: Int = 7000) {
+  private val connect: Int = 2500, private val read: Int = 7000) {
 
   /** Says [answer], or with null that the phone rings, and hears how the offer stands. It waits for the reply, so never call it from the main thread. */
   fun say(answer: Answer?, offer: RingOffer, phone: Phone): Reply {
