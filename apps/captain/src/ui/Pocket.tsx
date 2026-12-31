@@ -3,7 +3,7 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { AccessibilityInfo, Platform, Pressable, ScrollView, View, useWindowDimensions } from "react-native";
 import * as Haptics from "expo-haptics";
-import { BagLeaf, L, LeafButton, LeafCard, LeafIcon, Name, NumberPad, OrderRow, PaleFlower, useDew, useLeaf, useLetters, type GroundTone } from "@naturecare/ui";
+import { BagLeaf, L, LeafButton, LeafCard, LeafIcon, Name, NumberPad, OrderRow, PaleFlower, airUnder, useDew, useLeaf, useLetters, type GroundTone } from "@naturecare/ui";
 import type { Order } from "../domain/types";
 import { statuses } from "../domain/model";
 import { bagWord, found, inHand, meant, nameParts, placeOf, takes, type Signals } from "../domain/pocket";
@@ -99,5 +99,5 @@ function Found({ order, parts, place, money, known, onCustomer, onOrder, onRecei
 }
 function Words({ parts, place, line }: { parts: ReturnType<typeof nameParts>; place: string; line: string }) {
   const { soft } = useDew();
-  return <View style={{ flex: 1, minWidth: 0 }}><Name parts={parts} size={20} weight={800} color="#FFFFFF" />{!!place && <L color="#FFFFFF">{place}</L>}<L color={soft}>{line}</L></View>;
+  return <View style={{ flex: 1, minWidth: 0 }}><Name parts={parts} size={20} weight={800} color="#FFFFFF" /><View style={{ marginTop: airUnder(parts, 20) }}>{!!place && <L color="#FFFFFF">{place}</L>}<L color={soft}>{line}</L></View></View>;
 }

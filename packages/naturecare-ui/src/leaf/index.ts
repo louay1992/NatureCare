@@ -2,7 +2,7 @@
 // claude/captain-redesign holds the approved pictures and the rules. Read the head of each file for what it is for.
 export { LEAF, PANEL, NOTE, SHEET, PAPER, FIELD, leaf, isBig, gutter, type LeafSize } from "./shape";
 export { SPRING, spring, springOf, type SpringName } from "./spring";
-export { POUNDS, QUIET, amountParts, sizeWithin, tied, widthOf } from "./figures";
+export { POUNDS, QUIET, airUnder, amountParts, sizeWithin, tied, widthOf } from "./figures";
 export { alpha, float, glow, lift, mix, toneOf, useLeaf, type LeafColors, type LeafTone } from "./colors";
 export { Cut, L, LeafIcon, quietAmounts, useLetters, type LeafWeight } from "./text";
 export { Lit, Rise, Squeeze, useRise, useSqueeze, type Rising } from "./press";

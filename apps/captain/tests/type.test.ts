@@ -171,3 +171,12 @@ test("a long name comes down to two lines before it breaks into five, and never 
   assert.equal(sizeInLines("عبد الرحمن محمد أحمد الدرويش", 133, 2, 25, 19), 19);
   assert.equal(sizeInLines("عبد الرحمن الدرويش", 163, 2, 25, 19, 1.15), 21, "his larger letters take of the same room");
 });
+
+test("the dots of a last ي have air under them where a line stands right below the name", () => {
+  for (const [name, air] of [["أحمد التجريبي", 7], ["سارة أحمد", 0], [["", "ليلى", " الحلبي"], 7]] as const) {
+    const p = phone(), { LeadWho } = p.kit() as unknown as { LeadWho: never }, { createElement: h } = p.React;
+    p.show(h(LeadWho, { no: 48, name, lines: ["المزة", "الطابق الثاني"] }));
+    const under = p.props("View").map((one) => (Object.assign({}, ...[one.style].flat(9).filter(Boolean)) as { marginTop?: number }).marginTop ?? 0);
+    assert.equal(Math.max(...under), air, String(name));
+  }
+});

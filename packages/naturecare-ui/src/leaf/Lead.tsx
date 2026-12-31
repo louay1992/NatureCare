@@ -9,7 +9,7 @@ import { DewButton, LeafButton, type LeafButtonProps } from "./Button";
 import { useLeaf } from "./colors";
 import { useRoom, useThumbRow } from "./frame";
 import { useUITheme } from "../theme";
-import { POUNDS, sizeInLines, sizeWithin, tied, widthOf } from "./figures";
+import { POUNDS, airUnder, sizeInLines, sizeWithin, tied, widthOf } from "./figures";
 import { useDew } from "./Ground";
 import { Name, type NameParts } from "./Numbers";
 import { Squeeze } from "./press";
@@ -55,9 +55,9 @@ export function LeadWho({ no, name, lines, small }: { no: string | number; name:
     <View style={{ paddingTop: low ? 2 : 8 }}>
       <View style={[rtlRow, { gap: 15, alignItems: "center" }]}>
         <L selectable={false} allowFontScaling={false} weight={800} color="#FFFFFF" numberOfLines={1} style={{ flexShrink: 0, fontSize: number, lineHeight: number * (long ? 1.2 : 1.02), writingDirection: "ltr" }}>{String(no)}</L>
-        <View style={{ flex: 1, minWidth: 0 }}><Name parts={name} size={size} weight={800} color="#FFFFFF" />{!under && words}</View>
+        <View style={{ flex: 1, minWidth: 0 }}><Name parts={name} size={size} weight={800} color="#FFFFFF" />{!under && <View style={{ marginTop: airUnder(name, size) }}>{words}</View>}</View>
       </View>
-      {under && <View style={{ marginTop: low ? 2 : 6 }}>{words}</View>}
+      {under && <View style={{ marginTop: Math.max(low ? 2 : 6, airUnder(name, size)) }}>{words}</View>}
     </View>
   );
 }

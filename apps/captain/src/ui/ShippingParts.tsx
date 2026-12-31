@@ -3,7 +3,7 @@
 import React, { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { BackHandler, Modal, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { DewButton, Field, L, LeafIcon, Lit, Name, PageFrameProvider, Rise, RoundButton, Row, SkeletonBlock, SkeletonRegion, Stub, leaf, useGutter, useLeaf, useLetters, usePageFrame, useRise, useThumbRow, widthOf, useRoom, type FieldProps, type Frame, pictureOr } from "@naturecare/ui";
+import { DewButton, Field, L, LeafIcon, Lit, Name, PageFrameProvider, Rise, RoundButton, Row, SkeletonBlock, SkeletonRegion, Stub, airUnder, leaf, useGutter, useLeaf, useLetters, usePageFrame, useRise, useThumbRow, widthOf, useRoom, type FieldProps, type Frame, pictureOr } from "@naturecare/ui";
 import { parseAmount } from "../domain/invest-deposits";
 import { figureParts, type RowTone, type RowWords } from "../domain/shipping-desk";
 import { usePageOver } from "./beside";
@@ -173,7 +173,7 @@ export function ParcelHead({ no, name, place, line }: { no: number; name: string
       <L weight={800} size={size} color="#FFFFFF" maxFontSizeMultiplier={1.1} numberOfLines={1} style={{ writingDirection: "ltr", flexShrink: 0, lineHeight: size * 1.16 }}>{text}</L>
       <View style={{ flex: 1, minWidth: big ? "70%" : 0, paddingTop: 4 }}>
         <Name parts={name} size={22} color="#FFFFFF" />
-        {!!place[0] && <L color="#FFFFFF" style={{ opacity: 0.92 }}><L weight={700} color="#FFFFFF">{place[0]}</L>{place[1] ? "، " + place[1] : ""}</L>}
+        {!!place[0] && <L color="#FFFFFF" style={{ opacity: 0.92, marginTop: airUnder(name, 22) }}><L weight={700} color="#FFFFFF">{place[0]}</L>{place[1] ? "، " + place[1] : ""}</L>}
         {!!line && <L size={14} color="#FFFFFF" style={{ opacity: 0.86 }}>{line}</L>}
       </View>
     </View>
