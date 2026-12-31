@@ -16,7 +16,7 @@ import { rtlRow } from "../storefront/controls";
 import { restingOffset } from "../storefront/viewMemory";
 import { customersEmpty } from "../storefront/listStates";
 import { ContactButtons } from "../storefront/ContactButtons";
-import { OrderCard } from "./Orders";
+import { OrderCard } from "./OrdersRoute";
 
 /** Where she was in the customers list, kept by the parent while she opens a customer and comes back. The parent keeps
  *  it in a ref, not in state: the list reports its offset as she scrolls, and a state update each time re-rendered the

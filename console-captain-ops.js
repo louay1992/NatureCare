@@ -1,8 +1,8 @@
-// Captain operations for the administration: follow-ups (postponed orders and call times), decision requests,
-// round closings, and the edit log of an order out for delivery. The server owns every rule; these screens read
-// its lists and record the administration's answers.
+// Captain operations for the administration: follow-ups (postponed orders and call times), decision requests, and the
+// statements of the rounds that the captains closed. The server owns every rule; these screens read its lists and
+// record the administration's answers. A statement asks for none.
 import {recordBar} from './console-record-bar.js';
-import {escapeHTML as E,number as N,money as M,date,shortDate,hourWord,hours,clock,dayKey,change,counted,waiting} from './console-model.js';
+import {escapeHTML as E,number as N,money as M,date,shortDate,hourWord,hours,dayKey,change,counted,waiting} from './console-model.js';
 import {icon,button,badge,empty,noRows,clearButton,listHead} from './console-views.js';
 import {tasksLeft,queueMark} from './console-presentation.js';
 import {onPhone,phoneTools,phoneFilters,clearFilters,phoneCard,phoneCards,foldNote} from './console-phone-lists.js';
@@ -20,16 +20,15 @@ import {resultOf} from './console-results.js';
 import {DECISION_REASONS,decisionReply,waited} from './console-decision-reply.js';
 export {DECISION_REASONS};
 
-
 const FOLLOWUP_TABS=[['postponed','المؤجلة'],['due','المستحقة'],['overdue','المتأخرة'],['repeated','متكررة التأجيل'],['calls','مواعيد الاتصال']];
 const DECISION_TABS=[['open','مفتوحة'],['answered','تم الرد'],['closed','مغلقة']];
 const VERSION_TABS=[['all','كل الكباتن'],['behind','يحتاج تحديثًا'],['silent','لم يُبلّغ بعد']];
 const CHANNELS={production:'الإصدار الرسمي',preview:'معاينة',acceptance:'قبول'};
-const ROUND_TABS=[['submitted','بانتظار المراجعة'],['acknowledged','روجعت'],['all','كل الجولات']];
 const OUTCOMES={agreed:'اتفق مع الزبون',no_answer:'لم يرد',call_again:'اتصال لاحق',cancel_requested:'الزبون يطلب الإلغاء'};
 const EVENTS={created:'أُنشئت المتابعة',changed:'تغيّر الموعد',cancelled:'أُلغيت المتابعة',snoozed:'تأجيل التذكير',resumed:'استُؤنف التوصيل',outcome:'نتيجة اتصال',transferred:'انتقلت إلى كابتن آخر',undone:'تراجعت الإدارة عن التأجيل'};
 const DECISION_STATES={open:['بانتظار الرد','amber'],answered:['تم الرد','blue'],closed:['مغلق','gray']};
-const ROUND_STATES={submitted:['بانتظار المراجعة','amber'],acknowledged:['روجعت','green']};
+// How a delivered order was paid, as his own app says it.
+const PAID_BY={cash:'نقدًا',sham:'بشام كاش',admin:'دُفع للإدارة',wallet:'من الرصيد',shipping:'عبر شركة الشحن'};
 const ORDER_STATUS={new:'جديد',assigned:'مسند',in_delivery:'قيد التوصيل',delivered:'تم التسليم',cancelled:'ملغى',no_answer:'لم يرد',closed:'مغلق',other:'ملاحظة أخرى',returned:'مرتجع',rejected:'مرفوض'};
 
 // Damascus time, like the rest of the console.
@@ -37,11 +36,6 @@ const valid=v=>v&&Number.isFinite(Date.parse(v));
 // What was agreed with the customer is written as she says it, like the appointment at the top of the record: «28 كانون الأول، من 2 إلى 5».
 const called=v=>valid(v)?`${shortDate(v)}، ${hourWord(v,{alone:true}).replace(' ','\u00a0')}`:'—';
 const appointment=(from,to)=>!valid(to)?called(from):dayKey(from)===dayKey(to)?`${shortDate(from)}، ${hours(from,to)}`:`${called(from)} – ${called(to)}`;
-export function deliveryWindow(from,to){
- if(!valid(from))return '—';
- if(!valid(to)||to===from)return date(from);
- return date(from)+' – '+(dayKey(from)===dayKey(to)?clock(to):date(to));
-}
 const fact=(label,value)=>`<div><dt>${E(label)}</dt><dd>${value==null||value===''?'—':value}</dd></div>`;
 // Counts that are on their way are «…»; those that could not be read, or that the server does not give, are not there.
 const unread=slice=>slice.result||slice.error?null:undefined;
@@ -193,26 +187,62 @@ export function decisionSheet(d,{ended=null,told=''}={}){
   <button type="submit" class="button primary" value="close">${icon('check-circle')}<span>إرسال وإغلاق</span></button></footer></form>`;
 }
 
-// ---- Round closings ----
-const ROUND_NOTE='تأكيد المراجعة يسجّل أن الإدارة راجعت ملخص الجولة فقط، ولا يستلم نقدًا ولا بضاعة. استلام الدفعة خطوة وحدها، من الجولة أو من «التحصيل والحسابات»، والطرود المرتجعة عبر مسار المرتجعات والمستودع.';
+// ---- The captains' statements ----
+// A captain closes his round by himself, once he has counted his cash (owner's decision, 29 December 2026). Its statement stands
+// here to be looked at: nothing in it waits for the administration. One of before 20261231105000_captain_closes_his_round.sql has
+// neither his wages nor how each order was paid.
+const closedAt=r=>date(r.created_at||r.period_to);
+// What he did not deliver, for the lines of the list: a part that has nothing is not named.
+const roundRest=({postponed=[],returns=[]})=>[postponed.length&&counted(postponed.length,'طلب','مؤجل'),returns.length&&counted(returns.length,'طرد')+' للإرجاع'].filter(Boolean).join(' · ');
 export function roundsPage(s){
  const st=ops(s).rounds,res=st.result,rows=res?.rows||[],captains=s.data?.captains||[];
  const captain=`<label class="filter-control"><span class="sr-only">الكابتن</span><select data-ops-field="captain" aria-label="الكابتن"><option value="">كل الكباتن</option>${captains.map(c=>`<option value="${E(c.id)}"${c.id===st.captain?' selected':''}>${E(c.name)}</option>`).join('')}</select>${icon('caret-down')}</label>`;
- const counts=res&&Number.isFinite(Number(res.open))?{submitted:res.open}:unread(st);tasksLeft('rounds',counts?.submitted);
- const list=rows.length&&onPhone()?phoneCards(rows.map(r=>{const sn=r.snapshot||{},m=sn.money||{};return phoneCard({action:'ops-round',value:r.id,attrs:`data-ops-round="${E(r.id)}"`,title:`الجولة #${r.round_no} · ${r.captain||'—'}`,
-   tag:badge(...(ROUND_STATES[r.status]||['—','gray'])),lines:[deliveryWindow(r.period_from,r.period_to),`المسلّم ${N((sn.delivered||[]).length)} · المؤجل ${N((sn.postponed||[]).length)} · للإرجاع ${N((sn.returns||[]).length)}`],
-   amount:E(M(m.closing??0,sn.currency||'ل.س')),side:'العهدة عند الإقفال'});}),'جولات الكباتن')+pager(st,'ops-page')
-  :rows.length?`<div class="list">${rows.map(r=>{const [label,tone]=ROUND_STATES[r.status]||['—','gray'],sn=r.snapshot||{},m=sn.money||{};return `<article class="list-row ops-round">
-  <span class="round-icon ${tone}">${icon('check-circle')}</span>
-  <div class="grow"><h3>الجولة <bdi dir="ltr">#${E(r.round_no)}</bdi> · ${E(r.captain||'—')} ${badge(label,tone)}</h3>
-   <p>${E(deliveryWindow(r.period_from,r.period_to))} · المسلّم ${N((sn.delivered||[]).length)} · المؤجل ${N((sn.postponed||[]).length)} · للإرجاع ${N((sn.returns||[]).length)}</p></div>
-  <div class="ops-amount"><small>رصيد العهدة عند الإقفال</small><strong class="amount">${E(M(m.closing??0,sn.currency||'ل.س'))}</strong></div>
-  ${button('تفاصيل الجولة','ops-round',r.id,r.status==='submitted'?'primary':'secondary','arrow-left')}</article>`;}).join('')}</div>${pager(st,'ops-page')}`
-  :res&&!st.loading&&!st.error?noRows({filtered:!!st.captain,clear:clearButton('ops-clear'),title:'لا جولات هنا',text:'يقفل الكابتن جولته من تطبيقه فتصل هنا للمراجعة.',icon:st.status==='submitted'?queueMark('rounds','check-circle'):'check-circle'}):'';
- return `<section class="panel ops-panel" aria-busy="${!!st.loading}"${said(st,rows,null,'جولة')}>${opsHead('جولات الكباتن المقفلة',res?.oldest_first?'الأقدم أولًا.':'ملخص ما سلّمه الكابتن وأجّله وما يعيده، وحركة عهدته خلال الجولة.',tabs('حالة الجولات',ROUND_TABS,st.status,counts,'ops-tab'),
-   onPhone()?phoneFilters('round-filters',captain,{active:st.captain?1:0,clear:clearFilters('ops-clear')}):'',captain)}
-  ${onPhone()?foldNote(ROUND_NOTE):`<p class="info-note">${icon('shield-check')} ${E(ROUND_NOTE)}</p>`}
-  ${status(st,'الجولات')}${list}</section>`;
+ const parts=r=>{const sn=r.snapshot||{},money=v=>E(M(v??0,sn.currency||'ل.س')),id=E(r.id);
+  return {id,sn,rest:roundRest(sn),done:(sn.delivered||[]).length,wages:sn.wages?money(sn.wages.total):'',closing:money(sn.money?.closing),name:`كشف الجولة #${r.round_no} للكابتن ${r.captain||'—'}`};};
+ const list=rows.length&&onPhone()?phoneCards(rows.map(r=>{const x=parts(r);return phoneCard({action:'ops-round',value:r.id,attrs:`data-ops-round="${x.id}"`,label:x.name,title:r.captain||'—',
+   tag:`<span class="round-no">الجولة <bdi dir="ltr">#${E(r.round_no)}</bdi></span>`,lines:['أُغلقت '+closedAt(r),{html:E(counted(x.done,'طلب','مسلّم'))+(x.wages?' · أجوره '+x.wages:'')}],amount:x.closing,side:'العهدة عند الإغلاق'});}),'كشوف الجولات')+pager(st,'ops-page')
+  :rows.length?`<div class="table-scroll"><table class="rounds-table"><thead><tr><th>الجولة</th><th>الكابتن</th><th>أُغلقت</th><th>الطلبات المسلّمة</th><th>أجوره</th><th>العهدة عند الإغلاق</th></tr></thead>
+  <tbody>${rows.map(r=>{const x=parts(r);return `<tr data-ops-round="${x.id}">
+   <td><button type="button" class="button text" data-action="ops-round" data-value="${x.id}" aria-label="${E(x.name)}"><span dir="ltr">#${E(r.round_no)}</span></button></td>
+   <td><b>${E(r.captain||'—')}</b></td><td>${E(closedAt(r)).replace(/ (?!\d\d:\d\d$)/g,'&nbsp;')}</td><td>${E(counted(x.done,'طلب'))}${x.rest?`<small>${E(x.rest)}</small>`:''}</td><td>${x.wages||'—'}</td><td><b class="amount">${x.closing}</b></td></tr>`;}).join('')}</tbody></table></div>${pager(st,'ops-page')}`
+  :res&&!st.loading&&!st.error?noRows({filtered:!!st.captain,clear:clearButton('ops-clear'),title:'لا كشوف بعد',text:'عندما يغلق كابتن جولته من تطبيقه يظهر كشفها هنا.',icon:'file-text'}):'';
+ return `<section class="panel ops-panel" aria-busy="${!!st.loading}"${said(st,rows,null,'كشف')}>${opsHead('كشوف الجولات','','',onPhone()?phoneFilters('round-filters',captain,{active:st.captain?1:0,clear:clearFilters('ops-clear')}):'',captain)}
+  ${status(st,'الكشوف',{row:58,card:124})}${list}</section>`;
+}
+/** The movement of his custody during the round, in the words of his own app (roundMoneyRows, apps/captain/src/domain/operations34.ts):
+    signed, so that the lines add up to the closing. The beginning always stands and a line without a movement does not; what a
+    later server adds is told as «حركات أخرى», never left out of the sum. */
+export function roundMoney(m={}){
+ const cents=v=>Math.round((Number(v)||0)*100),deposits=cents(m.invest_deposits);
+ const lines=[['رصيد بداية الجولة',m.opening],['تحصيل الطلبات',m.collections],[deposits<0?'تصحيح إيداعات المحفظة':'إيداعات المحفظة المستلمة',m.invest_deposits],['استلم من كباتن',m.peer_in],['فروق التبديل',m.exchange_cash],
+  ['خدمات الاتصالات',m.telecom],['طلبات قبض دفعها',m.pickups,-1],['تسديدات ومصاريف معتمدة',m.payments,-1],['سلّم لكباتن',m.peer_out,-1],['أجور طلبات مدفوعة من الرصيد',m.wallet_fees,-1],['أجور توصيل الجوائز',m.reward_delivery_fees,-1],
+  ['أجور التبديل',m.exchange_fees,-1],['حافز التوصيل الشهري',m.incentives,-1],['تسويات ومرتجعات',m.adjustments]].map(([label,v,sign=1])=>[label,cents(v)*sign]);
+ const rest=cents(m.closing)-lines.reduce((sum,[,v])=>sum+v,0);
+ return [...lines,['حركات أخرى',rest]].filter(([,v],i)=>!i||v).map(([label,v])=>[label,v/100]);
+}
+// What his wages are made of, line by line where it was not the orders alone.
+const WAGES=[['orders','توصيل الطلبات'],['pickups','طلبات القبض'],['gifts','توصيل الجوائز'],['exchanges','التبديل'],['incentives','حافز التوصيل الشهري']];
+// Six orders stand open in the statement; a longer list opens when it is asked for.
+const ROUND_OPEN=6;
+/** can: this account may receive his payment. said: what was just received. stale: the balance could not be read again after it. */
+export function roundSheet(r,{can=false,said='',stale=false}={}){
+ const sn=r.snapshot||{},cur=sn.currency||'ل.س',money=v=>E(M(v??0,cur)),moved=v=>E(change(v??0,cur)),paid=Number(r.paid_since)||0;
+ const wages=sn.wages?WAGES.filter(([k])=>Number(sn.wages[k])):[],order=o=>`<b><bdi dir="ltr">#${E(o.order_no)}</bdi> · ${E(o.customer||'')}</b>`;
+ const list=(title,rows,line)=>rows?.length?`<details class="detail-block round-list"${rows.length>ROUND_OPEN?'':' open'}><summary><h3>${E(title)} <small>${N(rows.length)}</small></h3>${icon('caret-down')}</summary>${rows.map(line).join('')}</details>`:'';
+ const lists=list('الطلبات المسلّمة',sn.delivered,o=>`<div class="line-item"><div>${order(o)}<small>${E([date(o.at),PAID_BY[o.method],Number(o.fee)>0&&'أجرته '+M(o.fee,cur)].filter(Boolean).join(' · '))}</small></div><strong>${Number(o.amount)<0?moved(o.amount):money(o.amount)}</strong></div>`)
+  +list('الطلبات المؤجلة',sn.postponed,o=>`<div class="line-item"><div>${order(o)}<small>${E(appointment(o.deliver_from,o.deliver_to))}</small></div>${o.confirmed?badge('مؤكد','green'):badge('مقترح','amber')}</div>`)
+  +list('طرود يعيدها',sn.returns,o=>`<div class="line-item"><div>${order(o)}<small>${E(ORDER_STATUS[o.status]||o.status)} · ${E(date(o.at))}</small></div><b>${counted(o.pieces||0,'قطعة')}</b></div>`);
+ // The money first: what is with him now, and what was just received of it.
+ return `<header class="sheet-head" role="presentation"><div><span class="eyebrow">NATURECARE</span><h2 id="sheet-title">كشف الجولة <bdi dir="ltr">#${E(r.round_no)}</bdi> · ${E(r.captain||'')}</h2><p>أُغلقت ${E(closedAt(r))}</p></div>${button('إغلاق','close','','icon-button','x')}</header>
+ <div class="sheet-body"><section class="detail-block round-money">${said?`<p class="round-said" role="status" tabindex="-1">${icon('check-circle')}<span>${E(said)}</span></p>`:''}
+  ${stale?`<p>تعذّر تحديث رصيد الكابتن.</p>${button('إعادة المحاولة','ops-round-read',r.id,'secondary','clock-counter-clockwise')}`:`<div class="round-owes"><span>عهدة الكابتن الآن</span><strong>${money(r.custody_now)}</strong></div>`}</section>
+  <dl class="transfer-facts round-facts">${fact('بدأت',E(date(r.period_from)))}${fact('الطلبات المسلّمة',E(counted((sn.delivered||[]).length,'طلب')))}${sn.wages?fact('أجور توصيله',money(sn.wages.total)):''}${!stale&&paid?fact('دفعات استُلمت بعد الإغلاق',money(paid)):''}</dl>
+  <section class="detail-block ops-money"><h3>حركة العهدة خلال الجولة</h3>${roundMoney(sn.money).map(([label,v],i)=>`<div class="line-item"><span>${E(label)}</span><b>${i?moved(v):money(v)}</b></div>`).join('')}
+   <div class="line-item total"><b>العهدة عند الإغلاق</b><strong>${money(sn.money?.closing)}</strong></div></section>
+  ${wages.some(([k])=>k!=='orders')?`<section class="detail-block"><h3>أجور توصيله</h3>${wages.map(([k,label])=>`<div class="line-item"><span>${label}</span><b>${money(sn.wages[k])}</b></div>`).join('')}</section>`:''}
+  ${lists||'<p class="muted round-none">لا طلبات في هذه الجولة.</p>'}
+  <p class="info-note">${icon('info')}<span>أغلق الكابتن جولته بنفسه. الكشف للاطلاع، ولا يحتاج أي إجراء.</span></p></div>
+ ${recordBar({next:can&&!stale&&Number(r.custody_now)>0?button('استلام الدفعة','ops-round-pay',r.id,'secondary','wallet'):''}).footer}`;
 }
 // Which captain app build each captain's devices run (captain_report_app, from 3.7.0). A device is behind when its
 // official build is older than the published release; captains with no report have not opened 3.7.0 or later yet.
@@ -248,41 +278,6 @@ export function versionsPage(s){
   ${status(st,'الإصدارات',{row:84,head:0,card:69})}${list}</section>`;
 }
 
-// can: this account may receive his payment too. next: another round waits. note: what is typed for him so far. said: what was just
-// done. stale: the balance could not be read again after it.
-export function roundSheet(r,{can=false,next=false,note='',said='',stale=false,ended=null}={}){
- const sn=r.snapshot||{},m=sn.money||{},cur=sn.currency||'ل.س',money=v=>E(M(v??0,cur)),acknowledged=r.status==='acknowledged';
- const [label,tone]=ROUND_STATES[r.status]||['—','gray'];
- const section=(title,rows,line,none,extra='')=>`<section class="detail-block"><h3>${E(title)} <small>(${N(rows.length)})</small></h3>${rows.length?rows.map(line).join(''):`<p class="muted">${E(none)}</p>`}${extra}</section>`;
- const delivered=section('الطلبات المسلّمة',sn.delivered||[],o=>`<div class="line-item"><div><b>#${E(o.order_no)} · ${E(o.customer||'')}</b><small>${E(date(o.at))}</small></div><strong>${money(o.amount)}</strong></div>`,'لم يسلّم طلبات في هذه الجولة.');
- const postponed=section('الطلبات المؤجلة',sn.postponed||[],o=>`<div class="line-item"><div><b>#${E(o.order_no)} · ${E(o.customer||'')}</b><small>${E(appointment(o.deliver_from,o.deliver_to))}</small></div>${o.confirmed?badge('مؤكد','green'):badge('مقترح','amber')}</div>`,'لا طلبات مؤجلة.');
- const returns=section('طرود يعيدها الكابتن',sn.returns||[],o=>`<div class="line-item"><div><b>#${E(o.order_no)} · ${E(o.customer||'')}</b><small>${E(ORDER_STATUS[o.status]||o.status)} · ${E(date(o.at))}</small></div><b>${counted(o.pieces||0,'قطعة')}</b></div>`,'لا طرود للإرجاع.',
-  `<p class="info-note">${icon('shield-check')} تُستلم الطرود عبر مسار المرتجعات والمستودع، والنقد عبر استلام الدفعات. هذه القائمة للمراجعة فقط.</p>`);
- const moved=v=>E(change(v??0,cur));
- const moneyRows=[['رصيد العهدة عند البداية',money(m.opening)],['تحصيلات الطلبات',moved(m.collections)],['طلبات قبض صرفها الكابتن',moved(-(m.pickups??0))],['دفعات سلّمها للإدارة',moved(-(m.payments??0))],['أجور طلبات مدفوعة من الرصيد',moved(-(m.wallet_fees??0))],
-  ...(Number(m.exchange_cash)?[['صافي فروق التبديل',moved(m.exchange_cash)]]:[]),
-  ...(Number(m.exchange_fees)?[['أجور التبديل',moved(-m.exchange_fees)]]:[]),
-  ['تسويات',moved(m.adjustments)]];
- const moneyBlock=`<section class="detail-block ops-money"><h3>حركة العهدة خلال الجولة</h3>${moneyRows.map(([k,v])=>`<div class="line-item"><span>${E(k)}</span><b>${v}</b></div>`).join('')}
-  <div class="line-item total"><b>رصيد العهدة عند الإقفال</b><strong>${money(m.closing)}</strong></div>
-  ${stale?'':`<div class="line-item"><span>دفعات استُلمت بعد الإقفال</span><b>${money(r.paid_since)}</b></div><div class="line-item"><span>عهدة الكابتن الآن</span><b>${money(r.custody_now)}</b></div>`}</section>`;
- const owes=!stale&&Number(r.custody_now)>0,pay=can&&owes,ahead=next?button('الجولة التالية','ops-round-next','',acknowledged&&!pay?'primary':'secondary','arrow-left'):'',take=pay?button('استلام الدفعة','ops-round-pay',r.id,acknowledged?'primary':'secondary','wallet'):'';
- // The money first: what he owes now, and the way to receive it. What was just done is said here, with the round that comes next.
- const now=`<section class="detail-block round-money">${said?`<p class="round-said" role="status" tabindex="-1">${icon('check-circle')}<span>${E(said)}</span></p>`:''}
-  ${stale?`<p>تعذّر تحديث رصيد الكابتن.</p>${button('إعادة المحاولة','ops-round-read',r.id,'secondary','clock-counter-clockwise')}`
-   :`<div class="round-owes"><div><span>عهدة الكابتن الآن</span><strong>${money(r.custody_now)}</strong></div>${acknowledged?'':take}</div>`}
-  ${said&&!acknowledged?ahead:''}</section>`;
- const head=`<header class="sheet-head" role="presentation"><div><span class="eyebrow">NATURECARE</span><h2 id="sheet-title">الجولة <bdi dir="ltr">#${E(r.round_no)}</bdi> · ${E(r.captain||'')}</h2><p>${E(deliveryWindow(r.period_from,r.period_to))}</p></div>${button('إغلاق','close','','icon-button','x')}</header>`;
- const review=acknowledged?`<section class="detail-block"><h3>المراجعة</h3><p>روجعت ${E(date(r.acknowledged_at))}${ended?' · '+E(ended.by):''}</p>${r.admin_note?`<p class="ops-note">${E(r.admin_note)}</p>`:''}</section>${keptText(ended,'ملاحظتك التي لم تُرسل')}`
-  :`<label class="field wide"><span>ملاحظة للكابتن (اختيارية)</span><textarea name="note" rows="3" maxlength="500">${E(note)}</textarea></label>`;
- // What ended it stands at the top, before the money.
- const body=`<div class="sheet-body">${ended?endedNote(ended,'روجعت هذه الجولة قبل إرسال مراجعتك، فلم تُرسل.')+review:''}${badge(label,tone)}${now}<p class="info-note ops-review-note">${icon('shield-check')} ${E(ROUND_NOTE)}</p>
-  ${delivered}${postponed}${returns}${moneyBlock}${ended?'':review}<div id="ops-form-error" class="form-error" role="alert"></div></div>`;
- if(acknowledged)return head+body+recordBar({next:take||ahead,others:take?[ahead]:[]}).footer;
- return head+`<form id="ops-round-form" data-id="${E(r.id)}" novalidate>${body}${recordBar({next:`<button type="submit" class="button primary">${icon('check')}<span>تأكيد المراجعة</span></button>`,others:said?[]:[ahead]}).footer}</form>`;
-}
-
-
 // ---- Controller: reads, actions and forms. The console passes what it owns (state, sheet, session checks). ----
 // The published captain release, from the same feed the app updates from; none when the feed cannot be read.
 async function latestCaptainRelease(){
@@ -314,7 +309,7 @@ export function captainOps(ctx){
     return;
    }
    const result=route==='followups'?await backend.followups(st.filter,st.offset)
-    :route==='decisions'?await decisionPage(st):await backend.rounds(st.captain||null,st.status,st.offset);
+    :route==='decisions'?await decisionPage(st):await backend.rounds(st.captain||null,'all',st.offset);
    if(!result||Array.isArray(result)||!Array.isArray(result.rows))throw Error('تعذّر قراءة القائمة. يلزم تحديث الصفحة بعد قليل.');
    // Its last rows were answered meanwhile: the page before it.
    if(route==='decisions'&&st.offset&&!result.rows.length&&read===reads[route]&&session===ctx.session()){st.offset-=OPS_PAGE;return load(route);}
@@ -374,68 +369,48 @@ export function captainOps(ctx){
   }
   return null;
  }
- function openRound(id){const r=row('rounds',id);if(r){waiting=Number(slice('rounds').result?.open)||0;showRound(r);}}
-
- // ---- A round: its review, his payment inside it, and the next one ----
- // at: the round that is open. waiting: how many wait for a review, this one among them. lost: the review whose answer never came.
- let at=null,waiting=0,lost='';
- // Drawn again with what was typed, the note is unsaved work all the same.
- const roundNote=()=>sheet.querySelector('#ops-round-form [name=note]');
- ctx.leaveGuard?.add('round-note',{scope:'sheet',dirty:()=>sheet.open&&!!roundNote()?.value.trim(),discard(){const note=roundNote();if(note)note.value='';}});
- function showRound(r,{note='',said='',stale=false,ended=null}={}){
-  const next=!!at&&at.id!==r.id&&sheet.open;at=r;show(roundSheet(r,{can:!!ctx.canReceive?.(),next:waiting-(r.status==='submitted'?1:0)>0,note,said,stale,ended}),{kind:'round',id:r.id},next);
+ // ---- A captain's statement, and his payment inside it ----
+ // at: the round whose statement is open.
+ let at=null;
+ function openRound(id){const r=row('rounds',id);if(r)showRound(r);}
+ function showRound(r,{said='',stale=false}={}){
+  at=r;ctx.openRecord(roundSheet(r,{can:!!ctx.canReceive?.(),said,stale}),{kind:'round',id:r.id});
   if(said)sheet.querySelector('.round-said')?.focus({preventScroll:true});
  }
  async function readRound(r){
   for(let offset=0;;offset+=OPS_PAGE){
-   const result=await backend.rounds(r.captain_id,'all',offset),rows=result?.rows||[],now=rows.find(x=>x.id===r.id);
-   if(now){waiting=Number(result.open)||0;return now;}
-   if(rows.length<OPS_PAGE)return null;
+   const rows=(await backend.rounds(r.captain_id,'all',offset))?.rows||[],now=rows.find(x=>x.id===r.id);
+   if(now||rows.length<OPS_PAGE)return now||null;
   }
  }
- // The round after a payment (its amount) or a new read: his balance as the server has it now, what was typed for him kept.
+ // The statement after a payment (its amount) or a new read: his balance as the server has it now.
  async function roundAgain(r,paid=null){
-  const session=ctx.session(),note=roundNote()?.value||'',said=paid===null?'':`سُجّل استلام ${M(paid,r.snapshot?.currency||'ل.س')} من الكابتن ${r.captain||''}.`;
+  const session=ctx.session(),said=paid===null?'':`سُجّل استلام ${M(paid,r.snapshot?.currency||'ل.س')} من الكابتن ${r.captain||''}.`;
   let now=null;
-  try{now=await readRound(r);}catch{/* said in the round, with the way to try again */}
+  try{now=await readRound(r);}catch{/* said in the statement, with the way to try again */}
   if(session!==ctx.session())return;
-  if(sheet.open&&at?.id===r.id)showRound(now||r,{note,said,stale:!now});else if(said)ctx.notify(said);
-  void load('rounds');void loadSummary();
- }
- // The next one as the list has them, the oldest first; after the last of them, the first that still waits.
- async function nextRound(){
-  const from=at,session=ctx.session();
-  if(ctx.leaveGuard.dirty('sheet')&&!await ctx.leaveGuard.ask('sheet'))return;
-  let result,next=null;
-  try{
-   // From «ما بقي قبل نهاية اليوم» the order is the one of that page: the longest wait first. One that ended meanwhile is passed.
-   for(const r of (ctx.nextRounds?.(from?.id)||[]).slice(0,5)){const now=await readRound(r);if(now?.status==='submitted'){next=now;break;}}
-   if(!next)result=await backend.rounds(null,'submitted',0);
-  }catch(e){if(session===ctx.session())ctx.notify(arabicError(e,'تعذّرت قراءة الجولات. يمكن إعادة المحاولة.'),{kind:'error'});return;}
-  if(session!==ctx.session()||!sheet.open||at!==from)return;
-  if(!next){const when=x=>Date.parse(x?.created_at),rows=(result?.rows||[]).filter(x=>x.id!==from?.id).sort((a,b)=>when(a)-when(b));next=rows.find(x=>when(x)>when(from))||rows[0];waiting=Number(result?.open)||0;}
-  if(next)return showRound(next);
-  ctx.setDirty(false);await ctx.closeSheet();ctx.notify('لا جولات أخرى بانتظار المراجعة.',{kind:'info'});
+  if(sheet.open&&at?.id===r.id)showRound(now||r,{said,stale:!now});else if(said)ctx.notify(said);
+  void load('rounds');
  }
 
  // A follow-up by its id, from a link or after a reload. The server lists them by filter only, and these two hold every open one:
  // the list turns to the page it stands on.
- // A request for a decision and a closed round are found the same way.
+ // A request for a decision and a captain's statement are found the same way.
  const LISTS={
   followups:{key:'filter',values:['postponed','calls'],read:(filter,offset)=>backend.followups(filter,offset),open:openFollowup},
   decisions:{key:'status',values:['open','answered','closed'],read:(status,offset)=>backend.decisions(status,offset),open:openDecision},
-  rounds:{key:'status',values:['submitted','all'],read:(status,offset)=>backend.rounds(null,status,offset),open:openRound},
+  rounds:{key:'captain',values:[''],read:(captain,offset)=>backend.rounds(null,'all',offset),open:openRound},
  };
- /** A line of the evening page, which has read it itself. stale: it ended meanwhile, so what the server has now is opened. */
- async function openRow(route,r,{stale=false,waits=0}={}){
+ /** A decision of the evening page, which has read it itself. stale: it ended meanwhile, so what the server has now is opened. */
+ async function openRow(r,{stale=false}={}){
   const session=ctx.session(),drawn=ctx.drawing();let now=r;
   if(stale){
-   now=await (route==='rounds'?readRound(r):readDecision({...r,status:'answered'}));
+   now=await readDecision({...r,status:'answered'});
    // What was opened, or left, meanwhile is what she wants to see.
    if(session!==ctx.session()||!ctx.beside()||drawn!==ctx.drawing())return;
    if(!now){ctx.notify('لم يعد هذا السجل في القائمة. يلزم تحديث الصفحة.',{kind:'info'});return;}
   }
-  if(route==='rounds'){if(!stale)waiting=waits;showRound(now);}else showDecision(now);
+  showDecision(now);
  }
  async function openById(id,route='followups'){
   if(route==='decisions'&&state.captainOps.resolve!==false){
@@ -444,7 +419,7 @@ export function captainOps(ctx){
   const st=slice(route),{key,values,read,open}=LISTS[route],session=ctx.session();
   if(!row(route,id))search:for(const value of values)for(let offset=0;;offset+=OPS_PAGE){
    const result=await read(value,offset),rows=result?.rows||[];if(session!==ctx.session())return true;
-   if(rows.some(x=>x.id===id)){++reads[route];Object.assign(st,{[key]:value,offset,result,loading:false,error:''});if('captain' in st)st.captain='';if(route==='followups')learn(result);paint(route);break search;}
+   if(rows.some(x=>x.id===id)){++reads[route];Object.assign(st,{[key]:value,offset,result,loading:false,error:''});if(route==='followups')learn(result);paint(route);break search;}
    if(rows.length<OPS_PAGE)break;
   }
   if(!row(route,id))return false;
@@ -457,7 +432,7 @@ export function captainOps(ctx){
  // called: the one behind the form of the order's page, and that form, which this file puts there itself.
  let attempt=null,shown=null,called=null,asked=-1;
  // Nothing of a session is left for the next account: neither who was called nor what was typed about them.
- function reset(){reply.reset();attempt=shown=called=at=deciding=null;asked=-1;waiting=0;lost='';}
+ function reset(){reply.reset();attempt=shown=called=at=deciding=null;asked=-1;}
  const canCall=()=>!!ctx.canEdit?.('followups')&&state.captainOps.results!==false;
  const answerable=f=>callable(f)&&(f.status||'open')==='open'&&canCall();
  const callSheet=f=>followupSheet(f,answerable(f)?resultForm(f):'');
@@ -629,7 +604,7 @@ export function captainOps(ctx){
    if(open)form.querySelector('.call-new').scrollIntoView({block:'nearest',behavior:'instant'});
    return;
   }
-  if(a==='ops-open'){const [target,filter]=v.split(':');const st=slice(target);if(target==='followups')st.filter=filter;else st.status=filter;if('captain' in st)st.captain='';st.offset=0;st.result=null;ctx.navigate(target);return;}
+  if(a==='ops-open'){const [target,filter]=v.split(':');const st=slice(target);if(target==='followups')st.filter=filter;else st.status=filter;st.offset=0;st.result=null;ctx.navigate(target);return;}
   if(a==='ops-refresh'){void load(route);return;}
   if(a==='ops-tab'&&route==='versions'){slice(route).filter=v;paint(route);return;}
   if(a==='ops-tab'){setFilter(route,v);return;}
@@ -638,14 +613,8 @@ export function captainOps(ctx){
   if(a==='ops-followup'){openFollowup(v);return;}
   if(a==='ops-decision')return openDecision(v);
   if(a==='ops-round'){openRound(v);return;}
-  if(a==='ops-round-next'){await withBusy(b,nextRound,'جارٍ التحميل…');return;}
   if(a==='ops-round-read'){if(at)await withBusy(b,()=>roundAgain(at),'جارٍ التحميل…');return;}
-  if(a==='ops-round-pay'&&at){
-   // Back from the form brings this window as it was: what was typed is written in it first.
-   const note=roundNote();if(note)note.defaultValue=note.value;
-   await ctx.receive(at,b);
-   return;
-  }
+  if(a==='ops-round-pay'&&at){await ctx.receive(at,b);return;}
   if(a==='ops-copy'){
    const text=sheet.querySelector('.ops-kept textarea');
    try{await navigator.clipboard.writeText(text.value);ctx.notify('نُسخ النص.');}catch{text.focus();text.select();ctx.notify('النص محدد، ويلزم نسخه يدويًا.',{kind:'info'});}
@@ -674,12 +643,12 @@ export function captainOps(ctx){
   if(form.id==='ops-decision-form'){
    const answer=form.elements.answer.value.trim(),close=submitter?.value==='close';
    if(!answer){form.querySelector('#ops-form-error').textContent='يلزم كتابة الرد أولًا.';form.elements.answer.focus();return true;}
-   // The server takes an answer over another one: what a colleague ended meanwhile is shown, and nothing is sent.
+   // What a colleague ended meanwhile is shown, and nothing is sent; the server refuses an answer over one it does not name.
    const d=deciding?.id===form.dataset.id?deciding:row('decisions',form.dataset.id);let ended=null;
    await save(form,async()=>{
     const now=d&&await readDecision(d);
     if(now&&['status','answer','answered_at'].some(k=>(now[k]??null)!==(d[k]??null))){ended=now;return;}
-    await backend.answerDecision(form.dataset.id,answer,close);
+    await backend.answerDecision(form.dataset.id,answer,close,d?.answered_at);
    },close?'أُرسل الرد وأُغلق الطلب.':'أُرسل الرد إلى الكابتن.',submitter||undefined,()=>{
     if(ended){showDecision(ended,{ended:{kept:answer}});standOnEnded();ctx.pass?.settled('decision',ended);return;}
     if(!ctx.pass?.holds('decision',form.dataset.id))return false;
@@ -688,30 +657,14 @@ export function captainOps(ctx){
    });
    return true;
   }
-  if(form.id==='ops-round-form'){
-   const note=form.elements.note.value.trim();
-   // The server tells the captain at every review it is sent, and takes one over another: the round is read before it is sent. One
-   // that ended meanwhile is shown with what was typed for it, unless it is her own review, whose answer was lost.
-   const r=at?.id===form.dataset.id?at:row('rounds',form.dataset.id);let now,ended=null;
-   await save(form,async()=>{
-    now=await readRound(r);
-    if(now?.status==='acknowledged'){
-     const mine=!now.acknowledged_by||now.acknowledged_by===state.user?.id;
-     if(!(lost===r.id&&mine))ended={kept:note,by:mine?'من حسابك':'من حساب آخر'};
-     lost='';return;
-    }
-    try{now={...r,...await backend.ackRound(r.id,note)};lost='';waiting=Math.max(0,waiting-1);}catch(e){if(unknownOutcome(e))lost=r.id;throw e;}
-   },'',undefined,()=>{showRound(now,ended?{ended}:{said:'سُجّلت مراجعة الجولة.'});if(ended)standOnEnded();});
-   return true;
-  }
   return false;
  }
- document.addEventListener('input',e=>{if(e.target.closest?.('#ops-decision-form,#ops-round-form'))ctx.setDirty(true);});
+ document.addEventListener('input',e=>{if(e.target.closest?.('#ops-decision-form'))ctx.setDirty(true);});
  for(const type of ['input','change'])document.addEventListener(type,e=>{const form=e.target.closest?.('[data-call-result]');if(form)followForm(form);});
  // Enter in the date or in an hour saves the new appointment, once it is open.
  document.addEventListener('submit',e=>{if(!e.target.matches?.('[data-call-result]'))return;e.preventDefault();if(typedIn(e.target).open)void result(e.target.querySelector('[type=submit]'),'rescheduled');});
  document.addEventListener('change',e=>{const field=e.target.closest?.('[data-ops-field="captain"]');if(!field||state.route!=='rounds')return;const st=slice('rounds');st.captain=field.value;st.offset=0;st.result=null;void load('rounds');});
- // A click anywhere on a follow-up row opens its history (the order number stays the keyboard entry point).
- document.addEventListener('click',e=>{const tr=e.target.closest?.('tr[data-ops-followup]');if(!tr||e.target.closest('button,a,input,select,label'))return;if(getSelection()?.toString())return;openFollowup(tr.dataset.opsFollowup);});
+ // A click anywhere on a row opens its record (the number stays the keyboard entry point).
+ document.addEventListener('click',e=>{const tr=e.target.closest?.('tr:is([data-ops-followup],[data-ops-round])');if(!tr||e.target.closest('button,a,input,select,label'))return;if(getSelection()?.toString())return;const {opsFollowup,opsRound}=tr.dataset;opsRound?openRound(opsRound):openFollowup(opsFollowup);});
  return {readDecision,showDecision,decisionPage,load,roundAgain,click,submit,orderResult,reset,openById,openRow};
 }

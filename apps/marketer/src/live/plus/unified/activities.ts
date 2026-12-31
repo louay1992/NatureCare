@@ -1,6 +1,6 @@
 import type { DrawState } from "./drawApi";
 export type ActivityKey="draw"|"wheel"|"month";
-export type ActivityLink={activity:ActivityKey; campaign:string};
+export type ActivityLink={activity:ActivityKey; campaign:string; ticket?:string; history?:boolean};
 export type Summary = NonNullable<DrawState["activities"]>;
 export function activityLink(notice:{plus_activity?:string|null;plus_campaign?:string|null}):ActivityLink|null {
  const {plus_activity:activity,plus_campaign:campaign}=notice;

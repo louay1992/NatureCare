@@ -84,7 +84,7 @@ test("exchange cash is signed and the fee is deducted once in both the account a
       adjustments: { count: 0, total: 0 } });
     assert.equal(stepsGap(steps), 0);
     const rows = roundMoneyRows({ ...common, collections: 0, payments: 0, pickups: 0, adjustments: 0 });
-    assert.equal(rows.reduce((sum, [, amount]) => sum + amount, 0), common.closing);
+    assert.equal(rows.reduce((sum, row) => sum + row.value, 0), common.closing);
   }
 });
 

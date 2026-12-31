@@ -84,9 +84,10 @@ test('the activity log answers as before and checks the caller once',async t=>{
   });
 
   await t.test('the caller is checked a fixed number of times, however long the log is',async()=>{
-   // Both checks are counted, and the counting ones stay stable as the real ones are: a volatile one would keep the
-   // planner from moving a check down to every line, and hide exactly that.
-   const checks=[['naturecare_private','console_scoped','',''],['public','console_can_access','p_section text,p_write boolean default false','p_section,p_write']];
+   // Every check is counted (console_full_admin took the place of console_scoped with 20261231105500), and the counting ones
+   // stay stable as the real ones are: a volatile one would keep the planner from moving a check down to every line, and
+   // hide exactly that.
+   const checks=[['naturecare_private','console_scoped','',''],['naturecare_private','console_full_admin','',''],['public','console_can_access','p_section text,p_write boolean default false','p_section,p_write']];
    await db.exec('reset role;create sequence old_audit.asked;grant usage on sequence old_audit.asked to authenticated');
    for(const [schema,name,args,pass] of checks)await db.exec(`alter function ${schema}.${name}(${args.replace(' default false','')}) rename to ${name}_real;
     create function ${schema}.${name}(${args}) returns boolean language plpgsql stable security definer set search_path='' as

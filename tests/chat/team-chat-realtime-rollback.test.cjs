@@ -58,7 +58,14 @@ test('team chat realtime rollback | nothing of C1 is left and the captain polici
   await full.exec(fs.readFileSync(path.join(root,'docs/verification/console-realtime-rollback.sql'),'utf8'));
   await full.exec(fs.readFileSync(path.join(root,'docs/verification/team-chat-realtime-rollback.sql'),'utf8'));
   const rolled=await state(full);
-  assert.deepEqual(rolled,{...await state(before),functions:[],tables:[],triggers:[]});
+  // These challenge RPCs were added after the captain baseline. The chat rollback must leave
+  // all three available only to signed-in clients and preserve every earlier team grant.
+  const expected=await state(before);
+  const challengeGrants=['team_challenge_eligibility(uuid)','team_challenge_publish_reviewed(uuid,text)','team_challenge_switch(uuid,uuid)']
+   .map(f=>({f,a:true,n:false}));
+  assert.deepEqual(applied.grants.filter(g=>challengeGrants.some(c=>c.f===g.f)),challengeGrants);
+  const grants=[...expected.grants,...challengeGrants].sort((a,b)=>a.f<b.f?-1:a.f>b.f?1:0);
+  assert.deepEqual(rolled,{...expected,grants,functions:[],tables:[],triggers:[]});
   assert.deepEqual(await expressGrants(full),await expressGrants(before));
   assert.deepEqual(rolled.policies.map(p=>p.n),['captain_live_no_client_send','captain_live_receive','captain_live_receive_only_own']);
   // The captain still gets his signal after the rollback.

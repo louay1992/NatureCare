@@ -23,7 +23,7 @@ import {createNotices} from './console-notices.js';
 import {blankWaitingWork,waitingItems,waitingKey,waitingReader} from './console-waiting.js';
 import {trendsPanel,paintTrends,paintToday} from './console-charts.js';
 import {paintPassLine,passReader} from './console-pass.js';
-import {EVENING_ROUTE,EVENING_TITLE,eveningFrame,paintEveningLine,untilTurn} from './console-evening.js';
+import {EVENING_ROUTE,EVENING_TITLE,eveningFrame,paintEveningLine} from './console-evening.js';
 import {SPLIT_ROUTES,desktop,phone,calm,byHand,afterPaint,watchFolds,paintTabbar,setMenuExpanded,createNavigator,watchViewport,watchBars,markCurrent,holdList,stepRecord,openerOf,recordOpeners,pressed,focusKey,findByKey,keepFocus} from './console-shell.js';
 import {sectionPermissions,grantedRoutes,isSectionWriteControl} from './console-grants.js';
 import {attentionCount,syncAttention,unfoldAttention,paintHomeFaults,todaySlot,paintPendingInvoices,PENDING_INVOICE_PAGE_SIZE,OPEN,HOME_ORDERS,homeOrders,setHomeOrders} from './console-home.js';
@@ -280,9 +280,9 @@ const captainWork=later('captains',()=>captainOps({state,backend,summary:captain
  openSheet:(html,at=null)=>{editor=null;dirty=false;openSheet(html,{at});},openRecord:(html,record)=>{editor=null;dirty=false;openSheet(html,{record});},session:()=>generation,isBusy:()=>busy,held:()=>held(false),setBusy:v=>{busy=v;},setDirty:v=>{dirty=v;},live:()=>live,
  // What a call to a customer ended with: who may record it, and where it goes on from (the record in place of another, the
  // row a phone goes back to, the page of the order).
- canReceive:()=>canEdit('rounds')&&canEdit('finance'),receive:(round,b)=>receiveInRound(round,b),beside:()=>state.route===EVENING_ROUTE||!!passWork?.open(),drawing:()=>modalGeneration,
+ canReceive:()=>canEdit('finance'),receive:(round,b)=>receiveInRound(round,b),beside:()=>state.route===EVENING_ROUTE||!!passWork?.open(),drawing:()=>modalGeneration,
  // The page «ما بقي قبل نهاية اليوم», when it is the one behind the record.
- pass:passHooks,again:()=>{if(state.route===EVENING_ROUTE)evening?.soon();},nextRounds:id=>state.route===EVENING_ROUTE?evening?.rounds(id):null,
+ pass:passHooks,again:()=>{if(state.route===EVENING_ROUTE)evening?.soon();},
  canEdit:route=>canEdit(route),leaveGuard,reading:route=>{if(route==='followups')void learnOrderSteps();},replaceRecord:(html,record)=>{clickInSheet=false;openSheet(html,{record});},returnTo:el=>{returnFocus=el;returnKey=focusKey(el);},
  // open: the order is still what is open; the lists are read again either way.
  async readOrder(id,{saved=false,open=true}={}){const session=generation,shown=modalGeneration;if(saved)await refreshAfterWrite('orders');if(open&&session===generation&&sheet.open&&shown===modalGeneration)await showOrder(id,{again:true});}}),{loadSummary:captainHome.loadSummary,quietSummary:captainHome.quietSummary});
@@ -299,7 +299,7 @@ function openPayment(html){const over=!!paying&&sheet.open&&sheetStack.length===
  if(paying)$('sheet-title')?.focus({preventScroll:true});}
 // round: null for the payment alone, from a line of «ما بقي قبل نهاية اليوم».
 async function receiveInRound(round,b,captain=round?.captain_id){
- if(busy||round&&!canEdit('rounds')||!canEdit('finance'))return;
+ if(busy||!canEdit('finance'))return;
  const session=generation,modal=modalGeneration,id=captain,free=working(b,'جارٍ التحميل…'),here=()=>session===generation&&modal===modalGeneration&&(round?sheet.open:state.route===EVENING_ROUTE);
  try{
   // His balances now: a limited account reads them with the section they belong to.
@@ -388,24 +388,25 @@ const homeSection={route:'home',attr:'data-home-order',active:()=>state.route===
    requests:{...LIGHT,read:()=>requestsWork.quietSummary()},
    peer:{...LIGHT,read:()=>peerWork.quietSummary()},
    captains:{...QUIET,read:()=>captainWork.quietSummary()},
-   evening:{...QUIET,read:()=>captainHome.quietEvening()},
+   cash:{...QUIET,read:()=>captainHome.quietCash()},
    supply:{...QUIET,read:()=>putData('stockAttention',()=>backend.stockAttention())},
    waiting:{...QUIET,read:()=>putData('waitSupply',()=>backend.waitSupplyDrafts())},
    inquiries:{...QUIET,read:()=>putData('inquiriesOpen',()=>backend.openInquiryCount())},
    leadership:{...QUIET,read:()=>putData('leadership',()=>backend.rpc('admin_leadership_summary'))}
   },
-  feeds:{orders:{order:['open','trends','attention','waiting']},followups:{followup:['captains']},decisions:{decision:['captains']},'captain-requests':{request:['requests','attention','evening']},
+  feeds:{orders:{order:['open','trends','attention','waiting']},followups:{followup:['captains']},decisions:{decision:['captains']},'captain-requests':{request:['requests','attention','cash']},
    invoices:{invoice:['invoices']},stock:{stock:['attention'],supply:['supply','waiting']},
-   home:{peer:['peer'],rounds:['captains','evening'],inquiries:['inquiries'],attention:['attention'],leadership:['leadership']}}},
+   home:{peer:['peer'],inquiries:['inquiries'],attention:['attention'],leadership:['leadership']}}},
  paint(put){const said=paintHomeLive(state,put);homeChanged({still:true});return said;}};
 // «ما بقي قبل نهاية اليوم» listens where the home page listens, and reads itself. heardAt: the last signal, which a reading that
-// began after it holds already.
-let heardAt=0;
-const eveningSection={route:EVENING_ROUTE,attr:'data-evening-row',topics:['decisions','captain-requests','home'],every:'دقيقة',hints:{live:'تصل الجولات والدفعات والقرارات لحظة حفظها. المبالغ تُحدَّث كل دقيقة.'},
+// began after it holds already. closedAt: the last one that told of a round, which its other readings leave out.
+let heardAt=0,closedAt=0;
+const eveningSection={route:EVENING_ROUTE,attr:'data-evening-row',topics:['decisions','captain-requests','home'],every:'دقيقة',hints:{live:'تصل الدفعات والقرارات وإغلاق الجولات لحظة حفظها. المبالغ تُحدَّث كل دقيقة.'},
  slice:(slice=>()=>slice)({result:null,loading:false}),size:()=>0,offset:()=>0,key:()=>'',total:()=>0,plain:()=>true,first(){},read:async()=>null,
- hears(){heardAt=Date.now();return true;},
- counters:{sources:{all:{gapMs:3000,restMs:5*60000,async read(){if(evening&&(evening.readAt()<=heardAt||Date.now()-evening.readAt()>30000))await evening.again();return null;}}},
-  feeds:{decisions:{decision:['all']},'captain-requests':{request:['all']},home:{rounds:['all']}}}};
+ hears(signal){heardAt=Date.now();if(signal.kind==='rounds')closedAt=heardAt;return true;},
+ counters:{sources:{all:{gapMs:3000,restMs:5*60000,async read(){if(evening&&(evening.readAt()<=heardAt||Date.now()-evening.readAt()>30000))await evening.again();return null;}},
+   rounds:{gapMs:3000,restMs:5*60000,async read(){if(evening&&evening.roundsAt()<=closedAt)await evening.again(true);return null;}}},
+  feeds:{decisions:{decision:['all']},'captain-requests':{request:['all']},home:{rounds:['rounds']}}}};
 const live=consoleLive({state,canRead,html:()=>renderPage(state),render:()=>render(),drawn:()=>{redrawn();work.painted();},busy:()=>busy,drawing:()=>modalGeneration,
  heard(topic,id){if(topic==='orders')numberLine.changed(id);},listed(name,rows){if(name==='orders')numberLine.listed(rows);},
  // An invoice waiting for its approval is being reviewed by its numbers: they never change under the reader.
@@ -614,8 +615,9 @@ const menuRoute=()=>state.route===EVENING_ROUTE?'home':state.route;
 function canRead(route){return route===EVENING_ROUTE?openEvening():(state.routes||ROUTES).some(([id])=>id===route);}
 const sectionTitle=route=>fullRoutes.find(([id])=>id===route)?.[1]||'';
 function canEdit(route=state.route){return !state.scoped||state.permissions.get(sectionOf(route))==='write';}
-// Inside the pass over what waits, the right is that of the item on the screen: the home page has none of its own.
-const mayWrite=el=>passWork?.holds(el)?passWork.may():canEdit();
+// Inside the pass over what waits, the right is that of the item on the screen: the home page has none of its own. A payment that
+// stands over a captain's statement follows the right to the collection.
+const mayWrite=el=>passWork?.holds(el)?passWork.may():canEdit(paying&&sheet.contains(el)?'finance':undefined);
 function canApproveMembership(){return !!state.user&&state.route==='staff'&&!state.scoped&&!state.adsOnly;}
 // The section of an address, or of this step in the history: a record may stand over another section than its own (an order opened
 // from the home page), and its step says which.
@@ -623,7 +625,7 @@ function routeFromHash(hash){const on=hash===undefined?history.state?.on:null,{r
 function paintSectionControls(){
  for(const area of [$('page'),sheet]){
   // A record follows the right to its own section, whichever section it stands over.
-  const readOnly=area===sheet&&passWork?.holds(sheet)?!passWork.may():!canEdit(area===sheet?recordKind(currentRecord||linked)?.section:undefined);
+  const readOnly=area===sheet&&(paying||passWork?.holds(sheet))?!mayWrite(sheet):!canEdit(area===sheet?recordKind(currentRecord||linked)?.section:undefined);
   for(const control of area?.querySelectorAll('[data-action],button[type="submit"],[data-transfer-operation],[data-cat-bulk],[data-select-all],[data-select-product],[data-select-family],[data-toggle-practice]')||[]){
    const hidden=(readOnly&&isSectionWriteControl(control))||
     (state.scoped&&control.dataset.action==='route'&&!canRead(control.dataset.value));
@@ -651,7 +653,7 @@ function clean(){
  messages.clear();
  work.reset();orderWork.reset();listSteps.reset();orderSteps=null;sorts.reset();priceWork.reset();keptFilters.stop();
  access.reset();
- orderDraft=null;passWork?.leave();state.pass=blankPass();evening?.reset();clearTimeout(turnTimer);captainHome.reset();captainWork.reset();closeContacts();numberLine.forget();orderLists.clear();
+ orderDraft=null;passWork?.leave();state.pass=blankPass();evening?.reset();captainHome.reset();captainWork.reset();closeContacts();numberLine.forget();orderLists.clear();
  live.stop();
  forgetWhole();
  disposeTables?.();disposeTables=null;disposeRail?.();disposeRail=null;applyPreferences({});
@@ -803,7 +805,7 @@ async function boot(){
    try{applyPreferences(JSON.parse(localStorage.getItem(preferenceKey)||'{}'));}catch{applyPreferences({});}
    // An address of a record opens its section first. After a reload the record keeps the step it stood on; a link gets the list under it.
    const came=readAddress(location.hash),kept=came.record&&canRead(recordKind(came.record).section)&&history.state?.ncSheet||0;
-   state.route=location.hash?routeFromHash():routeFromHash('#'+preferredRoute(preferenceKey,state.routes||ROUTES));if(!kept&&state.routes&&location.hash!=='#'+state.route)history.replaceState(null,'','#'+state.route);root.innerHTML=shell(state);disposeRail?.();disposeRail=setupRail(preferenceKey,notify,icon,state.routes||ROUTES);disposeTables?.();disposeTables=setupWorkTables(preferenceKey,state);if(!kept)nav.stamp(state.route);if(!state.adsOnly)void live.start(client).catch(e=>console.error(e));if(told())void notices.bell();listOf(came.record);Object.assign(state,keptFilters.arrive(state.route));followClock();version.back();const read=refresh().catch(e=>{console.error(e);const page=$('page');if(page&&snapshot===generation)page.innerHTML=pageFailure(e);});entering=read;if(!openPressed())void follow(came,{entry:kept});await read;
+   state.route=location.hash?routeFromHash():routeFromHash('#'+preferredRoute(preferenceKey,state.routes||ROUTES));if(!kept&&state.routes&&location.hash!=='#'+state.route)history.replaceState(null,'','#'+state.route);root.innerHTML=shell(state);disposeRail?.();disposeRail=setupRail(preferenceKey,notify,icon,state.routes||ROUTES);disposeTables?.();disposeTables=setupWorkTables(preferenceKey,state);if(!kept)nav.stamp(state.route);if(!state.adsOnly)void live.start(client).catch(e=>console.error(e));if(told())void notices.bell();listOf(came.record);Object.assign(state,keptFilters.arrive(state.route));version.back();const read=refresh().catch(e=>{console.error(e);const page=$('page');if(page&&snapshot===generation)page.innerHTML=pageFailure(e);});entering=read;if(!openPressed())void follow(came,{entry:kept});await read;
    if(snapshot===generation&&pushAllowed())idle(()=>void push.resume());
  }catch(e){
   if(snapshot!==generation)return;
@@ -1016,8 +1018,6 @@ async function refresh({boot:bootKind='all',directory:readDirectory=true}={}){
   if(readDirectory){
    void loadPendingCaptainInvoices();
    void captainWork.loadSummary();
-   // After a write of hers the balances are new and who sent a round is not.
-   if(route==='home')void captainHome.loadEvening(bootKind==='all');
    if(route!==REQUESTS_ROUTE)void requestsWork.loadSummary();
    if(route==='home'){void peerWork.loadSummary();void loadTrends();}
   }
@@ -1297,13 +1297,13 @@ async function openExpress(task='',wanted=()=>true){
  },false);
 }
 // «ما بقي قبل نهاية اليوم» (console-evening-page.js): the page, its styles and its reads come when it is first opened.
-let evening=null,turnTimer;
+let evening=null;
 async function withEvening(run){
  const session=generation,here=()=>session===generation&&state.route===EVENING_ROUTE;
  try{
   await bring('evening');
   evening??=createEvening({state,backend,session:()=>generation,here:()=>state.route===EVENING_ROUTE&&openEvening(),marked:()=>markCurrent(currentRecord),painted:()=>nav.painted(listPlace()),
-   known({counts,day,payments,balances}){captainHome.known(counts,day);if(payments)requestsHome.known(payments);if(balances)state.data.balances=balances;homeChanged({still:true});}});
+   known({counts,payments,balances}){captainHome.known(counts);if(payments)requestsHome.known(payments);if(balances){state.data.balances=balances;state.captainOps.cashFailed=null;}homeChanged({still:true});}});
  }catch{
   if(!here())return;
   const slot=document.querySelector('[data-evening-slot]');if(slot)slot.innerHTML=eveningFrame(`<section class="panel">${readError('تعذّر تحميل الصفحة. يمكن إعادة المحاولة.','evening-load')}</section>`);return;
@@ -1341,9 +1341,8 @@ async function eveningClick(a,v,b){
  if(a==='evening-all')return evening.all(v);
  if(a==='evening-receive'){const line=b.closest('[data-evening-row]');eveningPaid=[b.closest('[data-evening]').dataset.evening,line.dataset.eveningRow,a];return receiveInRound(null,b,v);}
  if(a==='evening-record'){
-  const x=evening.row(b.dataset.group,v);if(!x)return;
-  const open=()=>captainWork.openRow(b.dataset.group==='decisions'?'decisions':'rounds',x.row,{stale:!!x.done||b.dataset.group==='cash',waits:evening.waits()});
-  await onLine(b,async()=>{try{await open();}catch(e){failed(e,'تعذّر التحميل. يمكن إعادة المحاولة.');}});
+  const x=evening.decision(v);if(!x)return;
+  await onLine(b,async()=>{try{await captainWork.openRow(x.row,{stale:!!x.done});}catch(e){failed(e,'تعذّر التحميل. يمكن إعادة المحاولة.');}});
  }
 }
 // The pressed line says that it loads, where it stands, until its record is here.
@@ -1354,20 +1353,8 @@ async function onLine(b,open){
 }
 // eveningPaid: the line whose payment was opened last, for the keyboard to come back to.
 let eveningFrom=null,eveningPaid=null;
-// 18:00 and 04:00 come by themselves, on the home page and on this one. A device that slept over the hour is told when it wakes.
-let turnAt=Infinity;
-async function dayTurned(){
- const session=generation;followClock();
- if(state.route===EVENING_ROUTE)return evening?.read();
- if(state.route!=='home'||!state.loaded)return;
- paintEveningLine(state);
- try{const put=await captainHome.quietEvening();if(!put||session!==generation)return;put();homeChanged({still:true});}catch{/* the line says no number until the next reading */}
-}
-function followClock(){
- clearTimeout(turnTimer);if(!openEvening())return;
- const wait=untilTurn()+500;turnAt=Date.now()+wait;turnTimer=setTimeout(()=>void dayTurned(),wait);
-}
-document.addEventListener('visibilitychange',()=>{if(document.hidden||!openEvening())return;if(Date.now()>=turnAt)void dayTurned();else if(state.route===EVENING_ROUTE)void evening?.again();});
+// The page reads itself every minute, so its day turns at 04:00 by itself. A tab that was away is read when it is seen again.
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&state.route===EVENING_ROUTE&&openEvening())void evening?.again();});
 // What was open beside the page may have changed it, here or elsewhere.
 sheet.addEventListener('close',()=>{
  const paid=eveningPaid;eveningPaid=null;if(sheet.open||state.route!==EVENING_ROUTE||!openEvening())return;
@@ -1522,7 +1509,7 @@ function goTo(route,filters={},opts={}){if(!state.user||state.partnerOnly)return
  if(sheet.open&&sheet.classList.contains('docked')&&!dirty)sheet.close();nav.leave(opts.left||prev);if(state.adsOnly)route='ad-funding';else if(!canRead(route))route='home';state.route=route;if(route==='teams'&&state.loaded&&!state.data.teamDirectories){const data=state.data;void loadTeamDirectories(data).then(()=>{if(state.data===data&&state.route==='teams')render();});}Object.assign(state,keptFilters.arrive(route,filters));if(route==='orders'&&filters.status){state.orders.filters={...blankOrderFilters(),sort:state.orders.filters.sort,statuses:STATUS_ROUTES[filters.status]??[filters.status]};state.orders.offset=0;keepOrderFilters();}document.querySelector('.workspace')?.classList.remove('menu-open');setMenuExpanded(false);nav.commit(route,opts);bringSection(true);
  // These two draw themselves as they ask, so the page is built once.
  const asks=have(partOf(route))&&{orders:()=>void loadOrders(),catalogue:()=>void loadCatalogue()}[route];if(asks)asks();else render();
- if((opts.left||prev)!==listPlace()&&opts.motion!=='none')enterSection(opts.motion||(opts.fromHistory?'back':'forward'));if(route==='settings')void otpWindow.load();if(PEER_ROUTES.includes(route))void peerWork.load(route);if(route==='shipping')void shippingWork.load();if(route==='coverage')void loadCoverageOptions();if(route==='investments')void investWork.load();if(route==='home'){void captainHome.loadEvening();void peerWork.loadSummary();if(!state.trends.result&&!state.trends.loading&&state.loaded)void loadTrends();}if(route==='diagnostics'){void diagnosticWork.load();diagnosticWork.start();}if(route==='catalogue'&&!asks)void loadCatalogue();if(route==='activity')void loadAudit();if(route==='pickups')void loadPickups();if(route==='finance')void loadPaymentStats();if(OPS_ROUTES.includes(route))void captainWork.load(route);if(route===REQUESTS_ROUTE)void requestsWork.load();if(route===INCENTIVES_ROUTE)void incentivesWork.load();if(route===INCENTIVE_SETTINGS_ROUTE)void incentiveSettingsWork.load();if(route===WAIT_ROUTE)waitWork.enter();if(route===EVENING_ROUTE)void withEvening(page=>page.enter());if(route==='finance'||route==='home')void requestsWork.loadSummary();if(route==='staff')void loadUsers();if(route==='orders'&&!asks){void loadOrders();void loadOrderLeaders();}if(route==='teams'){if(filters.teamStatus){state.teams.tab='live';state.teams.filters={...blankTeams().filters,status:filters.teamStatus};state.teams.offset=0;}void loadTeams();void loadTeamOptions();}if(inventoryRoute())void loadInventory();$('main')?.focus({preventScroll:true});nav.arrive(listPlace(),!!opts.restore);
+ if((opts.left||prev)!==listPlace()&&opts.motion!=='none')enterSection(opts.motion||(opts.fromHistory?'back':'forward'));if(route==='settings')void otpWindow.load();if(PEER_ROUTES.includes(route))void peerWork.load(route);if(route==='shipping')void shippingWork.load();if(route==='coverage')void loadCoverageOptions();if(route==='investments')void investWork.load();if(route==='home'){void peerWork.loadSummary();if(!state.trends.result&&!state.trends.loading&&state.loaded)void loadTrends();}if(route==='diagnostics'){void diagnosticWork.load();diagnosticWork.start();}if(route==='catalogue'&&!asks)void loadCatalogue();if(route==='activity')void loadAudit();if(route==='pickups')void loadPickups();if(route==='finance')void loadPaymentStats();if(OPS_ROUTES.includes(route))void captainWork.load(route);if(route===REQUESTS_ROUTE)void requestsWork.load();if(route===INCENTIVES_ROUTE)void incentivesWork.load();if(route===INCENTIVE_SETTINGS_ROUTE)void incentiveSettingsWork.load();if(route===WAIT_ROUTE)waitWork.enter();if(route===EVENING_ROUTE)void withEvening(page=>page.enter());if(route==='finance'||route==='home')void requestsWork.loadSummary();if(route==='staff')void loadUsers();if(route==='orders'&&!asks){void loadOrders();void loadOrderLeaders();}if(route==='teams'){if(filters.teamStatus){state.teams.tab='live';state.teams.filters={...blankTeams().filters,status:filters.teamStatus};state.teams.offset=0;}void loadTeams();void loadTeamOptions();}if(inventoryRoute())void loadInventory();$('main')?.focus({preventScroll:true});nav.arrive(listPlace(),!!opts.restore);
  // A narrow read after a write left the rest of the dashboard as it was: the new section catches up in full (its own
  // reads above stay its own).
  if(catchUpOnArrival(prev,route,{stale:bootStale,loaded:state.loaded,isOwner:state.isOwner}))void refresh({directory:false});}
@@ -1742,7 +1729,7 @@ function held(data=true){
  return true;
 }
 // The rows of tables that open their record wherever they are pressed: the action and the value of the button in each.
-const ROW_OPENS=[['rowOrder','order'],['rowProduct','edit','product:'],['opsFollowup','ops-followup'],['creqRow','creq-open'],['incRow','inc-open'],['incsCaptain','incs-open']];
+const ROW_OPENS=[['rowOrder','order'],['rowProduct','edit','product:'],['opsFollowup','ops-followup'],['opsRound','ops-round'],['creqRow','creq-open'],['incRow','inc-open'],['incsCaptain','incs-open']];
 const OPEN_ROWS=ROW_OPENS.map(([key])=>'tr[data-'+key.replace(/[A-Z]/g,c=>'-'+c.toLowerCase())+']').join(',');
 const rowKey=row=>{const [key,action,before='']=ROW_OPENS.find(([key])=>row.dataset[key]!=null);return {action,value:before+row.dataset[key]};};
 // A form on the page itself (data-unsaved) goes when its tab changes or the page is read again.
@@ -3621,7 +3608,9 @@ function sheetGone(record){
  clearTimeout(goingTimer);if(sheet.open)return;
  if(sheetGoing())sheet.inert=false;
  delete sheet.dataset.motion;goneRecord=null;
- holdList(record,()=>document.querySelector('.workspace')?.classList.remove('has-record'));
+ // A late close may see the rows of another list. Only the list that opened the record has a row to hold.
+ const undock=()=>document.querySelector('.workspace')?.classList.remove('has-record');
+ if(scrolledList===listPlace())holdList(record,undock);else undock();
  sheet.classList.remove('record','docked','nested','av-open');
 }
 async function managePractice(){
@@ -3819,7 +3808,7 @@ async function showOrder(id,{again=false,from=null,known:seen=null,still=()=>tru
  const first=drawOrder(o,null,{opening:true}),passing=!again&&performance.now()-orderShown<400;
  if(!again){
   editor=null;dirty=false;state.orders.details=null;live.record('order',id,null);
-  openSheet(first,{record:{kind:'order',id},passing});linkOrderProfiles(o,{passing});attachSequence('orders',id);
+  openSheet(first,{record:{kind:'order',id},passing});live.record('order',id,{section:'orders',opening:true});linkOrderProfiles(o,{passing});attachSequence('orders',id);
  }
  const modalSnapshot=modalGeneration,current=()=>snapshot===generation&&turn===orderReads&&sheet.open&&modalSnapshot===modalGeneration;
  orderShown=performance.now();
@@ -5480,7 +5469,7 @@ document.addEventListener('submit',async e=>{
  if(e.target.id==='offer-form'){e.preventDefault();await saveOffer(e.target);return;}
  if(e.target.id==='cth-form'){e.preventDefault();await saveThreshold(e.target);return;}
  if(e.target.id==='pack-form'){e.preventDefault();await savePack(e.target);return;}
- if(['ops-decision-form','ops-round-form','decision-reply','decision-again'].includes(e.target.id)){e.preventDefault();await captainWork.submit(e.target,e.submitter);return;}
+ if(['ops-decision-form','decision-reply','decision-again'].includes(e.target.id)){e.preventDefault();await captainWork.submit(e.target,e.submitter);return;}
  if(e.target.id==='creq-reject-form'){e.preventDefault();await requestsWork.submit(e.target);return;}
  if(['inc-pay-form','inc-review-form'].includes(e.target.id)){e.preventDefault();await incentivesWork.submit(e.target);return;}
  if(['incs-plan-form','incs-captain-form','incs-activate-form'].includes(e.target.id)){e.preventDefault();await incentiveSettingsWork.submit(e.target);return;}

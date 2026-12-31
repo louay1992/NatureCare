@@ -12,7 +12,7 @@ from types import SimpleNamespace
 import unittest
 from unittest.mock import Mock
 import xml.etree.ElementTree as ET
-from ui_hierarchy import typed_arrives
+from ui_hierarchy import type_in_focus, typed_arrives
 
 LABEL = "ربحك لكل قطعة (ل.س)"
 
@@ -31,6 +31,7 @@ def load(path, body, namespace):
             body = body + [n for n in tree if isinstance(n, ast.FunctionDef) and n.name == "bounds"]
         namespace.setdefault("re", re)
     namespace.setdefault("typed_arrives", typed_arrives)
+    namespace.setdefault("type_in_focus", type_in_focus)
     exec(compile(ast.Module(body=body, type_ignores=[]), str(path), "exec"), namespace)
 
 
@@ -115,7 +116,7 @@ class ProfitInputTest(unittest.TestCase):
             else:
                 with self.assertRaises(RuntimeError):
                     fill(LABEL, "25")
-                self.assertEqual(len(sent), 3)
+                self.assertEqual(len(sent), 5)
 
     def test_a_label_prefix_never_reaches_the_field(self):
         # The step before the fix: an exact label helper given only the start of the label.

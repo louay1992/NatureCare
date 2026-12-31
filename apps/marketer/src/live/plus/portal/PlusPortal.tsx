@@ -59,6 +59,9 @@ import { usePlusRelief } from "./usePlusRelief";
 import { dragHintText } from "./hint";
 import Svg, { Defs, LinearGradient, Path, Stop } from "react-native-svg";
 
+import { JasmineIcon } from "../../../design/JasmineIcon";
+import { returnToDock, type JasmineDock } from "./jasmineDock";
+
 // The mark's drawing (the flower, its side and shade, the «PLUS» word) only changes with the theme. Memoized, it is not
 // drawn again when the portal itself re-renders, as when it steps aside for the cart's flight and comes back
 // (performance review, 6 December 2026).
@@ -159,8 +162,10 @@ export type PortalHandle = {
   /** The logo's rectangle at its kept place, in the area's coordinates (where Plus closes back to). */
   restRect(): Rect | null;
 };
-
 export type PlusPortalProps = {
+  dock?: JasmineDock;
+  seated?: boolean;
+  blocked?: boolean;
   /** The area the mark floats in (between the top bar and the navigation bar). */
   area: Size | null;
   visibility: PortalVisibility;
@@ -179,7 +184,7 @@ export type PlusPortalProps = {
   onDragHintShown: () => void;
   onOpen: (origin: Rect, word: PortalWord) => void;
   /** Keeps the dropped place; a rejection leaves the mark where it is and the parent says so. */
-  onMove: (spot: PortalSpot) => void;
+  onMove: (spot: PortalSpot, reset?: boolean) => void;
   onLift: () => void;
   besideInset?: number;
   onMoving?: (moving: boolean) => void;
@@ -200,6 +205,7 @@ export const PlusPortal = React.forwardRef<PortalHandle, PlusPortalProps>(functi
   const live = useRef(props);
   live.current = props;
   const bounds = area ? boundsOf(area) : null;
+  if (bounds && props.dock) bounds.minY = Math.min(39, bounds.minY);
   const boundsRef = useRef<Bounds | null>(bounds);
   boundsRef.current = bounds;
   const dark = !isLight(c.surface);
@@ -223,6 +229,7 @@ export const PlusPortal = React.forwardRef<PortalHandle, PlusPortalProps>(functi
   /** Where «PLUS» sits round the head (degrees toward the right; PLUS_SEATS): a new seat after each scene. */
   const seat = useSharedValue(0);
   const seatNow = useRef(0);
+  const epoch = useRef(Date.now());
   const relief = usePlusRelief();
   /** The flower flushed with anger (a throw's story): the logo's relief in the appearance's warning red. */
   const angry = useMemo(() => flushRelief(c.danger), [c.danger]);
@@ -301,6 +308,18 @@ export const PlusPortal = React.forwardRef<PortalHandle, PlusPortalProps>(functi
   const tossPlan = useRef<TossPlan | null>(null);
   const [tossing, setTossing] = React.useState(false);
   const [held, setHeld] = React.useState(false);
+  /** It is on its way to its place on another screen, by itself: it flies over that screen's rows, and a press there is
+   * theirs, never the flower's. */
+  const seatedOn = props.seated ? props.dock?.page : undefined;
+  const [seenOn, setSeenOn] = React.useState(seatedOn);
+  const [flying, setFlying] = React.useState(false);
+  // Every move starts a new flight, a quick return to the screen it has just left too.
+  if (seenOn !== seatedOn) { setSeenOn(seatedOn); setFlying(true); }
+  const travelling = flying && !reduced && !!seatedOn && seatedOn !== "home";
+  useEffect(() => {
+    const timer = setTimeout(() => setFlying(false), 280);
+    return () => clearTimeout(timer);
+  }, [seatedOn]);
   const onMoving = props.onMoving;
   useEffect(() => {
     if (!onMoving) return;
@@ -318,7 +337,7 @@ export const PlusPortal = React.forwardRef<PortalHandle, PlusPortalProps>(functi
 
   // Her kept place, or the nearest place out of a reserved zone when the area has one there (the products entry's taller
   // brand bar over a place she chose on another tab).
-  const home = useCallback(() => (boundsRef.current ? restingPoint(live.current.spot, boundsRef.current, live.current.reserved) : null), []);
+  const home = useCallback(() => (live.current.seated && live.current.dock ? live.current.dock.plus : boundsRef.current ? restingPoint(live.current.spot, boundsRef.current, live.current.reserved) : null), []);
   // Called from the UI thread during a throw (stable, so the frame callback captures them once).
   // Each throw has its own number: a beat or an end that arrives for a throw already caught or stopped (or once the mark
   // is gone) is dropped.
@@ -625,13 +644,16 @@ export const PlusPortal = React.forwardRef<PortalHandle, PlusPortalProps>(functi
     // The kept place may have changed while it was away (the side buttons): it goes there from where it landed.
     const at = home();
     if (at && Math.hypot(at.x - bx.get(), at.y - by.get()) > 0.5) goHome(260);
+    // A throw may land just before the old ten-second tick. Start a fresh
+    // interval at landing so an idle scene never interrupts the word settling.
+    if (live.current.dock) epoch.current = Date.now();
     schedule(false);
   };
 
   // --------------------------------------------------------------------------------------------------- scenes
   const canPlay = () => {
     const p = live.current;
-    return p.visibility === "shown" && !p.masked && p.personality !== "still" && !p.reduced && appActive.current && !screenReader.current && !p.capsule && !p.intro
+    return p.visibility === "shown" && !p.masked && p.personality !== "still" && !p.reduced && appActive.current && !screenReader.current && (!p.capsule || !!p.dock) && !p.blocked && !p.intro
       && !!boundsRef.current;
   };
 
@@ -658,13 +680,20 @@ export const PlusPortal = React.forwardRef<PortalHandle, PlusPortalProps>(functi
     schedule(false);
   }, [dispatch]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const roomAt = (at: { x: number; y: number }, limitsNow: Bounds) => sceneRoom(at, limitsNow, live.current.reserved, Math.random);
+  const roomAt = (at: { x: number; y: number }, limitsNow: Bounds) => live.current.dock && at.y < 78
+    ? {up:96,dir:1 as const,roll:24,tour:{dx:53,dy:-52}}
+    : sceneRoom(at, limitsNow, live.current.reserved, Math.random);
 
   const playScene = useCallback((id: SceneId) => {
     const limitsNow = boundsRef.current;
     const at = home();
     if (!limitsNow || !at || phase.current !== "rest") return;
     const scene = buildScene(id, roomAt(at, limitsNow), Math.random() < 0.5 ? 1 : -1);
+    if (live.current.dock && at.y < 78) {
+      for (const step of scene.tracks.y ?? []) step.to = live.current.capsule ? Math.min(5,Math.abs(step.to)) : step.to < 0 ? -step.to : step.to * 0.56;
+      for (const step of scene.tracks.x ?? []) step.to *= 0.74;
+      for (const step of scene.tracks.gy ?? []) step.to *= -1;
+    }
     const token = ++sceneToken.current;
     dispatch({ type: "sceneStart" });
     sessionHistory.push(id);
@@ -696,7 +725,8 @@ export const PlusPortal = React.forwardRef<PortalHandle, PlusPortalProps>(functi
   const schedule = useCallback((first: boolean) => {
     clearTimer("scene");
     if (!canPlay()) return;
-    const gap = sceneGap(live.current.personality, Math.random, first);
+    const untilNext = 10000 - ((Date.now() - epoch.current) % 10000);
+    const gap = live.current.dock ? (untilNext < 80 ? 10000 : untilNext) : sceneGap(live.current.personality, Math.random, first);
     if (gap === null) return;
     timers.current.scene = setTimeout(() => {
       if (!canPlay() || phase.current !== "rest") { schedule(false); return; }
@@ -747,8 +777,11 @@ export const PlusPortal = React.forwardRef<PortalHandle, PlusPortalProps>(functi
       return;
     }
     if (phase.current === "scene") { restScene(false); schedule(false); }
+    // On home it moves with the page under it: the word is placed with it, or the flower passes the word in one frame and
+    // holds it below, over «بلاس».
+    if (props.seated && props.dock?.page === "home") { placeNow(); return; }
     goHome(reduced ? 0 : 260);
-  }, [spot.fx, spot.fy, bounds?.minX, bounds?.maxX, bounds?.minY, bounds?.maxY, props.reserved]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [props.dock, props.seated, spot.fx, spot.fy, bounds?.minX, bounds?.maxX, bounds?.minY, bounds?.maxY, props.reserved]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // A layout effect: the mask set for a flight (and cleared at its landing) reaches the mark before the frame that shows
   // the flight, so there is never a frame with no mark, and the flight's first frame covers the mark exactly.
@@ -787,7 +820,7 @@ export const PlusPortal = React.forwardRef<PortalHandle, PlusPortalProps>(functi
     }
     schedule(!sessionHistory.length);
     return () => clearTimer("scene");
-  }, [visibility, masked, !bounds, personality, reduced, !!props.capsule, !!props.intro]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [visibility, masked, !bounds, personality, reduced, !!props.capsule, !!props.intro, !!props.dock, props.blocked]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // TalkBack on: no scenes (its focus box would sit on a moving button); off again, they come back. (The web build, for
   // the browser journeys only, always answers "on", so it is not asked there.)
@@ -874,7 +907,9 @@ export const PlusPortal = React.forwardRef<PortalHandle, PlusPortalProps>(functi
     const limitsNow = boundsRef.current;
     if (!limitsNow) return;
     const dropped = dragged() ?? { x: bx.get(), y: by.get() };
-    const target = nearestFree(dropped, limitsNow, live.current.reserved);
+    const dock = live.current.dock;
+    const reset = dock && returnToDock(dropped,dock);
+    const target = reset ? dock.plus : nearestFree(dock ? {...dropped, y:Math.max(105,dropped.y)} : dropped, limitsNow, live.current.reserved);
     const moved = Math.hypot(target.x - dropped.x, target.y - dropped.y) > 0.5;
     // No throw: the flower stays where she let go (a short move only out of a reserved zone); the word does the settling.
     if (moved) {
@@ -889,11 +924,12 @@ export const PlusPortal = React.forwardRef<PortalHandle, PlusPortalProps>(functi
       }
     }
     putDown(220);
-    live.current.onMove(spotOf(target, limitsNow));
+    live.current.onMove(spotOf(target, limitsNow), reset);
     finishSettle(live.current.reduced ? 0 : settleMs(grab.current.speed));
   }
 
   function finishSettle(ms: number) {
+    if (live.current.dock) epoch.current = Date.now();
     clearTimer("settle");
     timers.current.settle = setTimeout(() => { dispatch({ type: "settled" }); schedule(false); }, ms);
   }
@@ -1117,11 +1153,14 @@ export const PlusPortal = React.forwardRef<PortalHandle, PlusPortalProps>(functi
   const fadeStyle = useAnimatedStyle(() => ({ opacity: shown.get() }));
 
   if (!area || !bounds) return null;
-  const at = restingPoint(spot, bounds, props.reserved);
+  const at = props.dock && props.seated ? props.dock.plus : restingPoint(spot, bounds, props.reserved);
   const onLeft = at.x < area.width / 2;
-  const hidden = visibility === "hidden" || masked;
+  const hidden = visibility === "hidden" || masked || !!props.blocked;
   const farEdge = Math.max(space.sm, props.besideInset ?? 0);
-  const besideBox = onLeft ? { left: at.x + LOGO / 2 + space.sm, right: farEdge } : { right: area.width - at.x + LOGO / 2 + space.sm, left: farEdge };
+  // On the Jasmine home the flower stands in the row of shortcuts: a message beside it would cover them, so it goes under
+  // the row while there is room.
+  const under = props.dock?.page === "home" && props.seated && at.y + LOGO / 2 + 78 < area.height;
+  const besideBox = under ? {top:at.y+LOGO/2+26,left:10,right:10,height:48} : props.dock && at.y<78 ? {top:67,left:10,right:Math.max(10,Math.min(151,area.width-162)),height:48} : onLeft ? { left: at.x + LOGO / 2 + space.sm, right: farEdge } : { right: area.width - at.x + LOGO / 2 + space.sm, left: farEdge };
 
   return (
     // Layout-only on purpose: React Native flattens it, so no screen-sized native view ever sits over the content and takes
@@ -1149,7 +1188,7 @@ export const PlusPortal = React.forwardRef<PortalHandle, PlusPortalProps>(functi
         style={[styles.word, wordStyle]}>
         <PlusWord cap={WORD_CAP} bend={1} radius={WORD_ARC} halo={c.surface} relief={relief.word} />
       </Animated.View>
-      <Animated.View testID="portal-logo" collapsable={false} pointerEvents={hidden ? "none" : "auto"}
+      <Animated.View testID="portal-logo" collapsable={false} pointerEvents={hidden || travelling ? "none" : "auto"}
         importantForAccessibility={hidden ? "no-hide-descendants" : "auto"} accessibilityElementsHidden={hidden}
         accessible accessibilityRole="button" accessibilityLabel="NatureCare Plus — المكافآت والنمو"
         accessibilityHint="يفتح مساحة المكافآت. اضغطي مطوّلاً ثم اسحبي لتغيير مكانها."
@@ -1161,7 +1200,7 @@ export const PlusPortal = React.forwardRef<PortalHandle, PlusPortalProps>(functi
           if (name === "moveRight") props.onMoveBy("right");
           if (name === "reset") props.onMoveBy("reset");
         }}
-        onStartShouldSetResponder={() => !hidden}
+        onStartShouldSetResponder={() => !hidden && !travelling}
         onResponderGrant={onGrant} onResponderMove={onMove} onResponderRelease={onRelease}
         onResponderTerminationRequest={() => phase.current === "pressed" || phase.current === "rest"}
         onResponderTerminate={onTerminate}
@@ -1169,7 +1208,8 @@ export const PlusPortal = React.forwardRef<PortalHandle, PlusPortalProps>(functi
         <Animated.View style={[styles.shade, shadeTurnStyle]}><FlowerShade size={LOGO} strength={dark ? 1.4 : 1} /></Animated.View>
         <Animated.View style={[styles.side, sideTurnStyle]}><FlowerSide size={LOGO} color={relief.flower.side} /></Animated.View>
         {cues && <Animated.View pointerEvents="none" style={[styles.side, angrySideStyle]}><FlowerSide size={LOGO} color={angry.side} /></Animated.View>}
-        <Animated.View style={turnStyle}><NatureCareFlower size={LOGO} side={false} relief={relief.flower} /></Animated.View>
+        <Animated.View style={turnStyle}>{props.dock ? <JasmineIcon name="petal" size={LOGO}/> :
+          <NatureCareFlower size={LOGO} side={false} relief={relief.flower} />}</Animated.View>
         {cues && <Animated.View pointerEvents="none" style={[styles.flush, angryStyle]}><NatureCareFlower size={LOGO} side={false} relief={angry} /></Animated.View>}
       </Animated.View>
       {/* A throw's cues: the daze stars over the fallen flower and the anger vein (they never take a touch). */}
@@ -1194,7 +1234,7 @@ export const PlusPortal = React.forwardRef<PortalHandle, PlusPortalProps>(functi
           area itself, beside the kept place (they only show while the mark rests there), so Android delivers their taps. */}
       {!hidden && hinting && !tossing && (
         <Animated.View pointerEvents="none" importantForAccessibility="no-hide-descendants" accessibilityElementsHidden style={[styles.beside, hintStyle]}>
-          <View style={[styles.hint, { backgroundColor: c.ink }]}>
+          <View style={[styles.hint, { backgroundColor: c.ink }, props.dock && at.y<78 && {top:85,bottom:undefined,width:Math.min(190,area.width-150)}]}>
             <Txt kind="caption" maxFontSizeMultiplier={1.3} style={{ color: c.surface, textAlign: "center" }}>{dragHintText(hintToss)}</Txt>
           </View>
         </Animated.View>

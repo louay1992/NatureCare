@@ -81,7 +81,7 @@ OPTIONAL_RESTORE |= {'customer_thresholds'}
 PEER_JOURNAL = ['shipping_receipts', 'shipping_reassignments', 'peer_transfers', 'peer_items', 'peer_events', 'peer_notice_keys', 'peer_proofs',
     'peer_stock_requests', 'peer_stock_request_items', 'peer_stock_request_events']
 PEER_SEQUENCES = [('peer_transfers', 'transfer_no'), ('peer_stock_requests', 'request_no')]
-POINT_LEDGER_TABLES = ['marketer_point_lots', 'marketer_point_debts', 'marketer_reward_claims', 'marketer_point_uses', 'marketer_club_preferences', 'marketer_reward_favourites', 'marketer_club_notice_keys', 'marketer_reward_fulfilment', 'reward_delivery_payments', 'marketer_club_goal_awards', 'marketer_goal_vouchers', 'marketer_point_adjustments', 'club_admin_operations']
+POINT_LEDGER_TABLES = ['marketer_point_lots', 'marketer_point_debts', 'marketer_reward_claims', 'marketer_point_uses', 'marketer_club_preferences', 'marketer_reward_favourites', 'marketer_club_notice_keys', 'marketer_reward_fulfilment', 'reward_delivery_payments', 'marketer_club_goal_awards', 'goal_prize_receipts', 'marketer_goal_vouchers', 'marketer_point_adjustments', 'club_admin_operations']
 
 
 connection = bk.connection

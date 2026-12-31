@@ -24,8 +24,8 @@ test("the goal is said in its own unit: fifty orders of a product are not fifty 
 });
 
 test("time is Damascus time, and the countdown is coarse: it never ticks by the second", () => {
-  assert.equal(damascusMoment("2026-12-10T15:00:00Z"), "الخميس 10 كانون الأول · 18:00");
-  assert.equal(damascusMoment("2026-12-31T22:30:00Z"), "الجمعة 1 كانون الثاني · 01:30");
+  assert.equal(damascusMoment("2026-12-10T15:00:00Z"), "الخميس 10 كانون الأول · 6:00 ليلاً");
+  assert.equal(damascusMoment("2026-12-31T22:30:00Z"), "الجمعة 1 كانون الثاني · 1:30 صباحاً");
   assert.equal(damascusInstant("2026-12-10", 18), "2026-12-10T15:00:00.000Z");
   assert.deepEqual([damascusDayOf("2026-12-31T22:30:00Z"), damascusHourOf("2026-12-31T22:30:00Z")], ["2027-01-01", 1]);
   assert.equal(timeLeft("2026-12-10T15:00:00Z", NOW), "يومين و6 ساعات");
@@ -38,7 +38,7 @@ test("time is Damascus time, and the countdown is coarse: it never ticks by the 
 
 test("joining, the run and the confirmation each have their own clock with its absolute time", () => {
   const joining = challengeClock(challenge(), NOW)!;
-  assert.deepEqual([joining.label, joining.left, joining.at], ["يُغلق الانضمام خلال", "يومين و6 ساعات", "الخميس 10 كانون الأول · 18:00"]);
+  assert.deepEqual([joining.label, joining.left, joining.at], ["يُغلق الانضمام خلال", "يومين و6 ساعات", "الخميس 10 كانون الأول · 6:00 ليلاً"]);
   assert.match(joining.spoken, /بتوقيت دمشق/);
   assert.equal(challengeClock(challenge(), Date.parse("2026-12-10T15:00:01Z"))!.label, "أُغلق الانضمام", "the phone's clock passing the time never shows a negative count");
   assert.equal(challengeClock(challenge({ phase: "running" }), NOW)!.label, "ينتهي التحدّي خلال");
@@ -106,6 +106,9 @@ test("the supervisor: where the prize is always adds up, stock is a check and ne
   assert.equal(challengeDraftProblem({ ...draft, metric: "product_units" }, NOW, policies), "اختاري منتج التحدّي");
   assert.equal(challengeDraftProblem({ ...draft, prize: "٢٬٠٠٠٬٠٠٠" }, NOW, policies), "أعلى جائزة مسموحة 1,000,000 ل.س");
   assert.equal(challengeDraftProblem({ ...draft, joinDay: "2026-12-07" }, NOW, policies), "موعد إغلاق الانضمام يجب أن يكون في المستقبل");
+  assert.equal(challengeDraftProblem({ ...draft, target: "١٬٠٠٠٬٠٠٠٬٠٠١" }, NOW, policies), "هدف التحدّي لا يتجاوز 1,000,000,000");
+  assert.equal(challengeDraftProblem({ ...draft, prize: "1,000,000,001" }, NOW, { max_days: 31, max_prize: null }), "أعلى جائزة مسموحة 1,000,000,000 ل.س");
+  assert.equal(challengeDraftProblem({ ...draft, target: "1000000000", prize: "1000000000" }, NOW, { max_days: 31, max_prize: null }), null);
   // Joining may stay open after counting starts, until half the duration at most (the midpoint itself is allowed).
   assert.equal(challengeDraftProblem({ ...draft, joinDay: "2026-12-12" }, NOW, policies), null);
   assert.equal(challengeDraftProblem({ ...draft, joinDay: "2026-12-17", joinHour: 18 }, NOW, policies), null);
@@ -139,14 +142,14 @@ test("a page from an older or odd server never crashes, and a marketer's page ca
 test("the three moments are three rows: joining closes, the challenge runs, the results are confirmed", () => {
   const joining = challengeMoments(challenge(), NOW);
   assert.deepEqual(joining.map((m) => [m.key, m.state]), [["join", "current"], ["run", "next"], ["settle", "next"]]);
-  assert.deepEqual([joining[0].label, joining[0].value], ["يُغلق الانضمام", "الخميس 10 كانون الأول · 18:00"]);
-  assert.deepEqual([joining[1].label, joining[1].value], ["يُحتسب التحدّي", "من الخميس 10 كانون الأول · 18:00\nإلى الخميس 24 كانون الأول · 18:00"]);
+  assert.deepEqual([joining[0].label, joining[0].value], ["يُغلق الانضمام", "الخميس 10 كانون الأول · 6:00 ليلاً"]);
+  assert.deepEqual([joining[1].label, joining[1].value], ["يُحتسب التحدّي", "من الخميس 10 كانون الأول · 6:00 ليلاً\nإلى الخميس 24 كانون الأول · 6:00 ليلاً"]);
   assert.deepEqual([joining[2].label, joining[2].value], ["تُعتمد النتائج", "بعد 24 ساعة من بلوغ الهدف"]);
   const running = challengeMoments(challenge({ phase: "running" }), Date.parse("2026-12-12T09:00:00Z"));
   assert.deepEqual(running.map((m) => m.state), ["done", "current", "next"]);
   const reached = challengeMoments(challenge({ state: "reached", phase: "settling", settle_due_at: "2026-12-16T09:00:00Z" }), Date.parse("2026-12-15T09:00:00Z"));
   assert.deepEqual(reached.map((m) => m.state), ["done", "done", "current"]);
-  assert.equal(reached[2].value, "الأربعاء 16 كانون الأول · 12:00");
+  assert.equal(reached[2].value, "الأربعاء 16 كانون الأول · 12:00 ظهراً");
   const settled = challengeMoments(challenge({ state: "settled", phase: "done", closed_at: "2026-12-16T09:00:00Z" }), Date.parse("2026-12-20T09:00:00Z"));
   assert.deepEqual(settled.map((m) => m.state), ["done", "done", "done"]);
   // A draft is read with the terms it will be announced under: every new challenge closes at the target and pays at the
@@ -164,9 +167,9 @@ test("the three moments are three rows: joining closes, the challenge runs, the 
 const V2 = { version: 2, close_policy: "at_target", value_basis: "company_price", settle_hours: 0 };
 test("the second terms: joining until half the duration, her balance purchases count from her joining, it closes at the target and pays at once", () => {
   const terms = termsLines(challenge({ terms: V2 }));
-  for (const rule of [/مفتوح حتى انقضاء نصف مدة التحدّي/, /مشترياتكِ من رصيدكِ/, /من لحظة انضمامكِ أو من بداية التحدّي، أيهما أحدث/, /بيع المشرفة نفسها لا يُحتسب/,
+  for (const rule of [/يُغلق في الموعد المحدّد أعلاه أو عند بلوغ الهدف/, /مشترياتكِ من رصيدكِ/, /من لحظة انضمامكِ أو من بداية التحدّي، أيهما أحدث/, /بيع المشرفة نفسها لا يُحتسب/,
     /المرتجع قبل الصرف يُنقص القطع والقيمة، ويبقى الطلب في عدد الطلبات ما دام فيه جزء مؤهل/, /يُغلق التحدّي عند بلوغ الهدف أو بانتهاء المدة، أيهما أسبق/,
-    /في دورة المعالجة التالية دون مهلة تثبيت/, /المرتجع بعد صرف الحصص لا يُسترد من حصتكِ/, /إن نُقلتِ إلى فريق آخر تبقين مشاركة في هذا التحدّي بشروطه حتى إغلاقه/])
+    /في دورة المعالجة التالية دون مهلة تثبيت/, /المرتجع بعد صرف الحصص لا يُسترد من حصتكِ/, /انتقالكِ إلى فريق آخر لا يلغي مشاركتكِ في هذا التحدّي/])
     assert.ok(terms.some((l) => rule.test(l)), String(rule));
   assert.ok(!terms.some((l) => /يستمر الاحتساب حتى نهاية المدة|تُعتمد النتائج بعد/.test(l)), "no first-terms sentence slips in");
   assert.ok(termsLines(challenge({ terms: V2, metric: "sales_value" })).some((l) => /بسعر الشركة/.test(l)));
@@ -181,9 +184,9 @@ test("the second terms: joining until half the duration, her balance purchases c
   assert.equal(phaseLabel(open, Date.parse("2026-12-08T09:00:00Z")), "الانضمام مفتوح");
   assert.equal(phaseLabel(challenge({ phase: "running" }), midway), "جارٍ الآن");
   // Before she joins: from when her orders count, said for the moment she reads it.
-  assert.equal(countsFromLine(open, midway), "التحدّي جارٍ منذ الأربعاء 9 كانون الأول · 18:00، وتُحتسب طلباتكِ الجديدة من لحظة انضمامكِ.");
-  assert.equal(countsFromLine(open, NOW), "تُحتسب طلباتكِ الجديدة من الأربعاء 9 كانون الأول · 18:00 بتوقيت دمشق، أو من لحظة انضمامكِ إن انضممتِ بعدها.");
-  assert.equal(countsFromLine(challenge(), NOW), "تُحتسب طلباتكِ الجديدة من الخميس 10 كانون الأول · 18:00 بتوقيت دمشق.");
+  assert.equal(countsFromLine(open, midway), "التحدّي جارٍ منذ الأربعاء 9 كانون الأول · 6:00 ليلاً، وتُحتسب طلباتكِ الجديدة من لحظة انضمامكِ.");
+  assert.equal(countsFromLine(open, NOW), "تُحتسب طلباتكِ الجديدة من الأربعاء 9 كانون الأول · 6:00 ليلاً بتوقيت دمشق، أو من لحظة انضمامكِ إن انضممتِ بعدها.");
+  assert.equal(countsFromLine(challenge(), NOW), "تُحتسب طلباتكِ الجديدة من الخميس 10 كانون الأول · 6:00 ليلاً بتوقيت دمشق.");
   assert.deepEqual([countingNow(open, midway), countingNow(open, Date.parse("2026-12-08T09:00:00Z")), countingNow(challenge({ phase: "waiting" }), midway)], [true, false, false]);
   // Who has joined follows the run; who has not yet reads how long joining stays open.
   assert.equal(challengeClock({ ...open, joined: true }, midway)!.label, "ينتهي التحدّي خلال");
@@ -198,7 +201,7 @@ test("the second terms: joining until half the duration, her balance purchases c
   assert.match(reachedStages(reached, NOW)[2].value, /دون مهلة تثبيت/);
   // The first terms keep their confirmation step and its time.
   const first = challenge({ state: "reached", phase: "settling", settle_due_at: "2026-12-16T09:00:00Z" });
-  assert.equal(reachedLine(first), "بلغ الفريق الهدف — تُعتمد النتائج الأربعاء 16 كانون الأول · 12:00");
+  assert.equal(reachedLine(first), "بلغ الفريق الهدف — تُعتمد النتائج الأربعاء 16 كانون الأول · 12:00 ظهراً");
   assert.deepEqual(reachedStages(first, NOW).map((x) => x.key), ["reached", "confirm", "pay"]);
 });
 
@@ -212,14 +215,14 @@ test("a transfer: the new supervisor reads her predecessor's challenge, and a mo
   assert.equal(readChallengesPage({ enabled: true, role: "member", my_team_id: "t2" }).myTeamId, "t2");
   assert.equal(challengeViewer(page("member", "t2"), challenge({ joined: true })), "former_team");
   assert.equal(sponsorLine(challenge({ joined: true }), "former_team"), "برعاية مشرفة فريقكِ السابق هدى");
-  assert.match(MOVED_NOTE, /تبقين مشاركة في هذا التحدّي بشروطه حتى إغلاقه/);
+  assert.match(MOVED_NOTE, /تبقى مشاركتكِ في هذا التحدّي بشروطها بعد النقل/);
   assert.equal(challengeViewer(page("member", "t1"), challenge()), "team");
   assert.equal(challengeViewer(page("member"), challenge()), "team", "an older server without her team: the usual words");
   // One live challenge at a time: a challenge she cannot join says why.
   const mine = challenge({ id: "old", joined: true, phase: "running", team_id: "t1" });
   const next = challenge({ id: "new", team_id: "t2", can_join: false });
   const both = readChallengesPage({ enabled: true, role: "member", my_team_id: "t2", challenges: [mine, next] });
-  assert.equal(joinBlockedLine(both, both.challenges[1]), "أنتِ مشاركة في تحدٍّ آخر قائم. تنضمين إلى هذا بعد إغلاق ذاك.");
+  assert.equal(joinBlockedLine(both, both.challenges[1]), "أنتِ مشاركة في تحدٍّ آخر قائم. بعد إغلاقه يمكنكِ الانضمام إذا بقي التسجيل مفتوحاً.");
   assert.equal(joinBlockedLine(both, both.challenges[0]), null, "she is in it");
   assert.equal(joinBlockedLine(readChallengesPage({ enabled: true, challenges: [{ ...next, phase: "running" }] }), challenge({ phase: "running", can_join: false })), "أُغلق الانضمام لهذا التحدّي");
   assert.equal(joinBlockedLine(readChallengesPage({ enabled: true, challenges: [] }), challenge()), null, "she can join");
@@ -228,7 +231,7 @@ test("a transfer: the new supervisor reads her predecessor's challenge, and a mo
 test("her receipt: contribution, team total, percent, amount and day; «أُضيفت» only for a paid share", () => {
   const paid = receiptLines(challenge({ state: "settled", phase: "done", total: 40, closed_at: "2026-12-16T09:00:00Z", joined: true,
     my: { contribution: 16, share: 200000, share_state: "paid" } }))!;
-  assert.deepEqual(paid.rows, [["مساهمتكِ", "16 طلباً"], ["مجموع الفريق", "40 طلباً"], ["نسبتكِ", "40% من مساهمات الفريق"], ["يوم الاعتماد", "الأربعاء 16 كانون الأول · 12:00"]]);
+  assert.deepEqual(paid.rows, [["مساهمتكِ", "16 طلباً"], ["مجموع الفريق", "40 طلباً"], ["نسبتكِ", "40% من مساهمات الفريق"], ["يوم الاعتماد", "الأربعاء 16 كانون الأول · 12:00 ظهراً"]]);
   assert.deepEqual([paid.amount, paid.note, paid.paid], ["200,000 ل.س", "أُضيفت إلى رصيدكِ", true]);
   const held = receiptLines(challenge({ state: "settled", phase: "done", total: 40, joined: true, my: { contribution: 8, share: 100000, share_state: "held" } }))!;
   assert.deepEqual([held.amount, held.paid], ["100,000 ل.س", false]);

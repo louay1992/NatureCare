@@ -1,5 +1,5 @@
 // A captain's question answered with its action by two people at the same moment, or while he works on the order himself
-// (20261231045000_decision_resolve.sql), in real transactions. PGlite has one connection, so these cases live here:
+// (20261231090000_decision_resolve.sql), in real transactions. PGlite has one connection, so these cases live here:
 // bash scripts/ci/postgres-17.sh decision_resolve node tests/decision-resolve-concurrency.cjs
 const assert=require('node:assert/strict');
 const {randomUUID}=require('node:crypto');
@@ -94,7 +94,8 @@ const {orderWorld}=require('./support/console-order-world.cjs');
    assert.deepEqual(await answer,{code:'PT409',message:'سبق الرد من full: نتصل بها'});assert.equal((await row(o)).status,'in_delivery');
    const [,next]=await question();await a.query('begin');assert.ok((await resolve(a,'ordersWrite',next,'cancel',{reason:'لا تريد'})).ok);
    const later=ask(b,'full','admin_answer_decision',{p_id:next,p_answer:'نتصل بها',p_close:true});await held(b);await a.query('commit');
-   assert.ok((await later).ok);
+   // It names no reply that it has seen, so the one that came first stays (20261231112000).
+   assert.deepEqual(await later,{code:'PT409',message:'سبق الرد على هذا الطلب من ordersWrite'});
   });
 
   await check('an order that is held for long: the answer gives up, says so, and holds nothing meanwhile',async()=>{

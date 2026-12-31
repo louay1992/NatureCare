@@ -48,9 +48,17 @@ ubuntu_sources() {
 # archive.ubuntu.com, for this process only: /etc/apt is never edited, Signed-By and every other field stay, nothing
 # weakens verification, and apt itself is never timed out (dpkg may be configuring). If the fallback is slow too,
 # the first mirror is kept with a warning.
-mirror_fast() {  # $1: a mirror's base URI, $2: a suite it serves. About 5 s at most.
-  curl --silent --fail --output /dev/null --range 0-1048575 --max-time 5 --speed-limit 524288 --speed-time 3 \
-    "${1%/}/dists/$2/main/binary-amd64/Packages.gz"
+# A mirror can also keep its index near and fetch its packages from afar (29 December 2026: the index at 9 MB/s, the
+# packages at 67 kB/s, and three jobs were cut off at their time limit), so one of the large fonts is measured too.
+probe() {
+  curl --silent --fail --output /dev/null --range 0-1048575 --max-time 5 --speed-limit 524288 --speed-time 3 "$1"
+}
+mirror_fast() {  # $1: a mirror's base URI, $2: a suite it serves. About 10 s at most.
+  local rc=0
+  probe "${1%/}/dists/$2/main/binary-amd64/Packages.gz" || return 1
+  probe "${1%/}/pool/universe/f/fonts-wqy-zenhei/fonts-wqy-zenhei_0.9.45-8_all.deb" || rc=$?
+  # 22: the mirror answered that it has no such file (another release of Ubuntu), which says nothing about its speed.
+  (( rc == 0 || rc == 22 ))
 }
 # The first URI of the list, resolved: a plain http(s) URI as it is, or for «mirror+file:<path>» / «mirror:file:<path>»
 # (the hosted runner's form) the file's first http(s) entry by priority (tab-separated «priority:N», lowest first).

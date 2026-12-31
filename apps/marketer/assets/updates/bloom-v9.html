@@ -565,7 +565,7 @@ function soundscape(ctx){
  function waterline(at,elapsed,group,until=Infinity){
     for(let n of [1,2])note([0,n,.72,'air'],at,group,wind,until,.61,elapsed);
     for(let n=1;n<=3;n++){
-     
+
      note([0,n,[0,.77,.78,.62][n],'brook'],at,group,water,until,[0,.51,.73,1.05][n],elapsed)
     }
  }
@@ -820,7 +820,7 @@ function sculpture(surface,img,flat=false){
  }
  if(!flat)try{setup()}catch{throw Error('Use 2D')}
  if(!backend){ctx=surface.getContext('2d');if(!ctx)throw Error('GL')}
- 
+
  const fixed=[[1,.834,-.11,4.7],[1,.789,.16,1.65],[3,.815,-.28,3.8],[5,.77,.24,2.1],[6,.815,-.21,3.4],[6,.777,.083,1.58],[7,.856,.21,1.8],[9,.77,-.27,2.68],[10,.72,.22,2.12],[13,.805,.17,3.08],[14,.68,.44,1.73],[15,.847,-.08,1.72],[20,.526,.18,1.29],[23,.691,-.27,1.56]];
  function draw(n,p,spin,tx,ty,energy,finish,life){
    let dr=[],time=life.time,w=life.wind,CX=C(tx),SX=S(tx),CY=C(ty),SY=S(ty),cs=C(spin),sn=S(spin),zoom=.936+.016*p+.003*S(time*1.14)+.009*finish,sz=n*.5;

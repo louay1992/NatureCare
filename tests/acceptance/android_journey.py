@@ -13,7 +13,7 @@ from android_phone_acceptance import AndroidPhoneAcceptance
 from android_monthly_acceptance import AndroidMonthlyAcceptance
 from android_prizes_acceptance import AndroidPrizesAcceptance
 from android_catalogue_5200 import AndroidCatalogue5200
-from ui_hierarchy import close_emulator_dialog, parse_hierarchy, typed_arrives
+from ui_hierarchy import close_emulator_dialog, parse_hierarchy, type_in_focus
 
 APK, FIXTURE, OUT = sys.argv[1], sys.argv[2], sys.argv[3]
 os.makedirs(OUT, exist_ok=True)
@@ -280,16 +280,7 @@ def type_into(field_label, value):
     else:
         raise RuntimeError("input focus did not settle on " + field_label)
     value = value.replace("'", "")
-    for attempt in range(3):
-        adb("shell", "input keyevent KEYCODE_MOVE_END", check=False)
-        for _ in range(40):
-            adb("shell", "input keyevent KEYCODE_DEL", check=False)
-        if value:
-            adb("shell", "input text '" + value.replace(" ", "%s") + "'")
-        if typed_arrives(dump, value, time.sleep):
-            return
-        print("the typed text did not arrive in «%s»; it is typed again" % field_label, flush=True)
-    raise RuntimeError("the typed text never arrived in " + field_label)
+    type_in_focus(value, adb=adb, dump=dump, sleep=time.sleep, label=field_label, clear=40)
 
 
 def keyboard_shown():
@@ -945,15 +936,28 @@ def _():
     # asks for it with the order's «تحديث الحالة»; the new status must appear without restarting the app.
     scroll_to("تحديث الحالة")
     tap("تحديث الحالة", exact=True)
-    # The status sits at the top of the order, above the button: scroll back up to it (find() only scrolls down).
+    # The refresh button sits below the invoice. Walk back to the event history itself.
+    # The progress strip above the history can also name a stage before it has happened.
     end = time.time() + 45
-    while not any("قيد التوصيل" in (n.get("text") or "") and on_screen(n) for n in nodes(dump())):
-        assert time.time() < end, "not found on screen: قيد التوصيل"
-        adb("shell", "input swipe 95 600 95 1450 300", check=False)
+    while time.time() < end:
+        root = dump()
+        dismiss_anr(root)
+        shown = [n for n in nodes(root) if on_screen(n)]
+        title = next((n for n in shown if n.get("text") == "مراحل الطلب"), None)
+        if title is not None and any(n.get("text") == "قيد التوصيل" and center(n)[1] > center(title)[1]
+                                     for n in shown):
+            break
+        if title is None:
+            # Stop above the timeline if the refresh happened to return the reader to the top.
+            below = any(n.get("text") in ("البنود", "سجل التعديلات", "تحديث الحالة", "معاينة فاتورة الزبونة")
+                        or (n.get("text") or "").startswith("عرض كل المراحل") for n in shown)
+            direction = "95 650 95 1150" if below else "95 1350 95 850"
+            adb("shell", "input swipe " + direction + " 400", check=False)
+        elif center(title)[1] > 1180:
+            adb("shell", "input swipe 95 1350 95 930 400", check=False)
         time.sleep(1)
-    if not visible("مراحل الطلب", timeout=2):
-        tap("طلب ")
-    scroll_to("مراحل الطلب")
+    else:
+        raise AssertionError("missing قيد التوصيل event under مراحل الطلب")
     shot("11-order-in-delivery")
     return {"reserved": psql("select coalesce(sum(qty),0) from stock_reservations where order_id='%s'" % state["order"])}
 
@@ -1550,6 +1554,9 @@ def _():
 @step("captain pricing request: approve on Android and open the revised order")
 def _():
     tap("الرئيسية", exact=True)
+    # Jasmine starts with the pricing task collapsed. Original shows the review action directly.
+    if not visible("مراجعة المنتجات المضافة", timeout=3):
+        tap_clickable("بانتظار تسعيرك")
     scroll_to("مراجعة المنتجات المضافة")
     tap("مراجعة المنتجات المضافة", exact=True)
     scroll_to("ربحك لكل قطعة")

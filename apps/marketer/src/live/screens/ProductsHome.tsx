@@ -25,6 +25,7 @@ import { inCartIds } from "../storefront/options";
 // «الأكثر طلباً», each a right-to-left rail of shop cards with «عرض الكل» opening the full list in its own sort. A rail with
 // nothing in it is not drawn. They arrive once as one short wave (railEntrance), the first time the entry is on screen.
 // Phase 2 puts «عروض محدودة» first (the live offers, the soonest ending first; «عرض الكل» opens «العروض أولاً»).
+import { JasmineIcon } from "../../design/JasmineIcon";
 import React, { memo, useCallback, useDeferredValue, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import { Platform, Pressable, StyleSheet, TextInput, useWindowDimensions, View } from "react-native";
 import { WEB_COLUMN, columnWidth } from "../../design/webColumn";
@@ -40,7 +41,7 @@ import { CategoryStrip } from "../storefront/CategoryStrip";
 import { CategoryArt } from "../storefront/CategoryArt";
 import { Button, Empty, Skeleton, Txt } from "../../design/kit";
 import { font, radius, shadow, space } from "../../design/tokens";
-import { themedStyles, usePalette } from "../../design/Theme";
+import { themedStyles, usePalette, useJasmine } from "../../design/Theme";
 import { useReducedMotionSetting } from "../../design/motion";
 import { BrandIcon, useIconStyle } from "../../design/icons";
 import { LiveBrandMark } from "../BrandLogo";
@@ -103,15 +104,19 @@ export function ProductsBand({ options, cart, query, setQuery, placeholder, gutt
   const [focusCount, setFocusCount] = useState(0);
   // The pill shows its own focus (a gold edge) instead of the field's outline inside it.
   const [focused, setFocused] = useState(false);
+  const jasmine = useJasmine();
   const mark = (heading ?? <View style={styles.bandTitle} accessible accessibilityRole="header" accessibilityLabel="منتجات NatureCare">
             <LiveBrandMark fallback={require("../../../assets/collection/sprout.webp")} size={width<360?19:23} animated={reveal} />
             <Txt kind="heading" tone="onHero" numberOfLines={1} maxFontSizeMultiplier={1.15} style={[styles.wordmark,{fontSize:width<360?18:22,color:color.onHero}]}>NatureCare</Txt>
           </View>);
   const plusLink = (!!plus && <Pressable testID="products-plus" accessibilityRole="button" accessibilityLabel="NatureCare Plus" onPress={plus} style={({pressed})=>[styles.plus,pressed && styles.pressed]}>
-              <Txt numberOfLines={1} maxFontSizeMultiplier={1.1} style={{fontFamily:font.wordmark,fontSize:width<360?13:16,color:color.heroAccent}}>Plus</Txt>
+              {jasmine ? <View pointerEvents="none" style={{alignItems:"center",justifyContent:"center",height:43}}>
+                <JasmineIcon name="arc" size={width<360?26:29} style={{height:11}} />
+                <JasmineIcon name="petal" size={width<360?27:31} />
+              </View> : <Txt numberOfLines={1} maxFontSizeMultiplier={1.1} style={{fontFamily:font.wordmark,fontSize:width<360?13:16,color:color.heroAccent}}>Plus</Txt>}
             </Pressable>);
   const teamLink = (!!team && <Pressable testID="products-team" accessibilityRole="button" accessibilityLabel="فريقي" onPress={team} style={({pressed})=>[styles.plus,pressed&&styles.pressed]}>
-              <UsersRound size={22} color={color.onHero} aria-hidden />
+              {jasmine ? <JasmineIcon name="team" size={width<360?30:35} /> : <UsersRound size={22} color={color.onHero} aria-hidden />}
             </Pressable>);
   const search = (!hideSearch && <View style={[webColumn, { paddingHorizontal: edge },wide&&{flex:1,maxWidth:620,paddingHorizontal:0}]}>
           <Pressable accessible={false} onPress={() => inputRef.current?.focus()} style={[styles.pill, {height:short?41:45}, focused && styles.pillFocused]}>
@@ -123,7 +128,7 @@ export function ProductsBand({ options, cart, query, setQuery, placeholder, gutt
               onFocus={() => { setFocused(true); if (animated) setFocusCount((count) => count + 1); }} onBlur={() => setFocused(false)} />
             <SearchClear query={query} clear={() => setQuery("")} />
             {filters && <Pressable accessibilityRole="button" accessibilityLabel="ترتيب وتصفية المنتجات" testID="products-filters" onPress={filters}
-              style={({pressed})=>[styles.filters,{width:width<360?51:52},pressed&&styles.pressed]}><SlidersHorizontal size={20} color={color.ink} aria-hidden /></Pressable>}
+              style={({pressed})=>[styles.filters,{width:width<360?51:52},pressed&&styles.pressed]}>{jasmine ? <JasmineIcon name="sliders" size={24} /> : <SlidersHorizontal size={20} color={color.ink} aria-hidden />}</Pressable>}
           </Pressable>
         </View>);
   if(wide) return <View testID="products-band" style={{backgroundColor:color.heroFrom,alignItems:"center"}}>
@@ -132,7 +137,7 @@ export function ProductsBand({ options, cart, query, setQuery, placeholder, gutt
       {search}
       <View style={[rtlRow,{gap:width<990?0:6,minWidth:width<990?0:154,justifyContent:"flex-end"}]}>{teamLink}
         {favorites&&width>=820&&<Pressable onPress={favorites} accessibilityRole="button" accessibilityLabel="المفضّلة"
-          style={({pressed})=>[styles.plus,{minWidth:44},pressed&&styles.pressed]}><Heart size={21} color={color.onHero}/></Pressable>}
+          style={({pressed})=>[styles.plus,{minWidth:44},pressed&&styles.pressed]}>{jasmine ? <JasmineIcon name="heart" size={25} /> : <Heart size={21} color={color.onHero}/>}</Pressable>}
         {cart}
       </View>
     </View>

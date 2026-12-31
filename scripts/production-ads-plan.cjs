@@ -219,6 +219,8 @@ laterConsoleFiles.push('20261219140000_set_based_offers.sql');
 laterConsoleFiles.push('20261222100000_catalogue_rank_snapshot.sql');
 // The price helpers replace offer_map (20261219140000) and the pricing book's helpers (20261214120000, 20261214122000).
 laterConsoleFiles.push('20261222100500_catalogue_price_helpers.sql');
+// Launch query plans depend on later offer and pickup definitions.
+laterConsoleFiles.push('20261231093000_launch_query_plans.sql');
 // The subset core replaces the seller catalogue layers of 20261219011000, 20261219140000 and 20261222100000.
 laterConsoleFiles.push('20261222101000_catalogue_subset_core.sql');
 // The change log adds columns to the change table of 20261222100000 and reads offer_cover_fams (20261222101000).
@@ -375,6 +377,20 @@ laterConsoleFiles.push('20261231090500_rounds_oldest_first.sql');
 // The console's phone notices patch the withdrawal request and the browser registration of the chain above, and take the map
 // from a notice to its section from the notification centre.
 laterConsoleFiles.push('20261231091000_console_push.sql');
+// A captain closes his own round: it writes the captains' statement again and patches the notices of the two files above.
+laterConsoleFiles.push('20261231105000_captain_closes_his_round.sql');
+// Whose lines of the activity log an account reads (29 December 2026).
+laterConsoleFiles.push('20261231105500_audit_log_scope.sql');
+// Present a sales draw ticket once and keep the same ticket for deferred deposit.
+laterConsoleFiles.push('20261231105700_plus_ticket_tear.sql');
+// Goal receipts precede the challenge review. Switching uses the reviewed join and leave functions.
+laterConsoleFiles.push('20261231110000_company_goal_receipts.sql');
+laterConsoleFiles.push('20261231110500_team_challenge_schedule_review.sql');
+laterConsoleFiles.push('20261231111000_team_challenge_switch.sql');
+// The captain's custody in pickups with the finance right (29 December 2026).
+laterConsoleFiles.push('20261231111500_pickup_custody_right.sql');
+// No reply to a captain's request over another one unseen (29 December 2026).
+laterConsoleFiles.push('20261231112000_decision_answer_once.sql');
 
 function productionMigrationPlan(files) {
   assert.equal(new Set(files.map(file => file.slice(0, 14))).size, files.length, 'Duplicate source migration version');

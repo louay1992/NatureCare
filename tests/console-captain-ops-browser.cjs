@@ -1,4 +1,4 @@
-// Captain operations in the console (follow-ups, decision requests, round closings, order edit log) against local,
+// Captain operations in the console (follow-ups, decision requests, the captains' statements, order edit log) against local,
 // synthetic server responses. Nothing here reaches a real service.
 const assert=require('node:assert/strict');
 const fs=require('node:fs/promises');
@@ -29,7 +29,7 @@ const fixture=`
   {id:'d2',order_id:'o2',order_no:502,reason:'address',note:'العنوان غير واضح',status:'open',answer:null,captain:'كابتن حلب',customer:'زبون مؤكد',total:90000,order_status:'closed',created_at:past(5)},
   {id:'d3',order_id:'o2',order_no:502,reason:'other',note:'سؤال سابق',status:'closed',answer:'تم',answered_by:'الإدارة',answered_at:past(20),captain:'كابتن حلب',customer:'زبون مؤكد',total:90000,order_status:'closed',created_at:past(30)}
  ];
- const rounds=[{id:'r1',round_no:12,captain_id:'c1',captain:'كابتن المزة',period_from:past(10),period_to:past(1),status:'submitted',paid_since:20000,custody_now:110000,
+ const rounds=[{id:'r1',round_no:12,captain_id:'c1',captain:'كابتن المزة',period_from:past(10),period_to:past(1),created_at:past(1),status:'closed',paid_since:20000,custody_now:110000,
   snapshot:{currency:'ل.س',delivered:[{order_no:498,customer:'زبون مسلّم',amount:75000,at:past(4)}],
    postponed:[{order_no:501,customer:'زبون مؤجل',deliver_from:'2026-12-02T07:00:00Z',deliver_to:'2026-12-02T10:00:00Z',confirmed:false}],
    returns:[{order_no:497,customer:'زبون رافض',status:'returned',pieces:2,at:past(6)}],
@@ -68,7 +68,6 @@ const fixture=`
     {captain_id:'c2',name:'كابتن حلب',active:true,devices:[{device_id:'d2',app_version:'3.7.0',version_code:37000,channel:'production',platform:'android',os_version:'13',model:'Pixel 7',last_seen_at:past(0)},
      {device_id:'d3',app_version:'3.7.91',version_code:37091,channel:'preview',platform:'android',os_version:'13',model:'Pixel 7',last_seen_at:past(2)}]},
     {captain_id:'c3',name:'كابتن حمص',active:false,devices:[]}]);
-   if(name==='admin_ack_round'){const r=rounds.find(x=>x.id===args.p_id);Object.assign(r,{status:'acknowledged',admin_note:args.p_note,acknowledged_at:new Date().toISOString()});return answer(r);}
    if(name==='admin_order_revisions')return answer(args.p_order==='o1'?{revision:2,revisions:[
     {revision:2,actor_kind:'admin',actor_name:'مدير التشغيل',reason:'طلب الزبون',at:past(1),changes:[
      {field:'total',before:140000,after:150000},
@@ -170,7 +169,8 @@ const fixture=`
   await page.locator('.sidebar .nav-item[href="/console#home"]').click();
   const home=main.locator('[data-captain-ops-slot]');
   await home.getByText('طلبا قرار من الكباتن بانتظار الرد',{exact:true}).waitFor();
-  await home.getByText('جولة مقفلة واحدة بانتظار المراجعة',{exact:true}).waitFor();
+  // A round that a captain closed waits for nobody: neither the home page nor its reads speak of one.
+  assert.equal(await main.getByText(/جول(?:ة|ات)/).count(),0);assert.equal((await all('admin_rounds')).length,0);
 
   // 4) Decisions: answer with validation, a server error that keeps the text, disabled while saving, then the payload.
   await home.getByRole('button',{name:'فتح طلبات القرار'}).click();
@@ -206,40 +206,29 @@ const fixture=`
   await main.locator('.ops-decision').filter({hasText:'وافقنا على خصم 5%'}).waitFor();
   assert.equal((await last('admin_decisions')).p_status,'closed');
 
-  // 5) Rounds: the details sheet, the "review only" note, and the acknowledgement payload.
+  // 5) The captains' statements: what each closed by himself, to look at (console-round-payment-browser.cjs).
   await page.locator('#section-tabs a[href="/console#rounds"]').click();
-  const round=main.locator('.ops-round').first();
+  await page.getByRole('heading',{level:1,name:'كشوف الجولات'}).waitFor();
+  const round=main.locator('tr[data-ops-round="r1"]');
   await round.waitFor();
-  assert.equal((await last('admin_rounds')).p_status,'submitted');
-  assert.equal(await tab('بانتظار المراجعة').locator('.ops-count').textContent(),'1');
-  await main.getByText(/لا يستلم نقدًا ولا بضاعة/).waitFor();
-  await round.getByRole('button',{name:'تفاصيل الجولة'}).click();
-  await sheet.getByRole('heading',{name:/الجولة/}).first().waitFor();
+  assert.deepEqual(await last('admin_rounds'),{p_captain:null,p_status:'all',p_offset:0});
+  assert.equal(await main.getByRole('tab').count(),0);
+  await round.locator('td').nth(1).click();
+  await sheet.getByRole('heading',{name:/كشف الجولة/}).first().waitFor();
   await sheet.getByText('#498 · زبون مسلّم',{exact:true}).waitFor();
   await sheet.getByText('#501 · زبون مؤجل',{exact:true}).waitFor();
   await sheet.getByText('#497 · زبون رافض',{exact:true}).waitFor();
-  await sheet.getByText(/تُستلم الطرود عبر مسار المرتجعات/).waitFor();
-  const money=sheet.locator('.ops-money');
-  for(const [label,value] of [['رصيد العهدة عند البداية','50,000 ل.س'],['تحصيلات الطلبات','+75,000 ل.س'],['طلبات قبض صرفها الكابتن','-10,000 ل.س'],['دفعات سلّمها للإدارة','0 ل.س'],['أجور طلبات مدفوعة من الرصيد','-7,000 ل.س'],['تسويات','+12,000 ل.س'],['دفعات استُلمت بعد الإقفال','20,000 ل.س'],['عهدة الكابتن الآن','110,000 ل.س']])
-   assert.equal(await money.locator('.line-item').filter({hasText:label}).locator('b').last().textContent().then(t=>t.replace(/[\u2066-\u2069]/g,'')),value,label);
-  assert.equal(await money.locator('.line-item.total strong').textContent(),'120,000 ل.س');
+  const money=sheet.locator('.ops-money'),words=async at=>(await at.textContent()).replace(/[\u2066-\u2069]/g,'');
+  for(const [label,value] of [['رصيد بداية الجولة','50,000 ل.س'],['تحصيل الطلبات','+75,000 ل.س'],['طلبات قبض دفعها','-10,000 ل.س'],['أجور طلبات مدفوعة من الرصيد','-7,000 ل.س'],['تسويات ومرتجعات','+12,000 ل.س']])
+   assert.equal(await words(money.locator('.line-item').filter({hasText:label}).locator('b').last()),value,label);
+  assert.equal(await words(money.locator('.line-item.total strong')),'120,000 ل.س');
   // The signed rows add up to the closing custody, wallet order fees included (#91).
-  const signed=await money.locator('.line-item:not(.total)').evaluateAll(rows=>rows.slice(0,6).map(r=>Number(r.querySelector('b').textContent.replace(/[^0-9-]/g,''))));
+  const signed=await money.locator('.line-item:not(.total)').evaluateAll(rows=>rows.map(r=>Number(r.querySelector('b').textContent.replace(/[^0-9-]/g,''))));
   assert.equal(signed.reduce((a,b)=>a+b,0),120000,'rows add up to the closing custody');
-  const note=sheet.locator('.ops-review-note');
-  await note.waitFor();
-  assert.ok(await note.isVisible());
-  assert.match(await note.textContent(),/لا يستلم نقدًا ولا بضاعة/);
-  await sheet.getByLabel('ملاحظة للكابتن (اختيارية)').fill('روجعت مع المستودع');
-  await sheet.getByRole('button',{name:'تأكيد المراجعة'}).click();
-  // The round stays, reviewed, with what is left to do in it (console-round-payment-browser.cjs).
-  await sheet.getByText('سُجّلت مراجعة الجولة').waitFor();await sheet.locator('.sheet-footer').getByRole('button',{name:'إغلاق'}).click();
+  await sheet.getByText('110,000 ل.س').first().waitFor();
+  assert.equal(await sheet.locator('textarea,button[type=submit]').count(),0,'nothing to confirm in it');
+  await sheet.locator('.sheet-footer').getByRole('button',{name:'إغلاق'}).click();
   await sheet.waitFor({state:'hidden'});
-  assert.deepEqual(await last('admin_ack_round'),{p_id:'r1',p_note:'روجعت مع المستودع'});
-  await main.getByText('لا جولات هنا').waitFor();
-  await tab('روجعت').click();
-  await main.locator('.ops-round').getByText('روجعت',{exact:true}).waitFor();
-  assert.equal((await last('admin_rounds')).p_status,'acknowledged');
   await main.getByLabel('الكابتن',{exact:true}).selectOption('c2');
   await main.getByText('لا نتائج مطابقة').waitFor();
   assert.equal((await last('admin_rounds')).p_captain,'c2');
@@ -271,7 +260,7 @@ const fixture=`
   await main.locator('.record-card[data-ops-followup]').first().waitFor();
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1),'no horizontal page scroll at 375px');
   assert.deepEqual(errors,[]);
-  console.log('Captain operations browser: follow-up tabs and history, order edit log, decision answers, round review, app versions.');
+  console.log('Captain operations browser: follow-up tabs and history, order edit log, decision answers, the captains\' statements, app versions.');
  }finally{
   await browser?.close();server.closeAllConnections();await new Promise(resolve=>server.close(resolve));
  }

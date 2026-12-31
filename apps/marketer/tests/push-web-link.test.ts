@@ -40,7 +40,7 @@ function page(address: string) {
 function setup(address: string, owns: (binding: string, scope: string) => Promise<boolean> = async () => true) {
   const fake = page(address);
   const { notificationDestination } = load<typeof import("../src/live/storefront/notificationDestination.ts")>("storefront/notificationDestination.ts", {});
-  const routes = load<typeof import("../src/live/web/routes.ts")>("web/routes.ts", {});
+  const routes = load<typeof import("../src/live/web/routes.ts")>("web/routes.ts", { "../storefront/notificationDestination.ts": { notificationDestination } });
   const stub = {};
   // The worker's messages (web/webPush.ts listen): the test hands one in through `worker`.
   const worker: { open?: (target: Destination) => void; received?: () => void; stopped: number } = { stopped: 0 };
@@ -52,10 +52,44 @@ function setup(address: string, owns: (binding: string, scope: string) => Promis
     "expo-crypto": stub, "./variant":{appVariant:"marketer"},"./api": { client: stub, server: stub }, "./storefront/notificationDestination": { notificationDestination },
     "./web/routes": routes, "./web/webPush": { webPush }, "./tracking": { tracking: stub }, "./vault": { vault: stub },
   }, { globalThis: fake });
-  return { fake, push, worker };
+  return { fake, push, worker, routes };
 }
 
 const settle = () => new Promise((done) => setTimeout(done, 0));
+
+test("a direct order launch writes the order before the deferred tap, then syncs it exactly once", async () => {
+  const id = "6f1c2a3b-4d5e-4f60-8a7b-9c0d1e2f3a4b";
+  const { fake, push, routes } = setup("https://web.nature-care.net/marketer.html?order=" + id + "&x=1#h");
+  const opened: Destination[] = [];
+  const first = routes.launchRoute(fake.location.search, { walletLocked: true });
+  assert.ok(first);
+  const stop = push.listenDestinations((target) => opened.push(target), () => {});
+  // Same commit as the listener: the shell writes the initial screen before the queued callback.
+  assert.equal(opened.length, 0);
+  assert.equal(fake.location.search, "?x=1");
+  const address = routes.routeHref(fake.location.href, first);
+  assert.equal(address, "/marketer.html?x=1&s=orders/order:" + id + "#h");
+  fake.history.replaceState(fake.history.state, "", address);
+  await settle();
+  assert.deepEqual(JSON.parse(JSON.stringify(opened)), [{ kind: "order", id }]);
+  fake.fire("popstate");
+  await settle();
+  assert.equal(opened.length, 1);
+  stop();
+});
+
+test("the first screen never anticipates a binding check, a wallet gate or an invalid order", () => {
+  const { routes } = setup("https://web.nature-care.net/");
+  const id = "6f1c2a3b-4d5e-4f60-8a7b-9c0d1e2f3a4b";
+  const locked = { walletLocked: true };
+  for (const suffix of ["&binding_id=", "&binding_id=other", "&app_scope=", "&app_scope=supervisor", "&pickup=" + id, "&invest=1", "&team_notice=" + id]) {
+    assert.equal(routes.launchRoute("?order=" + id + suffix, locked), null, suffix);
+  }
+  assert.equal(routes.launchRoute("?order=invalid", locked), null);
+  assert.equal(routes.launchRoute("?pickup=" + id, locked), null);
+  const saved = "?s=account/wallet:pickups&order=" + id + "&binding_id=other";
+  assert.deepEqual(JSON.parse(JSON.stringify(routes.launchRoute(saved, locked))), { tab: "account", productsView: "home", layers: [] });
+});
 
 test("a push link opens its screen once and leaves the address", async () => {
   const { fake, push } = setup("https://web.nature-care.net/marketer.html?order=6f1c2a3b-4d5e-4f60-8a7b-9c0d1e2f3a4b&binding_id=x&app_scope=marketer");
@@ -136,6 +170,24 @@ test("only a scoped, bound, unambiguous supervisor follow-up reaches the team re
     await settle();
     assert.equal(fake.location.search, "");
     assert.deepEqual(JSON.parse(JSON.stringify(opened)), suffix === valid ? [{ kind: "team-follow", notice, binding }] : []);
+    stop();
+  }
+});
+
+test("a supervisor's web push to a personal draw opens one coupon, only for the current supervisor binding", async () => {
+  const id = "6f1c2a3b-4d5e-4f60-8a7b-9c0d1e2f3a4b", uid = "4b8e6c1a-2f3d-4e5a-9b6c-7d8e9f0a1b2c";
+  const binding = "a8d262ff-d3bf-4962-bee3-56eb1f046f0a";
+  const link = "https://web.nature-care.net/?notification=1&plus_campaign=" + id + "&plus_ticket=" + uid;
+  for (const suffix of ["supervisor", "marketer", "supervisor&team_notice=" + id]) {
+    const { fake, push } = setup(link + "&binding_id=" + binding + "&app_scope=" + suffix,
+      async (value, scope) => value === binding && scope === "supervisor");
+    const opened: Destination[] = [];
+    const stop = push.listenDestinations(target => opened.push(target), () => {});
+    await settle();
+    fake.fire("popstate");
+    await settle();
+    assert.equal(fake.location.search, "");
+    assert.deepEqual(JSON.parse(JSON.stringify(opened)), suffix === "supervisor" ? [{kind:"plus-ticket", id, uid}] : []);
     stop();
   }
 });

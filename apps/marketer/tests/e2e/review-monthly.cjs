@@ -353,8 +353,74 @@ async function run() {
       await page.getByRole("heading", { name: "مظهر التطبيق", exact: true }).waitFor({ state: "hidden" });
     }
     if (hidden) {
+      // On this move the Plus flower flies from the home to its seat here, over the rows. While it travels it must not
+      // take the press meant for what is under it: that is where the touch below was lost on busy runners.
+      await page.evaluate(() => {
+        const flower = document.querySelector('[data-testid="portal-logo"]');
+        const flight = window.__flight = { moving: 0, took: [] };
+        const place = () => { const box = flower.getBoundingClientRect(); return [box.left + box.width / 2, box.top + box.height / 2]; };
+        const start = place();
+        let last = start;
+        const watch = () => {
+          const now = place();
+          const here = [...document.querySelectorAll('[role="switch"][aria-label="إخفاء المبالغ والأرباح"]')].some((row) => row.offsetParent);
+          if (here && Math.hypot(now[0] - last[0], now[1] - last[1]) > 2 && Math.hypot(now[0] - start[0], now[1] - start[1]) > 8) {
+            flight.moving++;
+            if (flower.contains(document.elementFromPoint(now[0], now[1]))) flight.took.push(now.map(Math.round));
+          }
+          last = now;
+          flight.timer = requestAnimationFrame(watch);
+        };
+        watch();
+      });
       await tap(page.getByRole("tab", { name: "حسابي", exact: true }));
-      await tap(page.getByRole("switch", { name: "إخفاء المبالغ والأرباح", exact: true }));
+      const privacy = { name: "إخفاء المبالغ والأرباح", exact: true };
+      const before = page.getByRole("switch", { ...privacy, checked: false, disabled: false });
+      await before.waitFor();
+      // The touch was lost twice on a busy runner and never here: say where it went if it happens again.
+      await page.evaluate(() => {
+        window.__touches = [];
+        for (const type of ["touchstart", "touchend", "touchcancel", "click", "change"]) window.addEventListener(type, (event) =>
+          window.__touches.push([Math.round(performance.now()), type, event.target.getAttribute?.("aria-label") || event.target.tagName, event.defaultPrevented].join(" ")), true);
+      });
+      await tap(before);
+      // One touch must really change the setting before leaving the screen.
+      await page.getByRole("switch", { ...privacy, checked: true, disabled: false }).waitFor().catch(async (error) => {
+        console.log("the touch on the switch:", JSON.stringify(await page.evaluate(() => window.__touches)));
+        throw error;
+      });
+      const flight = await page.evaluate(() => { cancelAnimationFrame(window.__flight.timer); return { moving: window.__flight.moving, took: window.__flight.took }; });
+      console.log("the flower's flight:", JSON.stringify(flight));
+      assert.ok(flight.moving > 0, "The flower's move to its seat was seen");
+      assert.deepEqual(flight.took, [], "The flower takes no press while it travels by itself");
+      // Home and straight back, before the flower settles: the second flight takes no press either, and once it has
+      // arrived the flower can be pressed again.
+      await page.waitForTimeout(450);
+      const quick = await page.evaluate(async () => {
+        const wait = (ms) => new Promise((done) => setTimeout(done, ms));
+        const tab = (name) => [...document.querySelectorAll('[role="tab"]')].find((item) => item.getAttribute("aria-label") === name || item.textContent.trim() === name);
+        const flower = document.querySelector('[data-testid="portal-logo"]');
+        const place = () => { const box = flower.getBoundingClientRect(); return [box.left + box.width / 2, box.top + box.height / 2]; };
+        const takes = (at) => flower.contains(document.elementFromPoint(at[0], at[1]));
+        const settledBefore = takes(place());
+        tab("الرئيسية").click();
+        await wait(120);
+        tab("حسابي").click();
+        const back = performance.now(), took = [];
+        let last = place(), moving = 0;
+        while (performance.now() - back < 230) {
+          await new Promise(requestAnimationFrame);
+          const now = place();
+          if (Math.hypot(now[0] - last[0], now[1] - last[1]) > 2) { moving++; if (takes(now)) took.push(now.map(Math.round)); }
+          last = now;
+        }
+        await wait(400);
+        return { settledBefore, moving, took, settledAfter: takes(place()) };
+      });
+      console.log("home and straight back:", JSON.stringify(quick));
+      assert.ok(quick.moving > 0, "The quick return moved the flower");
+      assert.deepEqual(quick.took, [], "The flower takes no press on a quick return either");
+      assert.ok(quick.settledBefore && quick.settledAfter, "A settled flower can be pressed");
     }
     let rejectedChunk = false;
     if (variant === "states") {
@@ -433,7 +499,8 @@ async function run() {
       }
       if (hidden) {
         const exposed = await page.getByTestId("monthly-activity-card").evaluate((element) => [element.innerText, ...[...element.querySelectorAll("[aria-label]")].map((node) => node.getAttribute("aria-label"))].join("\n"));
-        assert.ok(!/625[,.]?000|1[,.]?250[,.]?000/.test(exposed), "Hidden order amounts are absent from visible text and spoken labels");
+        const spoken = await page.getByTestId("monthly-activity-card").ariaSnapshot();
+        assert.ok(!/625[,.]?000|1[,.]?250[,.]?000/.test(exposed + "\n" + spoken), "Hidden order amounts are absent from visible text and spoken labels");
       } else if (layoutOnly) {
         const card = await page.getByTestId("monthly-activity-card").boundingBox();
         const journey = await page.getByTestId("monthly-journey").boundingBox();

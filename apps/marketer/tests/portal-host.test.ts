@@ -2,7 +2,7 @@
 // announces (once each), and the room the four main lists leave so the resting mark never covers their ends.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { DEFAULT_MEMORY, portalKey, readMemory, withSeen } from "../src/live/plus/portal/memory.ts";
+import { DEFAULT_MEMORY, portalKey, portalPrefs, portalSettings, readMemory, withPortalPrefs, withJasmineSpot, withSeen } from "../src/live/plus/portal/memory.ts";
 import { CAPSULE_WINDOW, portalCapsule } from "../src/live/plus/portal/events.ts";
 import { boundsOf, pointOf, portalInset } from "../../../packages/naturecare-ui/src/portal.ts";
 
@@ -27,6 +27,35 @@ test("the memory is per account and every damaged part falls back to its default
   assert.deepEqual(read.seen, ["a", "c"]);
   assert.equal(readMemory({ spot: { fx: "a" } }).spot, null);
   assert.equal(readMemory({ personality: "still" }).personality, "still");
+});
+
+test("Jasmine remembers one position per page across team visits and restart, independently of Original and other accounts", () => {
+  const original = { ...DEFAULT_MEMORY, spot: { fx: 0.1, fy: 0.3 }, intro: true, hint: true, seen: ["notice:1"] };
+  const storage = new Map<string, string>();
+  let saved = original as ReturnType<typeof readMemory>;
+  const pages = ["home", "account", "orders", "team"] as const;
+  for (const [i, page] of pages.entries()) {
+    const position = { fx: i / 4, fy: 0.7 };
+    saved = withJasmineSpot(saved, page, position);
+    assert.equal(withJasmineSpot(saved, page, { ...position }), saved);
+    storage.set(portalKey("a"), JSON.stringify(saved));
+    saved = readMemory(JSON.parse(storage.get(portalKey("a"))!));
+  }
+  assert.equal(readMemory(storage.get(portalKey("b"))).jasmineSpots, undefined);
+  for (const [i, page] of pages.entries()) {
+    assert.deepEqual(saved.jasmineSpots?.[page], { fx: i / 4, fy: 0.7 });
+    saved = withJasmineSpot(saved, page, null);
+    assert.equal(saved.jasmineSpots?.[page], undefined);
+    assert.equal(withJasmineSpot(saved, page, null), saved);
+    saved = readMemory(JSON.parse(JSON.stringify(saved)));
+  }
+  assert.deepEqual(saved, original);
+});
+
+test("a damaged Jasmine position falls back to its own dock, leaving other places intact", () => {
+  const read = readMemory({ jasmineSpots: { home: { fx: 3, fy: -2 }, team: { fx: 0.2 }, orders: null, other: { fx: 1, fy: 0 } } });
+  assert.deepEqual(read.jasmineSpots, { home: { fx: 1, fy: 0 } });
+  assert.deepEqual(readMemory({ jasmineSpots: "x" }), DEFAULT_MEMORY);
 });
 
 test("an announced event is kept once and only the most recent keys stay", () => {
@@ -114,4 +143,21 @@ test("her portal preferences read from and write to the memory: movement, and th
   assert.deepEqual(calm.spot, dragged.spot);
   // From the default place, a side is a kept place at the bottom.
   assert.deepEqual(withPortalPrefs(DEFAULT_MEMORY, { motion: "still", place: "right" }), { ...DEFAULT_MEMORY, personality: "still", spot: { fx: 1, fy: 1 } });
+});
+
+test("Plus settings return only the current Jasmine page to its dock and preserve the Original position", () => {
+  const original = { fx: 0.13, fy: 0.63 };
+  const team = { fx: 0.2, fy: 0.71 };
+  let saved = withJasmineSpot({ ...DEFAULT_MEMORY, spot: original }, "team", team);
+  saved = withJasmineSpot(saved, "home", { fx: 0.8, fy: 0.2 });
+  const view = portalSettings(saved, change => { saved = change(saved); }, "home");
+  assert.equal(portalPrefs(view.memory).place, "right");
+  saved = withSeen(saved, "new");
+  view.update(m => withPortalPrefs(m, { place: "default", motion: "still" }));
+  assert.equal(saved.personality, "still");
+  assert.deepEqual(saved.seen, ["new"]);
+  assert.deepEqual(saved.jasmineSpots, { team });
+  assert.equal(saved.spot, original);
+  assert.equal(portalPrefs(portalSettings(saved, view.update, "home").memory).place, "default");
+  assert.equal(portalPrefs(portalSettings(saved, view.update).memory).place, "left");
 });

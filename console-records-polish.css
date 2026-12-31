@@ -395,18 +395,18 @@
     padding-block: var(--rec-row);
     line-height: 1.55;
   }
-  html[data-nc-style] #main:not([data-route=home]) :is(.orders-table,.catalogue-table,.finance-table,.ops-table) td {
+  html[data-nc-style] #main:not([data-route=home]) :is(.orders-table,.catalogue-table,.finance-table,.ops-table,.rounds-table) td {
     color: var(--nc-text);
     font-size: var(--rec-type);
     vertical-align: middle;
   }
-  html[data-nc-style] #main :is(.orders-table,.catalogue-table,.finance-table,.ops-table) :is(td b,.record-link) {
+  html[data-nc-style] #main :is(.orders-table,.catalogue-table,.finance-table,.ops-table,.rounds-table) :is(td b,.record-link) {
     font-size: var(--rec-type);
     font-family: inherit;
     font-weight: 600;
   }
   html[data-nc-style] #main .orders-table td b.amount { white-space: nowrap; }
-  html[data-nc-style] #main :is(.orders-table,.catalogue-table,.finance-table,.ops-table) td small:not(.bad,.form-error) {
+  html[data-nc-style] #main :is(.orders-table,.catalogue-table,.finance-table,.ops-table,.rounds-table) td small:not(.bad,.form-error) {
     color: var(--nc-muted);
     font-size: var(--rec-caption);
     font-family: inherit;
@@ -425,7 +425,7 @@
     font-size: var(--rec-caption);
     padding: 4px 9px;
   }
-  html[data-nc-style] #main :is(.orders-table,.catalogue-table,.finance-table,.ops-table,.finance-movement-table) tr[data-current] td {
+  html[data-nc-style] #main :is(.orders-table,.catalogue-table,.finance-table,.ops-table,.rounds-table,.finance-movement-table) tr[data-current] td {
     background-color: var(--nc-tint);
   }
   html[data-nc-style] #main .finance-movement-table tr:nth-child(even) { background-color: var(--nc-bg); }
@@ -792,6 +792,7 @@
     /* The first column has a width of its own: a name longer than it takes a second line, never the next column. */
     html[data-nc-style] #main :is(.page-heading.is-list ~ .panel,.ship-body > .panel) .table-scroll td.wt-identity > :is(b,strong,span):has(+ :is(small,.ops-confirm)) { white-space: normal; }
     html[data-nc-style] #main :is(.page-heading.is-list ~ .panel,.ship-body > .panel) .table-scroll .wt-identity { min-inline-size: max(9rem,9.5em); }
+    html[data-nc-style] #main .page-heading.is-list ~ .panel .table-scroll .rounds-table .wt-identity { min-inline-size: 5rem; }
     /* A column is never narrower than its longest word: numbers and names do not break inside. */
     html[data-nc-style] #main :is(.page-heading.is-list ~ .panel,.ship-body > .panel) .table-scroll td,
     html[data-nc-style] #main :is(.page-heading.is-list ~ .panel,.ship-body > .panel) .table-scroll td :is(.button,.button > span,.record-link,b,strong,small) { overflow-wrap: break-word; }
@@ -1201,7 +1202,7 @@
     html[data-nc-style] #main .orders-bar { position: relative; top: auto; }
   }
   @media (hover:hover) {
-    html[data-nc-style] #main :is(.orders-table,.catalogue-table,.finance-table,.ops-table) tbody > tr:not([data-current],.picked):hover > td {
+    html[data-nc-style] #main :is(.orders-table,.catalogue-table,.finance-table,.ops-table,.rounds-table) tbody > tr:not([data-current],.picked):hover > td {
       background-color: var(--nc-soft);
     }
     html[data-nc-style] #main :is(.product-card,.team-card,.record-card,.order-card):hover { border-color: var(--nc-accent); }

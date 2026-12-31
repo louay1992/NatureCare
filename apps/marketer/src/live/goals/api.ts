@@ -61,10 +61,26 @@ export async function loadChallenges(): Promise<ChallengesPage | null> {
   return readChallengesPage(data);
 }
 export const joinChallenge = async (id: string): Promise<Challenge> => readChallenge(await rpc("team_challenge_join", { p_id: id }));
+/** Never fall back to two requests. A rejected switch must keep the original participation. */
+export async function switchChallenge(previousId: string, newId: string): Promise<{previous: Challenge; next: Challenge}> {
+  const result = await rpc("team_challenge_switch", { p_previous: previousId, p_next: newId }) as { previous?: unknown; next?: unknown };
+  const previous = readChallenge(result?.previous), next = readChallenge(result?.next);
+  if (previous.id !== previousId || next.id !== newId || previous.joined || !next.joined) {
+    throw new Error("تعذّر تأكيد التبديل. حدّثي التحدّيات للتأكّد من مشاركتكِ.");
+  }
+  return { previous, next };
+}
 export const leaveChallenge = async (id: string): Promise<Challenge> => readChallenge(await rpc("team_challenge_leave", { p_id: id }));
 /** The supervisor's side. A draft holds no money; announcing holds the whole prize in the same step on the server, and
  * announcing the same challenge again changes nothing. */
 export const saveChallenge = async (id: string, data: Record<string, unknown>): Promise<Challenge> => readChallenge(await rpc("team_challenge_save", { p_id: id, p_data: data }));
 export const checkChallenge = async (id: string): Promise<ChallengeCheck> => readChallengeCheck(await rpc("team_challenge_check", { p_id: id }));
-export const publishChallenge = async (id: string): Promise<Challenge> => readChallenge(await rpc("team_challenge_publish", { p_id: id }));
+// Do not retry a refused or lost reviewed announcement on the legacy endpoint.
+// Only a check made before the server upgrade has no revision key.
+export async function publishChallenge(id: string, revision: string | undefined): Promise<Challenge> {
+  const result = revision === undefined
+    ? await rpc("team_challenge_publish", { p_id: id })
+    : await rpc("team_challenge_publish_reviewed", { p_id: id, p_revision: revision });
+  return readChallenge(result);
+}
 export const cancelChallenge = async (id: string): Promise<Challenge> => readChallenge(await rpc("team_challenge_cancel", { p_id: id }));

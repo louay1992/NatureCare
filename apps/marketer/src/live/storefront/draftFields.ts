@@ -3,7 +3,7 @@
 // without React Native.
 import { sameSet, sameValue, type DraftField } from "../../../../../packages/naturecare-ui/src/draft.ts";
 import { schemes } from "../../design/palettes.ts";
-import { cornerStyles, iconStyles, textSizes, type AppearanceOptions } from "../../design/appearance.ts";
+import { cornerStyles, interfaceStyles, iconStyles, textSizes, type AppearanceOptions } from "../../design/appearance.ts";
 import { priceDisplayLabels } from "./pricing.ts";
 import { cartIcons, homeTaskKinds, homeTaskLabels, rewardsLayouts, tabModes, transitions, type StorefrontOptions } from "./preferences.ts";
 import type { AccountCardOptions } from "./accountCard.ts";
@@ -17,6 +17,7 @@ const shown = (value: boolean) => (value ? "ظاهر" : "مخفي");
 const list = (items: string[]) => (items.length ? items.join("، ") : "لا شيء");
 
 export const appearanceFields: DraftField<AppearanceOptions>[] = [
+  { key: "interfaceStyle", label: "تصميم الواجهة", show: (v) => interfaceStyles[v.interfaceStyle ?? "jasmine"] },
   { key: "theme", label: "الألوان", show: (v) => schemes[v.theme].label },
   { key: "textSize", label: "حجم النص", show: (v) => textSizes[v.textSize] },
   { key: "corners", label: "الحواف", show: (v) => cornerStyles[v.corners] },

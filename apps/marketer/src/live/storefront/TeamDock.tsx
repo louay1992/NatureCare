@@ -1,3 +1,4 @@
+import { JasmineIcon } from "../../design/JasmineIcon";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { AppState, BackHandler, Platform, Pressable, StyleSheet, View, type GestureResponderEvent } from "react-native";
 import Animated, { useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
@@ -13,6 +14,7 @@ import { Sheet } from "./controls";
 import { leafAction, orbitHit, satelliteScale, satelliteWidth, teamSize, type TeamLayout, type TeamAccess, type TeamShortcut } from "./teamAccess";
 
 export type DockProps = {
+  free?:boolean;
   preference: TeamAccess;
   pending: number;
   open: (target?: TeamShortcut) => void;
@@ -56,7 +58,7 @@ function Satellite({ index, layout, hot, choose }: {
 }
 
 // The responder owns only the visible handle. Its siblings never intercept list scrolling while closed.
-export function TeamDock({ preference, pending, open, layout, width, onExpand }: DockProps & {
+export function TeamDock({ free, preference, pending, open, layout, width, onExpand }: DockProps & {
   layout: TeamLayout; width: number; onExpand: (active: boolean) => void;
 }) {
   const c = usePalette();
@@ -172,14 +174,16 @@ export function TeamDock({ preference, pending, open, layout, width, onExpand }:
         elevation: 5, shadowColor: c.ink, shadowRadius: 6, shadowOpacity: 0.18, shadowOffset: { width: 0, height: 3 } },
         leaf && { width: 52, left: layout.x - 26, borderTopRightRadius: layout.sign === -1 ? 9 : 32,
           borderTopLeftRadius: layout.sign === -1 ? 32 : 9, borderBottomLeftRadius: layout.sign === -1 ? 9 : 32,
-          borderBottomRightRadius: layout.sign === -1 ? 32 : 9 }, slide, Platform.OS === "web" && webStyle]}>
+          borderBottomRightRadius: layout.sign === -1 ? 32 : 9 }, free && {top:layout.y-23,left:layout.x-23,width:46,height:46,backgroundColor:"transparent",borderWidth:0,elevation:0,shadowOpacity:0}, slide, Platform.OS === "web" && webStyle]}>
       <View pointerEvents="none" style={[StyleSheet.absoluteFill, center]}>
+        {free ? <JasmineIcon name="team" size={40} /> : <>
         {!leaf && <View style={[StyleSheet.absoluteFill, { margin: -5, borderWidth: 1, borderStyle: "dashed", borderColor: c.brand, borderRadius: 37 }]} />}
         <UsersRound size={23} color={c.brand} aria-hidden />
         {leaf ? <Chevron size={17} color={c.brand} aria-hidden /> :
           <Txt kind="caption" tone="brand" maxFontSizeMultiplier={1.15} style={{ fontFamily: font.bold }}>{menu ? "إغلاق" : "فريقي"}</Txt>}
-        {pending > 0 && <View style={{ ...center, position: "absolute", right: -3, top: -5, minWidth: 23, height: 23, borderRadius: 15, paddingHorizontal: 3, backgroundColor: c.danger }}>
-          <Txt kind="caption" numeric maxFontSizeMultiplier={1} style={{ color: "#fff", fontFamily: font.bold }}>{pending > 99 ? "99+" : pending}</Txt>
+        </>}
+        {pending > 0 && <View style={{ ...center, position: "absolute", right: -3, top: -5, minWidth: 23, height: 23, borderRadius: 15, paddingHorizontal: 3, backgroundColor: c.danger, ...(free ? {minWidth:18,height:18,top:-3,right:-2} : {}) }}>
+          <Txt kind="caption" numeric maxFontSizeMultiplier={1} style={{ color: "#fff", fontFamily: font.bold,...(free?{fontSize:10,lineHeight:15}:{}) }}>{pending > 99 ? "99+" : pending}</Txt>
         </View>}
       </View>
     </Animated.View>

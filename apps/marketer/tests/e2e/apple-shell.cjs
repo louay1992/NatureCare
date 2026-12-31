@@ -248,15 +248,18 @@ const server = http.createServer((q, r) => {
     // ---- The bottom bar's round marker ----
     const nav = page.getByTestId("bottom-navigation").first();
     await nav.getByTestId("bottom-navigation-outline").waitFor();
-    // The marker's left edge on every frame (its transform: translateX(center − width/2) then a scale), and the moves as
+    // Both designs: track the marker centre on each frame, and the moves as
     // the page received them (event time, x).
     const sample = () => page.evaluate(() => {
       window.__marker = [];
       window.__moves = [];
       window.__mark = "";
       const dock = document.querySelector('[data-testid="bottom-navigation"]');
-      // The one layer of the bar that is moved by a transform and takes no touch (the outline and the tabs are not moved).
-      const marker = dock && [...dock.children].find((el) => getComputedStyle(el).transform !== "none" && getComputedStyle(el).pointerEvents === "none");
+      // Jasmine moves a cell-wide gold marker inside the plate. Original moves a 44 dp circle directly in the dock.
+      const gold = dock?.querySelector('[data-testid="jasmine-nav-marker"]');
+      const marker = gold || dock && [...dock.children].find((el) => getComputedStyle(el).transform !== "none" && getComputedStyle(el).pointerEvents === "none");
+      if (!marker) throw Error("the selected navigation marker is missing");
+      const half = marker.getBoundingClientRect().width / 2;
       if (!window.__movesHooked) {
         window.__movesHooked = true;
         for (const type of ["mousemove", "mouseup"]) window.addEventListener(type, (e) => window.__moves.push({ up: type === "mouseup", t: e.timeStamp, x: e.clientX }), true);
@@ -265,7 +268,7 @@ const server = http.createServer((q, r) => {
       const started = performance.now();
       const step = () => {
         const m = marker && new DOMMatrixReadOnly(getComputedStyle(marker).transform);
-        if (m) window.__marker.push({ t: performance.now() - started, x: m.m41, mark: window.__mark || "" });
+        if (m) window.__marker.push({ t: performance.now() - started, x: m.m41 + half, mark: window.__mark || "" });
         if (performance.now() - started < 3000) requestAnimationFrame(step);
       };
       requestAnimationFrame(step);
@@ -344,7 +347,7 @@ const server = http.createServer((q, r) => {
     await page.waitForTimeout(900);
     assert.equal(await tab("حسابي").getAttribute("aria-selected"), "true", "a firm throw left from «طلباتي» lands on «حسابي»");
     const settleRun = (await page.evaluate(() => window.__marker)).filter((s) => s.mark === "release").map((s) => s.x);
-    const restAt = centerOf(account) - box.x - 22;
+    const restAt = centerOf(account) - box.x;
     assert.ok(Math.abs(settleRun[settleRun.length - 1] - restAt) <= 2, `the marker rests on «حسابي»: ${settleRun[settleRun.length - 1]} vs ${restAt}`);
     // Lifted short of the end, it never passes the resting spot; lifted past it (the finger took it there), it only
     // comes back.

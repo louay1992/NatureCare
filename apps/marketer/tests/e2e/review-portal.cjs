@@ -95,7 +95,17 @@ async function runPortalReview({ page, shot, out }) {
   if (introRoom) {
     const bubble = await intro.getByRole("button", { name: /^هذه مساحتكِ للمكافآت والنمو/ }).boundingBox();
     assert.ok(bubble.height <= 64, `the introduction is one short line beside the flower (${Math.round(bubble.height)} px high)`);
-    assert.ok(bubble.x > start.b.x + start.b.width - 1, "beside the flower, on the side with room");
+    // On the Jasmine home the flower stands in the row of shortcuts, so the line goes under the row; elsewhere beside it.
+    const under = bubble.y >= start.b.y + start.b.height;
+    assert.ok(under || bubble.x > start.b.x + start.b.width - 1, "under the flower's row, or beside it on the side with room");
+    for (const name of ["التوصيل", "رصيدي", "إعادة طلب", "بلاس"]) {
+      const label = page.getByText(name, { exact: true }).filter({ visible: true }).first();
+      if (!(await label.count())) continue;
+      // The word and the icon above it, which is what she reads and presses.
+      const text = await label.boundingBox(), box = { x: text.x, y: text.y - 48, width: text.width, height: text.height + 48 };
+      const apart = box.x + box.width <= bubble.x || bubble.x + bubble.width <= box.x || box.y + box.height <= bubble.y || bubble.y + bubble.height <= box.y;
+      assert.ok(apart, `the introduction does not cover «${name}»`);
+    }
     await snap("01-intro");
     // A touch on the page answers it (it never waits for her).
     await heading("أهلاً ليلى").click();
@@ -135,6 +145,17 @@ async function runPortalReview({ page, shot, out }) {
     await heading("مظهر التطبيق").waitFor({ state: "hidden" });
     await page.getByText("اعتُمدت التغييرات", { exact: true }).waitFor({ state: "hidden", timeout: 10000 }).catch(() => {});
     await tab("الرئيسية").click();
+    // Larger text can move the whole row. Independently verify the new seat above
+    // its visible label (48 dp slot + 3 gap − 24 centre − 6 flower offset).
+    await heading("أهلاً ليلى").waitFor();
+    // On a short screen larger text pushes the row under the bottom bar, and the flower leaves with it: scroll to it.
+    await page.getByText("بلاس", { exact: true }).evaluate((node) => node.scrollIntoView({ block: "center", behavior: "instant" }));
+    await page.waitForTimeout(400);
+    const rested = await settled();
+    const label = await page.getByText("بلاس", { exact: true }).boundingBox();
+    assert.ok(label && Math.abs(rested.x - label.x - label.width / 2) <= 2 &&
+      Math.abs(rested.y - (label.y - 21)) <= 2, "the flower stays in its shortcut after the appearance change");
+    start = rested;
   }
   if (process.env.PORTAL_TOUR === "1") {
     if (await intro.count()) { await heading("أهلاً ليلى").click(); await intro.waitFor({ state: "detached" }); }
@@ -204,11 +225,13 @@ async function runPortalReview({ page, shot, out }) {
   //    motion it stays still.
   await page.evaluate(() => {
     window.__portal = [];
+    const began = performance.now();
     const el = document.querySelector('[data-testid="portal-logo"]');
-    const tick = () => { const b = el.getBoundingClientRect(); window.__portal.push([Math.round(b.x), Math.round(b.y), getComputedStyle(el).transform]); if (window.__portal.length < 600) requestAnimationFrame(tick); };
+    const tick = () => { const b = el.getBoundingClientRect(); window.__portal.push([Math.round(b.x), Math.round(b.y), getComputedStyle(el).transform]); if (performance.now() - began < 12100) requestAnimationFrame(tick); };
     requestAnimationFrame(tick);
   });
-  await page.waitForTimeout(reduced ? 6000 : 9000);
+  // Observe at least one full 10 s idle interval, including high refresh displays.
+  await page.waitForTimeout(12200);
   const frames = await page.evaluate(() => window.__portal);
   const transforms = new Set(frames.map((f) => f[2]));
   if (reduced) assert.ok(transforms.size <= 2, `reduced motion: the flower stays still (${transforms.size} poses)`);
@@ -294,14 +317,27 @@ async function runPortalReview({ page, shot, out }) {
     requestAnimationFrame(tick);
   });
   const recorded = () => page.evaluate(() => { window.__tossStop = true; return window.__toss; });
-  /** A long press, then a flick of `steps` moves `dx`, `dy` apart, about 8 ms between them, and let go at once. A move
-   *  takes 10 to 25 ms here, so 24 px a move is 1000 to 2400 dp/s: clearly a throw (from 900), even on a busy machine. */
+  /** Use the browser input clock for a six-frame flick. Waiting for one round trip
+   * per frame plus a sleep can accidentally simulate a slow drag on a busy runner.
+   * The hold, trajectory, release point, velocity threshold and all visual checks stay real. */
   const fling = async (from, dx, dy, steps = 6) => {
     await page.mouse.move(from.x, from.y);
-    await page.mouse.down();
-    await page.waitForTimeout(520);
-    for (let i = 1; i <= steps; i++) { await page.mouse.move(from.x + dx * i, from.y + dy * i); await page.waitForTimeout(8); }
-    await page.mouse.up();
+    const input = await page.context().newCDPSession(page);
+    const send = (type, i, ms) => input.send("Input.dispatchMouseEvent", {
+      type, x: from.x + dx * i, y: from.y + dy * i, button: "left",
+      buttons: type === "mouseReleased" ? 0 : 1, clickCount: type === "mouseMoved" ? 0 : 1, timestamp: ms / 1000,
+    });
+    try {
+      await send("mousePressed", 0, Date.now());
+      await page.waitForTimeout(520);
+      const start = Date.now();
+      for (let i = 1; i <= steps; i++) {
+        const at = start + (i - 1) * 16;
+        if (at > Date.now()) await page.waitForTimeout(at - Date.now());
+        await send("mouseMoved", i, at);
+      }
+      await send("mouseReleased", steps, start + (steps - 1) * 16 + 4);
+    } finally { await input.detach(); }
   };
   /** «PLUS» on one of its seats over the flower at `at` (the checks of step 1; held, the flower is lifted and a little
    *  larger, so the word rides a few dp further out). */
@@ -434,8 +470,12 @@ async function runPortalReview({ page, shot, out }) {
   await heading("تفضيلات NatureCare Plus").waitFor({ state: "hidden" });
   await button("رجوع").click();
   await page.getByTestId("plus-mark").waitFor({ state: "detached" });
-  const reset = await settled();
-  assert.ok(Math.abs(reset.x - start.x) <= 3 && Math.abs(reset.y - start.y) <= 3, "back at the default place");
+  // The default place is the seat above its word, wherever the home has been scrolled to.
+  const seatWord = page.getByText("بلاس", { exact: true });
+  await seatWord.evaluate((node) => node.scrollIntoView({ block: "center", behavior: "instant" }));
+  await page.waitForTimeout(400);
+  const reset = await settled(), seat = await seatWord.boundingBox();
+  assert.ok(seat && Math.abs(reset.x - seat.x - seat.width / 2) <= 3 && Math.abs(reset.y - (seat.y - 21)) <= 3, "back at the default place");
   // «ثابتة»: nothing plays on its own.
   await page.evaluate(() => { window.__still = new Set(); const el = document.querySelector('[data-testid="portal-logo"]'); const end = performance.now() + 6000; const tick = () => { window.__still.add(getComputedStyle(el).transform); if (performance.now() < end) requestAnimationFrame(tick); }; requestAnimationFrame(tick); });
   await page.waitForTimeout(6200);

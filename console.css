@@ -278,22 +278,22 @@ html{overflow-x:clip}.order-cards{display:none}
 /* A captain's own invoice: a blue edge on its row beside the «ذاتية · كابتن» badge (captain 3.3.0). */
 tr.self-invoice>td:first-child{box-shadow:inset -3px 0 0 var(--blue)}[dir=ltr] tr.self-invoice>td:first-child{box-shadow:inset 3px 0 0 var(--blue)}
 
-/* Captain operations: follow-ups, decision requests, round closings and the order edit log. */
+/* Captain operations: follow-ups, decision requests, the captains' statements and the order edit log. */
 .ops-panel .toolbar{align-items:center}
 .ops-panel .toolbar .filter-control{width:auto;min-width:180px}
 .ops-tabs{margin-bottom:0;padding-bottom:0}
 .ops-tabs .button{min-height:44px}
 .ops-count{display:inline-flex;align-items:center;justify-content:center;min-width:22px;height:22px;padding:0 6px;border-radius:11px;background:var(--mint);color:var(--forest);font:700 11px Arial,NCArabic,sans-serif}
 .ops-tabs .button.selected .ops-count{background:var(--forest);color:#fff}
-.ops-table td,.ops-table th{vertical-align:middle;padding:12px}
+:is(.ops-table,.rounds-table) :is(td,th){vertical-align:middle;padding:12px}
 .ops-table td small{white-space:nowrap}
 .ops-confirm{margin-top:4px}
-.ops-table td .button.text{min-height:44px;padding-inline:4px;font-weight:700}
-.ops-table td small{max-width:none}
-tr[data-ops-followup]{cursor:pointer}
-.ops-decision,.ops-round{display:grid;grid-template-columns:42px minmax(0,1fr) auto auto;gap:16px;align-items:center}
-.ops-decision{grid-template-columns:42px minmax(0,1fr) auto}
-.ops-decision h3,.ops-round h3{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+:is(.ops-table,.rounds-table) td .button.text{min-height:44px;padding-inline:4px;font-weight:700}
+.rounds-table :is(th,td):first-child{inline-size:7rem}.rounds-table td :is(small,.amount){white-space:nowrap}
+:is(.ops-table,.rounds-table) td small{max-width:none}
+tr:is([data-ops-followup],[data-ops-round]){cursor:pointer}
+.ops-decision{display:grid;grid-template-columns:42px minmax(0,1fr) auto;gap:16px;align-items:center}
+.ops-decision h3{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
 .ops-note,.ops-answer{font-size:12px;color:var(--ink);line-height:1.8;white-space:pre-line;overflow-wrap:anywhere}
 .list-row p.ops-note,.list-row p.ops-answer{font-size:12px;color:var(--ink);margin-top:8px}
 .ops-answer{padding:8px 12px;border-radius:8px;background:#eaf0f5;color:#2f5873}
@@ -314,12 +314,9 @@ tr[data-ops-followup]{cursor:pointer}
 .ops-changes p{margin:0}
 .ops-before{color:#9b4b3c;text-decoration:line-through;text-decoration-thickness:1px}
 .ops-after{color:#396548;font-weight:700}
-.ops-amount{display:grid;text-align:end;white-space:nowrap}
-.ops-amount small{font-size:11px}
-.ops-review-note{margin:16px 0 24px;color:var(--ink)}
 @media(max-width:640px){
- .ops-decision,.ops-round{grid-template-columns:42px minmax(0,1fr);gap:12px;align-items:start}
- .ops-decision>.button,.ops-round>.button,.ops-round>.ops-amount{grid-column:2;justify-self:start;text-align:start}
+ .ops-decision{grid-template-columns:42px minmax(0,1fr);gap:12px;align-items:start}
+ .ops-decision>.button{grid-column:2;justify-self:start;text-align:start}
  .ops-panel .toolbar .filter-control{width:100%}
  .ops-changes li{grid-template-columns:1fr;gap:2px}
 }
@@ -2301,8 +2298,8 @@ table .num{text-align:end;font-variant-numeric:tabular-nums}
 @property --sheet-shade{syntax:'<number>';inherits:false;initial-value:1}
 :root{--sheet-in:.32s var(--ease-drawer)}
 @supports(transition-timing-function:linear(0,1)){:root{--sheet-in:.36s linear(0,.029 4%,.097 8%,.211 13%,.334 18%,.453 23%,.559 28%,.668 34%,.756 40%,.834 47%,.896 55%,.942 64%,.972 74%,.990 86%,1)}}
-.orders-table tbody tr[data-current] td,.ops-table tbody tr[data-current] td,tr[data-transfer-row][data-current] td,tr[data-finance-row][data-current] td{background:var(--mint)}
-.orders-table tbody tr[data-current] td:first-child,.ops-table tbody tr[data-current] td:first-child,tr[data-transfer-row][data-current] td:first-child,tr[data-finance-row][data-current] td:first-child{box-shadow:inset -3px 0 0 var(--forest)}
+:is(.orders-table,.ops-table,.rounds-table) tbody tr[data-current] td,tr[data-transfer-row][data-current] td,tr[data-finance-row][data-current] td{background:var(--mint)}
+:is(.orders-table,.ops-table,.rounds-table) tbody tr[data-current] td:first-child,tr[data-transfer-row][data-current] td:first-child,tr[data-finance-row][data-current] td:first-child{box-shadow:inset -3px 0 0 var(--forest)}
 #sheet.record.nested .record-back{display:inline-flex}
 .record-back{align-items:center;justify-content:center;width:44px;height:44px;flex:none;border:0;border-radius:12px;background:transparent;color:var(--forest)}
 .record-back:hover{background:var(--mint)}
@@ -2361,13 +2358,14 @@ html[data-nc-motion='reduce'] #sheet::backdrop,:root[data-motion=reduced] #sheet
  #sheet.docked .sheet-head{align-items:center}
  .workspace.has-record .workspace-body{padding-inline-end:var(--record-w)}
  .workspace.has-record .orders-bar{flex-wrap:wrap}
- .workspace.has-record :is(.ops-table,.orders-table,.finance-table) td{white-space:normal}
+ .workspace.has-record :is(.ops-table,.orders-table,.finance-table,.rounds-table) td{white-space:normal}
  /* The record beside the list keeps its footer on the bottom edge, like the full-screen record on phones. */
  #sheet.docked:is([open],[data-motion^=leave]),#sheet.docked:is([open],[data-motion^=leave])>form{display:flex;flex-direction:column}
  #sheet.docked:is([open],[data-motion^=leave])>form{flex:1 0 auto}
  #sheet.docked .sheet-footer{margin-top:auto}
  .workspace.has-record .orders-table :is(.order-products-cell,.order-party-cell,.order-amounts-cell,.notes-cell),
  .workspace.has-record .ops-table :is(th,td):is(:nth-child(4),:nth-child(5),:nth-child(7),:nth-child(8)),
+ .workspace.has-record .rounds-table :is(th,td):is(:nth-child(4),:nth-child(5)),
  .workspace.has-record #main[data-route=transfers] .stock-data table :is(th,td):is(:nth-child(5),:nth-child(7)),
  .workspace.has-record .finance-table :is(th,td):is(:nth-child(3),:nth-child(5)){display:none}
 }
@@ -3242,9 +3240,11 @@ html[data-nc-motion='reduce'] #sheet::backdrop,:root[data-motion=reduced] #sheet
 .scope-split{display:block;font-size:11px;color:var(--muted);margin-top:4px}.record-card .scope-split{grid-column:1/-1}.scope-choice{border:1px solid var(--line);border-radius:12px;padding:8px 16px;margin:0}.scope-choice legend{padding-inline:8px;font-size:12px;color:#52644a}
 /* The captain's sheet while its balances are reread: the same shape, and no figure until it is fresh. */
 .account-loading i{display:block;width:45%;height:28px;border-radius:6px;background:#d8e7d3;animation:pulse 1.5s var(--curve) infinite alternate}.account-wait{min-height:120px}.payment-line{display:flex;gap:8px}.payment-line input{flex:1 1 auto;min-width:0}.payment-line .button{flex:none;min-height:44px}.payment-left{margin:4px 0 0;font-weight:600;color:var(--brand)}.payment-left:empty{display:none}
-/* The money of a captain's round, above what the round holds (console-captain-ops.js). */
-.round-money{margin-top:12px}.round-owes{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px}.round-owes div{display:grid;gap:2px}.round-owes span{color:var(--muted);font-size:14px}.round-owes strong{font-size:22px;color:var(--ink)}.round-owes .button{color:var(--brand)}.round-owes .button span{color:inherit}
-.round-said{display:flex;align-items:center;gap:8px;margin:0 0 12px;font-weight:600;color:var(--brand)}:is(.round-said,.ops-ended):focus{outline:none}.ops-kept .button{margin-top:12px}.round-owes+.button{margin-top:12px}
+/* The money of a captain's round, above what the round holds; then what he delivered and what he did not (console-captain-ops.js). */
+.round-money{margin-top:12px}.round-owes{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px}.round-owes span{color:var(--muted);font-size:14px}.round-owes strong{font-size:22px;color:var(--ink)}
+.round-said{display:flex;align-items:center;gap:8px;margin:0 0 12px;font-weight:600;color:var(--brand)}:is(.round-said,.ops-ended):focus{outline:none}.ops-kept .button{margin-top:12px}
+/* The amount of an order stays beside its number, whatever stands under that. */
+#sheet .round-list .line-item{flex-wrap:nowrap;align-items:flex-start}.round-list .line-item>div{flex:1}.round-list .line-item>:is(strong,b,.badge){flex:none}.round-list>summary small{font-weight:400;color:var(--muted)}.round-none{margin:0 0 16px}
 .payment-cap{font-variant-numeric:tabular-nums}
 /* Repeated orders (20261206100000): a short flag in the list and the cards, a block at the top of the order. The block's
    glyph is the order splitting in two: the second sheet slides out from behind the first once (.6s, after .12s);

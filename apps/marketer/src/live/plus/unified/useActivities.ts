@@ -23,7 +23,7 @@ export function useActivities(owner:string,enabled:boolean,revision:number|undef
   void drawRequest("view",{},abort.signal).then(data=>{
    if(abort.signal.aborted)return;
    accept({owner,data});fail(false);
-   open(current=>current&&current.id===data.id?data:current);
+   open(current=>current&&current.id===data.id?{...data,ticketFocus:current.ticketFocus}:current);
   },()=>{if(!abort.signal.aborted)fail(true)});
   return ()=>{abort.abort();sub.remove()};
  },[owner,enabled,revision,turn,epoch,refresh]);
@@ -45,7 +45,11 @@ export function useActivities(owner:string,enabled:boolean,revision:number|undef
    void drawRequest("view",{id:link.campaign},abort.signal).then(next=>{
      if(abort.signal.aborted)return;
      busy(false);
-     if(next.id&&next.cfg&&next.phase!=="paused")open(next);
+     if(next.id&&next.cfg&&next.phase!=="paused") {
+       const found=link.ticket&&next.tickets.find(row=>row.uid===link.ticket);
+       if(link.ticket&&!found){report("لم يعد الكوبون متاحاً لهذه القرعة.");return}
+       open(found?{...next,ticketFocus:{uid:found.uid,history:!!link.history||found.deposited}}:next);
+     }
      else report("القرعة متوقفة حالياً.");
    },()=>{if(!abort.signal.aborted){busy(false);report("تعذّر فتح هذه القرعة. تحققي من اتصالكِ ومن إتاحتها.")}});
  },[]);

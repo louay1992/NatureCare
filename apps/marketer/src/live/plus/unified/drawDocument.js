@@ -994,6 +994,7 @@ export function mountDraw(window, document, parent) {
     tip("تعذّر تأكيد العملية. حدّثي حالة القرعة قبل إعادة المحاولة.");
     fx("error");
   }
+  let ticketFocus;
   function hydrate(state) {
     R = { ...state, tickets: state.tickets.map((t, i) => ({ seq: i + 1, ...t })) };
     cfg = R.cfg;
@@ -1005,6 +1006,12 @@ export function mountDraw(window, document, parent) {
     if (phase === "away" && (played || !result.length)) phase = "done";
     inside = R.tickets.filter((t) => t.deposited);
     wait = R.tickets.filter((t) => !t.deposited);
+    // Selecting a saved coupon changes only the first card on this visit. Its original
+    // sequence number, the order of the rest and the server's counts stay unchanged.
+    if (ticketFocus && R.id === ticketFocus.id) {
+      const index = wait.findIndex((t) => t.uid === ticketFocus.uid);
+      if (index > 0) wait.unshift(...wait.splice(index, 1));
+    }
   }
   function render() {
     const blocked = !cfg || phase === "paused";
@@ -2082,8 +2089,13 @@ export function mountDraw(window, document, parent) {
       tickTimer = setInterval(clock, 1000);
       garnish();
       scatter();
+      ticketFocus = state.ticketFocus && { ...state.ticketFocus, id: state.id };
       hydrate(state);
       render();
+      if (ticketFocus?.history && cfg && phase !== "paused") {
+        const index = wait.concat(inside).findIndex((t) => t.uid === ticketFocus.uid);
+        if (index >= 0) historySheet(Math.floor(index / 12));
+      }
     },
     refresh(state) {
       if (!active || busy || drag || $("sheet").open || phase === "playing" || state.id !== R.id) return;

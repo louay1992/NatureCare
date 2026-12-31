@@ -18,6 +18,7 @@ import type { InvestRoute } from "../invest/routes.ts";
 import type { AdsEntry } from "../ads/AdsRoot.tsx";
 import type { ClubFocus } from "../screens/Programme.tsx";
 import type { Tab } from "../storefront/BottomNav.tsx";
+import { notificationDestination } from "../storefront/notificationDestination.ts";
 
 export type Layer = { k: "product"; id: string } | { k: "cart" } | { k: "checkout" } | { k: "order"; id: string } |
   { k: "personalShop"; view?: "history" } | { k: "offers" } | { k: "settings"; view?: "storage" | "security" } | { k: "customers"; details?: string } | { k: "wallet"; view: "statement" | "pickups"; receipt?: string } | { k: "activity" } | { k: "programme"; focus?: ClubFocus; via?: "portal" }
@@ -34,7 +35,7 @@ export type NavDirection = "forward" | "back" | "replace" | "none";
 
 export const ROUTE_PARAM = "s";
 /** The parameters of a push link, opened once and then removed from the address. */
-export const DEEP_LINK_PARAMS = ["order", "pickup", "club", "goal", "celebrate", "notification", "invest", "team_notice", "product", "province", "binding_id", "app_scope"] as const;
+export const DEEP_LINK_PARAMS = ["order", "pickup", "club", "goal", "celebrate", "notification", "invest", "team_notice", "plus_campaign", "plus_ticket", "product", "province", "binding_id", "app_scope"] as const;
 const TABS: readonly Tab[] = ["home", "products", "orders", "account"];
 const MAX_LAYERS = 8;
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -123,6 +124,21 @@ export function readRoute(search: string, { walletLocked }: { walletLocked: bool
     layers.push(layer);
   }
   return { tab, productsView, layers };
+}
+
+/**
+ * A plain order link already names the first screen. Start there so the shell cannot write Home
+ * between the link listener cleaning the URL and its deferred notification callback. The listener
+ * still owns the one-time sync, including orders outside the first page. Never anticipate a worker
+ * link (even an empty binding/scope needs verification), a wallet gate or a supervisor notification.
+ */
+export function launchRoute(search: string, options: { walletLocked: boolean }): ShellRoute | null {
+  const params = new URLSearchParams(search);
+  if (params.has("order") && !params.has("binding_id") && !params.has("app_scope") && !params.has(ROUTE_PARAM)) {
+    const target = notificationDestination("/marketer?" + params);
+    if (target?.kind === "order") return { tab: "orders", productsView: "home", layers: [{ k: "order", id: target.id }] };
+  }
+  return readRoute(search, options);
 }
 
 /** What the account can open, known only once its personal-shop context has loaded. */
