@@ -583,9 +583,12 @@ class Listening:
 
 # Getting ready ---------------------------------------------------------------------------------------------------------
 
-def screen():
-    """A screen of the app at rest, as uiautomator reads it."""
-    shell('rm -f /sdcard/ring.xml; uiautomator dump /sdcard/ring.xml')
+def screen(held=False):
+    """A screen of the app at rest, as uiautomator reads it: after a second in which nothing changes, and it gives up after ten. The page of a
+    fast order counts two times down, each at its own moment, so that second never comes. `held` stops the app for the second, and lets it go in
+    time to be read: uiautomator waits five seconds for its answer."""
+    hold = f'& P=$(pidof {PACKAGE}); kill -STOP $P; sleep 3; kill -CONT $P; wait' if held else ''
+    shell(f'rm -f /sdcard/ring.xml; uiautomator dump /sdcard/ring.xml {hold}')
     root = parse_hierarchy(adb('exec-out', 'cat /sdcard/ring.xml', check=False))
     return None if root is None or close_emulator_dialog(root, adb) else root
 
@@ -594,9 +597,9 @@ def read():
     return wait('a screen at rest', lambda: [root for root in [screen()] if root is not None])[0]
 
 
-def found(name, field=False):
+def found(name, field=False, held=False):
     """The middle of what the app shows under this name: its words, its label or its testID. A field stands under the words of its title."""
-    root = screen()
+    root = screen(held)
     for node in root.iter('node') if root is not None else ():
         if field and node.get('class') != 'android.widget.EditText':
             continue
@@ -959,7 +962,7 @@ def swept_away():
     touched = time.monotonic()
     wait('the app', lambda: front()[0].startswith('.MainActivity'))
     note(f'    The phone showed «افتح الطلب» at rest {seen - has:.1f} s after it had the answer. One touch at {leads[0]}, {touched - seen:.1f} s later, and the app stood before him after {time.monotonic() - touched:.1f} s.')
-    wait('the order in it', lambda: found('تفاصيل الطلب'), 90)
+    wait('the order in it', lambda: found('تفاصيل الطلب', held=True), 90)
     picture('card-4-the-order')
 
 
