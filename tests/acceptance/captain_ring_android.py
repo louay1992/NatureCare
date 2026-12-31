@@ -918,11 +918,12 @@ def swept_away():
     order = offered(150)
     wait('the ring', rings, 25)
     wait('the card over the app', heads_up)
-    first, began, places = born(), time.monotonic(), []
+    began, places, lifted = time.monotonic(), [], []
     until = began + 20 * PATIENCE
 
     def back():
-        return (born() or first) > first and time.monotonic() <= until
+        """A card made after his finger left the first sweep. One that the app posted anew before that has not come back from anywhere."""
+        return bool(lifted) and (born() or 0) > lifted[0] and time.monotonic() <= until
 
     def sweeps():
         """Android decides whether a movement was a sweep, so he does it again when the card stays where it is. He sweeps it where it is now: a
@@ -931,15 +932,16 @@ def swept_away():
         card = None if back() else heads_up()
         if card:
             left, _, right, bottom = card
-            y = bottom - round(110 * density())
+            y, long = bottom - round(110 * density()), round(500 * PATIENCE)
             places.append((left + (right - left) // 5, y))
-            shell(f'input swipe {places[-1][0]} {y} {right} {y} {round(500 * PATIENCE)}')
+            # The phone's own clock, just before the sweep: its notices carry the time of the same clock.
+            lifted.append(float(shell(f'echo $EPOCHREALTIME; input swipe {places[-1][0]} {y} {right} {y} {long}').split()[0]) * 1000 + long)
             end = min(until, time.monotonic() + 2 * PATIENCE)
             while time.monotonic() < end and not back():
                 pass
-        return back() or (card and android() < 34 and heads_up() and born() == first and time.monotonic() <= until)
+        return back() or (card and android() < 34 and heads_up() and time.monotonic() <= until)
     wait('the card again', sweeps)
-    note(f'    Swept from {places}: the card is there again {time.monotonic() - began:.1f} s after he first saw it.')
+    note(f'    Swept from {places}: the card is there again {time.monotonic() - began:.1f} s after he first saw it, made {((born() or 0) - lifted[0]) / 1000:.1f} s after the first sweep.')
     goes_on('sweeping the card away')
     wait('the card over the app again', heads_up)
     picture('card-3-swept-and-back')
