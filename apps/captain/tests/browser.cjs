@@ -2274,12 +2274,13 @@ const prefSteps = require("./pref-steps.cjs");
     assert.equal(await page.getByTestId("cart-submit").count(), 1);
     await page.screenshot({ path: path.join(out, "sale-cart.png") });
     // A browser or a phone may draw the figures a little wider than they were measured: the column gives, and «ل.س» is not broken in two.
+    // (A browser that hints its letters, as `--font-render-hinting=full` does, gives each a whole number of pixels: a small change may not show, so this one is large.)
     const drawn = await page.getByTestId("cart-owed").evaluate((row) => {
       const amount = [...row.children].at(-1), range = document.createRange(), tops = () => { range.selectNodeContents(amount.querySelector("span")); return new Set([...range.getClientRects()].filter((r) => r.width > 0.5).map((r) => Math.round(r.top))).size; };
       const wide = () => { range.selectNodeContents(amount); const all = [...range.getClientRects()]; return Math.max(...all.map((r) => r.right)) - Math.min(...all.map((r) => r.left)); };
       const before = wide();
       const parts = [amount, ...amount.querySelectorAll("*")], sizes = parts.map((part) => [part.style.fontSize, parseFloat(getComputedStyle(part).fontSize)]);
-      parts.forEach((part, i) => { part.style.fontSize = sizes[i][1] * 1.06 + "px"; });
+      parts.forEach((part, i) => { part.style.fontSize = sizes[i][1] * 1.2 + "px"; });
       const found = { grew: wide() - before, lines: tops() };
       parts.forEach((part, i) => { part.style.fontSize = sizes[i][0]; });
       return found;
