@@ -584,13 +584,19 @@ class Listening:
 
 # Getting ready ---------------------------------------------------------------------------------------------------------
 
+answers = []  # what uiautomator said at every reading
+
+
 def screen(held=False):
     """A screen of the app at rest, as uiautomator reads it: after a second in which nothing changes, and it gives up after ten. The page of a
-    fast order counts two times down, each at its own moment, so that second hardly ever comes. `held` stops the app for the second, and lets it
-    go in time to be read: uiautomator waits five seconds for its answer."""
-    hold = f'& P=$(pidof {PACKAGE}) && kill -STOP $P && sleep 3 && kill -CONT $P && echo held $P; wait' if held else ''
-    said = shell(f'rm -f /sdcard/ring.xml; uiautomator dump /sdcard/ring.xml {hold}')
-    assert not held or re.search(r'^held \d+$', said, re.M), f'the app was not held for its page to be read: {said.strip()}'
+    fast order counts two times down, each at its own moment, so that second hardly ever comes. `held` stops the app for that second, and lets it
+    go in time to be read: uiautomator waits five seconds for its answer. It stops when uiautomator is there and the app has joined it: an app
+    that already stands still then is not known to uiautomator, which ends after the second without a page."""
+    hold = (f'& U=$!; while kill -0 $U && ! dumpsys accessibility | grep -q "Ui Automation"; do sleep 0.1; done; sleep 0.4; P=$(pidof {PACKAGE}) && kill -STOP $P '
+            '&& log -t ring-read stands && sleep 3 && kill -CONT $P && log -t ring-read runs && echo held $P; wait') if held else ''
+    said = shell(f'rm -f /sdcard/ring.xml; uiautomator dump /sdcard/ring.xml 2>&1 {hold}').strip()
+    answers.append(f'{"held" if held else "as it is"}: {said}')
+    assert not held or re.search(r'^held \d+$', said, re.M), f'the app was not held for its page to be read: {said}'
     root = parse_hierarchy(adb('exec-out', 'cat /sdcard/ring.xml', check=False))
     return None if root is None or close_emulator_dialog(root, adb) else root
 
@@ -660,10 +666,10 @@ def ties(binding):
           f'&& chmod 660 {KEPT}/native-push-v1.xml && restorecon {KEPT}/native-push-v1.xml', check=True)
 
 
-def network(on):
-    """No way to the server: what a phone without a network answers at once."""
-    rule = 'OUTPUT -p tcp --dport 54321 -j REJECT --reject-with icmp-net-unreachable'
-    shell(f'while iptables -D {rule} 2>/dev/null; do :; done' if on else f'iptables -I {rule}')
+def network(on, loses=False):
+    """No way to the server: what a phone without a network answers at once, or a network that `loses` what is sent and says nothing."""
+    none, silent = (f'OUTPUT -p tcp --dport 54321 -j {how}' for how in ('REJECT --reject-with icmp-net-unreachable', 'DROP'))
+    shell('; '.join(f'while iptables -D {rule} 2>/dev/null; do :; done' for rule in (none, silent)) if on else f'iptables -I {silent if loses else none}')
 
 
 def calm():
@@ -797,7 +803,8 @@ def withdrawn():
 
 
 def without_network():
-    """His answer does not leave a phone without a network: within seconds he reads that, the order is not said to be his, and he answers again when the network is back."""
+    """His answer does not leave a phone without a network: within seconds he reads that, the order is not said to be his, and he answers again.
+    The network that comes back loses everything for four seconds more: now his answer finds its way by itself."""
     sleeps()
     order = offered(150)
     on_page()
@@ -807,14 +814,17 @@ def without_network():
     time.sleep(0.8)
     shell(f'input tap {x} {hangs}')
     touch('nc_ring_yes')
-    wait('what he reads', lambda: titled('لا يوجد اتصال', 'express_ring'), 9)
+    wait('what he reads', lambda: titled('لا يوجد اتصال', 'express_ring'), 12)
     assert not rings() and world.phase(order) == 'offered'
     picture('without-network')
     network(True)
     x, hangs, _ = leaf()
+    network(False, loses=True)
     time.sleep(0.8)
     shell(f'input tap {x} {hangs}')
     touch('nc_ring_yes')
+    time.sleep(4)
+    network(True)
     wait('his acceptance on the server', lambda: world.phase(order) == 'accepted', 12)
     wait('what he reads', lambda: titled('صار الطلب معك', 'express_ring'))
     touch('nc_ring_later')
@@ -1108,7 +1118,7 @@ def tries(case):
         note(f'✘ {title}\n    {fault!r}')
         picture(f'{case.__name__}-fault')
         (OUT / f'{case.__name__}-fault.txt').write_text('\n\n'.join(
-            [traceback.format_exc(), str(front()), str(cards()), str(players()), str(views()), shell('logcat -d -t 600')]), encoding='utf-8')
+            [traceback.format_exc(), str(front()), str(cards()), str(players()), str(views()), '\n'.join(answers[-12:]), shell('logcat -d -t 600')]), encoding='utf-8')
         return False
 
 
