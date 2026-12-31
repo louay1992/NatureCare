@@ -188,7 +188,8 @@ def names(node):
 
 def scroll(direction):
     start, end = (815, 1630) if direction == 'up' else (1630, 815)
-    shell(f'input swipe 540 {start} 540 {end} 420')
+    # On a slow device a quick swipe arrives as one touch without its way, and opens the line it began on.
+    shell(f'input swipe 540 {start} 540 {end} {int(420 * PATIENCE)}')
 
 
 def find(label, editable=False, move=None, exact=True, timeout=45, above=None):
@@ -228,7 +229,9 @@ def tap(label, **kwargs):
 def enter(label, value):
     tap(label, editable=True)
     assert re.fullmatch(r'[A-Za-z0-9]+', value)
-    shell(f'input text {value}')
+    # Android drops the letters a slow phone has not taken ten seconds later: a few at a time.
+    for at in range(0, len(value), 4):
+        shell(f'input text {value[at:at + 4]}')
     keyboard = shell('dumpsys input_method')
     if any(flag in keyboard for flag in ('mInputShown=true', 'mIsInputViewShown=true', 'isInputViewShown=true', 'mImeWindowVis=3')):
         shell('input keyevent KEYCODE_BACK')
