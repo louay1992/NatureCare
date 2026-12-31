@@ -19,6 +19,7 @@ import { noteCounterTiming } from "../NoteCounter";
 import { Facts, Ground, RoundButton, useOnGround } from "./Rows";
 import { PANEL, gutter, isBig, leaf } from "./shape";
 import { L, LeafIcon, useLetters } from "./text";
+import { selectWritten } from "../written";
 
 /** How wide the page's own column is, inside its margins. */
 export function usePageWidth() {
@@ -247,8 +248,8 @@ export function NoteLine({ note, count, worth, onCount, most = 9999, disabled, t
       <View style={{ flex: 1, minWidth: big && on ? Math.ceil(wide * 15 * letters) : 40 }}><L testID={testID ? testID + "-sum" : undefined} size={on ? (big ? 15 : sum) : 15} weight={on ? 700 : 400} color={on ? c.text : c.muted} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.6}>{on ? worth ?? "" : "لا أوراق"}</L></View>
       <View style={[rtlRow, leaf("key"), { backgroundColor: c.tint, marginRight: big ? "auto" : 0, boxShadow: focused ? `inset 0px 0px 0px 2px ${c.action}` : undefined }]}>
         <NoteStep icon="minus" name={`أنقص ورقة ${name}`} enabled={!disabled && on} onStep={(felt) => step(-1, felt)} testID={testID ? testID + "-less" : undefined} />
-        <TextInput ref={box} accessibilityLabel={`عدد أوراق ${name}`} testID={testID ? testID + "-count" : undefined} editable={!disabled} keyboardType="number-pad" inputMode="numeric" selectTextOnFocus value={count ? String(count) : ""} placeholder="0" placeholderTextColor={c.muted} onChangeText={value} maxLength={4}
-          onFocus={() => setFocused(true)} onBlur={() => setFocused(false)} returnKeyType={onNext ? "next" : "done"} submitBehavior={onNext ? "submit" : "blurAndSubmit"} onSubmitEditing={onNext} maxFontSizeMultiplier={1.2} selectionColor={c.action}
+        <TextInput ref={box} accessibilityLabel={`عدد أوراق ${name}`} testID={testID ? testID + "-count" : undefined} editable={!disabled} keyboardType="number-pad" inputMode="numeric" value={count ? String(count) : ""} placeholder="0" placeholderTextColor={c.muted} onChangeText={value} maxLength={4}
+          {...selectWritten(() => setFocused(true))} onBlur={() => setFocused(false)} returnKeyType={onNext ? "next" : "done"} submitBehavior={onNext ? "submit" : "blurAndSubmit"} onSubmitEditing={onNext} maxFontSizeMultiplier={1.2} selectionColor={c.action}
           style={{ width: field, height: 50, padding: 0, textAlign: "center", color: c.text, fontFamily: font.bold, fontSize: 20 * Math.min(letters, 1.25), fontWeight: font.bold ? "normal" : "700", ...({ outlineStyle: "none" } as object) }} />
         <NoteStep icon="plus" name={`زد ورقة ${name}`} enabled={!disabled && count < most} onStep={(felt) => step(1, felt)} testID={testID ? testID + "-more" : undefined} />
       </View>

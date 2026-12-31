@@ -3,7 +3,7 @@
 // its line says so, and the settings' own bar counts it, saves it or drops it (PendingChanges).
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { AccessibilityInfo, Pressable, TextInput, View } from "react-native";
-import { Chip, Facts, Field, Ground, L, LeafButton, LeafIcon, Note, Row, Rows, Section, SkeletonBlock, SkeletonRegion, leaf, useGutter, useLeaf, useLetters, useUITheme, useRoom, evenShare } from "@naturecare/ui";
+import { Chip, Facts, Field, Ground, L, LeafButton, LeafIcon, Note, Row, Rows, Section, SkeletonBlock, SkeletonRegion, leaf, useGutter, useLeaf, useLetters, useUITheme, useRoom, evenShare, selectWritten } from "@naturecare/ui";
 import { countAr } from "../domain/arabic";
 import { money } from "../domain/model";
 import type { Preferences } from "../domain/preferences";
@@ -237,7 +237,7 @@ function DayStep({ label, value, wrong, held, onChange, testID }: { label: strin
     <View style={[row, { height: 52, backgroundColor: c.tint, alignSelf: "flex-end" }, leaf("key")]}>
       {side("minus", -1, held || (!Number.isNaN(n) && n <= 1))}
       <View style={{ width: 46 + 8 * letters, height: 42, borderRadius: 14, backgroundColor: c.paper, borderWidth: 1.5, borderColor: wrong ? c.red : on ? c.action : c.paper, justifyContent: "center" }}>
-        <TextInput testID={testID} accessibilityLabel={label} value={value} onChangeText={onChange} editable={!held} keyboardType="number-pad" inputMode="numeric" maxLength={3} selectTextOnFocus selectionColor={c.action} onFocus={() => setOn(true)} onBlur={() => setOn(false)} maxFontSizeMultiplier={1.2}
+        <TextInput testID={testID} accessibilityLabel={label} value={value} onChangeText={onChange} editable={!held} keyboardType="number-pad" inputMode="numeric" maxLength={3} selectionColor={c.action} {...selectWritten(() => setOn(true))} onBlur={() => setOn(false)} maxFontSizeMultiplier={1.2}
           style={{ padding: 0, height: 38, textAlign: "center", color: c.text, fontSize: 17 * Math.min(1.3, letters), fontFamily: font.bold, fontWeight: "normal", ...({ outlineStyle: "none" } as object) }} />
       </View>
       {side("plus", 1, held || n >= 120)}

@@ -3,7 +3,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { AccessibilityInfo, Share, View, type ScrollView } from "react-native";
 import * as Clipboard from "expo-clipboard";
-import { CashTask, Chip, Field, Flow, Hands, L, LeafButton, LeafPage, MoneyLead, Note, OptionCard, Row, Rows, Section, isBig, useLeaf, useLetters, evenShare } from "@naturecare/ui";
+import { CashTask, Chip, Field, Flow, Hands, L, LeafButton, LeafPage, MoneyLead, Note, OptionCard, Row, Rows, Section, isBig, useLeaf, useLetters, evenShare, selectWritten } from "@naturecare/ui";
 import {
   amountText, custodyChange, declineCheck, declineReasons, depositFieldNames, depositLook, depositReversed, depositWaiting, differenceWords, parseAmount, receiptShareText, receivedCheck,
   type DepositRefusal, type InvestDepositReceipt, type InvestDepositRow,
@@ -93,7 +93,7 @@ export function DepositPage({ task, custody, hidden, currency, prefs, readonly, 
             {asked && amount === null && <L accessibilityRole="alert" size={13} weight={700} color={c.red} style={{ marginTop: 6 }}>عدّ المبلغ ثم اختر ما عددته</L>}
             {part && (
               <View style={{ gap: 12, marginTop: 14 }}>
-                <Field testID="invest-received-input" label="المبلغ الذي في يدك" name="المبلغ المستلم نقداً" figures unit={currency} autoFocus value={amount ?? ""} editable={!frozen} keyboardType="decimal-pad" inputMode="decimal" returnKeyType="done" maxLength={15} selectTextOnFocus onChangeText={onAmount}
+                <Field testID="invest-received-input" label="المبلغ الذي في يدك" name="المبلغ المستلم نقداً" figures unit={currency} autoFocus value={amount ?? ""} editable={!frozen} keyboardType="decimal-pad" inputMode="decimal" returnKeyType="done" maxLength={15} {...selectWritten()} onChangeText={onAmount}
                   error={wrong ? (hide && check.error === "more" ? "أكبر من المطلوب" : check.message) : asked && check.error === "empty" ? check.message : undefined}
                   onBlur={() => { const n = parseAmount(amount ?? ""); if (n != null) onAmount(grouped(n)); /* The difference is said once, when he leaves the field. */ if (less) AccessibilityInfo.announceForAccessibility?.(differenceWords(check.difference, currency)); }} />
                 {less && (

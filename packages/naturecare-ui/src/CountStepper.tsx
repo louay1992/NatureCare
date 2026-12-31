@@ -11,6 +11,7 @@ import type { HapticHandler } from "./haptics";
 import { T, rtlRow, touch, useType } from "./internal";
 import { duration, ease, native, pressTo } from "./motion";
 import { useReduceMotion } from "./theme";
+import { selectWritten } from "./written";
 
 export type CountStepperProps = {
   /** null while the box is empty. */
@@ -70,8 +71,8 @@ export function CountStepper({ value, min, max, onChange, label, unit, disabled 
           <Animated.View style={{ alignSelf: "stretch", opacity: tick.interpolate({ inputRange: [-7, 0, 7], outputRange: [0.5, 1, 0.5] }), transform: [{ translateY: tick }] }}>
             <TextInput ref={inputRef} testID={testID ? testID + "-input" : undefined} value={value == null ? "" : String(value)} editable={!disabled}
               onChangeText={(text) => { const digits = toDigits(text); onChange(digits ? Number(digits) : null); }}
-              onFocus={() => { setFocused(true); onFocus?.(); }} onBlur={() => setFocused(false)}
-              keyboardType="number-pad" inputMode="numeric" maxLength={5} selectTextOnFocus returnKeyType="done"
+              {...selectWritten(() => { setFocused(true); onFocus?.(); })} onBlur={() => setFocused(false)}
+              keyboardType="number-pad" inputMode="numeric" maxLength={5} returnKeyType="done"
               accessibilityLabel={label} accessibilityHint={`من ${min} إلى ${max}`} maxFontSizeMultiplier={1.25}
               style={{ height: 58, padding: 0, textAlign: "center", color: theme.ink, fontFamily: theme.font.bold, fontWeight: theme.font.bold ? theme.font.boldWeight : "700",
                 fontSize: px(26), fontVariant: ["tabular-nums"], writingDirection: "ltr" }} />

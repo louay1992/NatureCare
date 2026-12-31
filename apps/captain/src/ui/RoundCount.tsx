@@ -3,7 +3,7 @@
 // phone until he closes the round, so a call, another page or a closed app loses nothing.
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { View, type TextInput } from "react-native";
-import { Field, L, LeafButton, LeafPage, MoneyLead, NoteLine, PageTool, Segments, StateWord, WordLink, useDew, useLeaf } from "@naturecare/ui";
+import { Field, L, LeafButton, LeafPage, MoneyLead, NoteLine, PageTool, Segments, StateWord, WordLink, useDew, useLeaf, selectWritten } from "@naturecare/ui";
 import { usePackHaptic } from "./usePackHaptic";
 import { useSay } from "./MoneyKit";
 import { money } from "../domain/model";
@@ -46,7 +46,7 @@ function CountField({ label, detail, value, onChange, testID, unit, children }: 
   return (
     <View style={{ gap: 6 }}>
       <Field label={label} testID={testID} help={bad ? undefined : detail} error={bad ? "اكتب المبلغ أرقاماً فقط، مثل 95000" : undefined} figures unit={unit} value={value} onChangeText={(text) => onChange(sumTyped(text))}
-        keyboardType="decimal-pad" inputMode="decimal" maxLength={16} selectTextOnFocus placeholder="0" returnKeyType="done" />
+        keyboardType="decimal-pad" inputMode="decimal" maxLength={16} {...selectWritten()} placeholder="0" returnKeyType="done" />
       {children}
     </View>
   );

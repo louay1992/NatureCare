@@ -3,7 +3,7 @@
 import React, { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { BackHandler, Modal, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { DewButton, Field, L, LeafIcon, Lit, Name, PageFrameProvider, Rise, RoundButton, Row, SkeletonBlock, SkeletonRegion, Stub, airUnder, leaf, useGutter, useLeaf, useLetters, usePageFrame, useRise, useThumbRow, widthOf, useRoom, type FieldProps, type Frame, pictureOr } from "@naturecare/ui";
+import { DewButton, Field, L, LeafIcon, Lit, Name, PageFrameProvider, Rise, RoundButton, Row, SkeletonBlock, SkeletonRegion, Stub, airUnder, leaf, useGutter, useLeaf, useLetters, usePageFrame, useRise, useThumbRow, widthOf, useRoom, type FieldProps, type Frame, pictureOr, selectWritten } from "@naturecare/ui";
 import { parseAmount } from "../domain/invest-deposits";
 import { figureParts, type RowTone, type RowWords } from "../domain/shipping-desk";
 import { usePageOver } from "./beside";
@@ -219,8 +219,8 @@ const spaced = (text: string) => { const n = parseAmount(text); return n == null
  *  so what the phone selected for him stays selected. */
 export function MoneyField({ value, onChangeText, onFocus, onBlur, ...props }: FieldProps & { value: string }) {
   const [on, setOn] = useState(false), [text, setText] = useState(() => spaced(value)), shown = bare(text) === bare(value) ? text : on ? value : spaced(value);
-  return <Field figures keyboardType="decimal-pad" inputMode="decimal" maxLength={15} selectTextOnFocus {...props} value={shown}
-    onChangeText={(next) => { setText(next); onChangeText?.(bare(next)); }} onFocus={(e) => { setOn(true); setText(shown); onFocus?.(e); }} onBlur={(e) => { setOn(false); setText(spaced(value)); onBlur?.(e); }} />;
+  return <Field figures keyboardType="decimal-pad" inputMode="decimal" maxLength={15} {...props} value={shown}
+    onChangeText={(next) => { setText(next); onChangeText?.(bare(next)); }} {...selectWritten((e) => { setOn(true); setText(shown); onFocus?.(e); })} onBlur={(e) => { setOn(false); setText(spaced(value)); onBlur?.(e); }} />;
 }
 /** What matters about a line, said first and strongly, then the rest of it. */
 export function Said({ strong, rest, color }: { strong?: string | null; rest: string; color: string }) {

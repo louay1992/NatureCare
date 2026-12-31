@@ -230,3 +230,4 @@ export type { ChatWords } from "./chat/ChatThread";
 export { ChatComposer, emptyDraft, isEmptyDraft } from "./chat/ChatComposer";
 export type { ChatDraft } from "./chat/ChatComposer";
 export { animatedShape } from "./animatedShape";
+export { selectWritten } from "./written";

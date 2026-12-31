@@ -3,7 +3,7 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Animated, Modal, Pressable, TextInput, View, type ImageSourcePropType } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { Amount, Bill, Facts, L, LeafIcon, PageFrameProvider, Row, Rows, landRun, leaf, marksOnPaper, useDew, useGutter, useLeaf, useLetters, useOnGround, usePhoneBars, useRoom, type Fact, Picture, pictureOr } from "@naturecare/ui";
+import { Amount, Bill, Facts, L, LeafIcon, PageFrameProvider, Row, Rows, landRun, leaf, marksOnPaper, useDew, useGutter, useLeaf, useLetters, useOnGround, usePhoneBars, useRoom, type Fact, Picture, pictureOr, selectWritten } from "@naturecare/ui";
 import { useUITheme } from "@naturecare/ui/src/theme";
 import { settled } from "@naturecare/ui/src/leaf/spring";
 import { ascii } from "../../domain/model";
@@ -125,7 +125,7 @@ export function Pill({ value, max, name, onAdd, onChange, disabled, wide, plusID
           <Animated.View pointerEvents={open ? "box-none" : "none"} accessibilityElementsHidden={!open} importantForAccessibility={open ? "auto" : "no-hide-descendants"} aria-hidden={!open || undefined}
             style={{ position: "absolute", top: 0, bottom: 0, right: 0, left: 50, flexDirection: "row-reverse", alignItems: "center", justifyContent: "space-between", opacity: at, transform: [{ translateX: come }] }}>
             {open && <PillKey icon={value <= 1 ? "trash" : "minus"} label={(value <= 1 ? "احذف " : "إنقاص ") + name} onPress={less} off={!!disabled} width={49} />}
-            {open && <TextInput testID={testID} accessibilityLabel={"كمية " + name} editable={!disabled} value={typed ?? String(value)} onChangeText={write} onBlur={() => setTyped(null)} keyboardType="number-pad" selectTextOnFocus maxLength={5} maxFontSizeMultiplier={1.2}
+            {open && <TextInput testID={testID} accessibilityLabel={"كمية " + name} editable={!disabled} value={typed ?? String(value)} onChangeText={write} onBlur={() => setTyped(null)} keyboardType="number-pad" {...selectWritten()} maxLength={5} maxFontSizeMultiplier={1.2}
               style={{ width: value > 9999 ? 58 : value > 999 ? 50 : 44, height: 42, padding: 0, borderRadius: 14, backgroundColor: c.paper, color: c.text, textAlign: "center", fontFamily: font.bold, fontSize: 17 * Math.min(letters, 1.2), ...({ outlineStyle: "none" } as object) }} />}
           </Animated.View>
         </Animated.View>
