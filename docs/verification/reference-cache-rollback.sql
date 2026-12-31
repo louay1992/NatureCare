@@ -1,7 +1,9 @@
 -- After reverting the clients. Restore the exact previous definitions and grants in place.
 begin;
 set local lock_timeout = '2s';
-drop function public.captain_checked_return(uuid,uuid,text,text,numeric,text), public.captain_reference_settings(text);
+-- Keep the checked return RPC and its existing grants for already installed
+-- clients. It has no cache dependency. Reapplying the migration is safe.
+drop function public.captain_reference_settings(text);
 drop function public.admin_shipping_overview(text),public.admin_area_coverage_options(text),public.admin_inventory_warehouses(text),
   public.seller_pricing_plans(bigint),public.admin_design_studio(jsonb);
 -- From 20261218010000_sales_identity.sql

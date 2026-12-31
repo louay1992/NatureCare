@@ -20,7 +20,7 @@ grant execute on function public.captain_reference_settings(text) to authenticat
 -- Validate the company and default actually presented before accepting a return.
 -- The officer may explicitly choose the other bearer. A changed default requires a
 -- new review even then. The canonical operation still checks the order and amount.
-create function public.captain_checked_return(p_order uuid, p_company uuid, p_default text,
+create or replace function public.captain_checked_return(p_order uuid, p_company uuid, p_default text,
   p_bearer text, p_loss numeric, p_note text) returns void
 language plpgsql security definer set search_path = '' as $$
 declare o public.orders := naturecare_private.shipping_order(p_order);

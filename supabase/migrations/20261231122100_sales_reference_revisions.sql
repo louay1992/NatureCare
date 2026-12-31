@@ -2,18 +2,24 @@
 -- cards, audience, draft or price. A changed token asks for the original authorized RPC.
 -- The two home tables and the immutable studio versions already contain their own
 -- revision material. Geography is shared and potentially large: advance it on writes.
+-- A single counter shared by writers can deadlock: an area edit can hold it
+-- while waiting for a warehouse whose owner is about to advance that counter.
+-- Publish one transaction-visible marker per writer. Reclaim only markers
+-- available *without waiting*. A subsequent write compacts concurrent markers.
 create table naturecare_private.reward_places_revision (
-  singleton boolean primary key check (singleton),
-  revision bigint not null
+  revision bigint generated always as identity primary key
 );
-insert into naturecare_private.reward_places_revision values(true, 1);
+revoke all on sequence naturecare_private.reward_places_revision_revision_seq from public, anon, authenticated;
+insert into naturecare_private.reward_places_revision default values;
 alter table naturecare_private.reward_places_revision enable row level security;
 revoke all on naturecare_private.reward_places_revision from public, anon, authenticated;
 
 create function naturecare_private.advance_reward_places() returns trigger
 language plpgsql security definer set search_path = '' as $$
 begin
-  update naturecare_private.reward_places_revision set revision=revision+1 where singleton;
+  delete from naturecare_private.reward_places_revision
+   where revision in (select revision from naturecare_private.reward_places_revision for update skip locked);
+  insert into naturecare_private.reward_places_revision default values;
   return null;
 end $$;
 revoke all on function naturecare_private.advance_reward_places() from public, anon, authenticated;
@@ -75,7 +81,8 @@ returns jsonb language sql stable security definer set search_path='' as $$
  )
  select jsonb_build_object('studio',studio,'team',p_team,
    'boundary',case when isfinite(boundary) then ceil(extract(epoch from boundary)*1000) end,
-   'places',(select revision::text from naturecare_private.reward_places_revision where singleton),
+   -- Include every visible marker, not max(): an earlier allocation may commit last.
+   'places',(select string_agg(revision::text,',' order by revision) from naturecare_private.reward_places_revision),
    'home',coalesce(case when p_member is not null then
       (select md5(row(cards,monthly_deliveries,smart_order)::text) from naturecare_private.marketer_home_preferences where membership_id=p_member)
     else

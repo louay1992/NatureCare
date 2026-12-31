@@ -126,3 +126,42 @@ test('customer store | skip unchanged builds, catch a detail-only change and nev
  await db.exec('set role anon');
  await assert.rejects(db.query('select * from naturecare_private.store_validator'),/permission denied/);
 });
+
+test('reference rollback | restore function definitions and grants, retain checked returns for installed captains',async t=>{
+ const fs=require('node:fs'),path=require('node:path');
+ const {bootstrap}=require('./database-fixture.cjs');
+ const {PGlite}=await import('@electric-sql/pglite');
+ const db=new PGlite(); t.after(()=>db.close());
+ const root=path.join(__dirname,'..','supabase','migrations');
+ const first='20261231122000_store_reference.sql',last='20261231122300_captain_reference.sql';
+ const files=fs.readdirSync(root).sort().filter(file=>file<=last);
+ const slice=files.filter(file=>file>=first);
+ assert.equal(slice.length,4); assert.equal(slice[0],first); assert.equal(slice.at(-1),last);
+ const rows=async sql=>(await db.query(sql)).rows;
+ const signatures=()=>rows(`select p.oid::regprocedure::text as signature,md5(pg_get_functiondef(p.oid)) as body,p.proacl::text acl
+  from pg_proc p join pg_namespace n on n.oid=p.pronamespace where n.nspname in ('public','naturecare_private')
+  and p.prokind='f' and p.proname<>'captain_checked_return' order by 1`);
+ const retained=()=>rows(`select pg_get_functiondef(p.oid) as body,p.proacl::text acl,
+  has_function_privilege('authenticated',p.oid,'execute') as app,has_function_privilege('anon',p.oid,'execute') as guest
+  from pg_proc p where p.oid=to_regprocedure('public.captain_checked_return(uuid,uuid,text,text,numeric,text)')`);
+ let before;
+ await bootstrap(db,{migrationFiles:files,beforeMigration:async file=>{if(file===first)before=await signatures();}});
+ const guard=await retained();
+ assert.equal(guard.length,1); assert.equal(guard[0].app,true); assert.equal(guard[0].guest,false);
+ const revision=async()=> (await rows("select naturecare_private.sales_reference_revisions(null,null,null,false)->>'places' as token"))[0].token;
+ // A previously allocated marker may become visible after a higher one.
+ const old=await revision();
+ await db.exec("insert into naturecare_private.reward_places_revision(revision) overriding system value values(-1)");
+ assert.equal(await revision(),'-1,'+old);
+ await db.exec('update public.delivery_areas set name=name where false');
+ const compact=await revision(); assert.match(compact,/^\d+$/); assert.notEqual(compact,old);
+ await db.exec('begin; update public.delivery_provinces set name=name where false; rollback');
+ assert.equal(await revision(),compact);
+ const rollback=fs.readFileSync(path.join(__dirname,'../docs/verification/reference-cache-rollback.sql'),'utf8');
+ await db.exec(rollback);
+ assert.deepEqual(await signatures(),before);
+ assert.deepEqual(await retained(),guard);
+ assert.deepEqual(await rows("select relname from pg_class where relnamespace='naturecare_private'::regnamespace and relname in ('reward_places_revision','store_validator')"),[]);
+ for(const file of slice)await db.exec(fs.readFileSync(path.join(root,file),'utf8'));
+ assert.deepEqual(await retained(),guard);
+});
