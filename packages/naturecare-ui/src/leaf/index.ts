@@ -4,7 +4,7 @@ export { LEAF, PANEL, NOTE, SHEET, PAPER, FIELD, leaf, isBig, gutter, type LeafS
 export { SPRING, spring, springOf, type SpringName } from "./spring";
 export { POUNDS, QUIET, amountParts, sizeWithin, tied, widthOf } from "./figures";
 export { alpha, float, glow, lift, mix, toneOf, useLeaf, type LeafColors, type LeafTone } from "./colors";
-export { L, LeafIcon, quietAmounts, useLetters, type LeafWeight } from "./text";
+export { Cut, L, LeafIcon, quietAmounts, useLetters, type LeafWeight } from "./text";
 export { Lit, Rise, Squeeze, useRise, useSqueeze, type Rising } from "./press";
 export { Bill, BillTotal, Chip, Count, Facts, Ground, IconTile, Keys, Note, Petal, Progress, RoundButton, Row, Rows, Section, StateWord, useOnGround, type Fact, type Key, type RowProps, type Segment as LeafSegment } from "./Rows";
 export { Segments, Strip } from "./Tabs";

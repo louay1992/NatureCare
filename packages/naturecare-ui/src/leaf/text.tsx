@@ -1,6 +1,6 @@
 // The text and the icon of the leaf's parts: four weights of the app's face, its own open lines, sized by the app's letters.
 import React from "react";
-import { Text as NativeText, useWindowDimensions, type TextProps } from "react-native";
+import { Text as NativeText, View, useWindowDimensions, type TextProps } from "react-native";
 import { SvgXml } from "react-native-svg";
 import { Text } from "../internal";
 import { useUITheme } from "../theme";
@@ -48,6 +48,18 @@ export function L({ size = 15, weight = 400, color, center, end, style, children
     }, style]}>
       {quietAmounts(children, size * scale, font.regular)}
     </Text>
+  );
+}
+
+/** One line of two pieces: what must be read, and a second one that stands beside it only while both fit whole. It falls to a line that is not shown
+ *  otherwise, so no narrow page and no large letters ever show half an hour or half an amount. `before`: the second piece is read first. */
+export function Cut({ must, more, before, size = 15, ...props }: Omit<React.ComponentProps<typeof L>, "children" | "numberOfLines"> & { must: string; more?: string; before?: boolean }) {
+  const { fontScale } = useWindowDimensions(), scale = useUITheme().textScale ?? 1;
+  return (
+    <View style={{ flexDirection: before ? "row" : "row-reverse", justifyContent: before ? "flex-end" : "flex-start", flexWrap: "wrap", height: Math.floor(lineOf(size) * scale * fontScale), overflow: "hidden" }}>
+      <L {...props} size={size} numberOfLines={1}>{must}</L>
+      {!!more && <L {...props} size={size} numberOfLines={1}>{more}</L>}
+    </View>
   );
 }
 

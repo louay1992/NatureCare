@@ -38,6 +38,16 @@ export function timer(left: number) {
 }
 /** Green while there is time, amber when it shortens, red at the end: the administration's own two marks. */
 export const pressure = (job: Pick<FastJob, "alert" | "urgent">, left: number): "good" | "warn" | "bad" => (left <= job.urgent * 60 ? "bad" : left <= job.alert * 60 ? "warn" : "good");
+/** A line of its card: what must be read, and a second piece that stands beside it only where both fit whole. `before`: that piece is read first. */
+export type Piece = { must: string; more?: string; before?: boolean };
+/** The two lines of the card of an offer, or of a fast order of his. `others`: offers that wait behind this one. */
+export function cardWords(job: FastTimes & Pick<FastJob, "area" | "fee" | "base">, left: number, { hidden, others, name }: { hidden: boolean; others: number; name?: string }): { title: Piece; note: Piece } {
+  const gap = "\u00a0", end = deadlineOf(job), sum = (n: number) => n.toLocaleString("en-US");
+  if (job.phase !== "offered")
+    return { title: end && left ? { must: `قبل ${clock(end.at)}`, more: end.word + gap, before: true } : { must: "تأخّر", more: gap + "عن موعده" }, note: name ? { must: name, more: `، ${job.area}` } : { must: job.area } };
+  return { title: { must: "عرض سريع", more: `${gap}في ${job.area}` },
+    note: others ? { must: `ومعه ${others === 1 ? "عرض آخر" : `${others} عروض أخرى`}` } : hidden ? { must: "أجرتك مضاعفة" } : job.fee > job.base ? { must: `أجرتك ${sum(job.fee)}`, more: `${gap}بدل ${sum(job.base)}` } : { must: `أجرتك ${sum(job.fee)}` } };
+}
 /** Its line in a list: «سريع، سلّمه قبل 5:20 م». */
 export function fastLine(job: FastTimes, now: number, offset = 0) {
   if (job.phase === "late") return "انتهت مهلة السريع";

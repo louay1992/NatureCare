@@ -1,9 +1,10 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import test from "node:test";
-import { arrival, canAnswer, fastLine, leftOf, offeredIds, overdue, ownWork, pressure, timer, withAccepted, won, type FastJob } from "../src/domain/fast.ts";
+import { arrival, canAnswer, cardWords, fastLine, leftOf, offeredIds, overdue, ownWork, pressure, timer, withAccepted, won, type FastJob } from "../src/domain/fast.ts";
 
 const now = Date.parse("2026-12-30T12:00:00Z"), at = (minutes: number) => new Date(now + minutes * 60_000).toISOString();
-const job = (over = {}) => ({ id: "o1", number: 1, phase: "moving", approval: "confirmed", reply: null, start: null, due: at(30), arrived: null, fee: 30000, base: 15000, ...over }) as never;
+const job = (over = {}) => ({ id: "o1", number: 1, area: "المزة", phase: "moving", approval: "confirmed", reply: null, start: null, due: at(30), arrived: null, fee: 30000, base: 15000, ...over }) as never;
 
 test("the time that is left counts from the server's clock, never below nothing", () => {
   assert.equal(leftOf(at(2), now, 0), 120);
@@ -70,4 +71,18 @@ test("what he accepted on the ringing card is his at once, before the next readi
   assert.deepEqual(withAccepted(jobs, "a").map((x) => x.phase), ["accepted", "offered"]);
   assert.equal(withAccepted(jobs, ""), jobs);
   assert.equal(withAccepted<FastJob>([job({ id: "a", phase: "moving" })], "a")[0].phase, "moving", "what the server says since then stays");
+});
+
+test("the card of a fast order says its hour and his fee whole, and what stands beside them only where both fit", () => {
+  const said = { hidden: false, others: 0, name: "لمى العظم" }, gap = "\u00a0";
+  assert.deepEqual(cardWords(job({ phase: "accepted", start: at(41) }), 900, said), { title: { must: "قبل 3:41 م", more: "انطلق به" + gap, before: true }, note: { must: "لمى العظم", more: "، المزة" } });
+  assert.equal(cardWords(job({ phase: "moving" }), 900, said).title.more, "سلّمه" + gap);
+  assert.deepEqual(cardWords(job({ phase: "moving" }), 0, said).title, { must: "تأخّر", more: gap + "عن موعده" });
+  assert.deepEqual(cardWords(job({ phase: "offered" }), 60, said), { title: { must: "عرض سريع", more: gap + "في المزة" }, note: { must: "أجرتك 30,000", more: gap + "بدل 15,000" } });
+  assert.deepEqual(cardWords(job({ phase: "offered" }), 60, { ...said, hidden: true }).note, { must: "أجرتك مضاعفة" });
+  assert.deepEqual(cardWords(job({ phase: "offered" }), 60, { ...said, others: 1 }).note, { must: "ومعه عرض آخر" });
+  // Nothing of it is ever cut in the middle: the kit's line of two pieces leaves the second one out.
+  const source = readFileSync(new URL("../src/ui/Fast.tsx", import.meta.url), "utf8"), card = source.slice(source.indexOf("function FastCard"), source.indexOf("const LONG"));
+  assert.equal(card.match(/<Cut /g)?.length, 2);
+  assert.doesNotMatch(card, /numberOfLines/);
 });

@@ -65,11 +65,11 @@ export type LeafButtonProps = {
   /** Another ground and ink, where the caller knows them. */
   ground?: string; ink?: string;
   /** Its size where another part measures the room. */
-  letters?: number; /** How many lines its words may take: two, and three where the letters are large. */ lines?: number; count?: number;
+  letters?: number; /** The air beside its words, where a narrow line asks for less. */ air?: number; /** How many lines its words may take: two, and three where the letters are large. */ lines?: number; count?: number;
   expanded?: boolean;
 };
 
-export function LeafButton({ label, onPress, kind = "main", size = "medium", icon, busy, disabled, soft, name, hint, testID, style, ground, ink, letters, lines, count, expanded }: LeafButtonProps) {
+export function LeafButton({ label, onPress, kind = "main", size = "medium", icon, busy, disabled, soft, name, hint, testID, style, ground, ink, letters, air, lines, count, expanded }: LeafButtonProps) {
   const c = useLeaf(), dew = useDew(), onGround = useOnGround(), big = isBig(useLetters()), locked = !!(disabled || busy), press = useSqueeze(locked);
   const own = faceOf(c, dew, kind, onGround), pale = !busy && (disabled || soft) && kind !== "text" && kind !== "dew" && kind !== "ivory";
   const face: ViewStyle = busy && kind !== "ivory" && kind !== "dew" ? { backgroundColor: c.tint } : pale ? { backgroundColor: onGround ? c.paper : c.wash } : ground ? { backgroundColor: ground, boxShadow: kind === "main" ? glow(ground) : undefined } : own.box;
@@ -79,7 +79,7 @@ export function LeafButton({ label, onPress, kind = "main", size = "medium", ico
     <Pressable testID={testID} disabled={locked} onPress={onPress} accessibilityRole="button" accessibilityLabel={name ?? label} accessibilityHint={hint} aria-busy={!!busy} aria-expanded={expanded}
       accessibilityState={{ disabled: locked, busy: !!busy, ...(expanded === undefined ? null : { expanded }) }} onPressIn={press.onPressIn} onPressOut={press.onPressOut} style={[{ minWidth: 0, flexShrink: 1 }, style]}>
       {({ pressed }) => (
-        <Animated.View style={[rtlRow, { flexGrow: 1, justifyContent: "center", gap: small ? 7 : 10, minHeight: large ? 60 : small ? 48 : 56, paddingVertical: small ? 4 : 11, paddingHorizontal: kind === "text" ? 10 : small ? 16 : 20, transform: [{ scale: press.scale }] },
+        <Animated.View style={[rtlRow, { flexGrow: 1, justifyContent: "center", gap: small ? 7 : 10, minHeight: large ? 60 : small ? 48 : 56, paddingVertical: small ? 4 : 11, paddingHorizontal: air ?? (kind === "text" ? 10 : small ? 16 : 20), transform: [{ scale: press.scale }] },
           leaf(large ? "cta" : small ? "small" : "body"), face, (disabled && !busy && (kind === "text" || kind === "dew" || kind === "ivory")) && { opacity: 0.5 }, press.reduced && pressed && { opacity: 0.86 }]}>
           {busy ? <Waiting color={word} /> : !!icon && <LeafIcon name={icon} size={small ? 20 : 22} color={word} />}
           <L center numberOfLines={lines ?? (big ? 3 : 2)} adjustsFontSizeToFit minimumFontScale={0.8} size={letters ?? (large ? 20 : small ? 15 : 17)} weight={large ? 800 : 700} color={word} style={{ lineHeight: undefined }}>{label}</L>

@@ -2,9 +2,9 @@
 // offers, the offer that waits for his answer, or the fast order that is his now, with the time that is left.
 import React, { useEffect, useEffectEvent, useState } from "react";
 import { View } from "react-native";
-import { Bill, BillTotal, Chip, L, LeafButton, LeafCard, LeafDial, LeafPage, LeadMoney, LeadTitle, LeadWho, LeafScreen, Mark, Note, Row, Rows, Section, Squeeze, Waiting, leaf, useDew, useLeaf, useLetters, useRoom, useThumbRow, evenShare } from "@naturecare/ui";
+import { Bill, BillTotal, Chip, Cut, L, LeafButton, LeafCard, LeafDial, LeafPage, LeadMoney, LeadTitle, LeadWho, LeafScreen, Mark, Note, Row, Rows, Section, Squeeze, Waiting, gutter, leaf, useDew, useLeaf, useLetters, useRoom, widthOf, useThumbRow, evenShare } from "@naturecare/ui";
 import { countAr, ORDERS, PIECES } from "../domain/arabic";
-import { canAnswer, deadlineOf, fastPay, leftOf, pressure, timer, type FastJob } from "../domain/fast";
+import { canAnswer, cardWords, deadlineOf, fastPay, leftOf, pressure, timer, type FastJob, type Piece } from "../domain/fast";
 import { clock } from "../domain/operations34";
 import { entry } from "../domain/ring";
 import type { Order } from "../domain/types";
@@ -75,12 +75,12 @@ async function stopNew(fast: FastDeliveries, said: (was: Shift) => void) {
 }
 /** The switch turns new offers off at once; to turn them on he says where and for how long. */
 function Reception({ fast, onStopped, offline, onSettings }: { fast: FastDeliveries; onStopped: (was: Shift) => void; offline: boolean; onSettings: () => void }) {
-  const { ready: phone } = useRingReady(), shift = fast.snapshot?.shift, names = (fast.snapshot?.areas ?? []).filter((a) => shift?.areas.includes(a.id)).map((a) => a.name), on = fast.ready;
+  const c = useLeaf(), { ready: phone } = useRingReady(), shift = fast.snapshot?.shift, names = (fast.snapshot?.areas ?? []).filter((a) => shift?.areas.includes(a.id)).map((a) => a.name), on = fast.ready;
   const where = names.length > 2 ? `${names.length} مناطق` : names.length === 2 && names.join("").length > 14 ? "منطقتان" : say(names);
-  const words = fast.disabled || offline ? (on || shift?.areas.length ? "لا عروض بلا اتصال" : "يلزم اتصال") : !fast.snapshot ? (fast.error ? "تعذّر التحديث" : "نتحقّق منه") : !on ? "متوقف، ولا تصلك عروض" : phone && entry(phone).state === "stop" ? "هاتفك لن يرن" : `${where}، ${untilWord(shift!.until_at)}`;
+  const [must, more = ""] = fast.disabled || offline ? [on || shift?.areas.length ? "لا عروض بلا اتصال" : "يلزم اتصال"] : !fast.snapshot ? [fast.error ? "تعذّر التحديث" : "نتحقّق منه"] : !on ? ["متوقف", "، ولا تصلك عروض"] : phone && entry(phone).state === "stop" ? ["هاتفك لن يرن"] : [where, `، ${untilWord(shift!.until_at)}`];
   return (
     <Slot>
-      <Row testID="express-settings" icon="flash" title="التوصيل السريع" note={words} tone={on ? undefined : "plain"} label={`التوصيل السريع، ${words}. المناطق والمدة`} onPress={onSettings} chevron={false} style={{ flex: 1 }} />
+      <Row testID="express-settings" icon="flash" title="التوصيل السريع" tone={on ? undefined : "plain"} label={`التوصيل السريع، ${must + more}. المناطق والمدة`} onPress={onSettings} chevron={false} style={{ flex: 1 }}><Cut size={13} color={c.muted} must={must} more={more} /></Row>
       <Squeeze testID="fast-switch" accessibilityRole="switch" accessibilityLabel="استقبال العروض السريعة" accessibilityState={{ checked: on, busy: fast.busy === "shift", disabled: fast.disabled || !fast.snapshot }} aria-checked={on} disabled={fast.disabled || !fast.snapshot || !!fast.busy}
         onPress={() => (on ? stopNew(fast, onStopped) : onSettings())} face={[{ width: 64, height: 56, alignItems: "center", justifyContent: "center" }]}>
         <Mark kind="switch" on={on} />
@@ -92,22 +92,23 @@ const untilWord = (at: string) => (/^(12:00|11:59)/.test(clock(at)) ? "لآخر 
 
 /** An offer, or a fast order of his, cut from the green leaf: it takes the place of the switch while its time runs. */
 function FastCard({ job, order, offset, money, hidden, onPress, act, more = 0 }: { job: FastJob; order?: Order; offset: number; money: (n: number) => string; hidden: boolean; onPress: () => void; act?: { label: string; go: () => void }; /** Others behind it. */ more?: number }) {
-  const c = useLeaf(), dew = useDew(), letters = useLetters(), { width } = useRoom(), end = deadlineOf(job), left = useLeft(end?.at, offset), offered = job.phase === "offered";
-  const title = offered ? `عرض سريع في ${job.area}` : left ? `${end?.word} قبل ${clock(end?.at ?? job.due)}` : "تأخّر عن موعده", tight = width < 360 || letters > 1.2;
-  const note = offered ? (more ? `ومعه ${more === 1 ? "عرض آخر" : `${more} عروض أخرى`}` : hidden ? "أجرتك مضاعفة" : `أجرتك ${money(job.fee)}`) : [order?.customer_name, job.area].filter(Boolean).join("، ");
+  const c = useLeaf(), dew = useDew(), left = useLeft(deadlineOf(job)?.at, offset), offered = job.phase === "offered", { title, note } = cardWords(job, left, { hidden, others: more, name: order?.customer_name });
+  const whole = ({ must, more = "", before }: Piece) => (before ? more + must : must + more), letters = useLetters(), { width } = useRoom(), low = width <= 374, air = width <= 345 ? 9 : low ? 12 : 16, press = offered ? "راجعه" : act?.label;
+  // The hour and the fee stand whole at every size: where the button would take their place it steps aside, and the card itself is pressed.
+  const beside = width - gutter(width) * 2 - (low ? 93 : 100) - air * 2 - widthOf(press ?? "") * 15 * letters >= Math.max(widthOf(title.must) * 19, offered ? widthOf(note.must) * 14 : 0) * letters;
   return (
     <LeafCard testID={offered ? "fast-offer" : "fast-order"} size="body" style={{ paddingTop: 0, paddingBottom: 0, paddingHorizontal: 0 }}>
-      <View style={{ flexDirection: "row-reverse", alignItems: "center", gap: 10, minHeight: 66, paddingLeft: 9, paddingRight: 9 }}>
-        <Squeeze testID={(offered ? "fast-offer-" : "fast-order-") + job.number} accessibilityRole="button" accessibilityLabel={`${title}، ${note}`} onPress={onPress} style={{ flex: 1 }} face={{ flexDirection: "row-reverse", alignItems: "center", gap: 12, minHeight: 66 }}>
-          <View style={[{ minWidth: 60, height: 44, paddingHorizontal: 8, alignItems: "center", justifyContent: "center" }, dew.well, leaf("tile")]}>
+      <View style={{ flexDirection: "row-reverse", alignItems: "center", gap: low ? 8 : 10, minHeight: 66, paddingHorizontal: low ? 8 : 9 }}>
+        <Squeeze testID={(offered ? "fast-offer-" : "fast-order-") + job.number} accessibilityRole="button" accessibilityLabel={`${whole(title)}، ${whole(note)}`} onPress={onPress} style={{ flex: 1 }} face={{ flexDirection: "row-reverse", alignItems: "center", gap: low ? 9 : 12, minHeight: 66 }}>
+          <View style={[{ minWidth: low ? 54 : 60, height: 44, paddingHorizontal: low ? 6 : 8, alignItems: "center", justifyContent: "center" }, dew.well, leaf("tile")]}>
             <L selectable={false} allowFontScaling={false} weight={800} color={pressure(job, left) === "bad" ? c.gold : "#FFFFFF"} style={{ fontSize: offered ? 20 : 18, lineHeight: 26, writingDirection: "ltr" }}>{offered ? timer(left) : String(job.number)}</L>
           </View>
           <View style={{ flex: 1, minWidth: 0 }}>
-            <L selectable={false} size={16} weight={700} color="#FFFFFF" numberOfLines={tight ? 2 : 1}>{title}</L>
-            <L selectable={false} size={14} color={dew.soft} numberOfLines={1}>{note}</L>
+            <Cut selectable={false} size={16} weight={700} color="#FFFFFF" {...title} />
+            <Cut selectable={false} size={14} color={dew.soft} {...note} />
           </View>
         </Squeeze>
-        {offered ? <LeafButton kind="ivory" size="small" label="راجعه" onPress={onPress} /> : act && <LeafButton kind="ivory" size="small" label={act.label} onPress={act.go} testID="fast-act" />}
+        {beside && !!press && <LeafButton kind="ivory" size="small" air={air} label={press} onPress={offered ? onPress : act!.go} testID={offered ? undefined : "fast-act"} />}
       </View>
     </LeafCard>
   );
