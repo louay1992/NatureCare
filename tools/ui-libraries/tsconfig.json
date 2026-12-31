@@ -1,0 +1,19 @@
+{
+  "compilerOptions": {
+    "module": "ESNext",
+    "target": "ES2022",
+    "moduleResolution": "bundler",
+    "jsx": "react-jsx",
+    "strict": true,
+    "noEmit": true,
+    "skipLibCheck": true,
+    "paths": {
+      "@/*": ["./*"],
+      "@workspace/ui/lib/utils": ["./lib/utils.ts"],
+      "@/registry/lib/*": ["./.components/lib/*"],
+      "@/registry/hooks/*": ["./.components/hooks/*"],
+      "@/registry/primitives/*": ["./.components/animate-ui/primitives/*"]
+    }
+  },
+  "include": ["*.tsx", "lib/**/*.ts", "hooks/**/*.ts*", "components/**/*.tsx", ".components/**/*.tsx"]
+}
