@@ -387,9 +387,11 @@ export function decisionReply({ctx,old,written}){
   ctx.setBusy(true);f.setAttribute('aria-busy','true');f.elements.answer.disabled=true;
   try{
    if(!await ctx.verifyAccess()||session!==ctx.session())return;
-   // The server takes a reply over another one: one that came meanwhile is read first.
+   // One that came meanwhile is read first; the server refuses a reply over one it does not name.
    now=await read(d.id);moved=!now||now.answer!==d.answer||now.answered_at!==d.answered_at;
-   if(!moved)now={...now,...await backend.answerDecision(d.id,text,true),order:now.order,resolution:null,answer:text};
+   if(!moved)try{now={...now,...await backend.answerDecision(d.id,text,true,d.answered_at),order:now.order,resolution:null,answer:text};}
+   // Another one came between the reading and the sending: it is shown as one that was read.
+   catch(e){if(e.code!=='PT409')throw e;now=await read(d.id);moved=true;}
   }catch(e){failed=e;}
   finally{ctx.setBusy(false);f.removeAttribute('aria-busy');f.elements.answer.disabled=false;free();}
   if(session!==ctx.session()||open!==mine||!f.isConnected)return;

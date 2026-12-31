@@ -59,7 +59,9 @@ function server({old=false,more=0,access=null,long=false,none=false}={}){
   // Nothing else waits: the pass holds these questions alone.
   admin_captain_payment_requests:()=>({rows:[],counts:{pending:0,approved:0,rejected:0,cancelled:0,all:0},pending_total:0,pending_by_captain:{},captains:[],can_decide:true}),
   earnings_admin_pickups:()=>({rows:[],counts:{},total:0}),
-  admin_answer_decision(a){const r=find(a.p_id);Object.assign(r,{status:a.p_close?'closed':'answered',answer:a.p_answer,answered_by:'لمى',answered_at:new Date().toISOString(),resolution:null});return row(r);},
+  admin_answer_decision(a){const r=find(a.p_id);window.between?.();window.between=null;
+   if(r.status!=='open'&&r.answered_at!==a.p_seen)throw no(['PT409','سبق الرد على هذا الطلب من '+r.answered_by]);
+   Object.assign(r,{status:a.p_close?'closed':'answered',answer:a.p_answer,answered_by:'لمى',answered_at:new Date().toISOString(),resolution:null});return row(r);},
  };
 }
 const start=(t,arg={},{hash='decisions',...options}={})=>open(t,hash,{setup:server,arg,...options});
@@ -210,7 +212,15 @@ const journeys={
   await f.getByRole('button',{name:'رد جديد'}).click();await f.locator('[name=answer]').fill('السعر 210,000');await page.evaluate(id=>window.answered(id,'نور','رد نور'),D(3));
   await f.getByRole('button',{name:'إرسال الرد الجديد'}).click();await f.getByText('وصل إلى الكابتن رد آخر قبل هذا').waitFor();assert.equal(await f.locator('[name=answer]').inputValue(),'السعر 210,000');assert.match(await said(f.locator('.dr-reached')),/رد نور/);assert.equal(await reads(page,'admin_answer_decision'),0);
   await f.getByRole('button',{name:'إرسال الرد الجديد'}).click();await done(page).getByText('أُرسل الرد الجديد إلى الكابتن').waitFor();
-  assert.deepEqual(await page.evaluate(()=>window.calls.filter(c=>c[0]==='admin_answer_decision').map(c=>c[1])),[{p_id:D(3),p_answer:'السعر 210,000',p_close:true}]);assert.match(await said(sheet(page).locator('.dr-reached')),/السعر 210,000/);
+  const sent=await page.evaluate(()=>window.calls.filter(c=>c[0]==='admin_answer_decision').map(c=>c[1]));assert.equal(sent.length,1);assert.ok(sent[0].p_seen,'it names the reply it stands after');
+  assert.deepEqual(sent[0],{p_id:D(3),p_answer:'السعر 210,000',p_close:true,p_seen:sent[0].p_seen});assert.match(await said(sheet(page).locator('.dr-reached')),/السعر 210,000/);
+ },
+ async 'a reply that comes between the reading and the sending is shown, and nothing is written over it'(t){
+  const page=await start(t);await page.evaluate(id=>window.answered(id),D(3));await rows(page).first().waitFor();await page.locator('#page [data-action=ops-tab][data-value=closed]').click();
+  await page.locator(`#page [data-action=ops-decision][data-value="${D(3)}"]`).click();const f=page.locator('#decision-again');await f.getByRole('button',{name:'رد جديد'}).click();await f.locator('[name=answer]').fill('السعر 210,000');
+  await page.evaluate(id=>{window.between=()=>window.answered(id,'نور','رد نور');},D(3));await f.getByRole('button',{name:'إرسال الرد الجديد'}).click();
+  await f.getByText('وصل إلى الكابتن رد آخر قبل هذا').waitFor();assert.match(await said(f.locator('.dr-reached')),/رد نور/);assert.equal(await f.locator('[name=answer]').inputValue(),'السعر 210,000');
+  await f.getByRole('button',{name:'إرسال الرد الجديد'}).click();await done(page).getByText('أُرسل الرد الجديد إلى الكابتن').waitFor();assert.equal(await reads(page,'admin_answer_decision'),2);
  },
  async 'the open question follows the server: untouched it becomes what it is now, typed it stays'(t){
   const page=await start(t);await rows(page).first().waitFor();await live(page).waitFor();await ask(page,3);

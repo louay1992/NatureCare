@@ -36,6 +36,8 @@ const pricingDesk = require("./pricing-desk-fixture.cjs").createPricingDesk({ ca
 const clubSaves = [];
 let trackingFeed = [];
 let homeLayout = { cards: [], goal: null };
+// How the server answers her saved home cards: refused while `fail`, waiting while `held` (a promise).
+const homeRead = { fail: false, held: null };
 const statement = { balance: 120000, held: 20000, settings: { enabled: true, min: 100, note: "" }, entries: [
   { id: 52, kind: "admin_reward", amount: 20000, at: new Date().toISOString(), reason: "تحقيق الهدف" },
   { id: 51, kind: "order_profit", amount: 50000, at: new Date().toISOString(), order_no: 103 },
@@ -122,15 +124,15 @@ const otpState = { verifies: [], starts: [], resets: [], claims: [], remembers: 
 const rememberedToken = "d".repeat(64);
 let googleLinkAttempts = 0, lastPasswordLogin = null;
 const brandAsks = [];
+const hoursAgo = (h) => new Date(Date.now() - h * 3600000).toISOString();
 const club = { club_schema:1, available:130, expected:40, reserved:0, expiring:5, debt:0, level_days:30, level_points:600,
   preferences:{target_reward:null,account_target:false,garden:"compact",expiry_reminders:true,remind_days:7}, favourites:[],target:null,
   tiers:[{id:1,title:"بداية",threshold:0,benefits:""},{id:2,title:"متألقة",threshold:500,benefits:"إنجازك محفوظ"},{id:3,title:"متميزة",threshold:1500,benefits:""}],
   rewards:[{id:"gift-kit",name:"مجموعة العناية",description:"هدية للعناية اليومية",kind:"product",category:"product",points:120,cash:0,quantity:3,image_url:img,terms:"هدية للاستعمال الشخصي",delivery_method:"توصيل مع الكابتن دون أجرة إضافية"},
     {id:"sales-kit",name:"حقيبة عرض",description:"لتنظيم العينات",kind:"gift",category:"sales",points:200,cash:0,quantity:2}],
-  lots:[],claims:[],goals:[{id:"goal-1",title:"هدف العناية",progress:2,target:5,reward:"منتج هدية",ends_at:"2026-12-12T08:00:00Z",voucher_kind:"percent",voucher_value:"10.00",voucher_cap:"20000.00",voucher_days:14},
-    {id:"goal-2",title:"تحدي سيروم الورد",progress:8,target:8,reward:"قسيمة 25,000 ل.س تُضاف إلى الرصيد",ends_at:"2026-12-20T08:00:00Z",voucher_kind:"fixed",voucher_value:"25000.00",voucher_days:10}] };
+  lots:[],claims:[],goals:[{id:"goal-1",title:"هدف العناية",progress:2,target:5,reward:"منتج هدية",ends_at:hoursAgo(-10*24),voucher_kind:"percent",voucher_value:"10.00",voucher_cap:"20000.00",voucher_days:14},
+    {id:"goal-2",title:"تحدي سيروم الورد",progress:8,target:8,reward:"قسيمة 25,000 ل.س تُضاف إلى الرصيد",ends_at:hoursAgo(-12*24),voucher_kind:"fixed",voucher_value:"25000.00",voucher_days:10}] };
 // Goal vouchers (supabase/migrations/20261202070000_goal_vouchers.sql): one of each status.
-const hoursAgo = (h) => new Date(Date.now() - h * 3600000).toISOString();
 Object.assign(club, { voucher_schema: 1, vouchers: [
   { id: "voucher-fixed", code: "NC-7A2F-19C4", goal_id: "goal-2", title: "تحدي سيروم الورد", kind: "fixed", value: "25000.00", cap: null, issued_at: hoursAgo(20), expires_at: hoursAgo(-9 * 24), state: "active", status: "active" },
   { id: "voucher-percent", code: "NC-0B3D-88E1", goal_id: "goal-old", title: "هدف تشرين", kind: "percent", value: "10.00", cap: "20000.00", issued_at: hoursAgo(5 * 24), expires_at: hoursAgo(-40), state: "active", status: "active" },
@@ -145,6 +147,7 @@ const rankReview = process.env.REVIEW_RANK === "1" ? require("./review-rank.cjs"
 // «نمط الأيقونات» phase 2 (review-icons-products.cjs): products, tab bar and preview tools in both icon styles.
 const iconsProductsReview = process.env.REVIEW_ICONS_PRODUCTS === "1" ? require("./review-icons-products.cjs").createIconsProductsFixture(catalog) : null;
 const voucherCalls = [];
+const goalPrizes = process.env.REVIEW_GOAL_PRIZES === "1" ? require("./review-goal-prizes.cjs").prepare(club) : null;
 const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGNgYGD4DwABBAEAHnOcQAAAAABJRU5ErkJggg==", "base64");
 // PRODUCTION_CSP=<path of the site's Netlify config>: every page carries the production Content-Security-Policy from that
 // file, so a request the live site refuses (fetch of a data: URI, an unlisted host) fails here too.
@@ -248,6 +251,7 @@ const server = http.createServer((q, r) => {
     if (showcaseReview?.route(r, u, j)) return;
     if (clubReview?.route(r, u, j)) return;
     if (rewardVouchersReview?.route(r, u, j)) return;
+    if (goalPrizes?.route(r, u, j)) return;
     if (plusReview?.route(r, u, j)) return;
     if (ambienceReview?.route(r, u, j)) return;
     if (galleryReview?.route(r, u, j)) return;
@@ -334,7 +338,10 @@ const server = http.createServer((q, r) => {
         return j(result?.data ?? null, result?.status ?? 200);
       }
     }
-    if (u.pathname.endsWith("/marketer_home_preferences")) return j(homeLayout);
+    if (u.pathname.endsWith("/marketer_home_preferences")) {
+      await homeRead.held;
+      return homeRead.fail ? j({ message: "unavailable" }, 500) : j(homeLayout);
+    }
     if (u.pathname.endsWith("/marketer_save_home_preferences") || u.pathname.endsWith("/marketer_save_home_layout")) {
       if (draftsReview?.failHome) { draftsReview.failHome--; return j({ message: "unavailable" }, 503); }
       const {p_cards, p_goal, p_smart} = JSON.parse(r.request().postData());
@@ -692,6 +699,11 @@ const server = http.createServer((q, r) => {
   if (rewardVouchersReview) {
     await require("./review-reward-vouchers.cjs").runRewardVouchersReview({ page, shot, fixture: rewardVouchersReview });
     assert.deepEqual(errors, [], "reward voucher journey has no runtime errors");
+    return;
+  }
+  if (goalPrizes) {
+    await goalPrizes.check(page, shot, voucherCalls);
+    assert.deepEqual(errors, [], "the goal prize journey has no browser runtime errors");
     return;
   }
   if (process.env.REVIEW_PLUS === "1") {
@@ -1138,7 +1150,35 @@ const server = http.createServer((q, r) => {
   await page.getByRole("heading", { name: "تخصيص بطاقتي", exact: true }).waitFor({ state: "hidden" });
   await page.getByRole("button", { name: "رصيد النقاط والمكافآت", exact: true }).waitFor();
   await shot("02c-account-card");
+  // Her saved cards could not be read: the settings never offer the default order as hers (a save would replace what she
+  // chose), they say so and read again; what she saved arrives in place, with nothing counted as a change.
+  homeRead.fail = true;
   await page.reload();
+  await page.getByRole("button", { name: "الإعدادات", exact: true }).click();
+  await page.getByRole("button", { name: "تخصيص بطاقات الرئيسية", exact: true }).click();
+  await page.getByText("تعذّر تحميل بطاقاتك المحفوظة. تحقّقي من الاتصال وأعيدي المحاولة.", { exact: true }).waitFor({ timeout: 10000 });
+  // The settings page behind the sheet has switches of its own, so the sheet's are looked for by name.
+  const firstCards = page.getByRole("switch", { name: /^(متابعة التوصيل المباشرة|آخر طلباتي|الأهم أولاً)$/ });
+  assert.equal(await firstCards.count(), 0, "no card can be changed before her saved order is known");
+  assert.equal(await page.getByRole("button", { name: "استعادة ترتيب البطاقات الافتراضي", exact: true }).count(), 0);
+  await shot("02d-home-cards-unread");
+  let releaseHomeRead;
+  homeRead.fail = false;
+  homeRead.held = new Promise((resolve) => { releaseHomeRead = resolve; });
+  await page.getByRole("button", { name: "إعادة المحاولة", exact: true }).click();
+  await page.getByRole("progressbar", { name: "جارٍ تحميل بطاقاتك", exact: true }).waitFor();
+  assert.equal(await firstCards.count(), 0, "nor while it is being read");
+  await shot("02e-home-cards-reading");
+  releaseHomeRead();
+  homeRead.held = null;
+  await page.getByRole("switch", { name: "آخر طلباتي", exact: true }).waitFor();
+  assert.equal(await page.getByRole("switch", { name: "آخر طلباتي", exact: true }).isChecked(), true);
+  assert.equal(await page.getByRole("switch", { name: "رصيدي المالي", exact: true }).isChecked(), false, "her saved choice, not the default one");
+  assert.equal(await page.getByRole("textbox", { name: "عدد الطلبات المسلّمة المستهدف شهرياً" }).inputValue(), "5");
+  assert.equal(await page.getByTestId("changes-bar").count(), 0, "what arrives is not a change of hers");
+  await shot("02f-home-cards-read");
+  await page.getByRole("button", { name: "إغلاق", exact: true }).click();
+  await page.getByRole("heading", { name: "تخصيص بطاقات الرئيسية", exact: true }).waitFor({ state: "hidden" });
   await account.click();
   await page.getByRole("button", { name: "تخصيص بطاقتي", exact: true }).click();
   assert.equal(await page.getByRole("switch", { name: "إظهار ربح الطلبات الجارية في بطاقتي", exact: true }).isChecked(), true,
@@ -1657,10 +1697,39 @@ const server = http.createServer((q, r) => {
   const arrival = page.getByTestId("company-goal-arrival");
   if (await arrival.isVisible()) await arrival.getByRole("button", { name: "متابعة", exact: true }).click();
   await page.getByTestId("company-goals-gallery-details-cue").click();
+  // The prize vouchers above her goal vouchers answer (here: refuse) while she presses «القسائم السابقة»: their message
+  // waits for her finger, so the button stays under it and one press opens the list.
+  const prizeVouchers = /\/rpc\/marketer_(reward|supervisor)_vouchers/;
+  let answerPrizeVouchers;
+  const prizeAnswer = new Promise((resolve) => { answerPrizeVouchers = resolve; });
+  const prizeAsks = [];
+  await page.route(prizeVouchers, async (route) => { prizeAsks.push(route.request().url()); await prizeAnswer; await route.fulfill({ status: 500, json: { message: "unavailable" } }); });
   await page.getByRole("button", { name: "فتح قسائمي", exact: true }).click();
   await page.getByText("قسيمتان جاهزتان للاستخدام", { exact: true }).waitFor();
   // Used and expired vouchers are folded under «القسائم السابقة» while some are usable.
-  await page.getByRole("button", { name: "القسائم السابقة، 2", exact: true }).click();
+  const pastVouchers = page.getByRole("button", { name: "القسائم السابقة، 2", exact: true });
+  await page.getByText("جارٍ تحميل القسائم…", { exact: true }).waitFor();
+  for (let wait = 0; prizeAsks.length < 2 && wait < 100; wait++) await page.waitForTimeout(100);
+  assert.equal(prizeAsks.length, 2, "both lists above are still being read");
+  // Still for ten frames, then the press at its middle, which the smaller drawing of a pressed control does not move.
+  const pastMiddle = () => pastVouchers.evaluate((node) => { const box = node.getBoundingClientRect(); return [box.x + box.width / 2, box.y + box.height / 2]; });
+  await pastVouchers.evaluate(async (node) => {
+    node.scrollIntoView({ block: "center", behavior: "instant" });
+    for (let before, still = 0; still < 10;) { const now = node.getBoundingClientRect().y; still = now === before ? still + 1 : 0; before = now; await new Promise(requestAnimationFrame); }
+  });
+  await page.mouse.move(...await pastMiddle());
+  await page.mouse.down();
+  await page.waitForTimeout(150);
+  const pastPressed = await pastMiddle();
+  const prizesAnswered = Promise.all(["reward", "supervisor"].map((kind) => page.waitForResponse((r) => r.url().includes(`/rpc/marketer_${kind}_vouchers`))));
+  answerPrizeVouchers();
+  await prizesAnswered;
+  await page.waitForTimeout(400);
+  const pastDuring = await pastMiddle();
+  await page.mouse.up();
+  assert.ok(pastPressed.every((at, i) => Math.abs(at - pastDuring[i]) <= 1), `«القسائم السابقة» stays under her finger (${pastPressed.map(Math.round)} → ${pastDuring.map(Math.round)})`);
+  for (const message of ["تعذّر تحميل قسائم مشرفتكِ. تحققي من الاتصال وأعيدي المحاولة.", "تعذّر تحميل قسائم الجوائز. تحققي من الاتصال وأعيدي المحاولة."]) await page.getByText(message, { exact: true }).waitFor();
+  await page.unroute(prizeVouchers);
   // The previous vouchers are mounted by Collapsible after the click. Wait for the
   // actual badges before checking visibility and exact counts, including duplicates.
   for (const label of ["مستخدمة", "منتهية"]) await page.getByLabel(label, { exact: true }).first().waitFor();

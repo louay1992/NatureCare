@@ -20,6 +20,104 @@ async function studio(prefix){
   return c;
 }
 
+test('new dates are checked on save and again on publication without disallowing early registration',async()=>{
+  const c=await studio('tvs'), key=id(900);
+  const draft={title:'مواعيد الفريق',metric:'orders',target:3,prize:1000,starts_at:at(60),join_closes_at:at(120),ends_at:at(2880)};
+  const save=patch=>c.call('sup','select team_challenge_save($1,$2::jsonb)',[key,JSON.stringify({...draft,...patch})]);
+  const review=()=>c.call('sup','select team_challenge_check($1)',[key]);
+  await assert.rejects(save({starts_at:at(-1)}),/بداية الاحتساب/);
+  await assert.rejects(save({join_closes_at:at(-1)}),/إغلاق الانضمام/);
+  await assert.rejects(save({ends_at:at(32*1440)}),/أقصى مدة/);
+  await assert.rejects(save({join_closes_at:at(1471)}),/نصف المدة/);
+  await save({});
+  assert.equal((await review()).can_publish,true);
+  // The start has passed, but the join deadline and end are both still in the future.
+  await c.shift(key,{starts_at:-1});
+  const stale=await review();
+  assert.equal(stale.can_publish,false);
+  assert.deepEqual(stale.blockers.map(b=>b.code),['start_past']);
+  await assert.rejects(c.call('sup','select team_challenge_publish($1)',[key]),/بداية الاحتساب/);
+  await assert.rejects(c.call('sup','select team_challenge_publish_reviewed($1,$2)',[key,stale.revision]),/بداية الاحتساب/);
+  assert.equal(await c.balance('sup'),100000);
+  await save({join_closes_at:at(15)});
+  const open=await c.call('sup','select team_challenge_publish($1)',[key]);
+  assert.ok(Date.parse(open.join_closes_at)<Date.parse(open.starts_at));
+  await c.call('Mira','select team_challenge_join($1)',[key]);
+  assert.equal((await c.found('Mira',key)).joined,true);
+});
+
+test('a reviewed challenge can hold only the reviewed prize and schedule, once, for its supervisor',async()=>{
+  const c=await studio('tvr'), key=id(900);
+  const draft={title:'مراجعة التحدّي',metric:'orders',target:5,prize:1000,starts_at:at(60),join_closes_at:at(120),ends_at:at(2880)};
+  const save=()=>c.call('sup','select team_challenge_save($1,$2::jsonb)',[key,JSON.stringify(draft)]);
+  const review=()=>c.call('sup','select team_challenge_check($1)',[key]);
+  const publish=(revision,role='sup')=>c.call(role,'select team_challenge_publish_reviewed($1,$2)',[key,revision]);
+  await save();
+  const first=await review();
+  assert.equal(typeof first.revision,'string');
+  await assert.rejects(publish(null),/تغيّرت المسوّدة/);
+  await assert.rejects(publish(first.revision,'supB'),/غير موجود/);
+  draft.join_closes_at=at(30);
+  await save();
+  await assert.rejects(publish(first.revision),/تغيّرت المسوّدة/);
+  const next=await review();
+  draft.prize=1200;
+  await save();
+  await assert.rejects(publish(next.revision),/تغيّرت المسوّدة/);
+  assert.equal(await c.balance('sup'),100000);
+  const latest=await review();
+  const open=await publish(latest.revision);
+  assert.equal(Date.parse(open.join_closes_at),Date.parse(draft.join_closes_at));
+  assert.equal(Number(open.prize),1200);
+  assert.equal((await publish(latest.revision)).state,'open');
+  assert.equal(await c.balance('sup'),98800);
+  assert.equal((await c.raw("select id from naturecare_private.ledger_entries where kind='challenge_hold' and ref_id=$1",[key])).length,1);
+});
+
+test('distinct challenges share a team, never a participant, and a reviewed eligible list is private and current',async()=>{
+  const c=await studio('tvm');
+  const save=n=>c.call('sup','select team_challenge_save($1,$2::jsonb)',[id(n),JSON.stringify({
+    title:'تحدّي '+n,team_id:c.teams.A,metric:'orders',target:n-890,prize:1500,starts_at:at(60),ends_at:at(60*48)})]);
+  const check=n=>c.call('sup','select team_challenge_check($1)',[id(n)]);
+  const publish=(n,review)=>c.call('sup','select team_challenge_publish_reviewed($1,$2)',[id(n),review.revision]);
+  const pool=role=>c.call(role,'select team_challenge_eligibility($1)',[c.teams.A]);
+  for(const role of ['Mira','supB','manager','deputy'])await assert.rejects(pool(role),/مشرفة الفريق/);
+  assert.deepEqual(await pool('sup'),{eligible:2,blocked:[]});
+  await save(900);await save(901);
+  const old=await check(901), first=await check(900);
+  await publish(900,first);
+  await c.call('Mira','select team_challenge_join($1)',[id(900)]);
+  await assert.rejects(publish(901,old),/قائمة المسوّقات/);
+  assert.equal((await publish(900,first)).state,'open','retries survive later enrolments');
+  assert.equal(await c.balance('sup'),98500);
+  const next=await check(901);
+  assert.deepEqual(next.eligibility,{eligible:1,blocked:['Mira']});
+  assert.deepEqual(next.eligibility,await pool('sup'));
+  assert.deepEqual([next.sharing.marketers,next.sharing.if_equal],[1,1500]);
+  await publish(901,next);
+  const memberPage=await c.call('Mira','select team_challenges()');
+  assert.equal(memberPage.challenges.filter(x=>x.state==='open').length,2);
+  assert.equal(memberPage.challenges.find(x=>x.id===id(901)).can_join,false);
+  assert.equal('eligibility' in memberPage,false);
+  await assert.rejects(c.call('Mira','select team_challenge_join($1)',[id(901)]),/تحدٍّ آخر/);
+  await c.call('Rana','select team_challenge_join($1)',[id(901)]);
+  const report=await c.call('sup','select supervisor_member_performance($1,$2,30)',[c.teams.A,c.members.Mira]);
+  assert.equal(report.challenge.title,'تحدّي 900','the report follows her membership even with two live challenges');
+  await save(902);
+  const blocked=await check(902);
+  assert.deepEqual(blocked.eligibility,{eligible:0,blocked:['Mira','Rana']});
+  assert.deepEqual([blocked.sharing.marketers,blocked.sharing.if_equal,blocked.can_publish],[0,null,false]);
+  assert.deepEqual(blocked.blockers.map(b=>b.code),['all_busy']);
+  await assert.rejects(publish(902,blocked),/مشاركات في تحدّيات/);
+  await assert.rejects(c.call('sup','select team_challenge_publish($1)',[id(902)]),/مشاركات في تحدّيات/);
+  assert.equal(await c.balance('sup'),97000);
+  await c.call('Mira','select team_challenge_leave($1)',[id(900)]);
+  const refreshed=await check(902);
+  assert.deepEqual(refreshed.eligibility,{eligible:1,blocked:['Rana']});
+  assert.equal((await publish(902,refreshed)).state,'open');
+  assert.equal(await c.balance('sup'),95500);
+});
+
 test('she may join after the start until half the duration, and only what she sells after joining counts', async()=>{
   const c=await studio('tva');
   await c.call('sup','select team_challenge_save($1,$2::jsonb)',[id(900),JSON.stringify({title:'عشرة طلبات',metric:'orders',target:10,prize:1000,
@@ -105,6 +203,13 @@ test('moved to another team she stays in the challenge she joined and her orders
   const s=await c.found('sup',id(900)),mine=await c.found('Mira',id(900)),next=await c.found('supB',id(900));
   assert.deepEqual({total:Number(s.total),rows:s.rows.map(r=>[r.name,Number(r.contribution)]),hers:mine&&Number(mine.my.contribution),
     next:next&&[next.mine,Number(next.total)]},{total:1,rows:[['Mira',1]],hers:1,next:[false,1]});
+  await assert.rejects(c.call('sup','select team_challenge_eligibility($1)',[c.teams.A]),/مشرفة الفريق/);
+  assert.equal((await c.call('sup','select team_challenge_check($1)',[id(900)])).eligibility,null);
+  assert.deepEqual(await c.call('supB','select team_challenge_eligibility($1)',[c.teams.B]),{eligible:1,blocked:['Mira']});
+  for(const n of [61,62,63,64])await c.sell('Mira',id(n),1);
+  assert.equal((await c.found('sup',id(900))).state,'settled');
+  assert.equal((await c.found('Mira',id(901))).can_join,true);
+  assert.equal((await c.call('Mira','select team_challenge_join($1)',[id(901)])).joined,true);
 });
 
 test('a moved marketer\'s page names the team she is in now, so the app can say the challenge she stays in is her former team\'s', async()=>{
