@@ -846,6 +846,13 @@ const prefSteps = require("./pref-steps.cjs");
     });
   });
   const page = await context.newPage();
+  // What he writes in a search stands there at once, and what is found follows when the page has a moment (the kit's SearchField). So the
+  // journey reads a page it wrote in only once that moment has passed: the page is idle twice, with a picture drawn between.
+  const written = Object.getPrototypeOf(page.locator("body")), fill = written.fill;
+  written.fill = async function (...given) {
+    await fill.apply(this, given);
+    await this.page().evaluate(async () => { for (let n = 0; n < 2; n++) { await new Promise((done) => requestIdleCallback(done, { timeout: 1000 })); await new Promise((done) => requestAnimationFrame(done)); } });
+  };
   if (ringing) await page.addInitScript(require("./ring-phone.cjs"));
   page.on("pageerror", (e) => errors.push(e.message));
   page.on("console", (m) => {
