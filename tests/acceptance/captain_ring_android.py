@@ -483,7 +483,9 @@ def on_page():
     """The phone has opened the page over its lock by itself, and he sees it. A slow phone lays a page out more than a second before it draws it,
     and until then the lock has his finger and his keys. The page then tells what is on it once it is free again: by that time it listens."""
     wait('the page over the lock', lambda: awake() and front() == (f'{RING}.RingActivity', True), 25)
+    since = time.monotonic()
     wait('the page under his finger', lambda: '.RingActivity' in shell("dumpsys input | grep -A 2 'FocusedWindows:'"))
+    note(f'    The page has his finger and his keys {time.monotonic() - since:.1f} s after the phone put it in front.')
     wait('the leaf on it', lambda: 'nc_ring_leaf' in views())
 
 
@@ -916,21 +918,28 @@ def swept_away():
     order = offered(150)
     wait('the ring', rings, 25)
     wait('the card over the app', heads_up)
-    first = born()
+    first, began, places = born(), time.monotonic(), []
+    until = began + 20 * PATIENCE
+
+    def back():
+        return (born() or first) > first and time.monotonic() <= until
 
     def sweeps():
         """Android decides whether a movement was a sweep, so he does it again when the card stays where it is. He sweeps it where it is now: a
-        slow phone shows a card before it has its full height."""
+        slow phone shows a card before it has its full height. The card has one time to be back by, however often he sweeps."""
         time.sleep(0.8)
-        left, _, right, bottom = wait('the card over the app', heads_up)
-        y = bottom - round(110 * density())
-        shell(f'input swipe {left + (right - left) // 5} {y} {right} {y} {round(500 * PATIENCE)}')
-        end = time.monotonic() + 2 * PATIENCE
-        while time.monotonic() < end:
-            if (born() or first) > first:
-                return True
-        return android() < 34 and heads_up() and born() == first
+        card = None if back() else heads_up()
+        if card:
+            left, _, right, bottom = card
+            y = bottom - round(110 * density())
+            places.append((left + (right - left) // 5, y))
+            shell(f'input swipe {places[-1][0]} {y} {right} {y} {round(500 * PATIENCE)}')
+            end = min(until, time.monotonic() + 2 * PATIENCE)
+            while time.monotonic() < end and not back():
+                pass
+        return back() or (card and android() < 34 and heads_up() and born() == first and time.monotonic() <= until)
     wait('the card again', sweeps)
+    note(f'    Swept from {places}: the card is there again {time.monotonic() - began:.1f} s after he first saw it.')
     goes_on('sweeping the card away')
     wait('the card over the app again', heads_up)
     picture('card-3-swept-and-back')
