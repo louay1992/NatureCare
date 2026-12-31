@@ -1,10 +1,10 @@
-// «تحدّي الفريق» · the supervisor's studio: the challenge that is live now and where its prize is, her drafts, and the
+// «تحدّي الفريق» · the supervisor's studio: live challenges and their prizes, her drafts, and the
 // ones that ended. From here she writes a draft (ChallengeEditor), reads the check and announces (ChallengeCheck),
 // follows who joined and what each added, and takes back a challenge nobody joined. Money moves only on the server:
 // every figure here is what it answered (motion map rows 10, 11, 13, 14, 16, 18 and 20).
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, View } from "react-native";
-import { CircleCheck, Eye, Flag, Info, Trophy, UsersRound } from "lucide-react-native";
+import { CircleCheck, Eye, Info, Trophy, UsersRound } from "lucide-react-native";
 import { MeaningBadge, PartsBar, RefreshControl, SkeletonBlock, StatePanel, useToast } from "@naturecare/ui";
 import { Banner, Button, Card, Txt } from "../../design/kit";
 import { useNotify } from "../../design/Feedback";
@@ -17,6 +17,8 @@ import { maskMoney } from "../storefront/club";
 import { useCoversScene } from "../plus/ambience/screen";
 import { GoalDeck } from "./GoalDeck";
 import type { GoalBrowse } from "./GoalsHome";
+import { atChallengeTime } from "./challengeWindow";
+import { useChallengeClock } from "./useChallengeClock";
 import { PHASE_MEANING, teamPreview } from "./teamPreview";
 import { WebRefreshButton } from "../storefront/WebRefresh";
 import { cancelChallenge } from "./api";
@@ -31,15 +33,6 @@ import type { Resource } from "./useResource";
 
 /** The explanation under the server's refusal to cancel: why, and what she can do. */
 const CANCEL_HELP = "بعد أول انضمام يثبت التحدّي لصالح المنضمات، فلا يُلغى من التطبيق. إن كان هناك سبب لإيقافه راسلي الإدارة: هي توقفه وتعيد الجائزة إلى رصيدكِ.";
-
-function useMinute() {
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    const timer = setInterval(() => setNow(Date.now()), 60000);
-    return () => clearInterval(timer);
-  }, []);
-  return now;
-}
 
 /** Where the prize is: held now, paid to marketers, back with her. */
 function PrizeParts({ c }: { c: Challenge }) {
@@ -61,7 +54,7 @@ export function ChallengeStudio({ resource, walletLock, requireVerification, hid
   const color = usePalette();
   const toast = useToast();
   const notify = useNotify();
-  const now = serverNow(useMinute());
+  const now = useChallengeClock(resource.data);
   const { data: page, accept, refresh } = resource;
   const [editor, setEditor] = useState<{ existing: Challenge | null } | null>(null);
   const [checkFor, setCheckFor] = useState<string | null>(null);
@@ -82,16 +75,18 @@ export function ChallengeStudio({ resource, walletLock, requireVerification, hid
     challenges: current.challenges.some((c) => c.id === next.id) ? current.challenges.map((c) => (c.id === next.id ? next : c)) : [next, ...current.challenges] })), [accept]);
 
   if (!page) return null;
-  const groups = challengeGroups(page);
+  const projected = { ...page, challenges: page.challenges.map(c => atChallengeTime(c, now)) };
+  const groups = challengeGroups(projected);
   const past = groups.past.filter((c) => c.close_reason !== "draft_discarded");
   const notice = fundingNotice(page);
-  const find = (id: string | null) => (id ? page.challenges.find((c) => c.id === id) : undefined);
+  const find = (id: string | null) => (id ? projected.challenges.find((c) => c.id === id) : undefined);
   const checking = find(checkFor), following = find(followFor);
   const empty = !groups.live.length && !groups.drafts.length && !past.length;
 
   /** Takes back a draft, or an announced challenge nobody joined. The server decides; its refusal is shown as it is. */
   async function cancel(c: Challenge) {
     if (running.current) return;
+    if (c.state === "open" && atChallengeTime(c, serverNow()).phase !== "joining") {refresh();return}
     running.current = true;
     setBusy(true);
     setProblem(null);
@@ -128,7 +123,7 @@ export function ChallengeStudio({ resource, walletLock, requireVerification, hid
       <View style={s.head}>
         <View style={s.flex}>
           <Txt kind="title" accessibilityRole="header">تحدّي الفريق</Txt>
-          <Txt kind="small" tone="soft">تحدٍّ تفتحينه لفريقكِ وتموّلين جائزته من رصيدكِ.</Txt>
+          <Txt kind="small" tone="soft">يمكنكِ إعلان أكثر من تحدٍّ لفريقكِ. تشارك كل مسوّقة في تحدٍّ واحد في الوقت نفسه.</Txt>
         </View>
         {!empty && <Button title="تحدٍّ جديد" small variant="secondary" onPress={() => setEditor({ existing: null })} />}
         <WebRefreshButton refreshing={resource.loading && resource.fresh > 0} onRefresh={refresh} />
@@ -152,7 +147,7 @@ export function ChallengeStudio({ resource, walletLock, requireVerification, hid
 
       {groups.drafts.length > 0 && <Txt kind="small" tone="soft" accessibilityRole="header" style={s.bold}>مسوداتكِ</Txt>}
       {groups.drafts.map((c) => (
-        <DraftCard key={c.id} c={c} hidden={hidden} busy={busy} problem={discard === c.id ? problem : null} confirming={discard === c.id}
+        <DraftCard key={c.id} now={now} c={c} hidden={hidden} busy={busy} problem={discard === c.id ? problem : null} confirming={discard === c.id}
           onCheck={() => { setProblem(null); setCheckFor(c.id); }} onEdit={() => setEditor({ existing: c })}
           onAskDiscard={() => { setProblem(null); setDiscard(c.id); }} onKeep={() => { setDiscard(null); setProblem(null); }} onDiscard={() => void cancel(c)} />
       ))}
@@ -210,8 +205,8 @@ function SponsorCard({ c, now, onFollow, hidden }: { c: Challenge; now: number; 
 }
 
 /** A draft: nothing is held for it. The next step is the check before announcing. */
-function DraftCard({ c, hidden, busy, problem, confirming, onCheck, onEdit, onAskDiscard, onKeep, onDiscard }: {
-  c: Challenge; hidden: boolean; busy: boolean; problem: Problem | null; confirming: boolean; onCheck: () => void; onEdit: () => void; onAskDiscard: () => void; onKeep: () => void; onDiscard: () => void;
+function DraftCard({ c, now, hidden, busy, problem, confirming, onCheck, onEdit, onAskDiscard, onKeep, onDiscard }: {
+  c: Challenge; now: number; hidden: boolean; busy: boolean; problem: Problem | null; confirming: boolean; onCheck: () => void; onEdit: () => void; onAskDiscard: () => void; onKeep: () => void; onDiscard: () => void;
 }) {
   const s = useStyles();
   return (
@@ -220,7 +215,7 @@ function DraftCard({ c, hidden, busy, problem, confirming, onCheck, onEdit, onAs
         <ChallengeHead c={c} hidden={hidden} team end={<MeaningBadge label="مسودة" meaning="info" style={s.badge} />} />
         <GoalRow c={c} hidden={hidden} />
         <IconLine icon={Trophy} text={maskMoney(`الجائزة ${formatMoney(c.prize)} — لم يُحجز شيء بعد`, hidden)} />
-        <IconLine icon={Flag} tone="soft" text={`يُغلق الانضمام ${damascusMoment(c.join_closes_at)}، وينتهي التحدّي ${damascusMoment(c.ends_at)}`} />
+        <Moments c={c} now={now} compact />
         {confirming ? (
           <View style={s.confirm}>
             <Txt kind="small">تُحذف هذه المسودة نهائياً. لم يُحجز لها أي مبلغ.</Txt>
@@ -230,7 +225,7 @@ function DraftCard({ c, hidden, busy, problem, confirming, onCheck, onEdit, onAs
           </View>
         ) : (
           <>
-            <Button title="مراجعة قبل الإعلان" onPress={onCheck} hint="يفحص رصيدكِ والمخزون قبل أي حجز" />
+            <Button title="مراجعة قبل الإعلان" onPress={onCheck} hint="يفحص المتاحات للمشاركة ورصيدكِ والمخزون قبل أي حجز" />
             <View style={s.actions}>
               <Button title="تعديل المسودة" variant="secondary" small onPress={onEdit} style={s.action} />
               <Button title="حذف المسودة" variant="ghost" small onPress={onAskDiscard} style={s.action} />

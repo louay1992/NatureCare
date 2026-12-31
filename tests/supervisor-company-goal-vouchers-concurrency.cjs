@@ -76,12 +76,27 @@ const { company, id } = require('./goals-fixture.cjs');
       if (first === 'sup') award = v;
     }
     const before = await c.balance('sup');
+    const receipts = await race('sup', 'sup', 'select marketer_receive_goal_prize($1,$2,null) doc', [award.goal_id,award.id]);
+    const received = receipts.map(doc => doc.vouchers.find(v => v.id === award.id));
+    assert.ok(received[0].received_at);
+    assert.equal(received[0].received_at,received[1].received_at);
+    assert.ok(received.every(v => v.status === 'active'));
+    assert.equal(await c.balance('sup'),before);
     const replies = await race('sup', 'sup', 'select marketer_redeem_goal_voucher($1,null) doc', [award.id]);
     assert.ok(replies.every(doc => doc.vouchers.find(v => v.id === award.id).status === 'used'));
     assert.equal(await c.balance('sup'), before+100);
     assert.equal(await c.count('select count(*) n from naturecare_private.ledger_entries where dedupe_key=$1',
       ['goal-voucher:' + award.id]), 1);
-    console.log('Both last-winner races and a simultaneous voucher redemption passed.');
+    await c.raw(`insert into marketer_rewards(id,name,kind,points,quantity,cash,active)
+      values ($1,'هدية','gift',99,10,0,true)`,[id(603)]);
+    await c.raw('update marketer_sales_goals set reward_id=$1 where id=$2',[id(603),award.goal_id]);
+    const gifts = await race('sup', 'sup', 'select marketer_receive_goal_prize($1,null,$2) doc',[award.goal_id,id(603)]);
+    const cards = gifts.map(doc => doc.goals.find(g => g.id === award.goal_id));
+    assert.ok(cards[0].prize_received_at);
+    assert.equal(cards[0].prize_received_at,cards[1].prize_received_at);
+    assert.ok(cards.every(g => g.claim_id === null && g.prize.quantity === 10));
+    assert.equal(await c.count('select count(*) n from naturecare_private.goal_prize_receipts'),1);
+    console.log('Both last-winner races, concurrent gift and voucher receipt and concurrent redemption passed.');
   } finally {
     await Promise.allSettled(clients.map(client => client.end()));
   }
