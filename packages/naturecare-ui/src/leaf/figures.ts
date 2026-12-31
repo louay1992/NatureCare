@@ -24,6 +24,13 @@ export function sizeWithin(wide: number, room: number, most: number, letters = 1
   return Math.max(11, Math.min(most, Math.floor(room / (wide * letters))));
 }
 
+/** The names in the head of a page, between its arrow and two tools: how large they are and the air beside each, so that they stand whole on a page
+ *  this `wide`. They give of their air first, then of their size. */
+export function besideTools(names: string[], wide: number, letters: number, air: number) {
+  const room = wide - (wide <= 345 ? 178 : 186), words = names.reduce((n, name) => n + Math.max(4, name.length), 0) * 0.56 * letters;
+  return words * 16 + names.length * air * 2 + 4 <= room + 8 ? { size: 16, air } : { size: Math.min(16, (room - names.length * 14) / words), air: 6 };
+}
+
 /** The letter size at which words stand in so many lines of `room`: `most` at best, never under `least`. A line of words is seldom filled to its end. */
 export const sizeInLines = (text: string, room: number, lines: number, most: number, least: number, letters = 1) => Math.max(Math.min(least, most), Math.min(most, Math.floor((room * lines) / (widthOf(text) * 1.25 * letters))));
 

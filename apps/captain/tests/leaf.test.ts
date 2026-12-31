@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { LEAF, leaf, gutter, isBig } from "../../../packages/naturecare-ui/src/leaf/shape.ts";
 import { barOutline, fromRight, litLeaves, railPlan } from "../../../packages/naturecare-ui/src/leaf/bar.ts";
 import { SPRING, settled, springOf } from "../../../packages/naturecare-ui/src/leaf/spring.ts";
-import { amountParts, tied } from "../../../packages/naturecare-ui/src/leaf/figures.ts";
+import { amountParts, besideTools, tied } from "../../../packages/naturecare-ui/src/leaf/figures.ts";
 
 test("a leaf has three round corners and a sharp one at the bottom left", () => {
   for (const size of Object.keys(LEAF) as (keyof typeof LEAF)[]) {
@@ -104,6 +104,17 @@ test("a figure is never left alone at the head of the next line", () => {
   assert.equal(tied("جادة الشطا، بناء 9، الطابق 2"), "جادة الشطا، بناء\u00a09، الطابق\u00a02");
   assert.equal(tied("بعد 9 دقائق"), "بعد\u00a09\u00a0دقائق");
   assert.equal(tied("المزة، بجانب الحديقة"), "المزة، بجانب الحديقة");
+});
+test("the two names in the head of an order's page stand whole beside its tools, on every width and with every size of letters", () => {
+  // Measured in the browser at 16 points: «الطلب» 42.7 wide, «عند الزبون» in bold 78.7; the arrow, two tools and the margins take the rest of the line.
+  const names = ["الطلب", "عند الزبون"], wide = (size: number, letters: number) => (121.4 / 16) * size * letters;
+  for (let page = 320; page <= 440; page++) for (const letters of [1, 1.15, 1.3]) {
+    const usual = page <= 374 ? 11 : 14, { size, air } = besideTools(names, page, letters, usual), room = page - (page <= 345 ? 188 : 198);
+    // What may be hidden at the end is a part of the air before the first name, never one of its letters.
+    assert.ok(wide(size, letters) + 4 * air + 4 - air <= room + 0.5, `${page} at ${letters}: ${size} in ${room}`);
+    assert.ok(size * letters >= 12, `${page} at ${letters}: readable`);
+  }
+  assert.deepEqual(besideTools(names, 390, 1, 14), { size: 16, air: 14 }, "a usual phone keeps the names as they were drawn");
 });
 test("the currency is cut from its figures, and from nothing else", () => {
   assert.deepEqual(amountParts("87,500\u00a0ل.س"), ["87,500", "\u00a0ل.س"]);

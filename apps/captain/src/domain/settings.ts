@@ -11,7 +11,7 @@ export type SettingSection = PrefSection | "messages" | "shipping";
 export const sections: Record<SettingSection, { title: string; icon: string }> = {
   cards: { title: "بطاقات الطلبات", icon: "tag" },
   orders: { title: "ترتيب القوائم", icon: "sort" },
-  delivery: { title: "التجهيز والتسليم", icon: "door" },
+  delivery: { title: "التجهيز والتسليم", icon: "bag" },
   messages: { title: "الرسائل والمتابعة", icon: "wa" },
   sale: { title: "البيع الخاص", icon: "cart" },
   shipping: { title: "إعدادات الشحن", icon: "truck" },
