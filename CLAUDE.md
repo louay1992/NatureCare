@@ -246,5 +246,17 @@ For any work that changes how something looks, moves or is interacted with (mark
      - Its paid search must never receive project data.
      - Its MCP server is declared in `.mcp.json` without credentials; the environment's network secret for `uizze.com`
        supplies the token. Never put the token in the repository, a header in `.mcp.json`, or logs.
+   - **FreeLLMAPI** (`tashfeenahmed/freellmapi`, MIT, installed 31 December 2026 at the owner's request) is a local router
+     over the free tiers of many language model providers, for side tasks and second opinions, not only for design. A new
+     cloud session does not have it: run `bash scripts/claude/setup-freellmapi.sh` (about a minute) when the owner asks for
+     it. It builds the reviewed commit outside the repository, on `127.0.0.1` only. Ask with
+     `~/.local/share/naturecare-tools/freellmapi/nc-freellmapi ask "…"`, or with its MCP tools from the next session. Limits:
+     - what it is sent reaches free providers that may keep it or train on it, and volunteers' machines (AI Horde): only
+       public or invented text, never customer, captain, marketer, order or money data, secrets, logs or database rows;
+     - never in the apps, the server, the console or CI: its authors say it is not for production, and free tiers change;
+     - its answers are suggestions from weaker models: check them against the code, and never let one decide a review, a
+       merge, a migration or a money figure;
+     - never use its `connect_agent` or `install_router`, buy its Premium, or put a provider key in the repository, the chat
+       or logs. One account per provider.
 3. Watch any reference video the owner sends with `python3 scripts/watch-video.py <url> --out <scratch dir>`.
 4. The current plan of work is `docs/master-work-plan.ar.md`.
