@@ -59,6 +59,7 @@ test("the phone's back button follows each screen's header", async () => {
   const { backTarget } = await import("../src/domain/navigation.ts");
   assert.equal(backTarget("settings"), "hub", "settings open from «متجرك» and return there");
   assert.equal(backTarget("diagnostics"), "settings");
+  assert.equal(backTarget("ring"), "settings", "«رنين الطلب السريع» falls back to «الأمان والتحديثات»");
   assert.equal(backTarget("club-rewards"), "hub");
   assert.equal(backTarget("invest-deposits"), "account", "«إيداعات المحفظة» is a money task: it falls back to «حسابي»");
   assert.equal(backTarget("shipping-accounts"), "account", "«الشحن والتسوية» opens from «حسابي» and returns to it");

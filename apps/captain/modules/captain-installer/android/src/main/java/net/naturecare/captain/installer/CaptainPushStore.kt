@@ -3,6 +3,7 @@ package net.naturecare.captain.installer
 import android.content.Context
 import android.app.NotificationManager
 import androidx.work.*
+import net.naturecare.captain.installer.ring.Ringer
 import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
@@ -29,6 +30,7 @@ class CaptainPushStore(private val context: Context, private val schedule: (() -
     }
     if (prefs.getString("account_id", "") != owner || prefs.getString("binding_id", "") != binding) {
       clearExchangeNotices()
+      Ringer.forget(context)
     }
     require(id.isNotEmpty() && secret.length == 64 && owner.isNotEmpty() && binding.isNotEmpty())
     check(prefs.edit().putString("installation_id", id).putString("secret", secret)
@@ -37,6 +39,7 @@ class CaptainPushStore(private val context: Context, private val schedule: (() -
   }
   fun clear() = synchronized(lock) {
     clearExchangeNotices()
+    Ringer.forget(context)
     prefs.edit().remove("binding_id").remove("account_id").putBoolean("pending_unbind", true)
       .putLong("generation", prefs.getLong("generation", 0) + 1).commit()
     context.getSystemService(NotificationManager::class.java).cancelAll()
