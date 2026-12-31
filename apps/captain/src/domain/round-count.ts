@@ -7,8 +7,9 @@ import { actualCount, followupReview } from "./round-review.ts";
 import { isShipping } from "./shipping.ts";
 import type { Order, Withdrawal } from "./types.ts";
 
-/** The notes he counts by, the largest first. */
-export const cashNotes = [5000, 2000, 1000, 500, 200, 100, 50] as const;
+/** The notes he counts by, the largest first: those of the new Syrian pound (owner, 31 December 2026). A statement that was closed with
+ *  other notes still shows them. */
+export const cashNotes = [500, 200, 100, 50, 25, 10] as const;
 const NOTES_MAX = 100000;
 const cents = (n: number) => Math.round(Number(n) * 100);
 

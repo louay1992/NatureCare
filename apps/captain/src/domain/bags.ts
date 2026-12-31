@@ -2,6 +2,7 @@
 // after he packed it says which piece leaves the bag. The new orders are packed before he sets out. Pure.
 import type { Prepared } from "./picking.ts";
 import { isPrivate } from "./operations.ts";
+import { cashNotes } from "./round-count.ts";
 import { take } from "./stand.ts";
 import type { OrderReply } from "../../../../packages/naturecare-ui/src/orderConfirmation";
 import type { Item, Order } from "./types.ts";
@@ -69,7 +70,9 @@ export function piecesOf(bags: Bag[]) {
   return [...rows.values()].sort((a, b) => Number(b.left > 0) - Number(a.left > 0) || a.name.localeCompare(b.name, "ar"));
 }
 
-const ROUND = 25_000, NOTES = [5000, 2000, 1000, 500];
+// Every bill is paid with the largest notes, and what goes back is less than one of them. The 25 is left out: with the others it makes no sum
+// that they do not make alone, and one kind less is one pile less to gather.
+const ROUND = cashNotes[0], NOTES = [200, 100, 50, 10] as const, LEAST = 10;
 /** Small money to take with him: what he gives back if every customer hands him the nearest round amount above his bill. */
 export function changeToCarry(orders: Order[], replies?: Record<string, OrderReply>) {
   const lines = orders.flatMap((order) => {
@@ -78,11 +81,11 @@ export function changeToCarry(orders: Order[], replies?: Record<string, OrderRep
     const gives = Math.ceil(it.due / ROUND) * ROUND;
     return gives > it.due ? [{ order, gives, back: gives - it.due }] : [];
   });
-  const total = Math.ceil(lines.reduce((n, l) => n + l.back, 0) / 500) * 500, notes: [number, number][] = [];
+  const total = Math.ceil(lines.reduce((n, l) => n + l.back, 0) / LEAST) * LEAST, notes: [number, number][] = [];
   let left = total;
   for (const note of NOTES) {
     // More than half in the largest notes, and enough of the small ones to give back an exact sum.
-    const count = note === 500 ? Math.round(left / note) : Math.floor((left * 0.6) / note);
+    const count = note === LEAST ? Math.round(left / note) : Math.floor((left * 0.6) / note);
     if (count) { notes.push([note, count]); left -= note * count; }
   }
   return { lines, total, notes };

@@ -3,7 +3,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
-beforeClosing, closedToday, comparison, countPayload, countProgress, countState, gapReasons, heldLines, moneyWith, newCount, nothingToClose, pendingCount, restoreCount, roundChange, roundFacts, ownMoney, roundPeriod, shamUnseen, stillInRound, sumTyped, wageLines
+beforeClosing, cashNotes, closedToday, comparison, countPayload, countProgress, countState, gapReasons, heldLines, moneyWith, newCount, nothingToClose, pendingCount, restoreCount, roundChange, roundFacts, ownMoney, roundPeriod, shamUnseen, stillInRound, sumTyped, wageLines
 } from "../src/domain/round-count.ts";
 import { roundMoneyRows, type Round, type RoundSummary } from "../src/domain/operations34.ts";
 import type { Order } from "../src/domain/types.ts";
@@ -30,10 +30,14 @@ const counted = (over: Partial<ReturnType<typeof newCount>>) => ({ ...newCount(f
 const titles = (r: RoundSummary, gap: number, c = counted({}), orders: Order[] = [], pickups: Parameters<typeof gapReasons>[4] = []) =>
   gapReasons(r, gap, c, orders, pickups).map((x) => x.title);
 
+test("he counts by the notes of the new Syrian pound (owner, 31 December 2026)", () => {
+  assert.deepEqual([...cashNotes], [500, 200, 100, 50, 25, 10]);
+});
+
 test("counted by its notes: the sum of the notes and of his Sham Cash account against what must be with him", () => {
-  const c = counted({ notes: { 5000: 26, 1000: 3, 500: 0 } });
+  const c = counted({ notes: { 500: 260, 200: 15, 100: 0 } });
   assert.deepEqual(comparison(round(), c), { cash: 133000, sham: 35000, total: 168000, expected: 168000, gap: 0 });
-  assert.deepEqual(comparison(round(), { ...c, notes: { 5000: 25, 1000: 3 } })?.gap, -5000);
+  assert.deepEqual(comparison(round(), { ...c, notes: { 500: 250, 200: 15 } })?.gap, -5000);
   assert.deepEqual(comparison(round(), { ...c, sham: "30,000" })?.gap, -5000, "what he found in the account, when he looked");
 });
 
@@ -44,7 +48,7 @@ test("his own money is counted with it only when he says so, the part in his Sha
 
 test("nothing written is no count, and a sum that cannot be read is none either; zero is one", () => {
   assert.equal(comparison(round(), counted({})), null);
-  assert.equal(comparison(round(), counted({ notes: { 5000: 0 } })), null);
+  assert.equal(comparison(round(), counted({ notes: { 500: 0 } })), null);
   assert.equal(comparison(round(), counted({ by: "sum", sum: "12,34" })), null);
   assert.equal(comparison(round(), counted({ by: "sum", sum: "5", sham: "x" })), null);
   assert.equal(comparison(round(), counted({ by: "sum", sum: "0" }))?.gap, -133000);
@@ -60,7 +64,7 @@ test("when the administration owes him, nothing must be with him, and what he co
 });
 
 test("what goes to the server is the count as he made it and the sum he was shown, owed below zero too", () => {
-  assert.deepEqual(countPayload(round(), counted({ notes: { 5000: 26, 1000: 3, 500: 0 } })), { notes: { 5000: 26, 1000: 3 }, sham: 35000, sham_seen: false, own: false, expected: 168000 });
+  assert.deepEqual(countPayload(round(), counted({ notes: { 500: 260, 200: 15, 100: 0 } })), { notes: { 500: 260, 200: 15 }, sham: 35000, sham_seen: false, own: false, expected: 168000 });
   assert.deepEqual(countPayload(round(), counted({ by: "sum", sum: "١٤٨٬٠٠٠", own: true })), { cash: 148000, sham: 40000, sham_seen: false, own: true, expected: 188000 });
   assert.deepEqual(countPayload(round(), counted({ by: "sum", sum: "133000", sham: "35,000" })), { cash: 133000, sham: 35000, own: false, expected: 168000 }, "he looked in his account");
   const r = round({ cash: { ...round().cash!, held: -7000, sham: 0 } });
@@ -69,7 +73,7 @@ test("what goes to the server is the count as he made it and the sum he was show
 });
 
 test("a count is out of date when the sum it was compared with changed, never because of the clock or of a movement that adds nothing", () => {
-  const c = counted({ notes: { 5000: 26, 1000: 3 } });
+  const c = counted({ notes: { 500: 260, 200: 15 } });
   assert.equal(countState(round(), counted({})), "none");
   assert.equal(countState(round(), c), "started");
   const done = { ...c, done: { at: "2026-12-29T14:00:00Z", expected: 168000 } };
@@ -78,12 +82,12 @@ test("a count is out of date when the sum it was compared with changed, never be
 });
 
 test("a count left on the phone comes back for its own round only, and never with something that is not a count", () => {
-  const c = counted({ notes: { 5000: 26 }, sham: "30000", own: true, done: { at: "2026-12-29T14:00:00Z", expected: 168000 } });
+  const c = counted({ notes: { 500: 260 }, sham: "30000", own: true, done: { at: "2026-12-29T14:00:00Z", expected: 168000 } });
   assert.deepEqual(restoreCount(JSON.parse(JSON.stringify(c)), from), c);
   assert.equal(restoreCount(c, "2026-12-29T17:00:00Z"), null, "that round is closed");
   assert.equal(restoreCount("5000", from), null);
   assert.equal(restoreCount(null, from), null);
-  assert.deepEqual(restoreCount({ from, by: "notes", notes: { 5000: -1, 1000: 2.5, 500: 4, x: 9 }, sum: 5, sham: 7, own: "yes", done: {} }, from),
+  assert.deepEqual(restoreCount({ from, by: "notes", notes: { 5000: 3, 200: -1, 100: 2.5, 500: 4, x: 9 }, sum: 5, sham: 7, own: "yes", done: {} }, from),
     counted({ notes: { 500: 4 } }), "what can be read is kept");
 });
 
@@ -106,7 +110,7 @@ test("the money lines are signed and add up, the monthly incentive included, and
 
 test("the difference of the round before is named first: it is still with him", () => {
   const previous = { id: "p", round_no: 18, at: "2026-12-28T18:00:00Z", status: "closed", gap: -5000 };
-  const reasons = gapReasons(round({ previous }), -5000, counted({ notes: { 5000: 25 } }), []);
+  const reasons = gapReasons(round({ previous }), -5000, counted({ notes: { 500: 250 } }), []);
   assert.deepEqual(reasons[0], { key: "previous", title: "الفرق نفسه من جولتك السابقة",
     detail: "أغلقت الكشف رقم 18 بنقص 5,000\u00A0ل.س", go: { to: "round", id: "p" } });
   assert.notEqual(gapReasons(round({ previous }), 5000, counted({}), [])[0]?.key, "previous");
@@ -148,11 +152,11 @@ test("less than he should have: money that is elsewhere, was given back, or left
 });
 
 test("the weaker guesses come after the stronger ones, three at most, and each order is named once", () => {
-  const notes = { 5000: 25, 1000: 3 };
-  const cheap = round({ delivered: [{ ...round().delivered[0], fee: 5000 }] });
-  assert.deepEqual(gapReasons(cheap, 5000, counted({ notes }), []).map((x) => x.title), ["أجرة طلب واحد مع نقد الإدارة؟", "ورقة 5,000 واحدة زائدة؟"]);
-  assert.deepEqual(gapReasons(round(), -5000, counted({ notes }), []).map((x) => [x.title, x.detail]), [["ورقة 5,000 واحدة ناقصة؟", "عددت 25 من هذه الفئة. أعد عدّها وحدها"]]);
-  assert.deepEqual(gapReasons(round(), -500, counted({ notes }), []), [], "he counted no note of that kind");
+  const notes = { 500: 250, 200: 15 };
+  const cheap = round({ delivered: [{ ...round().delivered[0], fee: 500 }] });
+  assert.deepEqual(gapReasons(cheap, 500, counted({ notes }), []).map((x) => x.title), ["أجرة طلب واحد مع نقد الإدارة؟", "ورقة 500 واحدة زائدة؟"]);
+  assert.deepEqual(gapReasons(round(), -500, counted({ notes }), []).map((x) => [x.title, x.detail]), [["ورقة 500 واحدة ناقصة؟", "عددت 250 من هذه الفئة. أعد عدّها وحدها"]]);
+  assert.deepEqual(gapReasons(round(), -50, counted({ notes }), []), [], "he counted no note of that kind");
   const two = round({ delivered: [...round().delivered, { order_id: "o4", order_no: 3014, customer: "سمر", amount: 20000, at: "2026-12-29T11:00:00Z", method: "cash", fee: 4000 }] });
   assert.deepEqual(titles(two, -80000), ["نقد الطلبين 3011 و3014 في مكان آخر؟"]);
   assert.deepEqual(gapReasons(round(), 0, counted({ notes }), []), []);
@@ -215,17 +219,17 @@ test("what is still in his round when he closes: the open orders that the statem
 
 test("while he counts: the cash in his hand against the part of the sum that is not in his Sham Cash account", () => {
   assert.deepEqual(countProgress(round(), counted({})), { cash: 0, target: 133000, rest: 133000 }, "nothing is counted yet, the account neither");
-  assert.deepEqual(countProgress(round(), counted({ notes: { 5000: 20 } })), { cash: 100000, target: 133000, rest: 33000 });
-  assert.deepEqual(countProgress(round(), counted({ notes: { 5000: 27 } })), { cash: 135000, target: 133000, rest: -2000 });
+  assert.deepEqual(countProgress(round(), counted({ notes: { 500: 200 } })), { cash: 100000, target: 133000, rest: 33000 });
+  assert.deepEqual(countProgress(round(), counted({ notes: { 500: 270 } })), { cash: 135000, target: 133000, rest: -2000 });
   assert.deepEqual(countProgress(round(), counted({ by: "sum", sum: "133,000", sham: "30,000" })), { cash: 133000, target: 138000, rest: 5000 }, "less in the account is more to find in his hand");
   assert.deepEqual(countProgress(round(), counted({ sham: "170000" })), { cash: 0, target: 0, rest: -2000 });
-  assert.deepEqual(countProgress(round(), counted({ notes: { 5000: 20 }, own: true })), { cash: 100000, target: 148000, rest: 48000 });
+  assert.deepEqual(countProgress(round(), counted({ notes: { 500: 200 }, own: true })), { cash: 100000, target: 148000, rest: 48000 });
   const owed = round({ cash: { ...round().cash!, held: -7000, sham: 0, pocket: 0 } });
   assert.deepEqual(countProgress(owed, counted({})), { cash: 0, target: 0, rest: 0 });
 });
 
 test("the account the statement speaks of is never told as counted before he looked in it", () => {
-  assert.equal(shamUnseen(round(), counted({ notes: { 5000: 26 } })), 35000);
+  assert.equal(shamUnseen(round(), counted({ notes: { 500: 260 } })), 35000);
   assert.equal(shamUnseen(round(), counted({ own: true })), 40000);
   assert.equal(shamUnseen(round(), counted({ sham: "35,000" })), 0);
   assert.equal(shamUnseen(round(), counted({ sham: "" })), 0, "he looked and found nothing");
@@ -264,11 +268,11 @@ test("what changed while he was reading: another sum, a movement that left it as
 });
 
 test("before it closes for good he is asked once: a count he did not finish, or orders that are still with him", () => {
-  const r = round(), whole = { notes: { 5000: 26, 1000: 3 } }, open = [{ id: "o9" }] as Order[];
+  const r = round(), whole = { notes: { 500: 260, 200: 15 } }, open = [{ id: "o9" }] as Order[];
   assert.equal(beforeClosing(r, counted({}), []), "none");
-  assert.equal(beforeClosing(r, counted({ notes: { 5000: 26 } }), []), "started");
+  assert.equal(beforeClosing(r, counted({ notes: { 500: 260 } }), []), "started");
   assert.equal(beforeClosing(r, counted(whole), []), "counted", "he found it all, and has not compared it");
-  assert.equal(beforeClosing(r, counted({ notes: { 5000: 30 } }), []), "counted", "or more than it");
+  assert.equal(beforeClosing(r, counted({ notes: { 500: 300 } }), []), "counted", "or more than it");
   assert.equal(beforeClosing(r, counted({ ...whole, done: { at: from, expected: 168000 } }), []), null);
   assert.equal(beforeClosing(r, counted({ ...whole, done: { at: from, expected: 150000 } }), []), "stale");
   assert.equal(beforeClosing(r, counted({ ...whole, done: { at: from, expected: 168000 } }), open), "open");

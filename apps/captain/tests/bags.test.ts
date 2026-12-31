@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { bagOf, bagsOf, bagsLeft, changeToCarry, fillBag, nextBag, putIn, takeOut } from "../src/domain/bags.ts";
+import { cashNotes } from "../src/domain/round-count.ts";
 import { reconcilePrepared, type Prepared } from "../src/domain/picking.ts";
 import { emptyRound, phaseOf, roundTitle } from "../src/domain/day.ts";
 import type { Order } from "../src/domain/types.ts";
@@ -56,10 +57,15 @@ test("the round's bags first, then those of the new orders; the next one that ne
 });
 
 test("the change to carry covers the nearest round amount above each customer's", () => {
-  const it = changeToCarry([order(1, { total: 215000 }), order(2, { total: 187500 }), order(3, { total: 90000, payment_method: "shamcash_cod" }), order(4, { total: 50000 })]);
-  assert.deepEqual(it.lines.map((l) => [l.order.order_no, l.gives, l.back]), [[1, 225000, 10000], [2, 200000, 12500]]);
-  assert.equal(it.total, 22500);
-  assert.equal(it.notes.reduce((n, [note, count]) => n + note * count, 0), 22500, "the notes make the whole sum");
+  // Each customer hands him the largest notes there are, 500 of the new pound: he gives back what is over the bill.
+  const it = changeToCarry([order(1, { total: 1864 }), order(2, { total: 3105 }), order(3, { total: 900, payment_method: "shamcash_cod" }), order(4, { total: 1500 })]);
+  assert.deepEqual(it.lines.map((l) => [l.order.order_no, l.gives, l.back]), [[1, 2000, 136], [2, 3500, 395]]);
+  assert.equal(it.total, 540, "up to a sum that notes can make: the smallest is 10");
+  for (const bills of [[1864, 3105], [1490], [1499], [1001], [1010, 2020, 3030, 4040, 5050], [1001, 1001, 1001, 1001, 1001]]) {
+    const { total, notes } = changeToCarry(bills.map((total, i) => order(10 + i, { total })));
+    assert.equal(notes.reduce((n, [note, count]) => n + note * count, 0), total, `the notes make the whole sum for ${bills}`);
+    assert.ok(notes.every(([note, count]) => note < 500 && cashNotes.includes(note as never) && count > 0), "notes that exist, small enough to give back");
+  }
   assert.equal(changeToCarry([]).total, 0);
 });
 

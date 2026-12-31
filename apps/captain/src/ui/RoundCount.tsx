@@ -45,7 +45,7 @@ function CountField({ label, detail, value, onChange, testID, unit, children }: 
   const bad = unreadable(value);
   return (
     <View style={{ gap: 6 }}>
-      <Field label={label} testID={testID} help={bad ? undefined : detail} error={bad ? "اكتب المبلغ أرقاماً فقط، مثل 95000" : undefined} figures unit={unit} value={value} onChangeText={(text) => onChange(sumTyped(text))}
+      <Field label={label} testID={testID} help={bad ? undefined : detail} error={bad ? "اكتب المبلغ أرقاماً فقط، مثل 9500" : undefined} figures unit={unit} value={value} onChangeText={(text) => onChange(sumTyped(text))}
         keyboardType="decimal-pad" inputMode="decimal" maxLength={16} {...selectWritten()} placeholder="0" returnKeyType="done" />
       {children}
     </View>
