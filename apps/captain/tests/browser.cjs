@@ -2273,6 +2273,19 @@ const prefSteps = require("./pref-steps.cjs");
     await totalIs("55,000");
     assert.equal(await page.getByTestId("cart-submit").count(), 1);
     await page.screenshot({ path: path.join(out, "sale-cart.png") });
+    // A browser or a phone may draw the figures a little wider than they were measured: the column gives, and «ل.س» is not broken in two.
+    const drawn = await page.getByTestId("cart-owed").evaluate((row) => {
+      const amount = [...row.children].at(-1), range = document.createRange(), tops = () => { range.selectNodeContents(amount.querySelector("span")); return new Set([...range.getClientRects()].filter((r) => r.width > 0.5).map((r) => Math.round(r.top))).size; };
+      const wide = () => { range.selectNodeContents(amount); const all = [...range.getClientRects()]; return Math.max(...all.map((r) => r.right)) - Math.min(...all.map((r) => r.left)); };
+      const before = wide();
+      const parts = [amount, ...amount.querySelectorAll("*")], sizes = parts.map((part) => [part.style.fontSize, parseFloat(getComputedStyle(part).fontSize)]);
+      parts.forEach((part, i) => { part.style.fontSize = sizes[i][1] * 1.06 + "px"; });
+      const found = { grew: wide() - before, lines: tops() };
+      parts.forEach((part, i) => { part.style.fontSize = sizes[i][0]; });
+      return found;
+    });
+    assert.equal(drawn.lines, 1, "the currency of an amount stays whole when its letters are drawn wider");
+    assert.ok(drawn.grew > 4, "the letters of the amount are wider: " + drawn.grew);
     await page.getByTestId("sale-quote").click();
     const publicQuote=page.getByTestId("customer-quote");
     await publicQuote.waitFor();
