@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { makeWindow, waitInList } from "../../../packages/naturecare-ui/src/imageWindowMeasure.ts";
@@ -53,4 +54,14 @@ test("recycling a queued row cancels a late measurement, resizing can reveal a p
   next.check();
   done(0, 1300, 50, 50);
   assert.equal(reads, 1);
+});
+
+test("FlashList manages its own recycled rows while the price FlatList keeps its image window", () => {
+  for (const name of ["Catalog", "ProductsHome", "Orders"]) {
+    const screen = readFileSync(new URL("../src/live/screens/" + name + ".tsx", import.meta.url), "utf8");
+    assert.match(screen, /<FlashList\b/, name);
+    assert.doesNotMatch(screen, /ImageWindow|imageScroll/, name);
+  }
+  const prices = readFileSync(new URL("../src/live/pricing/PriceList.tsx", import.meta.url), "utf8");
+  assert.match(prices, /<ImageWindow>[^<]*<FlatList onScroll=\{imageScroll\}/);
 });

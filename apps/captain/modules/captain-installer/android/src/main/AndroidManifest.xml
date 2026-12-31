@@ -1,1 +1,37 @@
-<manifest xmlns:android="http://schemas.android.com/apk/res/android" />
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+  <!-- The ring of a fast order's offer (package …installer.ring). A short service sounds for one minute, a page stands over the lock
+       screen, and the captain may let the app work while the phone saves its battery. -->
+  <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+  <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
+  <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
+  <uses-permission android:name="android.permission.WAKE_LOCK" />
+  <uses-permission android:name="android.permission.VIBRATE" />
+  <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
+
+  <application>
+    <!-- Not «shortService»: from Android 17 the sound of such a service is muted while the app is not on the screen. -->
+    <service
+      android:name=".ring.RingService"
+      android:exported="false"
+      android:foregroundServiceType="specialUse">
+      <property
+        android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+        android:value="Rings the courier's phone for up to one minute when an urgent delivery is offered, and shows the time left to accept or decline it." />
+    </service>
+    <receiver
+      android:name=".ring.RingReceiver"
+      android:exported="false" />
+    <activity
+      android:name=".ring.RingActivity"
+      android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation|uiMode|fontScale|density|layoutDirection|locale"
+      android:excludeFromRecents="true"
+      android:exported="false"
+      android:label="@string/nc_ring_page"
+      android:launchMode="singleInstance"
+      android:screenOrientation="portrait"
+      android:showWhenLocked="true"
+      android:taskAffinity=""
+      android:theme="@style/NcRing"
+      android:turnScreenOn="true" />
+  </application>
+</manifest>

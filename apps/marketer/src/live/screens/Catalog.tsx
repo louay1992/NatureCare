@@ -1,4 +1,3 @@
-import { ImageWindow } from "@naturecare/ui/src/ImageWindow";
 import { PriceRange, type PriceRangeProps } from "../collection/PriceRange";
 import { inStock } from "../collection/priceScale";
 import { cardPass } from "../imageCache/idlePass";
@@ -296,10 +295,10 @@ export function CatalogScreen({ catalog, cart, favorites, toggleFavorite, open, 
     <View ref={root} style={styles.flex} onLayout={animated ? measureArea : undefined}>
       {!scrollToolbar && toolbar}
       <ProvinceScope.Provider value={provinceFilter}>
-      <ImageWindow>{imageScroll => <FlashList ref={listRef} key={columns} data={rows} onEndReached={here ? more : undefined} onEndReachedThreshold={1} keyExtractor={productRowKey}
+      <FlashList ref={listRef} key={columns} data={rows} onEndReached={here ? more : undefined} onEndReachedThreshold={1} keyExtractor={productRowKey}
         initialScrollIndex={place.startRow(columns, rows.length)}
         viewabilityConfig={viewability} onViewableItemsChanged={onViewable} scrollEventThrottle={64} onScroll={(event) => {
-          imageScroll(); cardPass.scroll();
+          cardPass.scroll();
           paneOffset?.scrolled(event.nativeEvent.contentOffset.y);
           if (animated) settle(() => { measureArea(); catalogueSight.tick(); });
         }}
@@ -327,7 +326,7 @@ export function CatalogScreen({ catalog, cart, favorites, toggleFavorite, open, 
             ))}
             {Array.from({ length: columns - row.length }, (_, index) => <View key={index + row.length} style={styles.cell} />)}
           </View>
-        ))} />}</ImageWindow>
+        ))} />
       </ProvinceScope.Provider>
       {pickingProvince && <ProvinceFilterSheet catalog={catalog} current={provinceFilter?.province_id} close={() => setPickingProvince(false)} apply={changeProvince} />}
       {filterPanel}

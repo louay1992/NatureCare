@@ -149,7 +149,7 @@ export function TierLadder({ tiers, current, ratio, values, bonuses, hidden, sty
   const width = fill.interpolate({ inputRange: [0, 1], outputRange: ["0%", "100%"] });
   return (
     <View testID={testID} style={[{ gap: 10 }, style]}>
-      <View style={{ height: 8, borderRadius: 8, backgroundColor: theme.surfaceAlt, overflow: "hidden", borderWidth: 1, borderColor: theme.line }}
+      <View style={{ height: 8, borderRadius: 8, backgroundColor: theme.surfaceAlt, overflow: "hidden", borderWidth: 1, borderColor: theme.frame ?? theme.line }}
         accessibilityRole="progressbar" accessibilityValue={ratio === null ? undefined : { min: 0, max: 100, now: Math.floor(ratio * 1000) / 10 }}
         accessibilityLabel="نسبة التسليم على سلّم الباقات">
         <Animated.View style={{ position: "absolute", right: 0, top: 0, bottom: 0, width, backgroundColor: theme.brandFill ?? theme.brand, borderRadius: 8 }} />

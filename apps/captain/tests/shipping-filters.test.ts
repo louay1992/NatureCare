@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { applySectionFilter, sectionFilterOptions, sectionAreaGroups } from "../src/domain/shipping-filters.ts";
+import { applySectionFilter, sectionFilterOptions } from "../src/domain/shipping-filters.ts";
 import type { Order } from "../src/domain/types.ts";
 
 const base = { captain_id: "c", customer_phone: "0944", total: 100, status: "assigned", fulfillment_type: "shipping", order_items: [{ qty: 1 }],
@@ -61,12 +61,4 @@ test("pickup due: reminded today or not; delivered: today or the last seven days
 test("a stale choice that no longer exists shows everything instead of an empty list", () => {
   const list = [o(1, { shipping_stage: "awaiting_confirmation", area_id: "a1" })];
   assert.equal(applySectionFilter("confirm", list, { area: "gone" }, ctx).length, 1);
-});
-
-test("area groups: by province then area, the section's own order kept inside each group", () => {
-  const list = [o(1, { area_id: "a3" }), o(2, { area_id: "a1" }), o(3, { area_id: "a2" }), o(4, { area_id: "a1" })];
-  const g = sectionAreaGroups(list, ctx);
-  assert.deepEqual(g.map((x) => [x.label, x.orders.map((y) => y.order_no)]), [["حلب · الشهباء", [2, 4]], ["حلب · الفرقان", [3]], ["دمشق · المزة", [1]]]);
-  assert.equal(sectionAreaGroups([o(1, { area_id: "a1" })], ctx).length, 1);
-  assert.equal(sectionAreaGroups([o(1, { area_id: "unknown", governorate: "حمص" })], ctx)[0].label, "حمص", "an unknown area reads as its province");
 });

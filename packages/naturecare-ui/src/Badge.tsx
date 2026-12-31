@@ -1,7 +1,8 @@
 // Status badge with four meanings only: done, attention, problem and information. Colour is never the only signal:
 // every badge carries its word and, optionally, its state icon. A badge whose label changes pops once.
 import React, { useEffect, useRef } from "react";
-import { Animated, Text, type StyleProp, type ViewStyle } from "react-native";
+import { Animated, type StyleProp, type ViewStyle } from "react-native";
+import { Text } from "./internal";
 import { StateGlyph } from "./StateGlyph";
 import { duration, ease, native } from "./motion";
 import { meaningColors, useReduceMotion, useUITheme, type Meaning } from "./theme";

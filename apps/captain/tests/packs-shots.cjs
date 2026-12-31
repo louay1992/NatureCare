@@ -3,9 +3,9 @@
  * captain_stock_page rows for a box or a sachet carry `pack` (the pair's numbers and the row's role), captain_pack_action
  * opens or assembles and answers with the pair's new numbers or an Arabic refusal, captain_pack_state reads the pair,
  * and captain_catalog counts what a sachet's free boxes would open (`available`, with `pack: {box_id, size}`).
- * The walk: the pair cards → «تفكيك» (stepper, live preview, the limit) → a refusal (an order reserved a box meanwhile:
- * the limits follow the server) → success (toast, the figures settle, the dot travels) → «تجميع» on the second pair →
- * a side's card with the movements «تفكيك» → the private sale's «يُفتح من علبة».
+ * The walk: the stock's rows → «علب وظروف» in the stock's window → «افتح علباً» (stepper, live preview, the limit) → a
+ * refusal (an order reserved a box meanwhile: the limits follow the server) → success (toast, the figures) → «جمّع ظروفاً»
+ * on the second pair → the box's page with its movement «فتح علبة» → the private sale's «يُفتح من علبة».
  * Usage: npm run export:web && node tests/packs-shots.cjs [out-dir] [variant ...]
  * Variants (all when none is named): 320 390 820 night large reduced. Not part of CI. */
 const { saleFixture, openCategory } = require("./sale-fixture.cjs");
@@ -14,6 +14,7 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs/promises");
 const path = require("node:path");
 const http = require("node:http");
+const { dressPrefs } = require("./pref-steps.cjs");
 
 const variants = {
   320: { width: 320, height: 640, theme: "cedar" },
@@ -162,96 +163,89 @@ function warehouse() {
       const wide = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
       if (wide > 1) failures.push(`${name} ${label}: the page is ${wide}px wider than the screen`);
     };
-    const text = async (id) => (await page.getByTestId(id).first().textContent())?.trim();
     try {
       await page.goto(origin);
       await page.getByTestId("login-phone").waitFor({ timeout: 20000 });
       await page.getByTestId("login-phone").fill("0991234567"); await page.getByTestId("login-password").fill("fixture-password"); await page.getByTestId("login-submit").click();
       await page.getByTestId("dashboard-screen").waitFor({ timeout: 20000 });
       if (v.theme !== "cedar" || v.font) {
-        await page.getByTestId("tab-account").click();
-        await page.getByTestId("account-preferences").click();
-        await page.getByTestId("pref-sections").waitFor();
-        if (v.theme !== "cedar") await page.getByTestId("theme-" + v.theme).click();
-        if (v.font) await page.getByRole("radio", { name: "حجم النص كبير", exact: true }).click();
-        await page.getByTestId("changes-bar").getByRole("button", { name: "مراجعة التغييرات", exact: true }).click();
-        await page.getByTestId("prefs-review-apply").click();
-        await page.getByTestId("prefs-review").waitFor({ state: "detached" });
-        await page.getByRole("button", { name: /^رجوع إلى / }).first().click();
-        await page.getByTestId("pref-sections").waitFor({ state: "detached" });
+        await dressPrefs(page, v);
       }
 
-      // 1. The stock list: each box and its sachets as one card, where the first of the two stood.
+      // 1. The stock: a box and its sachets are one row; opening and assembling have a page of their own.
       await page.getByTestId("tab-stock").click();
-      const tea = page.getByTestId("pack-card-sachet-tea"), coffee = page.getByTestId("pack-card-sachet-coffee");
-      await tea.waitFor({ timeout: 20000 });
-      assert.equal(await page.getByTestId("pack-card-box-tea").count(), 0, "one card per pair");
-      assert.equal(await text("pack-box-sachet-tea-value"), "3");
-      assert.equal(await text("pack-sachet-sachet-tea-value"), "3", "the free sachets: 4 on hand, 1 reserved");
-      await coffee.getByText("العلب المغلقة كلها محجوزة لطلبات").waitFor();
-      assert.ok(await page.getByTestId("pack-open-sachet-coffee").isDisabled(), "no free box to open");
-      await tea.scrollIntoViewIfNeeded();
+      const row = (name) => page.getByRole("button", { name: new RegExp("^" + name + "، متاح") }).first();
+      await row("شاي الأعشاب المهدّئ · علبة").waitFor({ timeout: 20000 });
+      await page.getByText("و4 ظروف مفتوحة", { exact: true }).waitFor();
+      assert.equal(await row("شاي الأعشاب المهدّئ · ظرف").count(), 0, "one row per pair");
       await shot("01-stock-pairs"); await fits("stock");
-      await coffee.scrollIntoViewIfNeeded();
-      await shot("01b-stock-pair-blocked");
+      await page.getByTestId("stock-work").click();
+      await page.getByTestId("stock-packs").click();
+      const sheet = page.getByTestId("pack-sheet"), pair = (id) => page.getByTestId("pack-pair-" + id);
+      await sheet.waitFor();
+      const figures = async (box, sachet) => {
+        await page.waitForFunction((want) => ["pack-box-value", "pack-sachet-value"].every((id, i) => document.querySelector(`[data-testid="${id}"]`)?.textContent.trim() === String(want[i])), [box, sachet], { timeout: 5000 });
+      };
+      const after = (says) => page.getByTestId("pack-preview").and(page.getByLabel(says, { exact: true })).waitFor();
 
-      // 2. «تفكيك»: the stepper, the live preview, the limit.
-      await page.getByTestId("pack-open-sachet-tea").click();
-      await page.getByTestId("pack-sheet").waitFor();
-      assert.equal(await text("pack-preview"), "بعد التفكيك: 2 علبة، 14 ظرفاً");
+      // 2. The coffee's only box waits for an order: the page says so, and the button does nothing.
+      await pair("sachet-coffee").click();
+      await page.getByTestId("pack-reason").getByText("العلب المغلقة كلها محجوزة لطلبات.", { exact: true }).waitFor();
+      assert.ok(await page.getByTestId("pack-confirm").isDisabled(), "no free box to open");
+      await shot("01b-stock-pair-blocked"); await fits("blocked pair");
+
+      // 3. «افتح علباً»: the stepper, what it leaves, the limit.
+      await pair("sachet-tea").click();
+      await figures(3, 4);
+      await after("يصير عندك علبتان و14 ظرفاً");
       await shot("02-open-sheet"); await fits("open sheet");
-      await page.getByTestId("pack-count-more").click();
-      await page.getByText("بعد التفكيك: 1 علبة، 24 ظرفاً", { exact: true }).waitFor();
+      await page.getByTestId("pack-count-plus").click();
+      await after("يصير عندك علبة واحدة و24 ظرفاً");
       await shot("03-open-two");
-      await page.getByTestId("pack-count-input").fill("5");
-      await page.getByText("الحد الآن 3 علب", { exact: true }).waitFor();
-      assert.ok(await page.getByTestId("pack-confirm").isDisabled(), "more than the free boxes cannot be confirmed");
+      await page.getByTestId("pack-count-plus").click();
+      assert.ok(await page.getByTestId("pack-count-plus").isDisabled(), "never more than the free boxes");
       await shot("03b-open-limit");
-      await page.getByTestId("pack-count-input").fill("2");
+      await page.getByTestId("pack-count-minus").click();
 
-      // 3. The server refuses (an order reserved two boxes meanwhile): the reason, and the limits follow it.
+      // 4. The server refuses (an order reserved two boxes meanwhile): the reason, and the limits follow it.
       await page.getByTestId("pack-confirm").click();
-      await page.getByTestId("pack-error").getByText("العلب المغلقة المتاحة 1 فقط").waitFor();
-      await page.getByText("الحد الآن 1 علبة", { exact: true }).waitFor();
-      await shot("04-open-refused");
-      await page.getByTestId("pack-count-input").fill("1");
-      await page.getByText("المتاح الآن حتى 1 علبة", { exact: true }).waitFor();
+      await page.getByTestId("pack-error").getByText(/العلب المغلقة المتاحة 1 فقط/).waitFor();
+      await page.getByTestId("pack-confirm").getByText("افتح علبة واحدة", { exact: true }).waitFor();
+      assert.ok(await page.getByTestId("pack-count-plus").isDisabled(), "one free box is left");
+      await shot("04-open-refused"); await fits("refused");
 
-      // 4. Success: the sheet closes, the toast says what changed, the figures settle and the dot travels.
+      // 5. Success: the page says what he has now.
       await page.getByTestId("pack-confirm").click();
-      await page.getByTestId("pack-sheet").waitFor({ state: "detached" });
-      await page.getByText("فُكّكت 1 علبة · صار عندك 2 علبة و14 ظرفاً").waitFor();
+      await page.getByText("صار عندك علبتان و14 ظرفاً", { exact: true }).waitFor();
       if (!v.reduced) await shot("05-open-done-moving", 180);
-      await page.waitForFunction(() => document.querySelector('[data-testid="pack-sachet-sachet-tea-value"]')?.textContent?.trim() === "13");
-      assert.equal(await text("pack-box-sachet-tea-value"), "0", "two boxes on hand, both reserved");
+      await figures(2, 14);
+      await page.getByTestId("pack-reason").getByText("العلب المغلقة كلها محجوزة لطلبات.", { exact: true }).waitFor();
       await shot("05b-open-done", 700);
-      await tea.getByText("العلب المغلقة كلها محجوزة لطلبات").waitFor();
 
-      // 5. «تجميع» on the coffee: 44 free sachets make 2 boxes.
-      await coffee.scrollIntoViewIfNeeded();
-      await page.getByTestId("pack-assemble-sachet-coffee").click();
-      await page.getByTestId("pack-sheet").waitFor();
-      await page.getByTestId("pack-count-more").click();
-      await page.getByText("بعد التجميع: 3 علب، 6 ظروف", { exact: true }).waitFor();
-      assert.ok(await page.getByTestId("pack-count-more").isDisabled(), "two boxes at most");
+      // 6. «جمّع ظروفاً» on the coffee: 44 free sachets make 2 boxes.
+      await pair("sachet-coffee").click();
+      await page.getByTestId("pack-assemble").click();
+      await page.getByTestId("pack-count-plus").click();
+      await after("يصير عندك 3 علب و6 ظروف");
+      assert.ok(await page.getByTestId("pack-count-plus").isDisabled(), "two boxes at most");
       await shot("06-assemble-sheet");
       await page.getByTestId("pack-confirm").click();
-      await page.getByText("جُمّعت 2 علبة · صار عندك 3 علب و6 ظروف").waitFor();
-      await page.waitForFunction(() => document.querySelector('[data-testid="pack-box-sachet-coffee-value"]')?.textContent?.trim() === "2");
-      await coffee.scrollIntoViewIfNeeded();
+      await page.getByText("صار عندك 3 علب و6 ظروف", { exact: true }).waitFor();
+      await figures(3, 6);
       await shot("06b-assemble-done", 700);
+      await sheet.getByRole("button", { name: "إغلاق", exact: true }).first().click();
+      await sheet.waitFor({ state: "detached" });
 
-      // 6. A side of the pair opens its product: its movements name «تفكيك».
-      await tea.scrollIntoViewIfNeeded();
-      await page.getByTestId("pack-box-sachet-tea").click();
-      await page.getByTestId("stock-movements").getByText("تفكيك", { exact: true }).first().waitFor();
+      // 6b. The box's own page: its movements name the opening.
+      await row("شاي الأعشاب المهدّئ · علبة").click();
+      await page.getByTestId("stock-movements").getByText("فتح علبة", { exact: true }).first().waitFor();
       await page.getByTestId("stock-movements").scrollIntoViewIfNeeded();
       await shot("07-box-movements"); await fits("movements");
-      await page.keyboard.press("Escape");
-      await page.waitForTimeout(400);
+      await page.getByTestId("sheet-panel").getByRole("button", { name: "إغلاق", exact: true }).first().click();
+      await page.getByTestId("sheet-panel").waitFor({ state: "detached" });
 
       // 7. The private sale: a sachet whose next piece opens a box says so, quietly.
-      await page.getByTestId("tab-sale").click();
+      await page.getByTestId("bar-flower").click(); await page.getByTestId("bag-sale").click();
       await openCategory(page, "المتممات الغذائية");
       await page.getByTestId("sale-product-sachet-tea").waitFor();
       assert.equal(await page.getByTestId("sale-opens-box-sachet-tea").count(), 0, "13 open sachets cover the next piece");

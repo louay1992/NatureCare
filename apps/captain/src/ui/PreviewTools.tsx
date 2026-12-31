@@ -1,15 +1,14 @@
 import React, {useEffect,useLayoutEffect,useState,useSyncExternalStore} from "react";
-import {ActivityIndicator,Alert,Platform,View,useWindowDimensions} from "react-native";
+import {Alert,Platform,View,useWindowDimensions} from "react-native";
 import * as Updates from "expo-updates";
 import Constants from "expo-constants";
 import {config} from "../services/config";
 import {previewOperations} from "../services/previewOperations";
 import {PreviewController} from "../domain/preview";
-import {Button,Text,useMotion,useTheme} from "./primitives";
+import {L,LeafButton,useLeaf} from "@naturecare/ui";
 
 function Tools({locked}:{locked:boolean}){
-  const {colors,s}=useTheme();
-  const motion=useMotion();
+  const c=useLeaf();
   const {width,fontScale}=useWindowDimensions();
   const stacked=width<380||fontScale>1.2;
   const operations=useSyncExternalStore(previewOperations.subscribe,previewOperations.snapshot,previewOperations.snapshot);
@@ -32,18 +31,16 @@ function Tools({locked}:{locked:boolean}){
       {text:"حفظت عملي، طبّق المعاينة",onPress:()=>{void controller.restart();}},
     ]);
   };
-  return <View testID="captain-preview-tools" style={{backgroundColor:colors.card,borderBottomWidth:1,borderColor:colors.border,paddingHorizontal:12,paddingVertical:8}}>
-    <View style={[s.row,{gap:10},stacked&&{flexDirection:"column",alignItems:"stretch",gap:6}]}>
+  return <View testID="captain-preview-tools" style={{backgroundColor:c.wash,paddingHorizontal:14,paddingVertical:8}}>
+    <View style={[{flexDirection:"row-reverse",alignItems:"center",gap:10},stacked&&{flexDirection:"column",alignItems:"stretch",gap:6}]}>
       <View style={{flex:stacked?undefined:1,minWidth:0}}>
-        <Text style={{fontSize:13,fontWeight:"700"}}>معاينة الكابتن · {Constants.expoConfig?.version}</Text>
-        <Text testID="captain-preview-revision" style={{fontSize:11,color:colors.muted}}>{revision} · captain-preview</Text>
+        <L size={13} weight={700}>معاينة الكابتن {Constants.expoConfig?.version}</L>
+        <L size={12} color={c.muted} testID="captain-preview-revision">{revision} · captain-preview</L>
       </View>
-      <View style={[s.row,{gap:6}]}><View style={{width:20,alignItems:"center"}}>{busy&&motion&&<ActivityIndicator accessibilityLabel={state.phase==="restarting"?"جارٍ إعادة فتح المعاينة":"جارٍ جلب المعاينة"} color={colors.primary} size="small"/>}</View>
-      <Button testID="captain-preview-action" style={{minHeight:44,paddingHorizontal:12,...(stacked?{flex:1}:{})}} label={state.phase==="ready"?"تطبيق المعاينة":state.phase==="restarting"?"جارٍ إعادة الفتح…":busy?"جارٍ الجلب…":"جلب آخر تعديل"}
-        disabled={busy||(state.phase==="ready"&&applyLocked)} icon={state.phase==="ready"?"check":"refresh"}
-        onPress={state.phase==="ready"?apply:()=>{void controller.check();}}/></View>
+      <LeafButton testID="captain-preview-action" size="small" kind={state.phase==="ready"?"main":"second"} busy={busy} disabled={state.phase==="ready"&&applyLocked} icon={state.phase==="ready"?"check":"refresh"}
+        label={state.phase==="ready"?"تطبيق المعاينة":state.phase==="restarting"?"جارٍ إعادة الفتح…":busy?"جارٍ الجلب…":"جلب آخر تعديل"} onPress={state.phase==="ready"?apply:()=>{void controller.check();}}/>
     </View>
-    <Text accessibilityLiveRegion="polite" testID="captain-preview-status" style={{fontSize:11,color:state.phase==="error"?colors.red:colors.muted,marginTop:2}}>{state.phase==="ready"&&applyLocked?"انتظر اكتمال العملية الحالية قبل تطبيق المعاينة":state.message}{state.phase==="downloading"&&typeof updateState.downloadProgress==="number"?` · ${Math.round(updateState.downloadProgress*100)}٪`:""}</Text>
+    <L size={12} color={state.phase==="error"?c.red:c.muted} accessibilityLiveRegion="polite" testID="captain-preview-status" style={{marginTop:2}}>{state.phase==="ready"&&applyLocked?"انتظر اكتمال العملية الحالية قبل تطبيق المعاينة":state.message}{state.phase==="downloading"&&typeof updateState.downloadProgress==="number"?` \u2066${Math.round(updateState.downloadProgress*100)}%\u2069`:""}</L>
   </View>;
 }
 export function PreviewTools({locked=false}:{locked?:boolean}){

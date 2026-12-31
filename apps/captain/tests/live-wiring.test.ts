@@ -6,7 +6,7 @@ import { liveBus, watchReading } from "../src/services/liveBus.ts";
 // The native wiring of the captain live channel (captain-live.js, docs/captain-realtime-performance.ar.md). React
 // Native cannot run here, so the hook's source is checked for the contract and the bus is exercised directly.
 const hook = readFileSync(new URL("../src/services/useCaptain.ts", import.meta.url), "utf8");
-const express = readFileSync(new URL("../src/ui/Express.tsx", import.meta.url), "utf8");
+const express = readFileSync(new URL("../src/ui/useExpress.ts", import.meta.url), "utf8");
 
 test("the captain joins only his private Broadcast topic, never public postgres_changes", () => {
   // The private Broadcast channel is captain-live.js's transport, shared with the web app (tests/captain-live-transport.test.cjs).

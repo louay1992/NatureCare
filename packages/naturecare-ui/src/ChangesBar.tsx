@@ -252,7 +252,7 @@ export function ChangeRow({ change, index = 0, onUndo, disabled = false, before,
   }, [appear, reduced]);
   return (
     <Animated.View accessible accessibilityLabel={`${change.label}: من ${change.before} إلى ${change.after}`}
-      style={[rtlRow, { gap: 10, borderWidth: 1, borderColor: theme.line, borderRadius: theme.radius.md, padding: 12, backgroundColor: theme.surface,
+      style={[rtlRow, { gap: 10, borderWidth: 1, borderColor: theme.frame ?? theme.line, borderRadius: theme.radius.md, padding: 12, backgroundColor: theme.surface,
         opacity: appear, transform: [{ translateY: reduced ? 0 : appear.interpolate({ inputRange: [0, 1], outputRange: [10, 0] }) }] }]}>
       <View style={{ flex: 1, minWidth: 0 }}>
         <T size={13} color={theme.inkSoft}>{change.label}</T>

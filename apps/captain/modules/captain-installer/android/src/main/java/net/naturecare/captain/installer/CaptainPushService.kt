@@ -11,6 +11,8 @@ import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import com.google.firebase.messaging.RemoteMessage
 import com.google.firebase.messaging.FirebaseMessagingService
+import net.naturecare.captain.installer.ring.RingNotices
+import net.naturecare.captain.installer.ring.Ringer
 
 /** Displays authenticated data-only FCM messages without starting JS or refreshing an auth token. */
 class CaptainPushService : FirebaseMessagingService() {
@@ -23,9 +25,9 @@ class CaptainPushService : FirebaseMessagingService() {
     val store = CaptainPushStore(this)
     if (!store.accepts(d["app_scope"], d["binding_id"])) return
     store.received()
-    val manager = getSystemService(NotificationManager::class.java)
-    if (Build.VERSION.SDK_INT >= 26) manager.createNotificationChannel(
-      NotificationChannel(CHANNEL, "تحديثات الطلبات والحساب", NotificationManager.IMPORTANCE_HIGH).apply { enableVibration(true) })
+    // A fast order's offer rings by rules of its own, and its end silences it.
+    if (d["kind"] in Ringer.KINDS) { Ringer.get(this).hear(d); return }
+    channel(this)
     if (!NotificationManagerCompat.from(this).areNotificationsEnabled()) return
     val origin = Uri.parse(BuildConfig.APP_ORIGIN)
     val requested = Uri.parse(d["url"].orEmpty())
@@ -67,11 +69,16 @@ class CaptainPushService : FirebaseMessagingService() {
         else if (store.rememberExchange(tag, d["binding_id"].orEmpty())) {
           NotificationManagerCompat.from(this).notify(tag, id, notification.build())
         }
+        RingNotices.sounded()
       } catch (_: SecurityException) { }
     }
   }
   companion object {
     const val CHANNEL = "delivery_updates"
+    fun channel(context: Context) {
+      if (Build.VERSION.SDK_INT >= 26) context.getSystemService(NotificationManager::class.java).createNotificationChannel(
+        NotificationChannel(CHANNEL, "تحديثات الطلبات والحساب", NotificationManager.IMPORTANCE_HIGH).apply { enableVibration(true) })
+    }
     private const val PREFS = "native-push-v1"
     // An amount is a number with thousands separators or decimals, or any number next to a currency word or sign.
     private val currency = "(?:ل\\.?\\s?س\\.?|ليرة|SYP|\\$|USD)"

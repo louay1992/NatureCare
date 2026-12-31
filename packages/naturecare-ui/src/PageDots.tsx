@@ -9,10 +9,10 @@
 // position the active dot eases in 220 ms; reduced motion changes it at once (with a position it is her own drag, so
 // it still follows). Needs Reanimated; imported from its own path (`@naturecare/ui/src/PageDots`), like SwipeDeck.
 import React, { useEffect } from "react";
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { Pressable, StyleSheet, View } from "react-native";
 import Animated, { Easing, interpolateColor, useAnimatedStyle, useSharedValue, withTiming, type SharedValue } from "react-native-reanimated";
 import { useReduceMotion, useUITheme } from "./theme";
-import { rtlRow } from "./internal";
+import { rtlRow, Text } from "./internal";
 import { BAR, DOT, DOT_SLOT, dotPlace, dotScale, dotStretch, dotWindow, DOTS_MAX } from "./dots";
 import { EASE_OUT } from "./curves";
 

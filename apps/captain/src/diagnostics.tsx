@@ -1,5 +1,5 @@
 import React from "react";
-import { AppState, Platform, Text, View, Pressable } from "react-native";
+import { AppState, Platform } from "react-native";
 import Constants from "expo-constants";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { requireOptionalNativeModule } from "expo";
@@ -25,11 +25,12 @@ observeGlobals(diagnostics);
 AppState.addEventListener("change",state=>{if(state==="active")void diagnostics.flush();});
 export function attachDiagnosticClient(value:any){client=value;void client.auth.getSession().then(({data}:any)=>diagnostics.identify(data.session?.user.id||null)).catch(()=>{});client.auth.onAuthStateChange((_event:string,session:any)=>{diagnostics.identify(session?.user.id||null);});}
 export function diagnosticContext(route?:string,operation?:string){currentRoute=safeToken(route,currentRoute);currentOperation=safeToken(operation,currentOperation);diagnostics.context({route:currentRoute,operation:currentOperation});try{native?.context(currentRoute,currentOperation);}catch{}}
-export class DiagnosticBoundary extends React.Component<React.PropsWithChildren,{failed:boolean}> {
+/** `page` draws the failure; the reporter stays free of the app's own screens. */
+export class DiagnosticBoundary extends React.Component<React.PropsWithChildren<{page:(again:()=>void)=>React.ReactNode}>,{failed:boolean}> {
  state={failed:false};
  static getDerivedStateFromError(){return {failed:true};}
  componentDidCatch(error:Error){diagnostics.capture(error,{category:"ui_render",severity:"fatal"});}
- render(){return this.state.failed?<View style={{flex:1,padding:24,justifyContent:"center",backgroundColor:"#f4f3ed"}}><Text style={{fontSize:20,textAlign:"center",color:"#153e35"}}>تعذّر عرض هذه الصفحة</Text><Text style={{marginVertical:16,textAlign:"center",color:"#334b43"}}>تُرسَل التفاصيل التقنية تلقائياً عند توفر الاتصال. يمكنك إعادة المحاولة.</Text><Pressable accessibilityRole="button" onPress={()=>this.setState({failed:false})} style={{padding:16,backgroundColor:"#153e35",borderRadius:16}}><Text style={{color:"white",textAlign:"center"}}>إعادة المحاولة</Text></Pressable></View>:this.props.children;}
+ render(){return this.state.failed?this.props.page(()=>this.setState({failed:false})):this.props.children;}
 }
 
 export async function diagnosticFetch(input: RequestInfo|URL,init?:RequestInit):Promise<Response>{

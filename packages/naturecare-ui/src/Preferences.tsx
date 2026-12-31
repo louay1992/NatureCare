@@ -139,7 +139,7 @@ export function PrefGroup({ title, caption, order = 0, children, testID }: { tit
         <T size={17} bold accessibilityRole="header">{title}</T>
         {!!caption && <T size={13} color={theme.inkSoft}>{caption}</T>}
       </View>
-      <View style={{ backgroundColor: theme.surface, borderRadius: theme.radius.lg, borderWidth: 1, borderColor: theme.line, overflow: "hidden" }}>
+      <View style={{ backgroundColor: theme.surface, borderRadius: theme.radius.lg, borderWidth: 1, borderColor: theme.frame ?? theme.line, overflow: "hidden" }}>
         {rows.map((row, i) => <View key={i} style={i > 0 ? { borderTopWidth: 1, borderColor: theme.line } : undefined}>{row}</View>)}
       </View>
     </Animated.View>
@@ -310,7 +310,7 @@ export function PrefDraftFooter({ changes, list, onUndo, onReview, onDiscard, ap
   if (!present) return null;
   return (
     <Animated.View testID={testID} pointerEvents={wanted ? "auto" : "none"} onLayout={(e) => setHeight(e.nativeEvent.layout.height)}
-      style={{ gap: 10, paddingHorizontal: 16, paddingTop: 10, paddingBottom: 12, backgroundColor: theme.surface, borderTopWidth: 1, borderColor: theme.line,
+      style={{ gap: 10, paddingHorizontal: 16, paddingTop: 10, paddingBottom: 12, backgroundColor: theme.window ?? theme.surface, borderTopWidth: 1, borderColor: theme.line,
         boxShadow: kitShadow.footer,
         opacity: slide, transform: [{ translateY: slide.interpolate({ inputRange: [0, 1], outputRange: [height || 80, 0] }) }] }}>
       {!!error && asking && (
