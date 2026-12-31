@@ -5,7 +5,7 @@ import React, { createContext, useContext, useEffect, useState } from "react";
 import { AccessibilityInfo, PixelRatio, Platform, StyleSheet, Text as NativeText, View, useWindowDimensions, type TextProps } from "react-native";
 import { SvgXml } from "react-native-svg";
 import { PANEL, SHEET, alpha, quietAmounts } from "@naturecare/ui";
-import { roomStyle } from "@naturecare/ui/src/textRoom";
+import { drawnStyle } from "@naturecare/ui/src/textRoom";
 import { defaults, type Preferences } from "../domain/preferences";
 import { palettes, type Palette } from "./palettes";
 import { family } from "./fonts";
@@ -88,7 +88,7 @@ export function Text({ style, children, ...props }: TextProps) {
         s.text,
         style,
         { fontSize, lineHeight, fontFamily: flat?.fontFamily || family(faceOf(flat?.fontWeight)), fontWeight: "normal" },
-        roomStyle(flat, fontSize * system, lineHeight * system, REACH),
+        drawnStyle(flat, fontSize * system, lineHeight * system, REACH, Platform.OS === "android", props.selectable, system),
       ]}
     >
       {/* The currency beside a figure is smaller and lighter than it. */}

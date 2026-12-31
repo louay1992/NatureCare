@@ -4,6 +4,7 @@ import fs from "node:fs";
 import { REACH, WEIGHTS, faceOf, lineOf, sizeWithin, widthOf } from "../src/ui/face.ts";
 import { QUIET, amountParts, crowds, sizeInLines } from "../../../packages/naturecare-ui/src/leaf/figures.ts";
 import { roomStyle, textRoom } from "../../../packages/naturecare-ui/src/textRoom.ts";
+import { phone } from "../../../packages/naturecare-ui/testing/screenRig.ts";
 
 /** What a font file says of itself: its line, and the box and the width of single letters. */
 function read(path: string) {
@@ -105,6 +106,35 @@ test("the room moves nothing around the text", () => {
   for (const seen of [{ backgroundColor: "#fff" }, { borderWidth: 1 }, { height: 20 }, { maxHeight: 40 }, { overflow: "hidden" }]) assert.equal(roomStyle(seen, 15, 24, REACH), undefined);
   // A margin that is no number (a share of the width) is not reckoned with.
   assert.equal(roomStyle({ margin: "4%" }, 15, 24, REACH), undefined);
+});
+
+// Android draws into the space under the last line only while the lines fill the box to the pixel, and rounding rarely leaves it so: «بطاقتي» stood
+// there without its two dots. A text that is told to overflow is drawn whole, but not one that he can select.
+test("an Android phone draws the two dots under a ي that ends a text", () => {
+  const drawn = (platform: "android" | "ios") => {
+    const rig = phone({ platform }), { React } = rig, h = React.createElement;
+    const kit = rig.use<{ T: never; Text: never }>("packages/naturecare-ui/src/internal"), { L } = rig.use<{ L: never }>("packages/naturecare-ui/src/leaf/text");
+    const { NatureCareUIProvider, defaultTheme } = rig.use<{ NatureCareUIProvider: never; defaultTheme: { font: object } }>("packages/naturecare-ui/src/theme");
+    const own = rig.use<{ Text: never }>("apps/captain/src/ui/base");
+    const texts: [string, never, object?][] = [["leaf", L], ["kit", kit.T], ["app", own.Text], ["cut", L, { style: { overflow: "hidden" } }], ["select", L, { selectable: true, size: 17 }], ["select-app", own.Text, { selectable: true, style: { fontSize: 17 } }]];
+    rig.show(h(NatureCareUIProvider, { theme: { ...defaultTheme, font: { ...defaultTheme.font, reach: REACH } } } as never, ...texts.map(([testID, Text, props]) => h(Text, { key: testID, testID, ...props } as never, "بطاقتي" as never))));
+    const styles = Object.fromEntries(texts.map(([testID]) => [testID, rig.style(testID)]));
+    rig.leave();
+    return styles;
+  };
+  const phoneDraws = drawn("android"), elsewhere = drawn("ios");
+  for (const id of ["leaf", "kit", "app"]) {
+    assert.equal(phoneDraws[id].overflow, "visible", id);
+    assert.ok(Number(phoneDraws[id].paddingBottom) > 0, id + ": what draws the text as one picture while it fades keeps the dots too");
+    assert.equal(elsewhere[id].overflow, undefined, id + ": a browser needs its own to end a line with an ellipsis");
+  }
+  assert.equal(phoneDraws.cut.overflow, "hidden", "a text that is cut on purpose stays so");
+  // A line that is high enough by itself, and gives back what it takes.
+  for (const id of ["select", "select-app"]) {
+    const was = lineOf(17), { lineHeight, marginTop, marginBottom, paddingTop, paddingBottom } = phoneDraws[id] as Record<string, number>;
+    assert.ok((lineHeight - 17 * (REACH.ascent + REACH.descent)) / 2 + 17 * REACH.descent >= 17 * REACH.down, id);
+    assert.ok(Math.abs(lineHeight + marginTop + paddingTop + paddingBottom + marginBottom - was) < 0.01, id);
+  }
 });
 
 test("no text of the shared kit is drawn past the one that knows the room", () => {

@@ -212,6 +212,8 @@ export function phone({ platform = "android", reduced = false, stands = {} }: { 
     leave() { act(() => at!.unmount()); },
     /** Everything read or pressed on screen, with the opacity it is seen at. */
     seen: () => { const out: Shown[] = []; walk(body, 1, "", out); walk(over, 1, "", out); return out; },
+    /** The style of a piece, by its testID, as the phone gets it. */
+    style: (testID: string) => flatten(find1((i) => i.rn?.props.testID === testID, body)?.rn?.props.style),
     /** Lets `ms` pass, frame by frame. `lost`: what was handed to the native side is never drawn and never reports. */
     pass(ms: number, tick: (step: number) => void, lost = false) {
       for (let at = 0; at < ms; at += 40) act(() => { tick(40); losing = lost; try { const due = [...waiting.values()]; waiting.clear(); due.forEach((run) => run(Date.now())); } finally { losing = false; } });

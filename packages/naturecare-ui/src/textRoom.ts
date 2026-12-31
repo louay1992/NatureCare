@@ -33,3 +33,17 @@ export function roomStyle(style: Box | null | undefined, size: number, line: num
     // A least height counts the padding in.
     ...(typeof style?.minHeight === "number" ? { minHeight: style.minHeight + up + down } : null) };
 }
+
+/**
+ * The same room as it is really drawn. Android draws into the padding under the last line only while the lines fill the box to the pixel, and
+ * rounding rarely leaves it so: the dots were gone all the same. A text that overflows is drawn whole; one that he can select never is, so its
+ * line is high enough by itself and gives back what it takes. A browser keeps its own overflow, which ends a line with an ellipsis. `size` and
+ * `line` are those on the glass; the phone enlarges the line that is asked for by `grown` once more.
+ */
+export function drawnStyle(style: Box | null | undefined, size: number, line: number, reach: Reach, android: boolean, selectable = false, grown = 1): object | undefined {
+  const room = roomStyle(style, size, line, reach);
+  if (!android || style?.overflow !== undefined) return room;
+  if (!selectable || !room) return { overflow: "visible", ...room };
+  const more = Math.max(0, size * (2 * (reach.down - reach.descent) + reach.ascent + reach.descent) - line);
+  return { ...room, lineHeight: (line + more) / grown, marginTop: room.marginTop - more / 2, marginBottom: room.marginBottom - more / 2 };
+}

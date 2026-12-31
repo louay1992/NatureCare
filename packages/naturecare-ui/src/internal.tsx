@@ -1,9 +1,9 @@
 // Small shared pieces of the kit: right-to-left rows, the kit's text, a chevron. Not exported from the package.
 import React from "react";
-import { PixelRatio, StyleSheet, Text as NativeText, type TextProps, type ViewStyle } from "react-native";
+import { PixelRatio, Platform, StyleSheet, Text as NativeText, type TextProps, type ViewStyle } from "react-native";
 import Svg, { Path } from "react-native-svg";
 import { useUITheme } from "./theme";
-import { roomStyle } from "./textRoom";
+import { drawnStyle } from "./textRoom";
 
 export const touch = 44;
 export const rtlRow: ViewStyle = { flexDirection: "row-reverse", alignItems: "center" };
@@ -24,7 +24,7 @@ export function Text(props: TextProps) {
   const grown = props.allowFontScaling === false ? 1 : Math.min(PixelRatio.getFontScale(), props.maxFontSizeMultiplier || Infinity);
   const size = (style?.fontSize ?? 14) * grown;
   const line = style?.lineHeight ? style.lineHeight * grown : size * (reach.ascent + reach.descent);
-  return <NativeText {...props} style={[props.style, roomStyle(style, size, line, reach)]} />;
+  return <NativeText {...props} style={[props.style, drawnStyle(style, size, line, reach, Platform.OS === "android", props.selectable, grown)]} />;
 }
 
 /** Kit text: right-aligned, the theme's fonts, sized by the app's text scale (`fixed` keeps navigation labels at
