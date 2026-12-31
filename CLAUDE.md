@@ -75,6 +75,10 @@ failed jobs (`rerun-failed-jobs`), never the whole run. A re-run keeps the workf
 - `migration-reviewer` and `rtl-ui-reviewer` (agents, read-only) review migrations and screens before a merge.
 - The Bird, ThunderPhone, Speko and Make connectors are denied in this project, which does not use them. The two Supabase
   connectors are production and the preview: keep both.
+- `claude-automation-recommender` (skill, Anthropic, Apache 2.0, from the plugin `claude-code-setup` 1.0.1, installed 31
+  December 2026 at the owner's request) reads the project and recommends hooks, skills, agents and MCP servers. It changes
+  nothing. Leave out what this section already covers and what the rules here forbid, back each recommendation with
+  evidence from the repository, and build one only when the owner chooses it.
 
 **Console, mobile-first (owner's decision, 4 December 2026):** the console is designed phone-first and must feel like an
 app; the desktop view is designed in parallel. The owner's brief, verbatim:

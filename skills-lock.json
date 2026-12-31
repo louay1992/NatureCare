@@ -81,6 +81,16 @@
       "computedHash": "a33a7cf57eacff502f833778eed62244fb5a890bb25124dacde73bcf8716218c",
       "installMode": "copy"
     },
+    "claude-automation-recommender": {
+      "source": "anthropics/claude-plugins-official",
+      "commit": "c9308d8f85c0dd11919e9c9620743e5246980241",
+      "sourceType": "github",
+      "skillPath": "plugins/claude-code-setup/skills/claude-automation-recommender/SKILL.md",
+      "computedHash": "2b9bb52772489edf6b2d5ee8b50051267b2e3bd92534c7059a4be97e8cd84294",
+      "license": "Apache-2.0",
+      "installMode": "copy",
+      "localChange": "LICENSE copied from the root of the plugin claude-code-setup 1.0.1; computedHash is the upstream skill folder without it"
+    },
     "desloppify": {
       "source": "peteromallet/desloppify",
       "sourceType": "pip-installer",
