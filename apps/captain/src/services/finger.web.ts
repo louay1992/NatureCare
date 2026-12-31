@@ -26,13 +26,14 @@ const elementOf = (target: EventTarget | null) => (target instanceof Element ? t
 /** Where the browser's own long press is wanted: a field, and words he may copy. */
 const keeps = (at: Element) => !!at.closest("input,textarea,a[href]") || getComputedStyle(at).userSelect === "text";
 
-let finger: { at: Element; x: number; y: number; since: number } | null = null, touched = 0, late: ReturnType<typeof setTimeout> | undefined;
+let finger: { at: Element; x: number; y: number; since: number } | null = null, touched = 0, pressed = 0, late: ReturnType<typeof setTimeout> | undefined;
 const lost = () => { finger = null; };
 
 window.addEventListener("touchstart", (event) => {
   hand("finger");
   touched = Date.now();
   clearTimeout(late);
+  pressed = 0;
   const at = elementOf(event.target), one = event.touches[0];
   finger = at && one && event.touches.length === 1 ? { at, x: one.clientX, y: one.clientY, since: event.timeStamp } : null;
 }, { capture: true, passive: true });
@@ -48,10 +49,18 @@ window.addEventListener("touchend", (event) => {
   lost();
   if (!was || event.defaultPrevented || event.timeStamp - was.since < LONG || keeps(was.at)) return;
   late = setTimeout(() => {
+    pressed = Date.now();
     if (was.at.isConnected) was.at.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, composed: true, view: window, clientX: was.x, clientY: was.y }));
   }, CLICK);
 }, { passive: true });
-window.addEventListener("click", (event) => { if (event.isTrusted) clearTimeout(late); }, true);
+// One press opens once: the browser's own click takes the place of ours, and is let go when it comes after it.
+window.addEventListener("click", (event) => {
+  if (!event.isTrusted) return;
+  clearTimeout(late);
+  const mouse = (event as PointerEvent).pointerType === "mouse" || event.detail === 0;
+  if (!mouse && pressed && Date.now() - pressed < 700) { event.preventDefault(); event.stopImmediatePropagation(); }
+  pressed = 0;
+}, true);
 
 // Before react-native-web hears it. The right button of a mouse and a menu asked for from the keyboard stay the browser's.
 window.addEventListener("contextmenu", (event) => {

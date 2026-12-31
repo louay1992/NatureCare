@@ -1600,6 +1600,12 @@ const prefSteps = require("./pref-steps.cjs");
     await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
     await page.waitForTimeout(400);
     assert.equal(await pocket.count(), 0, "a finger that slid away opened nothing");
+    // Nor does a touch that the phone took away (a call, a gesture of the system).
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x: fx, y: fy }] });
+    await page.waitForTimeout(700);
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchCancel", touchPoints: [] });
+    await page.waitForTimeout(400);
+    assert.equal(await pocket.count(), 0, "a touch that was taken away opened nothing");
     await cdp.send("Emulation.setTouchEmulationEnabled", { enabled: false });
     await orderCard.click({ delay: 900 });
     await menu.waitFor();
