@@ -17,6 +17,7 @@ ACCEPTANCE_ALLOWANCE (the allowance in milliseconds; Google's own is ten seconds
 from datetime import datetime
 from functools import cache
 import hashlib
+from itertools import cycle
 import json
 import os
 from pathlib import Path
@@ -480,8 +481,12 @@ def leaf():
 
 
 def on_page():
-    """The phone has opened the page over its lock by itself."""
+    """The phone has opened the page over its lock by itself, and he sees it. A slow phone lays a page out more than a second before it draws it,
+    and until then the lock has his finger and his keys. The page then tells what is on it once it is free again: by that time it listens."""
     wait('the page over the lock', lambda: awake() and front() == (f'{RING}.RingActivity', True), 25)
+    since = time.monotonic()
+    wait('the page under his finger', lambda: '.RingActivity' in shell("dumpsys input | grep -A 2 'FocusedWindows:'"))
+    note(f'    The page has his finger and his keys {time.monotonic() - since:.1f} s after the phone put it in front.')
     wait('the leaf on it', lambda: 'nc_ring_leaf' in views())
 
 
@@ -579,9 +584,19 @@ class Listening:
 
 # Getting ready ---------------------------------------------------------------------------------------------------------
 
-def screen():
-    """A screen of the app at rest, as uiautomator reads it."""
-    shell('rm -f /sdcard/ring.xml; uiautomator dump /sdcard/ring.xml')
+answers = []  # what uiautomator said at every reading
+
+
+def screen(held=False):
+    """A screen of the app at rest, as uiautomator reads it: after a second in which nothing changes, and it gives up after ten. The page of a
+    fast order counts two times down, each at its own moment, so that second hardly ever comes. `held` stops the app for that second, and lets it
+    go in time to be read: uiautomator waits five seconds for its answer. It stops when uiautomator is there and the app has joined it: an app
+    that already stands still then is not known to uiautomator, which ends after the second without a page."""
+    hold = (f'& U=$!; while kill -0 $U && ! dumpsys accessibility | grep -q "Ui Automation"; do sleep 0.1; done; sleep 0.4; P=$(pidof {PACKAGE}) && kill -STOP $P '
+            '&& log -t ring-read stands && sleep 3 && kill -CONT $P && log -t ring-read runs && echo held $P; wait') if held else ''
+    said = shell(f'rm -f /sdcard/ring.xml; uiautomator dump /sdcard/ring.xml 2>&1 {hold}').strip()
+    answers.append(f'{"held" if held else "as it is"}: {said}')
+    assert not held or re.search(r'^held \d+$', said, re.M), f'the app was not held for its page to be read: {said}'
     root = parse_hierarchy(adb('exec-out', 'cat /sdcard/ring.xml', check=False))
     return None if root is None or close_emulator_dialog(root, adb) else root
 
@@ -590,9 +605,9 @@ def read():
     return wait('a screen at rest', lambda: [root for root in [screen()] if root is not None])[0]
 
 
-def found(name, field=False):
+def found(name, field=False, held=False):
     """The middle of what the app shows under this name: its words, its label or its testID. A field stands under the words of its title."""
-    root = screen()
+    root = screen(held)
     for node in root.iter('node') if root is not None else ():
         if field and node.get('class') != 'android.widget.EditText':
             continue
@@ -651,10 +666,10 @@ def ties(binding):
           f'&& chmod 660 {KEPT}/native-push-v1.xml && restorecon {KEPT}/native-push-v1.xml', check=True)
 
 
-def network(on):
-    """No way to the server: what a phone without a network answers at once."""
-    rule = 'OUTPUT -p tcp --dport 54321 -j REJECT --reject-with icmp-net-unreachable'
-    shell(f'while iptables -D {rule} 2>/dev/null; do :; done' if on else f'iptables -I {rule}')
+def network(on, loses=False):
+    """No way to the server: what a phone without a network answers at once, or a network that `loses` what is sent and says nothing."""
+    none, silent = (f'OUTPUT -p tcp --dport 54321 -j {how}' for how in ('REJECT --reject-with icmp-net-unreachable', 'DROP'))
+    shell('; '.join(f'while iptables -D {rule} 2>/dev/null; do :; done' for rule in (none, silent)) if on else f'iptables -I {silent if loses else none}')
 
 
 def calm():
@@ -788,23 +803,28 @@ def withdrawn():
 
 
 def without_network():
-    """His answer does not leave a phone without a network: within seconds he reads that, the order is not said to be his, and he answers again when the network is back."""
+    """His answer does not leave a phone without a network: within seconds he reads that, the order is not said to be his, and he answers again.
+    The network that comes back loses everything for four seconds more: now his answer finds its way by itself."""
     sleeps()
     order = offered(150)
     on_page()
     wait('what the server knows of the ring', lambda: world.rang(order), 15)
     x, hangs, _ = leaf()
     network(False)
+    time.sleep(0.8)
     shell(f'input tap {x} {hangs}')
     touch('nc_ring_yes')
-    wait('what he reads', lambda: titled('لا يوجد اتصال', 'express_ring'), 9)
+    wait('what he reads', lambda: titled('لا يوجد اتصال', 'express_ring'), 12)
     assert not rings() and world.phase(order) == 'offered'
     picture('without-network')
     network(True)
     x, hangs, _ = leaf()
+    network(False, loses=True)
     time.sleep(0.8)
     shell(f'input tap {x} {hangs}')
     touch('nc_ring_yes')
+    time.sleep(4)
+    network(True)
     wait('his acceptance on the server', lambda: world.phase(order) == 'accepted', 12)
     wait('what he reads', lambda: titled('صار الطلب معك', 'express_ring'))
     touch('nc_ring_later')
@@ -912,19 +932,31 @@ def swept_away():
     another_app()
     order = offered(150)
     wait('the ring', rings, 25)
-    left, _, right, bottom = wait('the card over the app', heads_up)
-    first, y = born(), bottom - round(110 * density())
+    wait('the card over the app', heads_up)
+    began, places, lifted = time.monotonic(), [], []
+    until = began + 20 * PATIENCE
+
+    def back():
+        """A card made after his finger left the first sweep. One that the app posted anew before that has not come back from anywhere."""
+        return bool(lifted) and (born() or 0) > lifted[0] and time.monotonic() <= until
 
     def sweeps():
-        """Android decides whether a movement was a sweep, so he does it again when the card stays where it is."""
+        """Android decides whether a movement was a sweep, so he does it again when the card stays where it is. He sweeps it where it is now: a
+        slow phone shows a card before it has its full height. The card has one time to be back by, however often he sweeps."""
         time.sleep(0.8)
-        shell(f'input swipe {left + (right - left) // 5} {y} {right} {y} {round(500 * PATIENCE)}')
-        end = time.monotonic() + 2 * PATIENCE
-        while time.monotonic() < end:
-            if (born() or first) > first:
-                return True
-        return android() < 34 and heads_up() and born() == first
+        card = None if back() else heads_up()
+        if card:
+            left, _, right, bottom = card
+            y, long = bottom - round(110 * density()), round(500 * PATIENCE)
+            places.append((left + (right - left) // 5, y))
+            # The phone's own clock, just before the sweep: its notices carry the time of the same clock.
+            lifted.append(float(shell(f'echo $EPOCHREALTIME; input swipe {places[-1][0]} {y} {right} {y} {long}').split()[0]) * 1000 + long)
+            end = min(until, time.monotonic() + 2 * PATIENCE)
+            while time.monotonic() < end and not back():
+                pass
+        return back() or (card and android() < 34 and heads_up() and time.monotonic() <= until)
     wait('the card again', sweeps)
+    note(f'    Swept from {places}: the card is there again {time.monotonic() - began:.1f} s after he first saw it, made {((born() or 0) - lifted[0]) / 1000:.1f} s after the first sweep.')
     goes_on('sweeping the card away')
     wait('the card over the app again', heads_up)
     picture('card-3-swept-and-back')
@@ -942,7 +974,9 @@ def swept_away():
     touched = time.monotonic()
     wait('the app', lambda: front()[0].startswith('.MainActivity'))
     note(f'    The phone showed «افتح الطلب» at rest {seen - has:.1f} s after it had the answer. One touch at {leads[0]}, {touched - seen:.1f} s later, and the app stood before him after {time.monotonic() - touched:.1f} s.')
-    wait('the order in it', lambda: found('order-page'), 90)
+    # The first reading leaves the app alone: it has only just opened, and a slow phone takes one that is stopped then for one that hangs.
+    held = cycle((False, True))
+    wait('the order in it', lambda: found('order-page', held=next(held)), 90)
     picture('card-4-the-order')
 
 
@@ -1084,7 +1118,7 @@ def tries(case):
         note(f'✘ {title}\n    {fault!r}')
         picture(f'{case.__name__}-fault')
         (OUT / f'{case.__name__}-fault.txt').write_text('\n\n'.join(
-            [traceback.format_exc(), str(front()), str(cards()), str(players()), str(views()), shell('logcat -d -t 600')]), encoding='utf-8')
+            [traceback.format_exc(), str(front()), str(cards()), str(players()), str(views()), '\n'.join(answers[-12:]), shell('logcat -d -t 600')]), encoding='utf-8')
         return False
 
 

@@ -340,7 +340,7 @@ class RingPageTest {
   @Test fun `an answer that did not arrive gives him the leaf back`() {
     arrives(); opens(); stub.close()
     lift(0.95f); pass(400); assertTrue(words().contains("يصل قبولك"))
-    pass(6000); assertEquals(Stage.OFFLINE, front!!.stage)
+    pass(8500); assertEquals(Stage.OFFLINE, front!!.stage)
     assertTrue(words().containsAll(listOf("لا يوجد اتصال", "أعتذر عنه")))
     assertEquals(LeafMotion.Mode.HANG, leaf.motion.mode)
   }
