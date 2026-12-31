@@ -2580,6 +2580,22 @@ const prefSteps = require("./pref-steps.cjs");
     await financeBalance(350000);
     balance.balance = balanceBefore;
     await page.emulateMedia({ reducedMotion: "reduce" });
+    // Coming back draws the page as he left it while the figures are read again: no line moves under his finger, however late each answer is.
+    const figures = /\/rpc\/captain_(payment_requests|custody_log|rounds|payment_breakdown|account_overview)$/;
+    let asked = 0;
+    await page.route(figures, async (route) => { await new Promise((done) => setTimeout(done, 250 + 200 * (asked++ % 5))); await route.fallback(); });
+    await page.getByTestId("tab-orders").click(); await page.getByTestId("account-screen").waitFor({ state: "detached" });
+    await page.evaluate(() => {
+      const places = (window.accountPlaces = new Set());
+      const look = () => { const line = document.querySelector('[data-testid="account-screen"] [data-testid="quick-incentives"]'); if (line) places.add(Math.round(line.getBoundingClientRect().top)); if (window.accountPlaces) requestAnimationFrame(look); };
+      look();
+    });
+    await page.getByTestId("tab-account").click();
+    await page.getByTestId("account-screen").getByText("جارٍ التحديث", { exact: true }).waitFor();
+    await page.getByTestId("account-screen").getByText(/^محدّث /).waitFor();
+    await page.waitForTimeout(300);
+    assert.equal((await page.evaluate(() => { const seen = [...window.accountPlaces]; window.accountPlaces = null; return seen; })).length, 1, "the account's lines stay where they were while its figures arrive");
+    await page.unroute(figures);
     await page.screenshot({ path: path.join(out, "ops-finance.png") });
     // «حسابي» (redesign, 30 December 2026): the leaf says what is left to settle and what of it waits, the paper his wages, the four
     // daily keys, the last movements and every way on.

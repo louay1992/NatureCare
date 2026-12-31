@@ -1988,6 +1988,8 @@ function AppContent() {
     } else if (screen === "account" && data.operations)
       page = (
         <FinanceCenter
+          key={data.owner + ":" + data.captain.id}
+          owner={data.owner + ":" + data.captain.id}
           currency={currency}
           hidden={prefs.hideBalance}
           readonly={model.readonly}

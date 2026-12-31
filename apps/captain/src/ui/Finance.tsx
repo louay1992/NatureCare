@@ -5,6 +5,7 @@ import { Pressable, View } from "react-native";
 import { DewButton, Keys, L, LeafButton, LeafPage, MoneyLead, Pocket, Pockets, Row, Rows, Section, WordLink, useDew } from "@naturecare/ui";
 import { api } from "../services/api";
 import { useLiveRevision } from "../services/liveBus";
+import { accountSeen, keepAccount, type AccountSeen } from "../domain/account-seen";
 import { ORDERS, countAr, type CountForms } from "../domain/arabic";
 import { accountFigures, periodRange, refusedNow } from "../domain/money-view";
 import { damascusDay, shiftDay, type AccountOverview, type CustodyLog, type Round } from "../domain/operations34";
@@ -85,26 +86,28 @@ export function LeadActions({ owed, onPay, onLedger, name }: { owed: boolean; on
   );
 }
 
-export function FinanceCenter({ currency, hidden, readonly = false, refresh, pickupsOpen = 0, investOpen = 0, onToggleHidden, onLedger, onStatement, onOrder, onPeerTransfer, ...ways }: AccountWays & {
-  currency: string; hidden: boolean; /** No connection: the strip over the page says so. */ readonly?: boolean; refresh?: Refresh; pickupsOpen?: number; investOpen?: number; onToggleHidden: () => void; onLedger: (q: LedgerStart) => void; onStatement: (kind?: "all" | "wages") => void;
+export function FinanceCenter({ owner, currency, hidden, readonly = false, refresh, pickupsOpen = 0, investOpen = 0, onToggleHidden, onLedger, onStatement, onOrder, onPeerTransfer, ...ways }: AccountWays & {
+  /** Whose account it is: what the page last showed stays his alone. */ owner: string; currency: string; hidden: boolean; /** No connection: the strip over the page says so. */ readonly?: boolean; refresh?: Refresh; pickupsOpen?: number; investOpen?: number; onToggleHidden: () => void; onLedger: (q: LedgerStart) => void; onStatement: (kind?: "all" | "wages") => void;
   /** From a receipt: the order or the peer transfer the entry belongs to. */ onOrder?: (id: string) => void; onPeerTransfer?: (id: string) => void;
 }) {
   const [today] = useState(() => damascusDay()), say = useSay(currency, hidden), { bell } = useHouseTools();
-  const [o, setO] = useState<AccountOverview | null>(null), [error, setError] = useState(""), [loading, setLoading] = useState(true);
-  const [log, setLog] = useState<CustodyLog | null>(null), [logError, setLogError] = useState(false);
-  const [asked, setAsked] = useState<PaymentRequestsPage | null>(null), [pending, setPending] = useState<PeerTransfer[]>([]), [round, setRound] = useState<Round | null>(null), [pay, setPay] = useState<PaymentBreakdown | null>();
+  const [was] = useState(() => accountSeen(owner, today));
+  const [o, setO] = useState<AccountOverview | null>(was.o ?? null), [error, setError] = useState(""), [loading, setLoading] = useState(true);
+  const [log, setLog] = useState<CustodyLog | null>(was.log ?? null), [logError, setLogError] = useState(false);
+  const [asked, setAsked] = useState<PaymentRequestsPage | null>(was.asked ?? null), [pending, setPending] = useState<PeerTransfer[]>(was.pending ?? []), [round, setRound] = useState<Round | null>(was.round ?? null), [pay, setPay] = useState<PaymentBreakdown | null | undefined>(was.pay);
   const [open, setOpen] = useState<"how" | "wages" | "paid" | null>(null), [receipt, setReceipt] = useState<number | null>(null), read = useRef(0);
   const load = useCallback(async () => {
     const n = ++read.current, live = <T,>(set: (x: T) => void) => (x: T) => { if (n === read.current) set(x); };
+    const keep = (part: AccountSeen) => keepAccount(owner, today, part);
     setLoading(true); setError(""); setLogError(false);
     // What only adds a line to the page is asked for beside the figure, and says nothing when an older server does not know it.
-    api.paymentRequests().then(live(setAsked)).catch(() => {});
-    api.custodyLog({ from: shiftDay(today, -29), to: today, desc: true, limit: 3 }).then(live(setLog)).catch(live(() => setLogError(true)));
-    api.peerPage({ kind: "cash", direction: "outgoing", status: "pending" }).then(live((x) => setPending(x.rows || []))).catch(() => {});
-    api.rounds().then(live((x) => setRound(x?.[0] || null))).catch(() => {});
-    api.paymentBreakdown(today, today).then(live((x) => setPay(x ?? null))).catch(() => {});
-    try { live(setO)(await api.accountOverview(today, today)); } catch (e) { live(setError)((e as Error).message); } finally { live(setLoading)(false); }
-  }, [today]);
+    api.paymentRequests().then(live((x) => { keep({ asked: x }); setAsked(x); })).catch(() => {});
+    api.custodyLog({ from: shiftDay(today, -29), to: today, desc: true, limit: 3 }).then(live((x) => { keep({ log: x }); setLog(x); })).catch(live(() => setLogError(true)));
+    api.peerPage({ kind: "cash", direction: "outgoing", status: "pending" }).then(live((x) => { const rows = x.rows || []; keep({ pending: rows }); setPending(rows); })).catch(() => {});
+    api.rounds().then(live((x) => { const last = x?.[0] || null; keep({ round: last }); setRound(last); })).catch(() => {});
+    api.paymentBreakdown(today, today).then(live((x) => { keep({ pay: x ?? null }); setPay(x ?? null); })).catch(() => {});
+    try { live((x: AccountOverview) => { keep({ o: x }); setO(x); })(await api.accountOverview(today, today)); } catch (e) { live(setError)((e as Error).message); } finally { live(setLoading)(false); }
+  }, [owner, today]);
   const revision = useLiveRevision("money");
   useEffect(() => {
     const sequence = read; let alive = true;
@@ -146,9 +149,10 @@ export function FinanceCenter({ currency, hidden, readonly = false, refresh, pic
             {pending.map((t) => (
               <Row key={t.id} testID={"pending-" + t.id} icon="hourglass" title={`نقد لـ${t.receiver_name}`} note={`${say.m(Number(t.amount || 0))}، ينتظر استلامه منذ ${hour(t.created_at)}. لم تنقص عهدتك بعد`} onPress={() => (onPeerTransfer ? onPeerTransfer(t.id) : ways.onPeer?.())} />
             ))}
-            {!log && !logError ? <LinesLoading label="جارٍ تحميل آخر الحركات" /> : !log ? <Failure onRetry={load}>تعذّر تحميل الحركات.</Failure>
+            {!log ? !logError && <LinesLoading label="جارٍ تحميل آخر الحركات" />
               : log.rows.length ? log.rows.slice(0, 3).map((r) => <MovementRow key={r.seq} r={r} say={say} testID={"feed-row-" + r.seq} brief={moment(r.at)} onPress={() => setReceipt(r.seq)} />)
                 : <Empty testID="feed-empty" icon="receipt" title="لا حركات بعد" detail="تظهر هنا مع أول تحصيل." />}
+            {logError && <Failure onRetry={load}>{log ? "تعذّر تحميل الحركات. تبقى آخر حركات وصلت ظاهرة." : "تعذّر تحميل الحركات."}</Failure>}
             <Section title="سجلاتك" />
             <Rows>
               {pay !== null && <Row testID="payment-breakdown" icon="wallet" title="كيف دفع زبائنك" note={paid ? "اليوم: " + paid : "نقداً أو بشام كاش أو إلى الإدارة"} onPress={() => setOpen("paid")} />}
