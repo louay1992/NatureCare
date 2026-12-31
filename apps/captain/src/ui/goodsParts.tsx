@@ -3,7 +3,7 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { Animated, Easing, FlatList, Platform, ScrollView, View, type FlatListProps, type ImageSourcePropType, type StyleProp, type ViewStyle } from "react-native";
 import * as Haptics from "expo-haptics";
-import { GoodsKind, L, LeafButton, LeafIcon, PageScroll, PaperPage, Section, SkeletonBlock, Squeeze, Strip, landRun, leaf, useGutter, useKindWidth, useLeaf, usePageList, type PageRefresh, onFill } from "@naturecare/ui";
+import { GoodsKind, L, LeafButton, LeafIcon, PageScroll, PaperPage, Section, SkeletonBlock, Squeeze, Strip, landRun, leaf, useGutter, useKindWidth, useLeaf, usePageList, type PageRefresh, onFill, pictureOr } from "@naturecare/ui";
 import { kinds } from "../domain/goods";
 import { categoryKey, type StockCategory } from "../domain/stock";
 import { useAnimatedValue } from "./animation";
@@ -13,7 +13,7 @@ import type { Refresh } from "./motion";
 import { Empty, UiContext, useMotion } from "./primitives";
 
 export const NO_KIND = "بدون تصنيف";
-export const pictureOf = (x: { image?: string | null; category?: string | null; name: string }): ImageSourcePropType => (x.image ? { uri: x.image } : familyPicture([x.category, x.name].filter(Boolean).join(" ")));
+export const pictureOf = (x: { image?: string | null; category?: string | null; name: string }): ImageSourcePropType => pictureOr(x.image, familyPicture([x.category, x.name].filter(Boolean).join(" ")));
 
 type Pictured = { image?: string | null; category?: string | null };
 const seen = new Map<string, Pictured>();

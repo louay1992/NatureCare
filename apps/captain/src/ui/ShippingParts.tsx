@@ -3,7 +3,7 @@
 import React, { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { BackHandler, Modal, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { DewButton, Field, L, LeafIcon, Lit, Name, PageFrameProvider, Rise, RoundButton, Row, SkeletonBlock, SkeletonRegion, Stub, leaf, useGutter, useLeaf, useLetters, usePageFrame, useRise, useThumbRow, widthOf, useRoom, type FieldProps, type Frame } from "@naturecare/ui";
+import { DewButton, Field, L, LeafIcon, Lit, Name, PageFrameProvider, Rise, RoundButton, Row, SkeletonBlock, SkeletonRegion, Stub, leaf, useGutter, useLeaf, useLetters, usePageFrame, useRise, useThumbRow, widthOf, useRoom, type FieldProps, type Frame, pictureOr } from "@naturecare/ui";
 import { parseAmount } from "../domain/invest-deposits";
 import { figureParts, type RowTone, type RowWords } from "../domain/shipping-desk";
 import { usePageOver } from "./beside";
@@ -210,7 +210,7 @@ export function DewKeys({ items }: { items: ({ icon: string; label: string; name
 
 /** One product of a parcel: its picture, or the picture of its family. */
 export function ProductRow({ name, note, image, qty, mark, on, onPress, chevron, expanded, testID, label }: { name: string; note?: string; image?: string | null; qty: number; mark?: "check"; on?: boolean; onPress?: () => void; chevron?: boolean; expanded?: boolean; testID?: string; label?: string }) {
-  return <Row title={name} note={note} image={image ? { uri: image } : familyPicture(name)} end={<L weight={700} style={{ writingDirection: "rtl" }}>{"×" + qty}</L>} mark={mark} on={on} onPress={onPress} chevron={chevron} expanded={expanded} testID={testID} label={label} />;
+  return <Row title={name} note={note} image={pictureOr(image, familyPicture(name))} end={<L weight={700} style={{ writingDirection: "rtl" }}>{"×" + qty}</L>} mark={mark} on={on} onPress={onPress} chevron={chevron} expanded={expanded} testID={testID} label={label} />;
 }
 
 const bare = (text: string) => text.replace(/[\s,٬،]/g, "");

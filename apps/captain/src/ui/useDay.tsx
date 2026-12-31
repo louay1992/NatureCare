@@ -163,12 +163,13 @@ export function useDay(it: Outside) {
   const slot = (quiet?: boolean) => <FastSlot onStopped={stopped} fast={fast} orders={work} offline={readonly} hidden={hidden} money={money} leadId={phase === "round" ? route.lead?.id : undefined} quiet={quiet} onSettings={() => open({ kind: "fast" })} onOffer={(job) => open({ kind: "offer", id: job.id })} onOrder={go.details} onCustomer={go.customer} onStart={go.start} />;
   const bag = (order: Order) => open({ kind: "bag", order });
 
-  const prepBody = () => <PrepBody packing={packing} stopped={stops} names={names} by={by} onBy={setBy} onBag={bag} onOrders={() => go.orders("assigned")} photo={photo} tiles={prefs.basketView === "tiles"} kinds={prefs.basketCount === "kinds"} express={(o) => fast.rapid.get(o.id) === "rapid"}
+  const express = (order: Order) => fast.rapid.get(order.id) === "rapid";
+  const prepBody = () => <PrepBody packing={packing} stopped={stops} names={names} by={by} onBy={setBy} onBag={bag} onOrders={() => go.orders("assigned")} photo={photo} tiles={prefs.basketView === "tiles"} kinds={prefs.basketCount === "kinds"} express={express}
     held={fresh.filter((o) => it.waits.get(o.id)?.length || it.holds.has(o.id)).map((order) => ({ order, why: it.waits.get(order.id)?.length ? "بانتظار توفّر المنتجات" : "ينقصه مخزون" }))} onHeld={(o) => act(o, { key: "hold", label: "", icon: "" })} onPickup={go.pickup}
     floatOrders={route.list} replies={replies} money={money} hidden={hidden} onFloat={() => open({ kind: "float" })} />;
   const home = () => {
     if (!data) return null;
-    const prep = prepLead({ packing, stopped: stops, onBag: bag, onGo: () => pick({ auto, phase: "round" }) }), backs = mine.filter((o) => (o.status === "cancelled" || o.status === "returned") && packing.bag(o).have > 0).length;
+    const prep = prepLead({ packing, stopped: stops, express, onBag: bag, onGo: () => pick({ auto, phase: "round" }) }), backs = mine.filter((o) => (o.status === "cancelled" || o.status === "returned") && packing.bag(o).have > 0).length;
     const close = closingLead({ state: closing, balance: Number(data.balance?.balance ?? 0), hidden, shown: shown === "close", onShow: () => show("close"), money, next: route.lead, onNext: go.details, onRound: () => go.page("round"), onCount: go.count });
     return (
       <Home phase={phase} onPhase={(next) => pick({ auto, phase: next })} bags={packing.left} fresh={fresh.length} left={route.list.length} now={now} dense={dense} canDense round={round} needs={needs} onNeed={need} onAll={() => go.orders("in_delivery")} onHideHint={prefs.denseHintSeen ? undefined : () => void it.savePrefs({ denseHintSeen: true }).catch(() => {})} refresh={it.refresh}
@@ -197,9 +198,9 @@ export function useDay(it: Outside) {
     const close = () => open(null);
     if (w.kind === "sum") return <SumSheet title={w.title} orders={w.orders.map(latest)} replies={replies} hidden={hidden} money={money} onClose={close} />;
     if (w.kind === "areas") return <AreasSheet groups={route.areas} saved={prefs.areaOrder} signals={signals} inRound={(o) => inRound([o], away).length > 0} onSave={async (areaOrder) => { await it.savePrefs({ areaOrder }); }} onHow={(reorder) => void it.savePrefs({ reorder })} onReview={() => go.orders("in_delivery")} onClose={close} />;
-    if (w.kind === "bag") return <BagSheet order={latest(w.order)} packing={packing} stopped={stops} stopWhy="اتركه جانباً حتى يُحل الاعتراض عليه." photo={photo} onNext={bag} onClose={close} />;
+    if (w.kind === "bag") return <BagSheet order={latest(w.order)} packing={packing} stopped={stops} express={express} stopWhy="اتركه جانباً حتى يُحل الاعتراض عليه." photo={photo} onNext={bag} onClose={close} />;
     if (w.kind === "bags") {
-      const prep = prepLead({ packing, stopped: stops, onBag: bag, onGo: () => { pick({ auto, phase: "round" }); close(); go.page("home"); } });
+      const prep = prepLead({ packing, stopped: stops, express, onBag: bag, onGo: () => { pick({ auto, phase: "round" }); close(); go.page("home"); } });
       return <Sheet edge="leaf" title="الأكياس" testID="bags-window" onClose={close}><LeafPage ground testID="bags-page" title="الأكياس" sub={packing.left ? `بقي ${countAr(packing.left, BAGS)}` : "كلها جاهزة"} lead={prep.lead} action={prep.action}>{prepBody()}</LeafPage></Sheet>;
     }
     if (w.kind === "float") return <FloatSheet orders={route.list} replies={replies} money={money} onClose={close} />;

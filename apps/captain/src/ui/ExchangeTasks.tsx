@@ -1,9 +1,9 @@
 // «التبديل والإرجاع»: the pieces he takes from a customer, and what he gives for them. Two acts that are never one: first the piece in his hand,
 // then the product or the money. Only the server chooses the solution and the amount; here he sees which side of the exchange is now.
 import React, { useCallback, useEffect, useEffectEvent, useImperativeHandle, useRef, useState } from "react";
-import { AccessibilityInfo, Animated, Image, Linking, TextInput, View } from "react-native";
+import { AccessibilityInfo, Animated, Linking, TextInput, View } from "react-native";
 import { randomUUID } from "expo-crypto";
-import { Amount, DewButton, Field, L, LeafButton, LeafIcon, LeafPage, Note, OrderRow, PageScroll, PaperPage, SkeletonBlock, Strip, landRun, leaf, useDew, useGutter, useLeaf, useLetters, useRoom } from "@naturecare/ui";
+import { Amount, DewButton, Field, L, LeafButton, LeafIcon, LeafPage, Note, OrderRow, PageScroll, PaperPage, SkeletonBlock, Strip, landRun, leaf, useDew, useGutter, useLeaf, useLetters, useRoom, Picture } from "@naturecare/ui";
 import { native } from "@naturecare/ui/src/motion";
 import { api, NetworkError } from "../services/api";
 import { money, phone } from "../domain/model";
@@ -291,7 +291,7 @@ function Side({ side, qty, low, last }: { side: ExchangeSide; qty: number; low: 
       <Animated.View pointerEvents="none" style={[{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0, backgroundColor: c.ivory, opacity: lit, boxShadow: "0px 16px 28px -16px rgba(0,0,0,0.7)" }, corners]} />
       <View style={{ alignItems: "center", paddingTop: low ? 10 : 14, paddingBottom: 16, paddingHorizontal: 8 }}>
         {side.from ? <View style={{ height: size, justifyContent: "center" }}><LeafIcon name={side.from === "cash" ? "handcash" : "shield"} size={46} color={ink} /></View>
-          : <Image source={pictureOf(null, side.name)} resizeMode="cover" accessible={false} accessibilityIgnoresInvertColors style={{ width: size, height: size, borderRadius: 26, borderBottomLeftRadius: 9, opacity: side.now || side.done ? 1 : 0.86 }} />}
+          : <Picture source={pictureOf(null, side.name)} resizeMode="cover" accessible={false} accessibilityIgnoresInvertColors style={{ width: size, height: size, borderRadius: 26, borderBottomLeftRadius: 9, opacity: side.now || side.done ? 1 : 0.86 }} />}
         <View style={{ flexDirection: "row-reverse", alignItems: "center", justifyContent: "center", gap: 6, paddingTop: 10 }}>
           {side.done && <LeafIcon name="check" size={20} color={ink} />}
           <L center size={17} weight={700} color={ink} style={{ flexShrink: 1 }}>{side.title}</L>

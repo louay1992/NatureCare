@@ -16,8 +16,8 @@ const pieces = (list: { name: string; qty?: number; need?: number; put?: number 
 const lookOf = (bag: Bag, stopped: boolean): Look => (stopped ? "stop" : bag.state === "ready" ? "ready" : bag.state === "none" ? "none" : "fix");
 const WORD: Record<Look, string> = { stop: "متوقف", ready: "جاهز", fix: "ناقص", none: "" };
 
-export function prepLead({ packing, stopped, onBag, onGo }: { packing: Packing; stopped: (order: Order) => boolean; onBag: (order: Order) => void; onGo: () => void }) {
-  const next = nextBag(packing.bags, undefined, stopped);
+export function prepLead({ packing, stopped, express, onBag, onGo }: { packing: Packing; stopped: (order: Order) => boolean; express: (order: Order) => boolean; onBag: (order: Order) => void; onGo: () => void }) {
+  const next = nextBag(packing.bags, undefined, stopped, express);
   if (!packing.bags.length) return { lead: <LeadTitle title="لا أكياس للتجهيز" text="يظهر كل طلب هنا فور إسناده إليك، ورقم كيسه هو رقم الطلب." />, action: undefined };
   return {
     lead: <LeadBags bags={packing.bags.map((bag) => {
@@ -102,8 +102,8 @@ export function PrepBody({ packing, stopped, names, by, onBy, onBag, onOrders, p
 }
 
 /** One bag at a time: put, take out, then straight on to the next that needs him. */
-export function BagSheet({ order, packing, stopped, stopWhy, photo, onNext, onClose }: { order: Order; packing: Packing; stopped: (order: Order) => boolean; stopWhy: string; photo: Photo; onNext: (order: Order) => void; onClose: () => void }) {
-  const bag = packing.bag(order), next = nextBag(packing.bags, order.id, stopped), ready = bag.state === "ready";
+export function BagSheet({ order, packing, stopped, express, stopWhy, photo, onNext, onClose }: { order: Order; packing: Packing; stopped: (order: Order) => boolean; express: (order: Order) => boolean; stopWhy: string; photo: Photo; onNext: (order: Order) => void; onClose: () => void }) {
+  const bag = packing.bag(order), next = nextBag(packing.bags, order.id, stopped, express), ready = bag.state === "ready";
   return (
     <Sheet testID="bag-sheet" title={`الكيس ${order.order_no}`} detail={`${order.customer_name}، ${countAr(bag.all, PIECES)}`} onClose={onClose}
       footer={ready ? next ? <LeafButton label={`التالي: الكيس ${next.order.order_no}`} onPress={() => onNext(next.order)} testID="bag-next" /> : <LeafButton label="كل الأكياس جاهزة" icon="check" onPress={onClose} testID="bag-done" />

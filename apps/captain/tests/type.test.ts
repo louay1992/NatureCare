@@ -116,9 +116,9 @@ test("an Android phone draws the two dots under a ي that ends a text", () => {
     const kit = rig.use<{ T: never; Text: never }>("packages/naturecare-ui/src/internal"), { L } = rig.use<{ L: never }>("packages/naturecare-ui/src/leaf/text");
     const { NatureCareUIProvider, defaultTheme } = rig.use<{ NatureCareUIProvider: never; defaultTheme: { font: object } }>("packages/naturecare-ui/src/theme");
     const own = rig.use<{ Text: never }>("apps/captain/src/ui/base");
-    const texts: [string, never, object?][] = [["leaf", L], ["kit", kit.T], ["app", own.Text], ["cut", L, { style: { overflow: "hidden" } }], ["select", L, { selectable: true, size: 17 }], ["select-app", own.Text, { selectable: true, style: { fontSize: 17 } }]];
+    const texts: [string, never, object?][] = [["leaf", L], ["kit", kit.T], ["app", own.Text], ["cut", L, { style: { overflow: "hidden" } }], ["select", L, { selectable: true, size: 17 }], ["select-app", own.Text, { selectable: true, style: { fontSize: 17 } }], ["fit", L, { adjustsFontSizeToFit: true, numberOfLines: 1, size: 17 }], ["fit-app", own.Text, { adjustsFontSizeToFit: true, numberOfLines: 1, style: { fontSize: 17 } }], ["fit-lines", L, { adjustsFontSizeToFit: true, numberOfLines: 2 }]];
     rig.show(h(NatureCareUIProvider, { theme: { ...defaultTheme, font: { ...defaultTheme.font, reach: REACH } } } as never, ...texts.map(([testID, Text, props]) => h(Text, { key: testID, testID, ...props } as never, "بطاقتي" as never))));
-    const styles = Object.fromEntries(texts.map(([testID]) => [testID, rig.style(testID)]));
+    const styles = Object.fromEntries(texts.map(([testID]) => [testID, { ...rig.style(testID), fits: rig.props("Text").find((one) => one.testID === testID)?.adjustsFontSizeToFit } as Record<string, unknown>]));
     rig.leave();
     return styles;
   };
@@ -129,12 +129,19 @@ test("an Android phone draws the two dots under a ي that ends a text", () => {
     assert.equal(elsewhere[id].overflow, undefined, id + ": a browser needs its own to end a line with an ellipsis");
   }
   assert.equal(phoneDraws.cut.overflow, "hidden", "a text that is cut on purpose stays so");
+  // Android adds the tallest and deepest marks of the face above and below a text that asks for no height of its line: half a line more than in the design.
+  for (const [id, one] of Object.entries(phoneDraws)) assert.equal(one.includeFontPadding, false, id);
+  assert.equal(elsewhere.leaf.includeFontPadding, undefined);
   // A line that is high enough by itself, and gives back what it takes.
-  for (const id of ["select", "select-app"]) {
+  for (const id of ["select", "select-app", "fit", "fit-app"]) {
     const was = lineOf(17), { lineHeight, marginTop, marginBottom, paddingTop, paddingBottom } = phoneDraws[id] as Record<string, number>;
     assert.ok((lineHeight - 17 * (REACH.ascent + REACH.descent)) / 2 + 17 * REACH.descent >= 17 * REACH.down, id);
     assert.ok(Math.abs(lineHeight + marginTop + paddingTop + paddingBottom + marginBottom - was) < 0.01, id);
   }
+  // The phone shrinks a text while it draws it, and draws it that time cut at its lines. One line has the room for it; lines that follow one
+  // another would come apart, so there the size is ours alone, as in a browser.
+  assert.deepEqual(["fit", "fit-app", "fit-lines"].map((id) => [!!phoneDraws[id].fits, !!elsewhere[id].fits]), [[true, true], [true, true], [false, true]]);
+  assert.equal(phoneDraws["fit-lines"].overflow, "visible");
 });
 
 test("no text of the shared kit is drawn past the one that knows the room", () => {

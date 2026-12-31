@@ -1,8 +1,8 @@
 // «بيع خاص»: what waits from his last sales, today's offer, and his goods by kind; a kind's products with the plus that never moves; what he
 // marked and what he sold lately; a search and the camera. The cart stays in reach at the foot, whatever part he looks at.
 import React, { useContext, useEffect, useImperativeHandle, useMemo, useRef, useState } from "react";
-import { FlatList, Image, Modal, ScrollView, View } from "react-native";
-import { Chip, L, LeafButton, LeafIcon, PageFrameProvider, PageList, PageScroll, PageTool, PaleFlower, PaperPage, Row, Rows, SearchField, Section, Squeeze, Strip, glow, leaf, readDailyDeals, useGutter, useLeaf, useLetters, usePageFrame, usePageList, useRoom } from "@naturecare/ui";
+import { FlatList, Modal, ScrollView, View } from "react-native";
+import { Chip, L, LeafButton, LeafIcon, PageFrameProvider, PageList, PageScroll, PageTool, PaleFlower, PaperPage, Row, Rows, SearchField, Section, Squeeze, Strip, glow, leaf, readDailyDeals, useGutter, useLeaf, useLetters, usePageFrame, usePageList, useRoom, Picture } from "@naturecare/ui";
 import { api } from "../../services/api";
 import { vault } from "../../services/vault";
 import { countAr, PIECES } from "../../domain/arabic";
@@ -230,7 +230,7 @@ function KindTile({ kind, width, onPress, testID }: { kind: Kind; width: number;
   return (
     <Squeeze testID={testID} accessibilityRole="button" accessibilityLabel={kind.name} accessibilityHint={"يعرض منتجات التصنيف، " + note} onPress={onPress} style={{ width }} face={{ alignItems: "center" }}>
       <View style={{ width: wide, height: Math.round(wide / 1.1), borderRadius: 28, borderBottomLeftRadius: 10, overflow: "hidden", backgroundColor: c.tint, marginBottom: 8 }}>
-        <Image source={familyPicture(kind.name)} accessible={false} accessibilityIgnoresInvertColors resizeMode="cover" style={[{ width: "100%", height: "100%" }, gone && { opacity: 0.5 }]} />
+        <Picture source={familyPicture(kind.name)} accessible={false} accessibilityIgnoresInvertColors resizeMode="cover" style={[{ width: "100%", height: "100%" }, gone && { opacity: 0.5 }]} />
       </View>
       <L center weight={600} style={{ lineHeight: undefined }}>{kind.name}</L>
       <L center size={13} color={c.muted} style={{ lineHeight: undefined, marginTop: 2 }}>{note}</L>

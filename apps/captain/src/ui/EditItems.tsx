@@ -5,8 +5,8 @@
 // «أزل الهدية» (owner, 7 December 2026; server 20261207110000) is one more change: every free piece of the order is marked, reviewed and
 // undone like the others, and leaves with the save (p_drop_gifts); the paid lines keep their price and the offer's condition no longer binds them.
 import React, { useContext, useEffect, useMemo, useRef, useState } from "react";
-import { Image, ScrollView, View } from "react-native";
-import { Bill, BillTotal, DealLineTag, DiscountTag, Facts, Field, FreeLineTag, Ground, IconTile, L, LeafButton, Note, OfferLineTag, OfferPrice, PageScroll, PaperPage, Quantity, RoundButton, Row, Rows, basketEditNote, changesCount, leaf, perOrderLabel, useLeaf } from "@naturecare/ui";
+import { ScrollView, View } from "react-native";
+import { Bill, BillTotal, DealLineTag, DiscountTag, Facts, Field, FreeLineTag, Ground, IconTile, L, LeafButton, Note, OfferLineTag, OfferPrice, PageScroll, PaperPage, Quantity, RoundButton, Row, Rows, basketEditNote, changesCount, perOrderLabel, useLeaf } from "@naturecare/ui";
 import { countAr, PIECES, PRODUCTS } from "../domain/arabic";
 import { orderPhoto } from "../domain/field-stop";
 import { ascii, money } from "../domain/model";
@@ -16,6 +16,7 @@ import { changeSays } from "../domain/order-windows";
 import { HIDDEN } from "../domain/stand";
 import type { CatalogProduct, Item, Order, PendingEdit, Stock } from "../domain/types";
 import { api } from "../services/api";
+import { ItemPicture } from "./ItemPicture";
 import { ListLoading } from "./Loading";
 import { UiContext } from "./primitives";
 import { Sheet } from "./Sheet";
@@ -154,7 +155,7 @@ function Line({ line, image, price, min, max, tag, onQty }: { line: EditLine; im
   const c = useLeaf(), gone = line.qty === 0, bound = min != null && min > 1 && !gone;
   return (
     <View testID={"edit-line-" + line.product_id} style={{ flexDirection: "row-reverse", gap: 13, paddingHorizontal: 14, paddingVertical: 10 }}>
-      {image ? <Image source={image} accessibilityIgnoresInvertColors style={[{ width: 48, height: 48, backgroundColor: c.tint, opacity: gone ? 0.45 : 1 }, leaf("tile")]} /> : <IconTile icon="box" bare />}
+      <View style={gone && !!image && { opacity: 0.45 }}>{image ? <ItemPicture photo={image} /> : <IconTile icon="box" bare />}</View>
       <View style={{ flex: 1, minWidth: 0, gap: 6 }}>
         <L weight={600} color={gone ? c.muted : undefined} style={gone ? { textDecorationLine: "line-through" } : undefined}>{line.name}</L>
         {tag ? <View style={{ alignItems: "flex-end" }}>{tag}</View> : null}
@@ -174,13 +175,13 @@ function Line({ line, image, price, min, max, tag, onQty }: { line: EditLine; im
 /** A piece that follows the paid ones: read here, never set. */
 function Follows({ item, image, note, why, tag, gone, testID }: { item: Item; image?: { uri: string }; note: string; why?: string; tag?: React.ReactNode; gone?: boolean; testID: string }) {
   const c = useLeaf();
-  return <Row testID={testID} image={image} icon={image ? undefined : "gift"} title={item.products?.name || "منتج"} titleColor={gone ? c.muted : undefined} note={[note, why].filter(Boolean).join("، ")} noteColor={gone ? c.red : undefined} end={`×${Number(item.qty)}`}>{tag ? <View style={{ alignItems: "flex-end", marginTop: 6 }}>{tag}</View> : null}</Row>;
+  return <Row testID={testID} image={image} icon="gift" title={item.products?.name || "منتج"} titleColor={gone ? c.muted : undefined} note={[note, why].filter(Boolean).join("، ")} noteColor={gone ? c.red : undefined} end={`×${Number(item.qty)}`}>{tag ? <View style={{ alignItems: "flex-end", marginTop: 6 }}>{tag}</View> : null}</Row>;
 }
 /** A product he may add, with what it costs on this order and what his store holds of it. */
 function Found({ order, product: p, say, onPress }: { order: Order; product: CatalogProduct; say: (n: number) => string; onPress: () => void }) {
   const c = useLeaf(), price = addedUnitPrice(order, p), deal = productOffer(p), on = deal ? addedOfferPrice(order, p) : null, left = p.available > 0 ? `في مستودعك ${p.available}` : "نفد من مستودعك";
   return (
-    <Row testID={"add-" + p.id} label={"إضافة " + p.name} image={p.image ? { uri: p.image } : undefined} icon={p.image ? undefined : "box"} title={p.name} chevron={false} onPress={onPress} end={<IconPlus />}
+    <Row testID={"add-" + p.id} label={"إضافة " + p.name} image={p.image ? { uri: p.image } : undefined} icon="box" title={p.name} chevron={false} onPress={onPress} end={<IconPlus />}
       note={[deal && price != null ? "" : price == null ? "يحتاج موافقة المسوّقة على ربحها" : say(price), left].filter(Boolean).join("، ")}>
       {!!deal && <View style={{ flexDirection: "row-reverse", flexWrap: "wrap", alignItems: "center", gap: 6, marginTop: 4 }}>
         {on?.unit != null && <OfferPrice size="compact" color={c.text} amount={say(on.unit)} drawKey={`edit:${p.id}:${deal.offer.id}`} regular={on.regular == null ? undefined : money(on.regular, "")} />}

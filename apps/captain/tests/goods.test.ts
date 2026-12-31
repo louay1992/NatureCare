@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
 import { countAr } from "../src/domain/arabic.ts";
 import { KINDS, KINDS_OF, PIECES_OF, kindsIn, countHeadline, countSplit, foundIn, gapWord, goodsBits, goodsLead, goodsTone, needGroups, dayWord, inAndOut, moveSays, monthDays, monthName, packVerdict, pickDay, shiftMonth } from "../src/domain/goods.ts";
+import { phone } from "../../../packages/naturecare-ui/testing/screenRig.ts";
 import type { PackState } from "../src/domain/packs.ts";
 import type { StockRow } from "../src/domain/stock.ts";
 
@@ -125,4 +126,22 @@ test("after «من» and «في» a count takes its own form: «من صنف وا
   const files = readdirSync("src", { recursive: true, encoding: "utf8" }).filter((file) => /\.tsx?$/.test(file));
   const wrong = files.filter((file) => /(^|[\s«`"])(من|في|عن|إلى|على) \$\{(kindsOf\(|kinds\(|pieces\(|countAr\([^,}]+, (PARCELS|PIECES|ORDERS|NEW_ORDERS|PRODUCTS|KINDS|KINDS_OF|BOXES|SACHETS)\))/m.test(readFileSync("src/" + file, "utf8")));
   assert.deepEqual(wrong, []);
+});
+
+test("a product whose picture does not come shows its kind, not an empty place", () => {
+  const p = phone(), kit = p.kit() as unknown as { GoodsBlock: never; Row: never; pictureOr: (uri: string | null | undefined, kind: number) => unknown }, { createElement: h } = p.React;
+  const drawn = () => p.props("Image").map((x) => x.source), far = { uri: "https://pictures.example/soap.png" };
+  p.show([h(kit.GoodsBlock, { key: 1, image: kit.pictureOr(far.uri, 7), figure: 3 } as never), h(kit.Row, { key: 2, title: "صابون", icon: "box", image: kit.pictureOr(far.uri, 8) } as never), h(kit.GoodsBlock, { key: 3, image: kit.pictureOr(null, 9), figure: 1 } as never)]);
+  assert.deepEqual(drawn(), [far, far, 9]);
+  p.fire("onError", { nativeEvent: {} });
+  assert.deepEqual(drawn(), [7, 8, 9]);
+  p.show(h(kit.Row, { title: "هدية", icon: "gift", image: far } as never));
+  p.fire("onError", { nativeEvent: {} });
+  assert.deepEqual(drawn(), [], "without a kind its icon stands there");
+});
+
+test("every picture of a product is drawn by the piece that has another in its place", () => {
+  const files = readdirSync("src/ui", { recursive: true, encoding: "utf8" }).filter((file) => file.endsWith(".tsx")).map((file) => "src/ui/" + file);
+  const bare = [...files, ...["Goods", "Rows"].map((name) => `../../packages/naturecare-ui/src/leaf/${name}.tsx`)].filter((file) => /<Image source=\{(image|pictureOf|pictureById|familyPicture|photo\})/.test(readFileSync(file, "utf8")));
+  assert.deepEqual(bare, ["src/ui/ItemPicture.tsx", "src/ui/OrderPageWindows.tsx"], "these two watch for it themselves");
 });

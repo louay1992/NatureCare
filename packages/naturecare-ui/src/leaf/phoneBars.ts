@@ -19,7 +19,8 @@ function tell() {
 /** How the phone is told: the app gives it once. */
 export function drawPhoneBars(how: typeof draw) { draw = how; shown = ""; tell(); }
 
-const claim = () => { const place = ++places; return { say: (one: Said) => { said.set(place, one); tell(); }, leave: () => { said.delete(place); tell(); } }; };
+// One that leaves is mostly followed at once by the one that takes its place: only when that one has spoken is it known what stands there now.
+const claim = () => { const place = ++places; return { say: (one: Said) => { said.set(place, one); tell(); }, leave: () => { said.delete(place); queueMicrotask(tell); } }; };
 /** Without a side, what lies under it goes on speaking for that side. */
 export function usePhoneBars(top?: Marks, foot?: Marks) {
   const [mine] = useState(claim);

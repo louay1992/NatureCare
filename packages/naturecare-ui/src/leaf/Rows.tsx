@@ -2,12 +2,13 @@
 // the bag, a custody. An act or a place is a line on the paper itself: its icon stands on a leaf when it can be pressed, bare when it only
 // tells. Nothing has an outline, and nothing is ruled off but a total.
 import React, { createContext, useContext, useState } from "react";
-import { Image, View, type ImageSourcePropType, type StyleProp, type ViewStyle } from "react-native";
+import { View, type ImageSourcePropType, type StyleProp, type ViewStyle } from "react-native";
 import { rtlRow } from "../internal";
 import { toneOf, useLeaf, type LeafTone } from "./colors";
 import { widthOf } from "./figures";
 import { evenShare, useRoom } from "./frame";
 import { Mark, type MarkKind } from "./Marks";
+import { Picture } from "./Picture";
 import { Lit, Squeeze } from "./press";
 import { NOTE, PANEL, isBig, leaf } from "./shape";
 import { L, LeafIcon, useLetters } from "./text";
@@ -89,7 +90,7 @@ export type RowProps = {
 /** One line: what it is, one small line about it, and what stands at its end. */
 export function Row({ title, dot, note, icon, tone, image, art, end, onPress, label, hint, mark, on, disabled, chevron, expanded, titleColor, noteColor, children, testID, style, numberOfLines }: RowProps) {
   const c = useLeaf(), ground = useOnGround(), big = isBig(useLetters()), { width } = useRoom();
-  // A picture that does not come (no line, a link that died) leaves its place to the icon, where one was given.
+  // A picture that does not come (no line, a link that died) leaves its place to its kind, or to the icon where one was given.
   const [lost, setLost] = useState(false), picture = !!image && !(lost && !!icon);
   const under = big && end != null && !!note;
   const small = note ? <L size={13} color={noteColor ?? c.muted} style={{ marginTop: 3, lineHeight: undefined }}>{note}</L> : null;
@@ -103,7 +104,7 @@ export function Row({ title, dot, note, icon, tone, image, art, end, onPress, la
   );
   const body = (
     <>
-      {art ? art : picture ? <Image source={image} onError={() => setLost(true)} style={[{ width: 48, height: 48, backgroundColor: c.tint }, leaf("tile")]} accessibilityIgnoresInvertColors /> : icon ? <IconTile icon={icon} tone={tone} bare={!onPress && !tone} /> : null}
+      {art ? art : picture ? <Picture source={image} onError={() => setLost(true)} style={[{ width: 48, height: 48, backgroundColor: c.tint }, leaf("tile")]} accessibilityIgnoresInvertColors /> : icon ? <IconTile icon={icon} tone={tone} bare={!onPress && !tone} /> : null}
       {words}
       {under && width <= 345 ? null : ending(end)}
       {mark && <Mark kind={mark} on={!!on} />}

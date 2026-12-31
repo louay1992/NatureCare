@@ -63,8 +63,10 @@ export function FastSlot({ fast, onStopped, orders, offline, hidden, money, lead
   if (quiet && !fast.ready) return null;
   return <Reception fast={fast} onStopped={onStopped} offline={offline} onSettings={onSettings} />;
 }
+/** Its place on the page: the switch, an offer and a fast order stand in it one after the other, and nothing under them moves. */
+const PLACE = { marginTop: -6, marginBottom: 8 };
 function Slot({ children }: { children: React.ReactNode }) {
-  return <View testID="express-captain" style={{ flexDirection: "row-reverse", alignItems: "center", gap: 4, minHeight: 62, marginTop: -6, marginBottom: 8 }}>{children}</View>;
+  return <View testID="express-captain" style={{ flexDirection: "row-reverse", alignItems: "center", gap: 4, minHeight: 62, ...PLACE }}>{children}</View>;
 }
 export type Shift = { areas: string[]; minutes: number };
 /** No new offers from now on; what he had chosen goes with the news, so that one press brings it back. */
@@ -97,20 +99,22 @@ function FastCard({ job, order, offset, money, hidden, onPress, act, more = 0 }:
   // The hour and the fee stand whole at every size: where the button would take their place it steps aside, and the card itself is pressed.
   const beside = width - gutter(width) * 2 - (low ? 93 : 100) - air * 2 - widthOf(press ?? "") * 15 * letters >= Math.max(widthOf(title.must) * 19, offered ? widthOf(note.must) * 14 : 0) * letters;
   return (
-    <LeafCard testID={offered ? "fast-offer" : "fast-order"} size="body" style={{ paddingTop: 0, paddingBottom: 0, paddingHorizontal: 0 }}>
-      <View style={{ flexDirection: "row-reverse", alignItems: "center", gap: low ? 8 : 10, minHeight: 66, paddingHorizontal: low ? 8 : 9 }}>
-        <Squeeze testID={(offered ? "fast-offer-" : "fast-order-") + job.number} accessibilityRole="button" accessibilityLabel={`${whole(title)}، ${whole(note)}`} onPress={onPress} style={{ flex: 1 }} face={{ flexDirection: "row-reverse", alignItems: "center", gap: low ? 9 : 12, minHeight: 66 }}>
-          <View style={[{ minWidth: low ? 54 : 60, height: 44, paddingHorizontal: low ? 6 : 8, alignItems: "center", justifyContent: "center" }, dew.well, leaf("tile")]}>
-            <L selectable={false} allowFontScaling={false} weight={800} color={pressure(job, left) === "bad" ? c.gold : "#FFFFFF"} style={{ fontSize: offered ? 20 : 18, lineHeight: 26, writingDirection: "ltr" }}>{offered ? timer(left) : String(job.number)}</L>
-          </View>
-          <View style={{ flex: 1, minWidth: 0 }}>
-            <Cut selectable={false} size={16} weight={700} color="#FFFFFF" {...title} />
-            <Cut selectable={false} size={14} color={dew.soft} {...note} />
-          </View>
-        </Squeeze>
-        {beside && !!press && <LeafButton kind="ivory" size="small" air={air} label={press} onPress={offered ? onPress : act!.go} testID={offered ? undefined : "fast-act"} />}
-      </View>
-    </LeafCard>
+    <View style={PLACE}>
+      <LeafCard testID={offered ? "fast-offer" : "fast-order"} size="body" style={{ paddingTop: 0, paddingBottom: 0, paddingHorizontal: 0 }}>
+        <View style={{ flexDirection: "row-reverse", alignItems: "center", gap: low ? 8 : 10, minHeight: 62, paddingHorizontal: low ? 8 : 9 }}>
+          <Squeeze testID={(offered ? "fast-offer-" : "fast-order-") + job.number} accessibilityRole="button" accessibilityLabel={`${whole(title)}، ${whole(note)}`} onPress={onPress} style={{ flex: 1 }} face={{ flexDirection: "row-reverse", alignItems: "center", gap: low ? 9 : 12, minHeight: 62 }}>
+            <View style={[{ minWidth: low ? 54 : 60, height: 44, paddingHorizontal: low ? 6 : 8, alignItems: "center", justifyContent: "center" }, dew.well, leaf("tile")]}>
+              <L selectable={false} allowFontScaling={false} weight={800} color={pressure(job, left) === "bad" ? c.gold : "#FFFFFF"} style={{ fontSize: offered ? 20 : 18, lineHeight: 26, writingDirection: "ltr" }}>{offered ? timer(left) : String(job.number)}</L>
+            </View>
+            <View style={{ flex: 1, minWidth: 0 }}>
+              <Cut selectable={false} size={16} weight={700} color="#FFFFFF" {...title} />
+              <Cut selectable={false} size={14} color={dew.soft} {...note} />
+            </View>
+          </Squeeze>
+          {beside && !!press && <LeafButton kind="ivory" size="small" air={air} label={press} onPress={offered ? onPress : act!.go} testID={offered ? undefined : "fast-act"} />}
+        </View>
+      </LeafCard>
+    </View>
   );
 }
 

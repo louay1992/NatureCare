@@ -1,7 +1,7 @@
 // A product he can sell: its picture, its price, what is left of it, and the plus that never moves. As a line, or as a picture among others.
 import React, { useRef } from "react";
-import { Image, Pressable, View } from "react-native";
-import { L, isBig, leaf, useLeaf, useLetters, useRoom, evenShare } from "@naturecare/ui";
+import { Pressable, View } from "react-native";
+import { L, isBig, leaf, useLeaf, useLetters, useRoom, evenShare, Picture } from "@naturecare/ui";
 import { leftWords, offerWords } from "../../domain/sales";
 import { privateQtyMax } from "../../domain/offers";
 import { money } from "../../domain/model";
@@ -61,7 +61,7 @@ export function ProductRow(props: ProductProps) {
         style={({ pressed }) => [{ position: "absolute", top: 0, bottom: 0, left: -8, right: -8, backgroundColor: pressed ? c.pressed : "transparent" }, leaf("small")]} />
       <View pointerEvents="box-none" style={{ flexDirection: "row-reverse", gap: small ? 9 : 12, paddingTop: 9, paddingBottom: 7 }}>
         <View ref={picture} collapsable={false} pointerEvents="none" style={[{ width: size, height: size, backgroundColor: c.tint, overflow: "hidden", marginTop: 1 }, leaf("tile")]}>
-          <Image source={pictureOf(p.image, p.name, category)} accessible={false} accessibilityIgnoresInvertColors style={[{ width: "100%", height: "100%" }, gone && faded]} />
+          <Picture source={pictureOf(p.image, p.name, category)} accessible={false} accessibilityIgnoresInvertColors style={[{ width: "100%", height: "100%" }, gone && faded]} />
         </View>
         <View pointerEvents="box-none" style={{ flex: 1, minWidth: 0 }}>
           <View pointerEvents="none">
@@ -88,7 +88,7 @@ export function ProductTile(props: ProductProps & { width: number }) {
     <View style={{ width, justifyContent: "space-between", gap: 8 }}>
       <Pressable testID={"sale-open-" + p.id} accessibilityRole="button" accessibilityLabel={spoken(p, words, left)} accessibilityHint="يفتح تفاصيل المنتج" disabled={disabled} onPress={() => onOpen(p)} style={({ pressed }) => ({ opacity: pressed ? 0.75 : 1 })}>
         <View ref={picture} collapsable={false} style={{ width: "100%", aspectRatio: 1.12, borderRadius: 32, borderBottomLeftRadius: 11, overflow: "hidden", backgroundColor: c.tint, marginBottom: 8 }}>
-          <Image source={pictureOf(p.image, p.name, category)} accessible={false} accessibilityIgnoresInvertColors style={[{ width: "100%", height: "100%" }, gone && faded]} />
+          <Picture source={pictureOf(p.image, p.name, category)} accessible={false} accessibilityIgnoresInvertColors style={[{ width: "100%", height: "100%" }, gone && faded]} />
         </View>
         <L weight={600} color={gone ? c.muted : undefined}>{p.name}</L>
         <L size={16} weight={gone ? 400 : 700} color={gone ? c.muted : undefined}>{money(p.admin_price, "")}</L>

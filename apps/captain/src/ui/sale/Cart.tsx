@@ -1,11 +1,11 @@
 // The cart: first the amount he says to the customer, then what is in it, what the offers bring, and what is for him alone. While its answer
 // is on the way, or never came, nothing in it changes.
 import React, { useRef, useState } from "react";
-import { Image, View, type ImageSourcePropType, type ScrollView } from "react-native";
+import { View, type ImageSourcePropType, type ScrollView } from "react-native";
 import {
   Bill, Chip, Facts, Field, L, LeafButton, LeafPage, Note, PANEL, PageTool, PaperPage, Row, RoundButton, Rows, basketBlockedText, basketDroppedText, isBig, leaf, offerQtyLimit, orderOfferBenefit,
   perOrderLabel, remainingHint, useLeaf, useLetters, useRoom,
-  type BasketTier, type OrderTier, evenShare
+  type BasketTier, type OrderTier, evenShare, Picture
 } from "@naturecare/ui";
 import { countAr, PIECES } from "../../domain/arabic";
 import { amount, money } from "../../domain/model";
@@ -134,7 +134,7 @@ function Line({ line: { product: p, qty, profit }, withProfit, currency, locked,
   const pill = locked ? <L size={16} weight={700} color={c.primary} >{"\u200F×" + qty}</L> : <Pill testID={"cart-count-" + p.id} name={p.name} value={qty} max={most} onAdd={() => onChange(Math.min(qty + 1, most))} onChange={onChange} />;
   return (
     <View testID={"cart-line-" + p.id} style={{ flexDirection: "row-reverse", gap: 12, paddingTop: 7, paddingBottom: 5, paddingHorizontal: 14, minHeight: 80 }}>
-      <View style={[{ width: 50, height: 50, overflow: "hidden", backgroundColor: c.tint }, leaf("tile")]}><Image source={pictureOf(p.image, p.name, p.category) as ImageSourcePropType} accessible={false} accessibilityIgnoresInvertColors style={{ width: "100%", height: "100%" }} /></View>
+      <View style={[{ width: 50, height: 50, overflow: "hidden", backgroundColor: c.tint }, leaf("tile")]}><Picture source={pictureOf(p.image, p.name, p.category) as ImageSourcePropType} accessible={false} accessibilityIgnoresInvertColors style={{ width: "100%", height: "100%" }} /></View>
       <View style={{ flex: 1, minWidth: 0 }}>
         <L weight={600} style={{ lineHeight: undefined }}>{p.name}</L>
         <View style={{ flexDirection: under ? "column" : "row-reverse", alignItems: under ? "stretch" : "center", gap: under ? 6 : 12, marginTop: 3, minHeight: 50 }}>

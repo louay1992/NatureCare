@@ -3,7 +3,7 @@ import React from "react";
 import { PixelRatio, Platform, StyleSheet, Text as NativeText, type TextProps, type ViewStyle } from "react-native";
 import Svg, { Path } from "react-native-svg";
 import { useUITheme } from "./theme";
-import { drawnStyle } from "./textRoom";
+import { drawnFit, drawnStyle } from "./textRoom";
 
 export const touch = 44;
 export const rtlRow: ViewStyle = { flexDirection: "row-reverse", alignItems: "center" };
@@ -24,7 +24,8 @@ export function Text(props: TextProps) {
   const grown = props.allowFontScaling === false ? 1 : Math.min(PixelRatio.getFontScale(), props.maxFontSizeMultiplier || Infinity);
   const size = (style?.fontSize ?? 14) * grown;
   const line = style?.lineHeight ? style.lineHeight * grown : size * (reach.ascent + reach.descent);
-  return <NativeText {...props} style={[props.style, drawnStyle(style, size, line, reach, Platform.OS === "android", props.selectable, grown)]} />;
+  const android = Platform.OS === "android", { boxed, fits } = drawnFit(props, android);
+  return <NativeText {...props} adjustsFontSizeToFit={fits} style={[props.style, drawnStyle(style, size, line, reach, android, boxed, grown)]} />;
 }
 
 /** Kit text: right-aligned, the theme's fonts, sized by the app's text scale (`fixed` keeps navigation labels at

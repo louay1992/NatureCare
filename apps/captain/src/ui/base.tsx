@@ -5,7 +5,7 @@ import React, { createContext, useContext, useEffect, useState } from "react";
 import { AccessibilityInfo, PixelRatio, Platform, StyleSheet, Text as NativeText, View, useWindowDimensions, type TextProps } from "react-native";
 import { SvgXml } from "react-native-svg";
 import { PANEL, SHEET, alpha, quietAmounts } from "@naturecare/ui";
-import { drawnStyle } from "@naturecare/ui/src/textRoom";
+import { drawnFit, drawnStyle } from "@naturecare/ui/src/textRoom";
 import { defaults, type Preferences } from "../domain/preferences";
 import { palettes, type Palette } from "./palettes";
 import { family } from "./fonts";
@@ -77,6 +77,7 @@ export function Text({ style, children, ...props }: TextProps) {
   const lineHeight = (flat?.lineHeight ? Math.max(flat.lineHeight, size * 1.2) : lineOf(size)) * scale;
   // The phone's own letter size comes on top of both.
   const system = props.allowFontScaling === false ? 1 : Math.min(PixelRatio.getFontScale(), props.maxFontSizeMultiplier || Infinity);
+  const android = Platform.OS === "android", { boxed, fits } = drawnFit(props, android);
   return (
     <NativeText
       // Android's high-quality line breaking measures joined Arabic runs narrower than they draw, so the last word of a
@@ -84,11 +85,12 @@ export function Text({ style, children, ...props }: TextProps) {
       // measures what it draws.
       textBreakStrategy="simple"
       {...props}
+      adjustsFontSizeToFit={fits}
       style={[
         s.text,
         style,
         { fontSize, lineHeight, fontFamily: flat?.fontFamily || family(faceOf(flat?.fontWeight)), fontWeight: "normal" },
-        drawnStyle(flat, fontSize * system, lineHeight * system, REACH, Platform.OS === "android", props.selectable, system),
+        drawnStyle(flat, fontSize * system, lineHeight * system, REACH, android, boxed, system),
       ]}
     >
       {/* The currency beside a figure is smaller and lighter than it. */}

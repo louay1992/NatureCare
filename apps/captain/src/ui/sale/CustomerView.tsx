@@ -1,9 +1,9 @@
 // What the customer sees when he turns his phone to them: what they take and what they pay. Never his profit, never a note of his, and the
 // amounts stand even where he hides his own.
 import React, { useEffect, useState } from "react";
-import { Animated, Easing, Image, Modal, ScrollView, View, useWindowDimensions } from "react-native";
+import { Animated, Easing, Modal, ScrollView, View, useWindowDimensions } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { Amount, DayFlower, L, LeafButton, LeafGround, marksOnPaper, useLeaf, usePhoneBars, type BasketChoice } from "@naturecare/ui";
+import { Amount, DayFlower, L, LeafButton, LeafGround, marksOnPaper, useLeaf, usePhoneBars, type BasketChoice, Picture } from "@naturecare/ui";
 import { native } from "@naturecare/ui/src/motion";
 import { countAr, PIECES } from "../../domain/arabic";
 import { money } from "../../domain/model";
@@ -27,7 +27,7 @@ export function CustomerView({ lines, withProfit, currency, gift, discount, tota
   }, [flip, motion, turn]);
   const item = (key: string, image: string | null | undefined, name: string, small: string, free: string, end: React.ReactNode) => (
     <View key={key} style={{ flexDirection: "row-reverse", alignItems: "center", gap: 14, minHeight: picture + 18, paddingVertical: 9 }}>
-      <Image source={pictureOf(image, name)} accessible={false} accessibilityIgnoresInvertColors style={{ width: picture, height: picture, borderRadius: 18, borderBottomLeftRadius: 6, backgroundColor: c.tint }} />
+      <Picture source={pictureOf(image, name)} accessible={false} accessibilityIgnoresInvertColors style={{ width: picture, height: picture, borderRadius: 18, borderBottomLeftRadius: 6, backgroundColor: c.tint }} />
       <View style={{ flex: 1, minWidth: 0 }}>
         <L size={16}>{name}</L>
         {!!small && <L size={14} color={c.muted}>{small}</L>}

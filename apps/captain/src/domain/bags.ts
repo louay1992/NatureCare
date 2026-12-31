@@ -54,9 +54,9 @@ export function bagsOf(orders: Order[], prepared: Prepared) {
 }
 export const bagsLeft = (bags: Bag[], stopped?: (order: Order) => boolean) => bags.filter((bag) => bag.state !== "ready" && !stopped?.(bag.order)).length;
 /** The next bag that needs him: after `from` in their order, else the first. */
-export function nextBag(bags: Bag[], from?: string, stopped?: (order: Order) => boolean) {
+export function nextBag(bags: Bag[], from?: string, stopped?: (order: Order) => boolean, first?: (order: Order) => boolean) {
   const waiting = (bag: Bag) => bag.state !== "ready" && bag.order.id !== from && !stopped?.(bag.order), at = bags.findIndex((bag) => bag.order.id === from);
-  return bags.find((bag, i) => i > at && waiting(bag)) ?? bags.find(waiting);
+  return bags.find((bag) => first?.(bag.order) && waiting(bag)) ?? bags.find((bag, i) => i > at && waiting(bag)) ?? bags.find(waiting);
 }
 
 /** By product: how many of it go into which bags. What is still to be given out comes first. */

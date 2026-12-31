@@ -48,6 +48,10 @@ test("the round's bags first, then those of the new orders; the next one that ne
   assert.equal(nextBag(bags, "o48")?.order.order_no, 54, "after this one, the one that follows it");
   assert.equal(nextBag(bags, "o54")?.order.order_no, 48);
   assert.equal(nextBag(bagsOf([list[2]], fillBag({}, list[2]))), undefined);
+  const fast = (o: Order) => o.order_no === 54;
+  assert.equal(nextBag(bags, undefined, undefined, fast)?.order.order_no, 54, "a fast order's bag comes before all, as its line in the list says");
+  assert.equal(nextBag(bags, "o54", undefined, fast)?.order.order_no, 48);
+  assert.equal(nextBag(bags, undefined, fast, fast)?.order.order_no, 48, "not while it is stopped");
   assert.equal(bagsLeft(bags, (o) => o.order_no === 54), 1, "a stopped order's bag is not waited for");
 });
 

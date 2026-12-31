@@ -2,8 +2,8 @@
 // (open boxes, put sachets together), how many, and sees what he will have before he does it. The numbers after it come from the server, and
 // what is reserved for orders is never touched. An answer that got lost is settled by the pair's own numbers (domain/goods packVerdict).
 import React, { useRef, useState } from "react";
-import { Image, View } from "react-native";
-import { Beside, L, LeafButton, LeafIcon, Note, PageScroll, PaperPage, Quantity, Row, Rows, Segments, leaf, useLeaf, useToast } from "@naturecare/ui";
+import { View } from "react-native";
+import { Beside, L, LeafButton, LeafIcon, Note, PageScroll, PaperPage, Quantity, Row, Rows, Segments, leaf, useLeaf, useToast, Picture } from "@naturecare/ui";
 import { api, NetworkError } from "../services/api";
 import { BOXES, BOXES_OF, countAr, packVerdict, SACHETS } from "../domain/goods";
 import { packBlock, packDone, packLimit, packPreview, type PackAction, type PackState } from "../domain/packs";
@@ -64,7 +64,7 @@ export function PacksPage({ pairs, images, readonly, onClose, onDone }: {
         <PageScroll>
           {readonly && <Note icon="info" style={{ marginBottom: 12 }}>تراجع الأرقام الآن فقط. تفتح العلب وتجمّعها حين يعود الاتصال.</Note>}
           <View style={{ flexDirection: "row-reverse", alignItems: "center", gap: 14, paddingVertical: 6 }}>
-            <Image source={pictureOf({ name: pack.box.name, ...images?.(pack.box.id) })} accessible={false} resizeMode="cover" style={[{ width: 64, height: 64, backgroundColor: c.tint }, leaf("key")]} />
+            <Picture source={pictureOf({ name: pack.box.name, ...images?.(pack.box.id) })} accessible={false} resizeMode="cover" style={[{ width: 64, height: 64, backgroundColor: c.tint }, leaf("key")]} />
             <View style={{ flex: 1, minWidth: 0 }}><L size={17} weight={700}>{pack.box.name}</L><L color={c.muted}>{`في العلبة ${countAr(pack.size, SACHETS)}`}</L></View>
           </View>
           <View style={{ marginTop: 10 }}>

@@ -35,15 +35,28 @@ export function roomStyle(style: Box | null | undefined, size: number, line: num
 }
 
 /**
+ * Android draws two kinds of text only inside their lines: one that he can select, and one that the phone shrinks to fit (it does so while it
+ * draws it the first time, and that picture stays). Several lines cannot each be that high without coming apart, so those are not left to the phone
+ * to shrink: their size is reckoned before, as a browser needs it.
+ */
+export function drawnFit({ selectable, adjustsFontSizeToFit: fits, numberOfLines }: { selectable?: boolean | null; adjustsFontSizeToFit?: boolean; numberOfLines?: number }, android: boolean) {
+  const one = numberOfLines === 1;
+  return { boxed: !!selectable || (!!fits && one), fits: fits && (!android || one) };
+}
+
+/**
  * The same room as it is really drawn. Android draws into the padding under the last line only while the lines fill the box to the pixel, and
- * rounding rarely leaves it so: the dots were gone all the same. A text that overflows is drawn whole; one that he can select never is, so its
+ * rounding rarely leaves it so: the dots were gone all the same. A text that overflows is drawn whole; one that is `boxed` never is, so its
  * line is high enough by itself and gives back what it takes. A browser keeps its own overflow, which ends a line with an ellipsis. `size` and
  * `line` are those on the glass; the phone enlarges the line that is asked for by `grown` once more.
  */
-export function drawnStyle(style: Box | null | undefined, size: number, line: number, reach: Reach, android: boolean, selectable = false, grown = 1): object | undefined {
+export function drawnStyle(style: Box | null | undefined, size: number, line: number, reach: Reach, android: boolean, boxed = false, grown = 1): object | undefined {
   const room = roomStyle(style, size, line, reach);
-  if (!android || style?.overflow !== undefined) return room;
-  if (!selectable || !room) return { overflow: "visible", ...room };
+  if (!android) return room;
+  // Android also adds the tallest and deepest marks of the face to a text that asks for no height of its line. No browser does, nor the design.
+  const own = { includeFontPadding: false };
+  if (style?.overflow !== undefined) return { ...own, ...room };
+  if (!boxed || !room) return { ...own, overflow: "visible", ...room };
   const more = Math.max(0, size * (2 * (reach.down - reach.descent) + reach.ascent + reach.descent) - line);
-  return { ...room, lineHeight: (line + more) / grown, marginTop: room.marginTop - more / 2, marginBottom: room.marginBottom - more / 2 };
+  return { ...own, ...room, lineHeight: (line + more) / grown, marginTop: room.marginTop - more / 2, marginBottom: room.marginBottom - more / 2 };
 }

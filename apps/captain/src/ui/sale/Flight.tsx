@@ -1,7 +1,7 @@
 // The product on its way from its place to the cart: its picture along an arc, small and gone as it arrives.
 import React, { useEffect, useRef } from "react";
-import { Animated, Image } from "react-native";
-import { ease, landRun, leaf, useLeaf } from "@naturecare/ui";
+import { Animated } from "react-native";
+import { ease, landRun, leaf, useLeaf, Picture } from "@naturecare/ui";
 import { duration, native } from "@naturecare/ui/src/motion";
 import { useAnimatedValue } from "../animation";
 import type { Rect } from "./Products";
@@ -25,7 +25,7 @@ export function Flight({ from, to, image, label, onEnd }: { from: Rect; to: Rect
         { translateY: t.interpolate({ inputRange: [0, 0.4, 1], outputRange: [sy, Math.min(sy, ey) - lift, ey] }) },
         { scale: t.interpolate({ inputRange: [0, 0.2, 1], outputRange: [1, 1.05, 0.3] }) },
       ] }, leaf("tile")]}>
-      <Image source={pictureOf(image, label)} style={{ width: SIZE, height: SIZE }} />
+      <Picture source={pictureOf(image, label)} style={{ width: SIZE, height: SIZE }} />
     </Animated.View>
   );
 }

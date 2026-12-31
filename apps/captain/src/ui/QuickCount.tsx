@@ -1,8 +1,8 @@
 // «عدّ سريع»: he counts what he has in his hands and compares it with the record. It is a journey of its own (what to count → one product after
 // another → what differs), it can be left and taken up again within this session, and it never sends or changes an amount (services/quickCount).
 import React, { useEffect, useRef, useState } from "react";
-import { Image, TextInput, View, type ScrollView } from "react-native";
-import { GoodsRow, L, LeafButton, LeafIcon, LeafPage, LeafSay, Note, PageScroll, PageTool, PaperPage, Progress, Row, Rows, Segments, SearchField, Squeeze, useLeaf, useUITheme, unbroken, useRoom } from "@naturecare/ui";
+import { TextInput, View, type ScrollView } from "react-native";
+import { GoodsRow, L, LeafButton, LeafIcon, LeafPage, LeafSay, Note, PageScroll, PageTool, PaperPage, Progress, Row, Rows, Segments, SearchField, Squeeze, useLeaf, useUITheme, unbroken, useRoom, Picture } from "@naturecare/ui";
 import { api } from "../services/api";
 import { countScope, mayCount, rememberCount, savedCount, useAuditEnabled, verifyCount } from "../services/quickCount";
 import { countHeadline, countSplit, foundIn, gapWord, kinds, kindsOf } from "../domain/goods";
@@ -177,7 +177,7 @@ export function QuickCount({ scopes, single, ready = true, onClose }: {
         <PageScroll ref={scroll}>
           {!single && <Progress value={split.counted / list.length} label={`عددت ${split.counted} من ${list.length}`} />}
           <Swap identity={item.product_id} style={{ alignItems: "center", paddingTop: 22 }}>
-            <Image source={pictureOf(item)} accessible={false} resizeMode="cover" style={{ width: picture, height: picture, borderRadius: 56, borderBottomLeftRadius: 19, backgroundColor: c.tint }} />
+            <Picture source={pictureOf(item)} accessible={false} resizeMode="cover" style={{ width: picture, height: picture, borderRadius: 56, borderBottomLeftRadius: 19, backgroundColor: c.tint }} />
             <L center size={24} weight={700} style={{ marginTop: 18, lineHeight: undefined }}>{unbroken(item.name)}</L>
             {!single && <L center color={c.muted} accessibilityLiveRegion="polite" style={{ marginTop: 4 }}>{`الصنف ${index + 1} من ${list.length}`}</L>}
             <L center size={14} color={c.muted} style={{ marginTop: single ? 6 : 0, maxWidth: 330 }}>لا نعرض العدد المسجّل حتى لا يؤثر في عدّك.</L>

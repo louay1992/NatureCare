@@ -2,7 +2,7 @@
 // count together, so a list is read by its numbers. With it, what the pages about goods are made of: a product's line, the stepper that adds
 // and changes, the parts of one amount, who hands to whom, what happened and when, and the leaf's own headline. Nothing here counts anything.
 import React, { useEffect, useRef, useState } from "react";
-import { Animated, Image, Pressable, TextInput, View, type ImageSourcePropType, type StyleProp, type ViewStyle } from "react-native";
+import { Animated, Pressable, TextInput, View, type ImageSourcePropType, type StyleProp, type ViewStyle } from "react-native";
 import Svg, { Path } from "react-native-svg";
 import { rtlRow } from "../internal";
 import { useReduceMotion, useUITheme } from "../theme";
@@ -10,6 +10,7 @@ import { mix, useLeaf, type LeafColors } from "./colors";
 import { useRoom } from "./frame";
 import { useDew } from "./Ground";
 import { useOnLeaf } from "./onLeaf";
+import { Picture } from "./Picture";
 import { Lit, Squeeze } from "./press";
 import { useOnGround } from "./Rows";
 import { gutter, isBig, leaf } from "./shape";
@@ -42,7 +43,7 @@ export function GoodsBlock({ image, figure, note, tone = "ok", size = "row", not
   return (
     <View style={[rtlRow, { alignItems: "stretch", alignSelf: large ? "flex-start" : undefined, height: high, overflow: "hidden", backgroundColor: fill, flexShrink: 0 }, large ? { borderRadius: narrow ? 26 : 32, borderBottomLeftRadius: narrow ? 9 : 11 } : tight ? { borderRadius: 16, borderBottomLeftRadius: 6 } : { borderRadius: 19, borderBottomLeftRadius: 7 }]}>
       <View style={[{ width: picture, height: "100%" }, tone === "gone" && { opacity: 0.55, filter: [{ grayscale: 1 }] }, tone === "way" && { opacity: 0.8 }]}>
-        <Image source={image} resizeMode="cover" accessible={false} accessibilityIgnoresInvertColors style={{ width: "100%", height: "100%" }} />
+        <Picture source={image} resizeMode="cover" accessible={false} accessibilityIgnoresInvertColors style={{ width: "100%", height: "100%" }} />
       </View>
       <View style={{ minWidth: column, paddingHorizontal: large ? (narrow ? 9 : 14) : tiny ? 5 : 8, alignItems: "center", justifyContent: "center" }}>
         <L center weight={large ? 800 : 700} size={figures} color={ink} numberOfLines={1} style={{ lineHeight: undefined, fontVariant: ["tabular-nums"] }}>{times ? "×" + said : said}</L>
@@ -102,7 +103,7 @@ export function GoodsRow({ block, image, title, bits = [], onPress, label, hint,
     </View>
   );
   const box: ViewStyle = { ...rtlRow, gap: width <= 339 ? 11 : 14, width: "100%", minHeight: tight ? 58 : 74, paddingVertical: tight ? 5 : 9, paddingHorizontal: ground ? 14 : 0 };
-  const picture = block ? <GoodsBlock {...block} size={tight ? "tight" : block.size} /> : image ? <Image source={image} accessible={false} accessibilityIgnoresInvertColors style={[{ width: 48, height: 48, backgroundColor: c.tint }, leaf("tile")]} /> : null;
+  const picture = block ? <GoodsBlock {...block} size={tight ? "tight" : block.size} /> : image ? <Picture source={image} accessible={false} accessibilityIgnoresInvertColors style={[{ width: 48, height: 48, backgroundColor: c.tint }, leaf("tile")]} /> : null;
   const line = <>{picture}{words}{under || low ? null : end}</>;
   // A still line with a sentence of its own is read as that one sentence, unless something in it is pressed.
   if (!onPress) return <View testID={testID} {...(label && !end && !children ? { accessible: true, accessibilityLabel: label } : null)} style={[box, style]}>{line}</View>;
@@ -216,7 +217,7 @@ export function GoodsKind({ image, title, note, on, onPress, label, testID, widt
   return (
     <Squeeze testID={testID} accessibilityRole="radio" accessibilityLabel={label ?? title} aria-checked={!!on} accessibilityState={{ checked: !!on }} onPress={onPress} style={{ width }} face={{ alignItems: "center", paddingVertical: 2 }}>
       <View style={{ width: "100%", maxWidth: 122, aspectRatio: 1.1, borderRadius: 28, borderBottomLeftRadius: 10, marginBottom: 8, boxShadow: on ? `0px 0px 0px 3px ${c.bg}, 0px 0px 0px 6px ${c.action}` : undefined }}>
-        <Image source={image} accessible={false} resizeMode="cover" style={{ width: "100%", height: "100%", borderRadius: 28, borderBottomLeftRadius: 10, backgroundColor: c.tint }} />
+        <Picture source={image} accessible={false} resizeMode="cover" style={{ width: "100%", height: "100%", borderRadius: 28, borderBottomLeftRadius: 10, backgroundColor: c.tint }} />
       </View>
       <L center weight={600} color={on ? c.primary : c.text} style={{ lineHeight: undefined }}>{title}</L>
       {!!note && <L center size={13} color={c.muted}>{note}</L>}

@@ -1,9 +1,9 @@
 // What the pages of the captain's own sale are made of: a page that lies over the gallery, a window from anywhere in it, a product's picture
 // with its count, the count he adds with, and the part of a sale that is for him alone.
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { Animated, Image, Modal, Pressable, TextInput, View, type ImageSourcePropType } from "react-native";
+import { Animated, Modal, Pressable, TextInput, View, type ImageSourcePropType } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { Amount, Bill, Facts, L, LeafIcon, PageFrameProvider, Row, Rows, landRun, leaf, marksOnPaper, useDew, useGutter, useLeaf, useLetters, useOnGround, usePhoneBars, useRoom, type Fact } from "@naturecare/ui";
+import { Amount, Bill, Facts, L, LeafIcon, PageFrameProvider, Row, Rows, landRun, leaf, marksOnPaper, useDew, useGutter, useLeaf, useLetters, useOnGround, usePhoneBars, useRoom, type Fact, Picture, pictureOr } from "@naturecare/ui";
 import { useUITheme } from "@naturecare/ui/src/theme";
 import { settled } from "@naturecare/ui/src/leaf/spring";
 import { ascii } from "../../domain/model";
@@ -15,8 +15,7 @@ import { Sheet, useMotion, useTheme } from "../primitives";
 import { native } from "@naturecare/ui/src/motion";
 
 /** A product's own picture, or the one of its kind. */
-export const pictureOf = (image: string | null | undefined, ...names: (string | null | undefined)[]): ImageSourcePropType =>
-  image ? { uri: image } : familyPicture(names.filter(Boolean).join(" "));
+export const pictureOf = (image: string | null | undefined, ...names: (string | null | undefined)[]): ImageSourcePropType => pictureOr(image, familyPicture(names.filter(Boolean).join(" ")));
 
 type CloseRef = React.MutableRefObject<(() => void) | null>;
 /** A whole page of the design over the one he came from: in from the side, with the phone's edges its own. What it covers stays as he left it. */
@@ -50,7 +49,7 @@ export function Unit({ image, figure, note, times, tone, large }: { image: Image
   const picture = large ? (small ? 88 : 112) : narrow ? 46 : 54, high = large ? (small ? 88 : 112) : Math.max(56, 40.6 * letters + 6);
   return (
     <View style={[{ flexDirection: "row-reverse", height: high, overflow: "hidden", backgroundColor: fill, flexShrink: 0 }, large ? { borderRadius: small ? 26 : 32, borderBottomLeftRadius: 11 } : { borderRadius: 19, borderBottomLeftRadius: 7 }]}>
-      <Image source={image} resizeMode="cover" accessible={false} accessibilityIgnoresInvertColors style={{ width: picture, height: "100%", opacity: tone === "gone" ? 0.55 : 1 }} />
+      <Picture source={image} resizeMode="cover" accessible={false} accessibilityIgnoresInvertColors style={{ width: picture, height: "100%", opacity: tone === "gone" ? 0.55 : 1 }} />
       <View style={{ minWidth: large ? (small ? 66 : 92) : 40 * letters + 8, paddingHorizontal: large ? 14 : 8, alignItems: "center", justifyContent: "center" }}>
         <L center weight={large ? 800 : 700} size={(large ? (said.length > 4 ? 30 : small ? 38 : 50) : said.length > 5 ? 15 : 20) * (large ? Math.min(letters, 1.15) / letters : 1)} color={ink} numberOfLines={1} style={{ lineHeight: undefined, writingDirection: times ? "rtl" : "ltr" }}>{times ? "\u200F×" + said : said}</L>
         {!!note && <L center size={large ? 14 : 12} color={tone ? ink : c.muted} numberOfLines={1} style={{ lineHeight: undefined, marginTop: large ? -3 : -1 }}>{note}</L>}

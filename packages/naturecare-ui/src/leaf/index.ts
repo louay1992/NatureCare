@@ -23,6 +23,7 @@ export { FeetProvider, makeFeet, useFoot, useFootHeight, type Feet } from "./fee
 export { OnLeafProvider, useOnLeaf } from "./onLeaf";
 export { BagLeaf, LeafCard, Name, NumberPad, OrderRow, Stub, type NameParts, type NumberTone, type OrderLine, type OrderRowProps } from "./Numbers";
 export { Mark, type MarkKind } from "./Marks";
+export { Picture, pictureOr } from "./Picture";
 export { CodeField, Field, Quantity, SearchField, type FieldProps } from "./Field";
 export { HoldButton } from "./Hold";
 export { Amount } from "./Amount";
