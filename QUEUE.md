@@ -11,7 +11,7 @@
 ```json
 {
   "protocol": "NC-CI/1",
-  "revision": 300,
+  "revision": 301,
   "frozen": false,
   "handshake": {
     "round": "NC-20261230-01",
@@ -2127,7 +2127,29 @@
     }
   ],
   "plan": [],
-  "active": null,
+  "active": {
+    "id": "NC-DESIGN-ROUND-01",
+    "session": "session_01FZihCWiKN2uG4Jsa7rskTz",
+    "orderId": "NC-ORDER-20261230-07",
+    "owner": "claude",
+    "pr": null,
+    "branch": "claude/tender-carson-t9zlnm",
+    "storageBranch": "claude/captain-design-1",
+    "base": "5921e9fcffd67d85a8780e9b924d0571f0ef6ecf",
+    "previousHead": "a41e7f71fbbbe52c782e5b544a9ade091bc79d4d",
+    "head": "aee8f1e8e2c6eef096171c2779df8e3d3335151a",
+    "action": "push",
+    "state": "reserved",
+    "title": "التصميم المعتمد في كل شاشات تطبيق الكابتن",
+    "migration": null,
+    "reservedAt": "2026-12-31T17:04:24Z",
+    "runs": [],
+    "notes": [
+      "المرشح على main 5921e9fc، وفحوص main ناجحة. النتائج المحلية وقائمة الملفات خارج التطبيق في NC-DESIGN-READY-01. بلا ترحيل ولا دالة خادم ولا تغيير في سير العمل.",
+      "بعد رأس الجاهزية c8043fa2 التزام واحد: عدّ النقد بفئات الليرة الجديدة (500 إلى 10) بطلب المالك اليوم. أعيدت عليه 797 اختباراً وtsc وeslint ورحلة المتصفح الكاملة والجولات الست، ونجحت.",
+      "دفعة واحدة، ويُفتح الطلب من claude/tender-carson-t9zlnm لأن هذه الجلسة لا تفتح طلبات من غيره. رحلتا captain-transfer-android.py والحوافز تُجرَّبان على أندرويد 15 أول مرة في فحوص هذا الطلب."
+    ]
+  },
   "history": [
     {
       "owner": "claude",
