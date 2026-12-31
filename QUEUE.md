@@ -11,7 +11,7 @@
 ```json
 {
   "protocol": "NC-CI/1",
-  "revision": 298,
+  "revision": 299,
   "frozen": false,
   "handshake": {
     "round": "NC-20261230-01",
@@ -2122,35 +2122,7 @@
     }
   ],
   "plan": [],
-  "active": {
-    "pr": 661,
-    "owner": "chatgpt",
-    "orderId": "NC-ORDER-20261230-07",
-    "branch": "chatgpt/bloom-v9-android-updates",
-    "storageBranch": "chatgpt/661-ready",
-    "base": "1e1c5410f89303234ff45215e28e1a2a545cde71",
-    "previousHead": "3e6923cbcdd8bf8458b5ae2f34dce3220dffadee",
-    "head": "91cba208c40c34843726ad5e12830d5e8709a08b",
-    "action": "push",
-    "state": "running",
-    "pushedAt": "2026-12-31T15:43:44Z",
-    "runs": [
-      52993004974,
-      52993004998,
-      52993005018,
-      52993005026,
-      52993005035,
-      52993005036,
-      52993005037,
-      52993005042,
-      52993005048,
-      52993005052,
-      52993005073,
-      52993005091,
-      52993005114,
-      52993005150
-    ]
-  },
+  "active": null,
   "history": [
     {
       "owner": "claude",
@@ -3355,6 +3327,48 @@
         52970612653
       ],
       "releasedAt": "2026-12-31T13:48:13Z"
+    },
+    {
+      "id": "NC-661-TURN-01",
+      "orderId": "NC-ORDER-20261230-07",
+      "owner": "chatgpt",
+      "pr": 661,
+      "branch": "chatgpt/bloom-v9-android-updates",
+      "storageBranch": "chatgpt/661-ready",
+      "base": "1e1c5410f89303234ff45215e28e1a2a545cde71",
+      "previousHead": "3e6923cbcdd8bf8458b5ae2f34dce3220dffadee",
+      "head": "91cba208c40c34843726ad5e12830d5e8709a08b",
+      "action": "push",
+      "state": "merged",
+      "title": "مشهد Bloom V9 للتحميل الفعلي لتحديث المسوّقة والمشرفة على أندرويد",
+      "runs": [
+        52993004974,
+        52993004998,
+        52993005018,
+        52993005026,
+        52993005035,
+        52993005036,
+        52993005037,
+        52993005042,
+        52993005048,
+        52993005052,
+        52993005073,
+        52993005091,
+        52993005114,
+        52993005150
+      ],
+      "notes": [
+        "تحققت من GitHub أن #661 أُغلق بالدمج عند 5921e9fcffd67d85a8780e9b924d0571f0ef6ecf بتاريخ 2026-12-31T16:35:23Z.",
+        "تحققت من تشغيل main اللاحق 53000717050: completed/success. لم أغيّر نطاق الطلب أو أشغّل فحصاً جديداً. انتهى الحجز؛ لا يثبت هذا وحده جاهزية التصميم التالي أو يمنح دوره."
+      ],
+      "pushedAt": "2026-12-31T15:43:44Z",
+      "merge": "5921e9fcffd67d85a8780e9b924d0571f0ef6ecf",
+      "mergedAt": "2026-12-31T16:35:23Z",
+      "mainRuns": [
+        53000717050
+      ],
+      "finishedAt": "2026-12-31T16:53:00Z",
+      "result": "success"
     }
   ],
   "order": {
