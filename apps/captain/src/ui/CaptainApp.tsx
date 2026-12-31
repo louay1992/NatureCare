@@ -103,7 +103,6 @@ import { Dashboard } from "./Dashboard";
 import { Basket } from "./Basket";
 import { DeliveryConfirm } from "./DeliveryConfirm";
 import { ShippingSheet } from "./ShippingSheet";
-import { shippingCall } from "./shippingActions";
 import { ShippingSection, shippingUrgent, useShippingCompanies, useShippingDue, type ShippingListMemory } from "./ShippingSection";
 import { ModeStage, ShippingSwitcher } from "./ShippingSwitcher";
 import { ShippingReassign } from "./ShippingReassign";
@@ -464,16 +463,9 @@ function AppContent() {
   // The shipping officer: a captain with shipping orders or shipping areas also sees «طلبات الشحن», a screen of its own
   // beside «طلبات التوصيل» (the choice is remembered in his preferences).
   const shippingOrders = useMemo(() => work.filter(isShipping), [work]);
-  const [shippingAreas, setShippingAreas] = useState<{ owner: string; count: number }>();
   const settingsOwner = data?.owner;
-  useEffect(() => {
-    if (!settingsOwner || model.readonly) return;
-    let live = true;
-    api.captainShippingSettings().then((result) => {
-      if (live) setShippingAreas({ owner: settingsOwner, count: result.areas.length });
-    }).catch(() => {});
-    return () => { live = false; };
-  }, [settingsOwner, model.readonly]);
+  const { shippingAreas, shippingCompanies, shippingCall } = useShippingCompanies(
+    model.readonly ? undefined : data, shippingOrders, refreshed, overlay?.kind === "shipping" ? overlay.order.id : null, screen === "orders");
   const scrollMemory=useMemo(()=>newScrollMemory(settingsOwner),[settingsOwner]);
   const deliveryHeaderHeight = useRef(0);
   const showShip = shippingOrders.length > 0 || Boolean(shippingAreas && shippingAreas.owner === settingsOwner && shippingAreas.count);
@@ -493,7 +485,6 @@ function AppContent() {
   const shippingOnline = Boolean(data) && !model.readonly && showShip;
   const dueKey = useMemo(() => shippingOrders.map((o) => o.id + ":" + o.shipping_stage).join(","), [shippingOrders]);
   const shippingDue = useShippingDue(shippingOnline, dueKey);
-  const shippingCompanies = useShippingCompanies(shippingOnline);
   const shippingMatches = useMemo(() => findReassignableOrders(shippingOrders), [shippingOrders]);
   // 3.4: follow-ups, edits and decisions per order. Due times move with a clock that holds still while the captain
   // touches or scrolls the list, so nothing reorders under his finger.

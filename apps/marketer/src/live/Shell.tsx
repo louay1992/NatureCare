@@ -19,6 +19,7 @@ import { TeamDashboard } from "./supervisor/teamDashboard";
 import { server, ServerError } from "./api";
 import type { Launch } from "./natureAi/SalesAssistant";
 import { Studio } from "./studio/StudioEntry";
+import { REFERENCE_MS, reuseReferences } from "./referenceReads";
 import { useTemplates } from "./studio/useTemplates";
 import { ExchangeHub } from "./exchanges/ExchangeRoute";
 import { diagnosticContext } from "../diagnostics";
@@ -432,6 +433,10 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
   const [personal, setPersonal] = useState(defaultHomeLayout);
   const [personalRead, setPersonalRead] = useState<SavedCardsRead>("loading");
   const personalRevision = useRef(0);
+  const personalReadAt = useRef(0);
+  // A changed account revision is checked on the existing profile sync. An older server still rechecks on return.
+  const personalKey = JSON.stringify([owner, profile.role, profile.refs?.home ?? resumedAt]);
+  const checkedPersonal = useRef<string | undefined>(undefined);
   const [personalOpen, setPersonalOpen] = useState(false);
   const [appearanceOpen, setAppearanceOpen] = useState(false);
   const [storefrontOpen, setStorefrontOpen] = useState(false);
@@ -722,14 +727,26 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
   }, [owner]);
   // A newer read replaces the one before it, whichever answers first.
   const readPersonal = useCallback(() => {
+    checkedPersonal.current = personalKey;
     const revision = ++personalRevision.current;
     const latest = () => mounted.current && revision === personalRevision.current;
     setPersonalRead("loading");
     void homePreferences().then((saved) => {
-      if (latest()) { setPersonal(saved); setPersonalRead("ready"); }
+      if (latest()) { personalReadAt.current = Date.now(); setPersonal(saved); setPersonalRead("ready"); }
     }, () => { if (latest()) setPersonalRead("failed"); });
-  }, []);
-  useEffect(() => { void Promise.resolve().then(readPersonal); }, [owner, readPersonal]);
+  }, [personalKey]);
+  useEffect(() => {
+    // Defer a remote edit while she reviews a draft. Closing the sheet checks the missed revision.
+    if (personalOpen || checkedPersonal.current === personalKey) return;
+    let active = true;
+    void Promise.resolve().then(() => { if (active) readPersonal(); });
+    return () => { active = false; };
+  }, [personalKey, personalOpen, readPersonal]);
+  const openPersonal = () => {
+    const age = Date.now() - personalReadAt.current;
+    if (personalRead === "ready" && (!reuseReferences || age < 0 || age >= REFERENCE_MS || checkedPersonal.current !== personalKey)) readPersonal();
+    setPersonalOpen(true);
+  };
   useEffect(() => {
     let current = true;
     void pendingPricing().then((rows) => {
@@ -1327,7 +1344,9 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
   }, [portalFramed, columnArea, portal.ready, portalSpot, accessReady, flip, dockPage]);
 
   // An option's id (a notice, an order line) opens its family's card (options.ts).
-  const templates = useTemplates(owner, top?.k === "programme" || top?.k === "product" || (homeShown && ((Array.isArray(catalog.combos) && catalog.combos.length > 0) || !!catalog.daily_deals)), lanes.walletAt, supervisorSale);
+  const studioScope = JSON.stringify([owner, supervisorSale, profile.role, profile.membership, profile.team, catalog.team_id,
+    profile.refs?.team, profile.refs?.studio ?? resumedAt]);
+  const templates = useTemplates(studioScope, !offline && (top?.k === "programme" || top?.k === "product" || (homeShown && ((Array.isArray(catalog.combos) && catalog.combos.length > 0) || !!catalog.daily_deals))), supervisorSale, profile.refs?.boundary);
   const [studio, setStudio] = useState<{ from: string; id?: string; profit?: string } | null>(null);
   const studioOrigin = JSON.stringify([owner, top?.k, top?.k === "product" ? top.id : tab]);
   if (studio && studio.from !== studioOrigin) setStudio(null);
@@ -1837,7 +1856,7 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
             jasminePlus={jasmine ? <DockSlot anchors={anchors} name="homeplus"/> : undefined}
             jasmineTeam={jasmine && teamSpace ? <DockSlot anchors={anchors} name="hometeam"/> : undefined}
             jasmineHide={prefsRead !== prefKey || protection.locks.wallet ? undefined : ()=>savePrefs({...prefs,hideAmounts:!prefs.hideAmounts})}
-            jasmineCustomize={()=>setPersonalOpen(true)} jasmineMotion={homeMotion} openPlus={openPlusFromHome} openTeam={teamSpace ? openTeamFromHome : undefined} onJasmineScroll={anchors.measure} limitedOffers={<HomeLimitedOffers catalog={shownCatalog} cart={sales.cart} favorites={prefs.favorites} profits={profits}
+            jasmineCustomize={openPersonal} jasmineMotion={homeMotion} openPlus={openPlusFromHome} openTeam={teamSpace ? openTeamFromHome : undefined} onJasmineScroll={anchors.measure} limitedOffers={<HomeLimitedOffers catalog={shownCatalog} cart={sales.cart} favorites={prefs.favorites} profits={profits}
             hideAmounts={prefsRead !== prefKey || prefs.hideAmounts || protection.locks.wallet} priceDisplay={prefs.storefront.priceDisplay} open={openProduct}
             quickAdd={quickFromHome} toggleFavorite={toggleFav} openAll={openHomeOffers} frame={frameCard} reportBottom={reportOfferBottom}
             here={!inTeam && tab === "home" && !top && !quick && !notificationVisible && !personalOpen && !appearanceOpen && !storefrontOpen} />}
@@ -1915,7 +1934,7 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
             secured={protection.locks.app || protection.locks.wallet || protection.locks.payout} appliedTheme={appearance.theme} leaving={leaving}
             openSettings={(view) => push(view ? { k: "settings", view } : { k: "settings" })} openCustomers={() => push({ k: "customers" })} openShowcase={() => push({ k: "showcase" })}
             openChats={chats.phase === "ready" || chats.phase === "failed" ? () => push({ k: "chats" }) : undefined} chatsUnread={chats.unread}
-            openPersonalShop={personalShop && !personalMarketer ? () => push({ k: "personalShop" }) : undefined} openWallet={() => void openWallet().catch(() => {})} openPickups={() => void run(async () => { await openWallet("pickups"); })} openProgramme={() => push({ k: "programme" })} openRewards={() => push({ k: "programme", focus: { tab: "rewards", section: "store", at: Date.now() } })} customize={() => setPersonalOpen(true)} appearance={() => setAppearanceOpen(true)}
+            openPersonalShop={personalShop && !personalMarketer ? () => push({ k: "personalShop" }) : undefined} openWallet={() => void openWallet().catch(() => {})} openPickups={() => void run(async () => { await openWallet("pickups"); })} openProgramme={() => push({ k: "programme" })} openRewards={() => push({ k: "programme", focus: { tab: "rewards", section: "store", at: Date.now() } })} customize={openPersonal} appearance={() => setAppearanceOpen(true)}
             openStorefrontSettings={() => setStorefrontOpen(true)} storefront={prefs.storefront} revised={lanes.walletAt} />
         </TabPane>
         {top && top.k !== "activity" && (
@@ -2116,7 +2135,12 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
         ))}
       </Sheet>}
       {personalOpen && <HomeCardSettings current={personal} read={personalRead} reload={readPersonal} close={() => setPersonalOpen(false)}
-        onSaved={(settings: HomeLayout) => setPersonal(settings)} />}
+        onSaved={(settings: HomeLayout) => {
+          ++personalRevision.current;
+          personalReadAt.current = Date.now();
+          setPersonal(settings);
+          setPersonalRead("ready");
+        }} />}
       {appearanceOpen && <Appearance current={appearance} preview={previewAppearance} cartShape={prefs.storefront.cartIcon}
         close={() => { previewAppearance(undefined); setAppearanceOpen(false); }}
         save={saveAppearance} />}

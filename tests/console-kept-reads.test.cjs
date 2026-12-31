@@ -178,3 +178,131 @@ test('console lists | a storage that fails or never answers costs nothing but th
   await idle();await backend.kept.erase();
  }
 });
+
+test('console references | orders and teams share one five-minute directory, writes and logout fence late replies',async()=>{
+ const s=server(),backend=await console_(s);
+ let calls=0,name='سلمى',delay;
+ s.client.rpc=async rpc=>{
+  if(rpc!=='admin_team_filters')return {data:true};
+  calls++;
+  const data={supervisors:[{id:'one',name,teams:1}],managers:[],deputies:[]};
+  if(delay)await delay;
+  return {data};
+ };
+ const [order,...teams]=await Promise.all(Array.from({length:10},()=>backend.teamFilters()));
+ assert.ok(teams.every(t=>t===order));assert.equal(calls,1);
+ assert.equal(await backend.teamFilters(),order);
+ backend.references.get('leaders').until=Date.now()-1;
+ assert.notEqual(await backend.teamFilters(),order);assert.equal(calls,2);
+ for(const write of ['admin_user_update','staff_assign_marketer','admin_leader_assignment_save','save_sales_team','admin_supervisor_application_decide','owner_save_console_permissions']){
+  name=write;
+  await backend.rpc(write);
+  assert.equal((await backend.teamFilters()).supervisors[0].name,write);
+ }
+ for(const reset of [()=>backend.clearReferences(),()=>backend.cancelReads(),()=>backend.referenceWrite('admin_user_update')]){
+  backend.clearReferences();
+  let release;
+  delay=new Promise(done=>{release=done;});
+  const old=backend.teamFilters();
+  reset();delay=null;name+='!';
+  const fresh=await backend.teamFilters();
+  release();await assert.rejects(old,{obsolete:true});
+  assert.equal(await backend.teamFilters(),fresh);
+ }
+ backend.clearReferences();
+ s.client.rpc=async()=>({data:null});
+ await assert.rejects(backend.teamFilters());
+ assert.equal(backend.references.size,0);
+});
+
+test('console references | five Plus hints use one read. A timeout is unknown and can be retried',async()=>{
+ const backend=await console_(server());
+ let calls=0,fail=null;
+ backend.read=async(table,columns)=>{
+  assert.deepEqual([table,columns],['marketer_programme_settings','id']);
+  calls++;if(fail)throw fail;return [{id:true}];
+ };
+ for(let i=0;i<5;i++)assert.equal(await backend.programmeAvailable(),true);
+ assert.equal(calls,1);
+ const hint=backend.references.get('programme');
+ assert.equal(hint.until-hint.since,60000);
+ hint.until=Date.now()-1;
+ fail=new Error('offline');await assert.rejects(backend.programmeAvailable(),/offline/);
+ fail=null;assert.equal(await backend.programmeAvailable(),true);assert.equal(calls,3);
+ backend.referenceWrite('programme');fail={code:'42P01'};
+ assert.equal(await backend.programmeAvailable(),false);
+});
+
+test('console references | ten coverage consumers share a flight, then the server confirms the names and supplies current fees',async()=>{
+ const s=server(),backend=await console_(s);
+ const seen=[];
+ s.client.rpc=async(name,args)=>{
+  assert.equal(name,'admin_area_coverage_options');seen.push(args.p_known);
+  const known=args.p_known==='v1';
+  return {data:{names_revision:'v1',areas:[{id:'a',...known?{}:{name:'دمشق'},delivery_fee:known?25:10}],companies:[],schedules:[],deadlines:[]}};
+ };
+ const first=await Promise.all(Array.from({length:10},()=>backend.directoryRead('coverage')));
+ assert.deepEqual(seen,[null]);assert.equal(first[0].areas[0].delivery_fee,10);
+ assert.deepEqual((await backend.directoryRead('coverage')).areas,[{id:'a',name:'دمشق',delivery_fee:25}]);
+ assert.deepEqual(seen,[null,'v1']);
+ assert.equal(JSON.stringify(backend.directories.get('coverage')).includes('delivery_fee'),false);
+ backend.referenceWrite('admin_save_area_coverage');await backend.directoryRead('coverage');
+ assert.deepEqual(seen,[null,'v1',null]);
+ backend.cancelReads();assert.equal(backend.directories.size,0);
+ s.client.rpc=async(name,args)=>'p_known' in args?{error:{code:'PGRST202'}}:{data:{areas:[],companies:[],schedules:[],deadlines:[]}};
+ assert.deepEqual((await backend.directoryRead('coverage')).areas,[]);
+});
+
+test('console references | shipping movements and design audiences stay live and plans are confirmed before reuse',async()=>{
+ const s=server(),backend=await console_(s);
+ let balance=12,member='أ',allow=true;
+ s.client.rpc=async(name,{p_known})=>{
+  if(name==='admin_shipping_overview')return {data:{names_revision:'co1',companies:[{id:'c',...p_known?{}:{name:'شركة',tracking_url:'example'},active:allow}],officers:[{shipping_balance:balance}]}};
+  if(name==='admin_design_studio')return {data:{edit:allow,campaigns:[{id:'d',serial:1,versions:[{revision:3,...p_known?.d===1?{}:{spec:{title:'قالب'}},members:[{name:member}]}]}]}};
+  if(name==='seller_pricing_plans')return {data:p_known===7?{unchanged:true,revision:7}:{revision:7,percent:[1,2,3],amount:[1,2,3]}};
+  throw Error(name);
+ };
+ await backend.directoryRead('shipping');await backend.directoryRead('design');
+ const plans=await backend.directoryRead('plans');plans.amount[0]=42;
+ balance=90;member='ب';allow=false;
+ const live=await backend.directoryRead('shipping'),design=await backend.directoryRead('design');
+ assert.equal(live.officers[0].shipping_balance,90);assert.equal(live.companies[0].name,'شركة');assert.equal(live.companies[0].active,false);
+ assert.equal(design.edit,false);assert.deepEqual(design.campaigns[0].versions[0],{revision:3,spec:{title:'قالب'},members:[{name:'ب'}]});
+ assert.equal((await backend.directoryRead('plans')).amount[0],1);
+ for(const key of ['shipping','design','plans'])assert.equal(/members|shipping_balance|active|edit/.test(JSON.stringify(backend.directories.get(key))),false);
+});
+
+test('console references | operating and practice teams never share promises or replies',async()=>{
+ const backend=await console_(server()),calls={live:0,practice:0};
+ const read=source=>backend.teamDirectory(source,async()=>({accounts:[{source}],teams:[++calls[source]]}));
+ for(let i=0;i<5;i++){
+  const [a,b]=await Promise.all([read('live'),read('practice')]);
+  assert.equal(a.accounts[0].source,'live');assert.equal(b.accounts[0].source,'practice');
+ }
+ assert.deepEqual(calls,{live:1,practice:1});
+ backend.referenceWrite('practice');await read('practice');await read('live');
+ assert.deepEqual(calls,{live:1,practice:2});
+ backend.cancelReads();await read('practice');await read('live');
+ assert.deepEqual(calls,{live:2,practice:3});
+});
+
+test('console references | stock and shipping have separate live reads even in parallel, an older reply cannot replace newer names',async()=>{
+ for(const route of ['shipping','warehouses']){
+  const s=server(),backend=await console_(s),codes=[];
+  let release;
+  const late=new Promise(done=>{release=done;});
+  s.client.rpc=async(name,{p_known})=>{
+   codes.push(p_known);const n=codes.length;
+   if(n===1)await late;
+   const field=route==='shipping'?'companies':'warehouses';
+   return {data:{names_revision:n===1?'old':'new',[field]:[{id:'1',...n===3?{}:{name:n===1?'القديم':'الجديد'},low:n}]}};
+  };
+  const old=backend.directoryRead(route),fresh=backend.directoryRead(route);
+  assert.deepEqual(codes,[null,null]);release();
+  await Promise.all([old,fresh]);
+  const next=await backend.directoryRead(route),row=(next.companies||next)[0];
+  assert.deepEqual(codes,[null,null,'new']);
+  assert.equal(row.name,'الجديد');assert.equal(row.low,3);
+  assert.equal(JSON.stringify(backend.directories.get(route)).includes('low'),false);
+ }
+});

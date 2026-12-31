@@ -1,3 +1,4 @@
+import { forgetPhoto } from "../api";
 import React, { useEffect, useRef, useState } from "react";
 import { useToast } from "@naturecare/ui/src/Toast";
 import { isShowing, type Banner } from "../../../../packages/naturecare-ui/src/studio";
@@ -18,7 +19,7 @@ function Poster({ ad }: { ad: Banner & { preview?: string } }) {
   const picture = ad.image === "upload" ? ad.preview || url : "/v3/" + ad.image + ".webp";
   return (
     <>
-      {picture && <img alt="" src={picture} style={{ objectPosition: ad.x + "% " + ad.y + "%" }} />}
+      {picture && <img alt="" src={picture} onError={() => void forgetPhoto(picture)} style={{ objectPosition: ad.x + "% " + ad.y + "%" }} />}
       {(!ad.plain || !picture) && (
         <span className="posterText">
           {ad.brand && <em dir="ltr">{ad.brand}</em>}

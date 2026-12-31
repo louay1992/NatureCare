@@ -40,7 +40,7 @@ const bodyKeys = (code: string, pieces: number) => Array.from({ length: pieces }
 const keysOf = (code: string, all: string[]) => all.filter((k) => k === META + code || k.startsWith(`${BODY}${code}.`));
 
 /** A discount that ended since it was kept: its prices are not today's, and the device cannot work out the ones that are. */
-function lapsed(read: OpenStore, since: number, now: number) {
+export function lapsed(read: OpenStore, since: number, now: number) {
   const ended = (at?: string | null) => { const t = at ? Date.parse(at) : NaN; return t > since && t <= now; };
   return read.offers.some((o) => ended(o.ends_at)) || read.products.some((p) => ended(p.offer?.ends_at) || !!p.deals?.some((d) => ended(d.ends_at)));
 }

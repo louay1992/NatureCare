@@ -406,7 +406,18 @@ function productionMigrationPlan(files) {
   assert.ok(!rollout.length || rollout.length === rolloutFiles.length, 'Incomplete gallery and Realtime rollout sources');
   // The section-access release depends on the owner-access release. These older
   // rehearsals build the baseline before that dependency was installed.
-  const throughAds = files.filter(file => !ownerAccessFiles.includes(file) && !consolePermissionFiles.includes(file) && !laterConsoleFiles.includes(file)).sort();
+  // Keep the reviewed historical order. The later January index batch can land on
+  // its branch independently; these four reads belong ahead of that batch.
+  const referenceFiles = [
+    '20261231122000_store_reference.sql',
+    '20261231122100_sales_reference_revisions.sql',
+    '20261231122200_console_reference_reads.sql',
+    '20261231122300_captain_reference.sql',
+  ];
+  const releases = laterConsoleFiles.slice();
+  const next = releases.findIndex(file => file > referenceFiles[0]);
+  releases.splice(next < 0 ? releases.length : next, 0, ...referenceFiles);
+  const throughAds = files.filter(file => !ownerAccessFiles.includes(file) && !consolePermissionFiles.includes(file) && !releases.includes(file)).sort();
   // Later Ads migrations build on the reviewed six, so a pre-Ads database can only receive them after the release.
   const laterAdsFiles = throughAds.filter(file => laterAdsMigrations.includes(file) || heldAdsMigrations.includes(file));
   const productionFiles = throughAds.filter(file => !adsFiles.includes(file) && !laterAdsFiles.includes(file));
@@ -422,7 +433,7 @@ function productionMigrationPlan(files) {
     consolePermissionFiles: consolePermissionFiles.filter(file => files.includes(file)),
     rolloutFiles: rollout,
     performanceFiles: performanceFiles.filter(file => files.includes(file)),
-    laterConsoleFiles: laterConsoleFiles.filter(file => files.includes(file)),
+    laterConsoleFiles: releases.filter(file => files.includes(file)),
     waitingJournal: throughAds.filter(file => !heldFiles.includes(file)).map(journalEntry),
   };
 }

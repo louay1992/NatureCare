@@ -85,7 +85,7 @@ export function CartSheet({ open, close, store, cart, moves, undo, area, openAre
   });
   // The delivery to her area, as the server lists it now; said to be unknown when it is, never taken for free.
   const fee = area?.now ?? null;
-  const delivery = freeDelivery ? "مجاني مع منتجات العرض" : !area?.chosen ? null : !fee ? (area.gone ? "اختر منطقتك من جديد" : "يُحسب عند تأكيد الطلب") : !fee.served ? "لا يصل إليها الآن" : fee.fee == null ? "يُحدَّد عند تأكيد الطلب" : fee.fee === 0 ? "مجاني" : money(fee.fee);
+  const delivery = freeDelivery && (!area?.chosen || fee?.served) ? "مجاني مع منتجات العرض" : !area?.chosen ? null : !fee ? (area.gone ? "اختر منطقتك من جديد" : "يُحسب عند تأكيد الطلب") : !fee.served ? "لا يصل إليها الآن" : fee.fee == null ? "يُحدَّد عند تأكيد الطلب" : fee.fee === 0 ? "مجاني" : `تقديري · ${money(fee.fee)}`;
   const withDelivery = !freeDelivery && fee?.served && fee.fee ? total + fee.fee : null;
   const { byId: entries } = catalogOf(store.products);
   const side = width >= 840;

@@ -56,13 +56,14 @@ test('customer store light | the light read plus the product read is the store, 
   assert.deepEqual(l.media,pick(f.media)?[pick(f.media)]:[]);
   assert.deepEqual(l.options,f.options.map(o=>({id:o.id,value:o.value,swatch:o.swatch,price:o.price,available:o.available,
    media:pick(o.media)?[pick(o.media)]:[]})));
-  const rest=x=>Object.fromEntries(Object.entries(x).filter(([k])=>!HEAVY.includes(k)&&!['media','media_count','options'].includes(k)));
+  const rest=x=>Object.fromEntries(Object.entries(x).filter(([k])=>!HEAVY.includes(k)&&!['media','media_count','options','dv'].includes(k)));
+  assert.match(l.dv,/^[a-zA-Z0-9+/]{16}$/);
   assert.deepEqual(rest(l),rest(f));
   // The product read gives it whole.
   assert.deepEqual(await guest('select customer_product($1,$2)',[codes.sara,f.id]),{status:'open',product:f});
  }
  // Two products here, so the store's own fields weigh much; the products alone shrink by more than 40 %.
- assert.ok(JSON.stringify(lp).length<JSON.stringify(fp).length*0.6,'the light products are much lighter');
+ assert.ok(JSON.stringify(lp).length<JSON.stringify(fp).length*0.6,`light ${JSON.stringify(lp).length} vs full ${JSON.stringify(fp).length}`);
  // The handshake: the same copy is the same; a store change, or chat turned on, is not.
  assert.deepEqual(await guest('select customer_store_light($1,$2)',[codes.sara,hash]),{status:'same',hash});
  await c.raw('update naturecare_private.customer_chat_settings set enabled=true');
@@ -76,4 +77,52 @@ test('customer store light | the light read plus the product read is the store, 
  assert.deepEqual(await guest('select customer_store_light($1)',[codes.sara]),paused);
  assert.deepEqual(await guest('select customer_product($1,$2)',[codes.sara,ROSE]),paused);
  assert.deepEqual(await guest('select customer_product($1,$2)',['ZZZZZ9',ROSE]),{status:'not_found'});
+});
+
+test('customer store | skip unchanged builds, catch a detail-only change and never extend a revoked store',async t=>{
+ const {c,codes}=await shop(t);
+ const {db}=c;
+ await db.exec(`reset role; create sequence public.build_count; alter function public.customer_store(text) rename to measured_customer_store;
+   create function public.customer_store(p_code text) returns jsonb language plpgsql volatile security definer set search_path='' as $$
+   begin perform nextval('public.build_count');return public.measured_customer_store(p_code);end $$;`);
+ const query=async (sql, params)=>(await db.query(sql,params)).rows[0].r;
+ const light=(h=null)=>query("select customer_store_light($1,$2) r",[codes.sara,h]);
+ const count=async()=>Number(await query("select last_value r from build_count"));
+ // Measure the window starting *before* the first build. Studio ads switch on the minute.
+ const minute=()=>query("select date_trunc('minute',statement_timestamp())::text r");
+ const start=await minute();
+ const first=await light();
+ assert.equal(first.status,'open');
+ const base=await count();
+ for(let i=0;i<5;i++)assert.deepEqual(await light(first.hash),{status:'same',hash:first.hash});
+ assert.ok(await count()-base <= ((await minute())===start?0:1));
+ await db.query("update public.products set warnings='تنبيه جديد' where id=$1",[ROSE]);
+ const changed=await light(first.hash);
+ assert.equal(changed.status,'open');
+ assert.notEqual(changed.products[0].dv,first.products[0].dv);
+ assert.equal((await light(changed.hash)).status,'same');
+ const current=await count();
+ await db.exec("update naturecare_private.store_validator set checked_at=now()-interval '61 seconds'");
+ assert.equal((await light(changed.hash)).status,'same');
+ assert.equal(await count(),current+1);
+ await db.exec("update naturecare_private.customer_chat_settings set enabled=true");
+ assert.equal((await light(changed.hash)).store.chat,true);
+ const saved=await light();
+ await db.exec("insert into naturecare_private.catalogue_changes(kind) values ('g')");
+ const beforeReset=await count();
+ assert.equal((await light(saved.hash)).status,'same');
+ assert.equal(await count(),beforeReset+1,'a reset requires a full calculation even if the answer is identical');
+ await db.exec("begin");
+ try{
+   await db.query("update public.products set warnings='تجربة تراجع' where id=$1",[ROSE]);
+   assert.equal((await light(saved.hash)).status,'open');
+ }finally{await db.exec('rollback');}
+ assert.equal((await light(saved.hash)).status,'same');
+ assert.equal((await light('wrong')).status,'open');
+ const last=await light();
+ await c.call('Sara','select showcase_set_status($1)',['paused']);
+ await db.exec('reset role');
+ assert.equal((await light(last.hash)).status,'paused');
+ await db.exec('set role anon');
+ await assert.rejects(db.query('select * from naturecare_private.store_validator'),/permission denied/);
 });

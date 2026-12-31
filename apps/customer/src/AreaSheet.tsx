@@ -15,7 +15,7 @@ import { money } from "./format";
 import { Sheet } from "./Sheet";
 import { Press, PrimaryButton, SearchField, T, isOn, rtlRow } from "./ui";
 
-export const feeText = (a: Pick<PlaceArea, "fee" | "served">) => (!a.served ? "لا يصل إليها التوصيل الآن" : a.fee == null ? "تُحدَّد الرسوم عند تأكيد الطلب" : a.fee === 0 ? "توصيل مجاني" : `توصيل ${money(a.fee)}`);
+export const feeText = (a: Pick<PlaceArea, "fee" | "served">) => (!a.served ? "لا يصل إليها التوصيل الآن" : a.fee == null ? "تُحدَّد الرسوم عند تأكيد الطلب" : a.fee === 0 ? "توصيل مجاني" : `توصيل تقديري ${money(a.fee)}`);
 
 /** An area as the bar tells it: its name, and what delivery to it costs when the server says so. */
 export function areaWords(chosen: ChosenArea | null, places: AreaApi["places"]) {
@@ -38,7 +38,16 @@ export function AreaSheet({ open, close, area }: { open: boolean; close: () => v
     if (!chosen) { choose(next); setQuery(""); close(); return; }
     setDraft(chosen.area === next.area && chosen.province === next.province ? undefined : next);
   };
-  const apply = () => { if (draft === undefined) return; choose(draft); if (!draft) setProvince(null); setQuery(""); leave(); };
+  const apply = () => {
+    if (draft === undefined) return;
+    if (draft) {
+      const current = places?.provinces.find(p => p.id === draft.province);
+      const zone = current?.areas.find(a => a.id === draft.area);
+      if (!current || !zone?.served) { drop(); return; }
+      choose({ ...draft, provinceName: current.name, name: zone.name });
+    } else { choose(null); setProvince(null); }
+    setQuery(""); leave();
+  };
   const at = province ?? null;
   const rows = useMemo(() => {
     const q = fold(query).replace(/^ال/, "");

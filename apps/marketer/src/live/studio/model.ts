@@ -20,6 +20,8 @@ import {
 } from "../../../../../packages/naturecare-ui/src/studio/design-art.js";
 
 export type Template = {
+  /** Earlier of the campaign and its linked offer. Absent on older servers. */
+  until?: string;
   supervisor?: boolean;
   id: string;
   revision: number;

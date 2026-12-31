@@ -6,10 +6,10 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { appTiming } from "./timings";
 import { readStore, ReadError } from "./api";
-import { onOnline, onReturn } from "./device";
+import { onOnline, onReturn, visible } from "./device";
 import type { StoreRead } from "./model";
 import { shelf } from "./shelf";
-import { holdCopy, keepCopy, readCopy, soon } from "./storeCopy";
+import { holdCopy, keepCopy, lapsed, readCopy, soon } from "./storeCopy";
 
 export type StoreState =
   /** What this device kept is being looked for: a few milliseconds, with nothing drawn, so a kept store is the first thing she sees. */
@@ -26,18 +26,21 @@ const held = new Map<string, Held>();
 const SLOW_MS = 6000;
 /** A page she comes back to asks again after this long. */
 const AGAIN_MS = 15 * 60 * 1000;
+const expired = (last: Held) => last.read.status === "open" && lapsed(last.read, last.asked, Date.now());
+const due = (last: Held) => Date.now() - last.asked >= AGAIN_MS || expired(last);
 
 /** `quiet`: the page is not to be moved under her now (the checkout asks when it needs to). */
 export function useStore(code: string, quiet = false) {
   const [state, setState] = useState<StoreState>(() => {
     const now = held.get(code);
-    return now ? { phase: "ready", read: now.read, refreshing: false, kept: null } : { phase: "opening" };
+    return now && !due(now) ? { phase: "ready", read: now.read, refreshing: false, kept: null } : { phase: "opening" };
   });
   const [attempt, setAttempt] = useState(0);
   const asking = useRef(false);
   useEffect(() => {
     // A store screen is keyed by its code, so the code never changes under this hook: only a retry reads again.
-    if (held.has(code) && attempt === 0) return;
+    const last = held.get(code);
+    if (last && !due(last) && attempt === 0) return;
     const controller = new AbortController(), gone = () => controller.signal.aborted;
     const slow = setTimeout(() => setState((s) => (s.phase === "loading" ? { phase: "loading", slow: true }
       : s.phase === "ready" && s.kept && !s.kept.failed ? { ...s, kept: { ...s.kept, slow: true } } : s)), SLOW_MS);
@@ -74,11 +77,20 @@ export function useStore(code: string, quiet = false) {
   const waiting = state.phase === "failed" || (state.phase === "ready" && !!state.kept);
   useEffect(() => {
     const again = () => {
-      if (typeof navigator !== "undefined" && navigator.onLine === false) return;
-      if (!asking.current && (waiting || (!quiet && Date.now() - (held.get(code)?.asked ?? 0) > AGAIN_MS))) { asking.current = true; retry(); }
+      const last = held.get(code);
+      if (asking.current || (!waiting && (quiet || !last || !due(last)))) return;
+      // The visible copy can no longer vouch for a discount. Keep cart and checkout gated if this read fails.
+      if (last && expired(last)) {
+        const at = new Date(last.asked).toISOString();
+        setState(s => s.phase === "ready" ? { ...s, kept: { at, failed: null, slow: false } } : s);
+      } else if (typeof navigator !== "undefined" && navigator.onLine === false) return;
+      asking.current = true;
+      retry();
     };
     const stops = [onReturn(again), onOnline(again)];
-    return () => stops.forEach((stop) => stop());
+    // Bound a long visible visit too, including a discount ending before the 15 minute check.
+    const timer = setInterval(() => { if (!quiet && !waiting && visible()) again(); }, 60_000);
+    return () => { clearInterval(timer); stops.forEach(stop => stop()); };
   }, [code, quiet, waiting, retry]);
   return { state, retry };
 }

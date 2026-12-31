@@ -7,7 +7,8 @@ import { Banner, Button, Card, Field, Txt } from "../../design/kit";
 import { formatMoney } from "../../design/format";
 import { space } from "../../design/tokens";
 import { rpc } from "../api";
-import { rewardDeliveryContext, type RewardDeliveryContext, type RewardRecipient } from "../programme";
+import { useRewardPlaces } from "./useRewardPlaces";
+import { rewardDeliveryContext, type RewardRecipient } from "../programme";
 import { SteadyWhilePressed, usePressHeld } from "../SteadyWhilePressed";
 import { Sheet } from "../storefront/controls";
 import { SyrianMobileField } from "../SyrianMobileField";
@@ -67,16 +68,9 @@ export function RewardVouchers({ onWheelSale, channel, selected, onSelect, disab
 }
 function ProductClaim({ voucher, onClose, onDone }: { voucher: RewardVoucher; onClose: () => void; onDone: () => void }) {
  const [recipient, setRecipient] = useState<RewardRecipient>({ name: "", phone: "", address: "", province_id: "", area_id: "", note: "" });
- const [context, setContext] = useState<RewardDeliveryContext>();
+ const { places: context, failed: loadError, retry } = useRewardPlaces(rewardDeliveryContext, true);
  const [error, setError] = useState("");
- const [loadError, setLoadError] = useState(false);
- const [attempt, setAttempt] = useState(0);
  const [busy, setBusy] = useState(false);
- useEffect(() => {
-  let live = true;
-  rewardDeliveryContext().then((c) => { if (live) { setContext(c); setLoadError(false); } }).catch(() => { if (live) setLoadError(true); });
-  return () => { live = false; };
- }, [attempt]);
  const provinces = context?.provinces.filter((p) => voucher.terms.provinces?.includes(p.id)) ?? [];
  const areas = context?.areas.filter((a) => provinces.some((p) => p.id === a.province_id)) ?? [];
  const complete = recipient.name.trim().length >= 2 && recipient.address.trim().length >= 5 && validateSyrianMobile(recipient.phone).valid && areas.some((a) => a.id === recipient.area_id && a.province_id === recipient.province_id);
@@ -95,7 +89,7 @@ function ProductClaim({ voucher, onClose, onDone }: { voucher: RewardVoucher; on
   <SyrianMobileField label="رقم موبايل المستلمة" value={recipient.phone} onChangeText={(phone) => setRecipient((r) => ({ ...r, phone }))} />
   {context && <PlacePicker provinces={provinces} areas={areas} province={recipient.province_id ?? ""} area={recipient.area_id ?? ""} onChange={(province_id, area_id) => setRecipient((r) => ({ ...r, province_id, area_id }))} />}
   {!context && !loadError && <Txt kind="small">جارٍ تحميل مناطق التغطية…</Txt>}
-  {loadError && <Banner tone="warning" message="تعذّر تحميل مناطق الجائزة." action={{ title: "إعادة المحاولة", onPress: () => setAttempt((n) => n + 1) }} />}
+  {loadError && <Banner tone="warning" message="تعذّر تحميل مناطق الجائزة." action={{ title: "إعادة المحاولة", onPress: retry }} />}
   {context && !areas.length && <Banner tone="warning" message="لا توجد منطقة توصيل متاحة ضمن تغطية الجائزة حالياً؛ راجعي الإدارة." />}
   <Field label="عنوان الاستلام" multiline maxLength={500} value={recipient.address} onChangeText={(address) => setRecipient((r) => ({ ...r, address }))} />
   <Field label="ملاحظة (اختياري)" multiline maxLength={500} value={recipient.note ?? ""} onChangeText={(note) => setRecipient((r) => ({ ...r, note }))} />

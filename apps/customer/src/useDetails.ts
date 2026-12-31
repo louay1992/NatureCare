@@ -1,34 +1,38 @@
-// The words of one product (what it is, how to use it, what is in it, what to mind) and all its pictures. A store read
-// whole already carries them; a light read (customer_store_light) leaves them out, and the page asks for that one product
-// when it is opened. What was read stays for the visit.
-import { useCallback, useEffect, useState } from "react";
+// A full store already carries the product details. Light stores recheck one product when opened,
+// on a new details revision, on return, when back online and every five minutes while visible.
+import { useCallback, useEffect } from "react";
+import { activeRead } from "./activeRead";
 import { readProduct } from "./api";
 import type { StoreProduct } from "./model";
+import { useActiveRead } from "./useActiveRead";
 
-const held = new Map<string, StoreProduct>();
+class MissingProduct extends Error {}
+const details = activeRead<StoreProduct>();
 export const isWhole = (p: StoreProduct) => p.description !== undefined || p.media_count === undefined;
 export type Details = { product: StoreProduct; phase: "ready" | "loading" | "failed"; retry: () => void };
 
-export function useDetails(code: string, product: StoreProduct): Details {
-  const key = `${code}|${product.id}`;
-  const whole = isWhole(product);
-  const [state, setState] = useState<{ key: string; phase: "loading" | "failed"; n: number }>({ key, phase: "loading", n: 0 });
-  const now = state.key === key ? state : { key, phase: "loading" as const, n: 0 };
-  const [, drawn] = useState(0);
-  useEffect(() => {
-    if (whole || held.has(key)) return;
-    const controller = new AbortController();
-    void readProduct(code, product.id, controller.signal).then((p) => {
-      if (controller.signal.aborted) return;
-      if (p) held.set(key, p);
-      if (p) drawn((n) => n + 1); else setState({ key, phase: "failed", n: 0 });
-    }, () => { if (!controller.signal.aborted) setState({ key, phase: "failed", n: 0 }); });
-    return () => controller.abort();
-  }, [code, key, product.id, whole, now.n]);
-  const retry = useCallback(() => setState((s) => ({ key, phase: "loading", n: s.n + 1 })), [key]);
-  const read = held.get(key);
-  // The price, the offers and what is on sale stay the store's own (the cart reads them); only the words and pictures are added.
-  if (whole || !read) return { product, phase: whole ? "ready" : now.phase, retry };
-  const options = product.options.map((o) => ({ ...o, media: read.options.find((x) => x.id === o.id)?.media ?? o.media }));
-  return { phase: "ready", retry, product: { ...product, description: read.description, usage: read.usage, ingredients: read.ingredients, warnings: read.warnings, media: read.media.length ? read.media : product.media, options } };
+export function useDetails(code: string, product: StoreProduct, refreshStore?: () => void): Details {
+  const { id, dv } = product;
+  const key = isWhole(product) ? null : JSON.stringify([code, id, dv]);
+  const fetch = useCallback(async (signal: AbortSignal) => {
+    const value = await readProduct(code, id, signal);
+    if (!value || value.id !== id) throw new MissingProduct();
+    return value;
+  }, [code, id]);
+  const { state, retry } = useActiveRead(details, key, fetch, 5 * 60_000);
+  // A withdrawal or a changed set of variants belongs to the catalogue too. Refresh it without
+  // borrowing a price or availability from the detached product response.
+  const changed = state.phase === "failed" ? state.error instanceof MissingProduct
+    : state.phase === "ready" && (state.value.options.length !== product.options.length ||
+      state.value.options.some((option, i) => {
+        const card = product.options[i];
+        return card?.id !== option.id || card.value !== option.value || (card.swatch ?? null) !== (option.swatch ?? null);
+      }));
+  useEffect(() => { if (changed) refreshStore?.(); }, [changed, refreshStore]);
+  if (!key || state.phase !== "ready") return { product, phase: key ? state.phase : "ready", retry };
+  const read = state.value;
+  // Prices, offers and availability belong to the catalogue and cart. An empty gallery is a removal.
+  const options = product.options.map(o => ({ ...o, media: read.options.find(x => x.id === o.id)?.media ?? [] }));
+  return { phase: "ready", retry, product: { ...product, description: read.description, usage: read.usage,
+    ingredients: read.ingredients, warnings: read.warnings, media: read.media, options } };
 }

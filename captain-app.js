@@ -112,7 +112,7 @@ async function openKept(){
   setBadge(D.orders.filter(o=>OPEN.includes(o.status)).length); go("orders"); appRefresh.restoreView(); hideSplash();
   return true;
 }
-function showLogin(){ notificationCenter.reset(); $("app").style.display="none"; $("login").style.display="flex"; hideSplash() }
+function showLogin(){ displayReference=null; notificationCenter.reset(); $("app").style.display="none"; $("login").style.display="flex"; hideSplash() }
 function offlineLogin(){live?.stop();me=null;LSEQ++;orderOpenRequest++;resetLedger();D={orders:[],stock:[],payments:[],balance:null,ev:{},settings:{},pr:{},notifs:[]};showLogin();$("main").innerHTML="";$("modal").style.display="none";document.querySelectorAll(".dlg").forEach(d=>d.remove());Promise.resolve(sb.removeAllChannels?.()).catch(()=>{});}
 const loginId=v=>{ v=String(v||"").trim(); if(v.includes("@")) return v.toLowerCase();
   let d=v.replace(/[٠-٩]/g,x=>"٠١٢٣٤٥٦٧٨٩".indexOf(x)).replace(/[۰-۹]/g,x=>"۰۱۲۳۴۵۶۷۸۹".indexOf(x)).replace(/\D/g,"");
@@ -133,6 +133,7 @@ async function login(){
 }
 async function logout(){
   if(authGate.exiting || !await ask("تسجيل الخروج","هل تريد الخروج من حسابك؟","نعم، خروج","r","logout")) return;
+  displayReference=null;
   await authGate.logout({auth:sb.auth,detach:()=>dropPush(),reload:()=>location.reload(),lock:()=>{
     void offline.invalidate();
     live?.stop();
@@ -162,6 +163,24 @@ async function paymentHistory(captainId,signal){
     cursor=next;
   }
 }
+// Retain the three display fields only. Other settings, including the permission to edit prices,
+// come from the current authorised read even when the display revision matches.
+let displayReference=null;
+async function captainSettings(scope,seq,signal){
+  const before=displayReference?.scope===scope?displayReference:null;
+  const request=sb.rpc("captain_reference_settings",{p_known:before?.revision??null});
+  const result=await (signal&&request.abortSignal?request.abortSignal(signal):request);
+  if(["PGRST202","42883","404"].includes(String(result.error?.code))){
+    const old=sb.from("settings").select("key,value");
+    return signal&&old.abortSignal?old.abortSignal(signal):old;
+  }
+  if(result.error||signal?.aborted)return result;
+  const {revision,display,live}=result.data||{};
+  const fields=display??(before?.revision===revision?before?.display:null);
+  if(!fields||!live)return {error:Error("تعذّر تأكيد الإعدادات")};
+  if(seq===LSEQ&&!authGate.blocked)displayReference={scope,revision,display:fields};
+  return {data:Object.entries({...fields,...live}).map(([key,value])=>({key,value})),error:null};
+}
 async function load(initial,{signal}={}){
   const seq=++LSEQ, who=me&&me.id, started=Date.now();
   const r = await Promise.all([
@@ -169,7 +188,7 @@ async function load(initial,{signal}={}){
     sb.from("stock").select("qty, products(name)").eq("warehouse_id",me.warehouse_id||"00000000-0000-0000-0000-000000000000"),
     paymentHistory(who,signal),
     sb.from("captain_balances").select("*").eq("captain_id",me.id).limit(1),
-    sb.from("settings").select("key,value"),
+    captainSettings(JSON.stringify([SUPABASE_URL,who,me.warehouse_id]),seq,signal),
     sb.from("price_requests").select("id,order_id,status,old_total,new_total,reason,admin_note,created_at,decided_at").eq("captain_id",me.id).order("created_at",{ascending:false}).limit(300),
     sb.from("notifications").select("*").eq("audience","captain").eq("captain_id",me.id).order("created_at",{ascending:false}).limit(150),
   ].map(x=>signal&&x.abortSignal?x.abortSignal(signal):x));

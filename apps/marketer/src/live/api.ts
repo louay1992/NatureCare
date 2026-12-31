@@ -1,3 +1,4 @@
+import { referenceRead } from "./referenceReads";
 import { flagOpenPrices } from "./storefront/priceGuidance";
 import { supervisorApp } from "./variant";
 import { needsPaymentCheck, submissionBody } from "./submissionRecovery";
@@ -216,6 +217,9 @@ async function marketerShippingNotice(order: string): Promise<ShippingNotice | n
   return readShippingNotice(data);
 }
 const receiptUrl = (receipt: Pick<ShippingReceipt, "bucket" | "path">): Promise<SignedReceipt> => signedReceiptUrl(client.storage, receipt);
+// Shared across quick trips back to registration, including requests still on the wire.
+// The result includes current registration availability, so never reuse a settled list on return.
+const registration = referenceRead<{ id: string; name: string }[]>(() => false);
 export const service = {
   register,
   supervisorCodeCheck,
@@ -223,7 +227,7 @@ export const service = {
   marketerShippingNotice,
   receiptUrl,
   changePassword,
-  provinces: () => rpc<{ id: string; name: string }[]>("marketer_register_provinces"),
+  provinces: () => registration.read(() => rpc<{ id: string; name: string }[]>("marketer_register_provinces")),
   profile: (signal?: AbortSignal) => rpc<Profile | null>("staff_my_profile", {}, signal),
   catalog: (signal?: AbortSignal, supervisorSale = supervisorApp) => rpc<Catalog>(supervisorSale ? "supervisor_storefront_catalog" : "commerce_catalog", {}, signal).then(flagOpenPrices),
   /** The change-only catalogue sync (catalogueSync/sync.ts): what changed since her cursor, merged into what she holds;

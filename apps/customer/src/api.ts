@@ -69,8 +69,8 @@ export async function readProduct(code: string, id: string, signal?: AbortSignal
 export type PlaceArea = { id: string; name: string; fee: number | null; served: boolean; fulfillment: "delivery" | "shipping"; shipping_company?: string | null };
 export type StorePlaces = { provinces: { id: string; name: string; areas: PlaceArea[] }[] };
 /** Where the store delivers and for how much, before any account (20261227101000); null on a server without it. */
-export async function readStorePlaces(code: string): Promise<StorePlaces | null> {
-  const response = await post("/rest/v1/rpc/customer_store_places", { p_code: code });
+export async function readStorePlaces(code: string, signal?: AbortSignal): Promise<StorePlaces | null> {
+  const response = await post("/rest/v1/rpc/customer_store_places", { p_code: code }, signal);
   if (absent(response)) return null;
   if (!response.ok) throw new ReadError("server", `${response.status}`);
   const value = JSON.parse(response.text);
@@ -80,10 +80,35 @@ export async function readStorePlaces(code: string): Promise<StorePlaces | null>
 const BUCKET = "showcase-photos";
 let signed: Promise<Links> | undefined;
 
-/** A link to one of her published photos, good for an hour (the server signs it only while the store publishes it). */
-export async function photoUrl(path: string): Promise<string | undefined> {
+const signing = new Map<string, Promise<string | undefined>>();
+const persist = (links: Links) => keepLinks(shelf, links, Date.now()).catch(() => undefined);
+
+/** An error loading an old URL must never evict a newer signature for the same path. */
+export async function forgetPhoto(url: string | undefined) {
+  if (!signed || !url) return;
+  const links = await signed;
+  const path = Object.keys(links).find(key => links[key].url === url);
+  if (!path) return;
+  delete links[path];
+  await persist(links);
+}
+
+/** One signature per published path, shared even while the device reads its index. */
+export function photoUrl(path: string): Promise<string | undefined> {
+  const pending = signing.get(path);
+  if (pending) return pending;
+  const work = signPhoto(path).finally(() => signing.delete(path));
+  signing.set(path, work);
+  return work;
+}
+
+async function signPhoto(path: string) {
   const links = await (signed ??= soon(readLinks(shelf, Date.now()), {}));
   if (links[path]?.until > Date.now()) return links[path].url;
+  if (Object.hasOwn(links, path)) {
+    delete links[path];
+    void persist(links);
+  }
   try {
     const value = await call(`/storage/v1/object/sign/${BUCKET}/${path.split("/").map(encodeURIComponent).join("/")}`, { expiresIn: 3600 });
     const link = value?.signedURL ?? value?.signedUrl;
@@ -91,7 +116,7 @@ export async function photoUrl(path: string): Promise<string | undefined> {
     const url = link.startsWith("http") ? link : `${config.url}/storage/v1${link.startsWith("/") ? "" : "/"}${link}`;
     links[path] = { url, until: Date.now() + 50 * 60 * 1000 };
     // Kept while it is good: the same link finds the picture the browser already has.
-    void keepLinks(shelf, links, Date.now()).catch(() => undefined);
+    void persist(links);
     return url;
   } catch {
     return undefined;

@@ -22,7 +22,7 @@ import { SkeletonBlock, SkeletonRegion } from "@naturecare/ui/src/Skeleton";
 import { StateGlyph, glyphDraw } from "@naturecare/ui/src/StateGlyph";
 import { useReduceMotion, useUITheme } from "@naturecare/ui/src/theme";
 import { duration, ease, native } from "@naturecare/ui/src/motion";
-import { AccountError, newKey, orderAnswer, orderView, quoteOrder, readPlaces, sessionUser, storedUser, submitOrder, type Places, type QuoteReply, type SubmitReply } from "../account";
+import { AccountError, newKey, orderAnswer, orderView, quoteOrder, sessionUser, storedUser, submitOrder, type QuoteReply, type SubmitReply } from "../account";
 import { cartCount, changeText, lineKey, orderableTotal, readCart, type Cart, type CartLine } from "../cart";
 import { attemptFor, checkContact, contactPayload, deliveryOptions, differences, draftStillFits, editedSince, heldOf, leftAfter, lostOrder, orderedOf, quoteDrifts, quoteKey, quoteSaving, reasonThen, sameLines,
   serverItems, sentLines, type Attempt, type ContactErrors, type ContactForm, type LostAttempt, type QuoteAnswer, type SentAttempt, type ServerItem } from "../checkout";
@@ -31,7 +31,7 @@ import { orderLeaves } from "../cartSync";
 import { alone, answerAttempt, cartKept, cartStorageKey, forgetAttempt, load, lostAttempt, saveAttempt } from "../storage";
 import { Field } from "../form";
 import { segments, type ViewNode } from "../identity";
-import { useArea } from "../area";
+import { useArea, useLinkedPlaces } from "../area";
 import { arDigits, money, piecesText } from "../format";
 import type { OpenStore } from "../model";
 import type { AccountApi } from "../useAccount";
@@ -86,13 +86,17 @@ export function CheckoutScreen({ store, cart, account, back, openCart, openSignI
   const code = store.store.code;
   const state = account.state;
   const session = state.phase === "ready" ? state.session : null;
-  const [places, setPlaces] = useState<Places | null>(null);
-  const [placesError, setPlacesError] = useState<string | null>(null);
+  const linked = session?.relation === "linked" && session.link?.status === "open";
   const fixed = reorder?.draft ?? null;
   // A repeat keeps the old order's destination until she explicitly chooses a saved address.
   const selected = delivery?.selected ?? null;
   const managed = !!delivery && (!fixed || !!selected);
   const [picked, setPicked] = useState(fixed ? { province: fixed.province, area: fixed.area } : null);
+  const destinationScope = selected ?? picked;
+  const { state: coverage } = useLinkedPlaces(code, linked && state.phase === "ready" ? state.user : null,
+    JSON.stringify(["checkout", destinationScope?.province, destinationScope?.area]));
+  const places = coverage.phase === "ready" ? coverage.value : null;
+  const placesError = coverage.phase === "failed" ? (coverage.error instanceof Error ? coverage.error.message : String(coverage.error)) : null;
   // The area she already gave in the store or the cart is not asked for twice, while the server still lists it.
   const { chosen } = useArea(code);
   const known = chosen && !!places?.provinces.find((p) => p.id === chosen.province)?.areas.some((a) => a.id === chosen.area && a.served);
@@ -146,8 +150,6 @@ export function CheckoutScreen({ store, cart, account, back, openCart, openSignI
     if (web) window.addEventListener("popstate", moved);
     return () => { open.current = false; if (web) window.removeEventListener("popstate", moved); };
   }, []);
-  const linked = session?.relation === "linked" && session.link?.status === "open";
-
   // Her name and phone fill the recipient once her account is read; she may change them for someone else.
   const [prefilled, setPrefilled] = useState(false);
   if (session && !prefilled) { setPrefilled(true); setForm((f) => (f.name || f.phone ? f : { ...f, name: session.me.name, phone: session.me.phone })); }
@@ -162,10 +164,6 @@ export function CheckoutScreen({ store, cart, account, back, openCart, openSignI
     setNotice(null);
     setChanged(null);
   }
-  useEffect(() => {
-    if (!linked) return;
-    readPlaces(code).then(setPlaces).catch((e) => setPlacesError(e instanceof Error ? e.message : String(e)));
-  }, [linked, code]);
 
   const provinceInfo = places?.provinces.find((p) => p.id === province);
   const areaInfo = provinceInfo?.areas.find((a) => a.id === area) ?? null;

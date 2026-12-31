@@ -293,7 +293,7 @@ export function designStudio({ backend, data, api, verifyOwner, ask = async () =
     host.setAttribute("aria-busy", "true");
     host.innerHTML = '<div role="status">جارٍ تحميل مكتبة التصاميم…</div>';
     try {
-      const response = await backend.rpc("admin_design_studio", {});
+      const response = await (backend.directoryRead ? backend.directoryRead("design") : backend.rpc("admin_design_studio", {}));
       if (turn !== request) return;
       model = response;
       selected = model.campaigns.find((x) => x.id === id) ?? model.campaigns[0] ?? null;

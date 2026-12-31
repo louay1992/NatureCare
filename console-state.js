@@ -58,7 +58,7 @@ export function activeFilters(f){
 export const blankOffers=()=>({list:null,loading:false,error:'',saved:null,enter:false});
 // The offers tab shows the list or the cost report (offerView); offerSwap times the crossfade between them, so a repaint
 // in the middle of it continues where it was instead of starting again.
-export const blankCatalogue=()=>({data:null,loading:false,error:'',programme:false,view:'table',tab:'products',filters:{search:'',status:'',category:'',collection:'',issue:'',tag:'',rank:'',offerStatus:'',offerSearch:'',availability:''},selected:[],folded:[],popover:null,rankPulse:false,offers:blankOffers(),offerView:'list',offerSwap:null,report:blankOfferReport(),thresholds:blankThresholds()});
+export const blankCatalogue=()=>({data:null,loading:false,error:'',programme:null,programmeError:false,view:'table',tab:'products',filters:{search:'',status:'',category:'',collection:'',issue:'',tag:'',rank:'',offerStatus:'',offerSearch:'',availability:''},selected:[],folded:[],popover:null,rankPulse:false,offers:blankOffers(),offerView:'list',offerSwap:null,report:blankOfferReport(),thresholds:blankThresholds()});
 // `shown` describes the answer on screen (its period may differ from the one being read); `enterAt` times the arrival
 // movement of a new answer, so it plays once and a repaint in the middle of it carries on instead of restarting.
 export const blankOfferReport=()=>({period:'month',from:'',to:'',delivered:false,data:null,shown:null,loading:false,error:'',problem:'',enterAt:0});

@@ -1,5 +1,5 @@
 import React, { useEffect, useEffectEvent, useRef, useState } from "react";
-import { BackHandler, Platform, TextInput, View } from "react-native";
+import { AppState, BackHandler, Platform, TextInput, View } from "react-native";
 import { ArrowRight, UserPlus } from "lucide-react-native";
 import { Banner, Field } from "../design/kit";
 import { Segmented, ChoiceField, WebForm, WebFormSubmit, provinceCountLabel, type ChoiceLabels } from "@naturecare/ui";
@@ -76,33 +76,39 @@ export function RegisterScreen({ kind, onKind, googleEnabled, onBack, onVerify, 
   const corners = useCorners();
   const provinceField = useRef<{ open: () => void }>(null);
   const inputs = useRef<Partial<Record<keyof RegisterForm, React.ComponentRef<typeof TextInput>>>>({});
-  const load = () => {
+  const turn = useRef(0);
+  const load = (retry = true) => {
+    const current = ++turn.current;
     setLoadError("");
-    // Back to loading, so a retry after an empty or failed answer shows the placeholder chips again, not the old state.
-    onProvinces(null);
-    service.provinces().then(onProvinces).catch(() => setLoadError("تعذّر تحميل المحافظات. تحققي من الإنترنت."));
+    if (retry) onProvinces(null);
+    // Keep the selected chip visible while checking the current registration list.
+    void service.provinces().then((rows) => {
+      if (turn.current === current) onProvinces(rows);
+    }).catch(() => {
+      if (turn.current === current) {
+        onProvinces(null);
+        setLoadError("تعذّر تحميل المحافظات. تحققي من الإنترنت.");
+      }
+    });
   };
-  // Fetched once per auth flow: a list already cached by AuthPages is shown as it is. Read through an effect event so
-  // the fetch runs on mount only, not again whenever the parent passes a new callback. The answer goes into the
-  // parent's cache even if she turned to sign-in meanwhile (AuthPages is still there to keep it); only this page's
-  // own error state is guarded, because it may be gone.
-  const fetchProvinces = useEffectEvent((active: () => boolean) => {
-    // An empty answer is not a list to keep: coming back fetches again, as the page did before AuthPages cached it.
-    if (provinces?.length) return;
-    service.provinces().then(onProvinces).catch(() => active() && setLoadError("تعذّر تحميل المحافظات. تحققي من الإنترنت."));
-  });
+  const fetchProvinces = useEffectEvent(() => load(false));
   useEffect(() => {
-    let active = true;
-    fetchProvinces(() => active);
-    return () => { active = false; };
+    fetchProvinces();
+    const sub = AppState.addEventListener("change", (state) => { if (state === "active") fetchProvinces(); });
+    return () => { ++turn.current; sub.remove(); };
   }, []);
   useEffect(() => {
     if (!googleEnabled) return;
-    let active = true;
-    void googleSignupStatus().then(({ available }) => {
-      if (active) setGoogleSignup(available);
-    }).catch(() => {});
-    return () => { active = false; };
+    let check = 0;
+    const refresh = () => {
+      const current = ++check;
+      void googleSignupStatus().then(({ available }) => {
+        if (check === current) setGoogleSignup(available);
+      }).catch(() => { if (check === current) setGoogleSignup(false); });
+    };
+    refresh();
+    const sub = AppState.addEventListener("change", (state) => { if (state === "active") refresh(); });
+    return () => { ++check; sub.remove(); };
   }, [googleEnabled]);
   // Android back returns to sign-in instead of leaving the app. AuthPages now re-renders on every keystroke and hands
   // down a new onBack each time; the effect event reads the latest one, so the listener is added once, not per letter.
@@ -184,9 +190,9 @@ export function RegisterScreen({ kind, onKind, googleEnabled, onBack, onVerify, 
             <ChoiceField ref={provinceField} labels={provinceLabels} items={provinceState === "ready" ? provinces : null} ordered={false}
               value={f.province} onChange={(id) => set("province")(id)} error={problems.province} minHeight={touch + 8} radius={corners.md}
               disabled={provinceState === "failed" || provinceState === "empty"} testID="register-province"
-              notice={provinceState === "failed" ? <Banner tone="warning" message={loadError} action={{ title: "إعادة المحاولة", onPress: load }} />
+              notice={provinceState === "failed" ? <Banner tone="warning" message={loadError} action={{ title: "إعادة المحاولة", onPress: () => load() }} />
                 : provinceState === "empty" ? <Banner tone="info" message="لا توجد محافظات متاحة للتسجيل الآن. أعيدي المحاولة بعد قليل أو تواصلي مع مشرفة فريقكِ."
-                  action={{ title: "إعادة المحاولة", onPress: load }} /> : null} />
+                  action={{ title: "إعادة المحاولة", onPress: () => load() }} /> : null} />
             <Field glow editable={!busy} label="كلمة مرور NatureCare" hint="استخدميها للدخول برقم موبايلكِ." inputRef={(input) => { inputs.current.password = input ?? undefined; }} password value={f.password} onChangeText={set("password")} error={problems.password} autoComplete="new-password" textContentType="newPassword"
               returnKeyType="next" submitBehavior="submit" onSubmitEditing={() => inputs.current.confirm?.focus()} onBlur={left("password")} />
             <Field glow editable={!busy} label="تأكيد كلمة المرور" inputRef={(input) => { inputs.current.confirm = input ?? undefined; }} password value={f.confirm} onChangeText={set("confirm")} error={problems.confirm} autoComplete="new-password" textContentType="newPassword"

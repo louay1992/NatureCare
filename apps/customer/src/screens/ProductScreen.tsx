@@ -36,7 +36,7 @@ import type { CartMoves } from "../useShelfActions";
 import { Column, IconButton, Press, PrimaryButton, SaveHeart, T, rtlRow } from "../ui";
 
 export type ProductScreenProps = {
-  option?: string;
+  option?: string; refreshStore?: () => void;
   store: OpenStore; id: string; back: () => void; openCart: () => void; cart: CartApi; moves: CartMoves; marks: MarksApi; area: AreaApi; openArea?: () => void;
   openProduct: (id: string) => void; openList: (view: StoreView) => void;
   /** A question about it (and the option she is looking at). */ ask?: (id: string, option?: string) => void; restore: boolean;
@@ -98,12 +98,12 @@ function similarTo(products: OpenStore["products"], entry: Entry) {
     .sort((a, b) => b.n - a.n || a.e.index - b.e.index).slice(0, 10).map(({ e }) => e);
 }
 
-function Body({ store, entry, cart, moves, area, openArea, openCart, openProduct, openList, ask, restore, frame }: ProductScreenProps & { entry: Entry; frame: React.RefObject<ViewNode | null> }) {
+function Body({ store, refreshStore, entry, cart, moves, area, openArea, openCart, openProduct, openList, ask, restore, frame }: ProductScreenProps & { entry: Entry; frame: React.RefObject<ViewNode | null> }) {
   const theme = useUITheme();
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
   const wide = width >= 840;
-  const { product, phase, retry } = useDetails(store.store.code, entry.product);
+  const { product, phase, retry } = useDetails(store.store.code, entry.product, refreshStore);
   const { parts, brand, brandKey } = entry;
   const only = product.options.length === 1 && product.options[0].available ? product.options[0].id : null;
   const [optionId, setOptionId] = useState<string | null>(() => cart.cart.lines.find((l) => l.product_id === product.id && l.option_id)?.option_id ?? only);
@@ -206,7 +206,7 @@ function Body({ store, entry, cart, moves, area, openArea, openCart, openProduct
       </Pressable>}
       {phase === "loading" ? <SkeletonRegion label="جارٍ تحميل تفاصيل المنتج" style={{ gap: 10 }} testID="product-details-loading">{[1, 0.92, 0.7].map((w) => <SkeletonBlock key={w} width={`${w * 100}%`} />)}</SkeletonRegion>
         : phase === "failed" ? <View style={[rtlRow, { gap: 12, justifyContent: "space-between" }]} testID="product-details-failed">
-          <T size={14} color={theme.inkSoft} style={{ flex: 1 }}>تعذّرت قراءة تفاصيل المنتج الآن.</T><Press onPress={retry} label="أعد قراءة التفاصيل"><T size={14} bold color={theme.brand}>أعد المحاولة</T></Press>
+          <T size={14} color={theme.inkSoft} style={{ flex: 1 }}>تعذّر التحقّق من أحدث التفاصيل والتحذيرات.</T><Press onPress={retry} label="أعد قراءة التفاصيل"><T size={14} bold color={theme.brand}>أعد المحاولة</T></Press>
         </View>
         : <View>
           {texts.filter(([, , text]) => !!text).map(([k, title, text]) => <Disclosure key={k} title={title} open={opened.includes(k)} testID={`details-${k}`} onToggle={() => setOpened((o) => (o.includes(k) ? o.filter((x) => x !== k) : [...o, k]))}>

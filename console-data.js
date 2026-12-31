@@ -59,13 +59,130 @@ class ReadPool {
     for(const job of this.waiting.splice(0))job.reject(new Error('تغيّرت جلسة الإدارة.'));
   }
 }
+// Only display fields survive the request. The fresh response supplies every
+// other field, even when the server omits names or versioned design specs.
+const DIRECTORIES={warehouses:'admin_inventory_warehouses',coverage:'admin_area_coverage_options',shipping:'admin_shipping_overview',design:'admin_design_studio',plans:'seller_pricing_plans'};
+function unpackDirectory(key,doc,prior){
+  const invalid=()=>{throw Error('تعذّر تحديث الدليل. أعد فتح القسم.');};
+  if(key==='plans'){
+    if(doc?.unchanged){
+      if(!prior||prior.known!==doc.revision)invalid();
+      return {data:structuredClone(prior.values),next:prior};
+    }
+    if(!Number.isSafeInteger(doc?.revision)||doc.percent?.length!==3||doc.amount?.length!==3)invalid();
+    return {data:doc,next:{known:doc.revision,values:structuredClone(doc)}};
+  }
+  if(key==='design'){
+    if(!Array.isArray(doc?.campaigns))invalid();
+    const known={},values={};
+    for(const campaign of doc.campaigns){
+      if(!campaign?.id||!Number.isSafeInteger(campaign.serial)||!Array.isArray(campaign.versions))invalid();
+      known[campaign.id]=campaign.serial;
+      for(const version of campaign.versions){
+        const id=campaign.id+'/'+version.revision;
+        if(!version.spec&&prior?.known[campaign.id]===campaign.serial)version.spec=structuredClone(prior.values[id]);
+        if(!version.spec||typeof version.spec!=='object')invalid();
+        values[id]=structuredClone(version.spec);
+      }
+    }
+    return {data:doc,next:{known,values}};
+  }
+  if(key==='warehouses'&&Array.isArray(doc))return {data:doc};
+  const fields=key==='warehouses'?['warehouses']:key==='shipping'?['companies']:['areas','companies'];
+  if(!fields.every(field=>Array.isArray(doc?.[field])))invalid();
+  if(!doc.names_revision)return {data:doc}; // Older server.
+  const values={};
+  for(const field of fields){
+    for(const row of doc[field]){
+      const id=field+'/'+row.id;
+      if(prior?.known===doc.names_revision&&!Object.hasOwn(row,'name'))Object.assign(row,prior.values[id]);
+      if(!row.id||typeof row.name!=='string')invalid();
+      values[id]=key==='warehouses'?{name:row.name,province:row.province,captains:row.captains}
+        :key==='shipping'?{name:row.name,tracking_url:row.tracking_url}:{name:row.name};
+    }
+  }
+  return {data:key==='warehouses'?doc.warehouses:doc,next:{known:doc.names_revision,values}};
+}
 export class ConsoleBackend {
   constructor(client,kept=new KeptLists()){
     this.client=client;this.pool=new ReadPool();this.kept=kept;this.wholeLists=new Set();
     this.timing=createAppTiming('console','web');
     this.timing.bind(client);
   }
-  cancelReads(){this.pool.clear();this.pool=new ReadPool();}
+  // One backend per console. A new login or a change of grants calls cancelReads before
+  // any new reads. No reference or in-flight promise crosses that boundary or reaches disk.
+  references=new Map();
+  directories=new Map();
+  directoryRead(key){
+    const read=async()=>{
+      const rpc=DIRECTORIES[key],slot=this.directories.get(key)??{};
+      this.directories.set(key,slot);
+      const turn=slot.turn={},held=slot.value,age=Date.now()-held?.at;
+      const prior=age>=0&&age<300000?held:null;
+      const current=()=>{
+        if(this.directories.get(key)!==slot)throw Object.assign(Error('تغيّرت البيانات. يلزم تحديث القسم.'),{obsolete:true});
+      };
+      let doc;
+      try{doc=await this.rpc(rpc,slot.legacy?{}:{p_known:prior?.known??null});}
+      catch(error){
+        current();
+        if(error?.code!=='PGRST202'||slot.legacy)throw error;
+        slot.legacy=true;
+        doc=await this.rpc(rpc,{});
+      }
+      current();
+      if(slot.legacy)return doc;
+      if(slot.turn===turn)delete slot.value;
+      const {data,next}=unpackDirectory(key,doc,prior);
+      if(slot.turn===turn&&next&&JSON.stringify(next).length<=500000)slot.value={...next,at:Date.now()};
+      return data;
+    };
+    // Two money or stock views can straddle a settlement or a movement. Each
+    // must read its own figures even if the earlier response is still on the way.
+    return key==='shipping'||key==='warehouses'?read():this.reference(key,read);
+  }
+  hasReference(key){
+    const held=this.references.get(key),now=Date.now();
+    return !!held&&(held.pending||held.until>now&&held.since<=now);
+  }
+  cancelReads(){this.clearReferences();this.pool.clear();this.pool=new ReadPool();}
+  clearReferences(...keys){
+    if(!keys.length){this.references.clear();this.directories.clear();}
+    else for(const key of keys){this.references.delete(key);this.directories.delete(key);}
+  }
+  // Only for the explicit, parameter-free reads below. ttl=0 shares work in flight only.
+  reference(key,load,ttl=0){
+    if(this.hasReference(key))return this.references.get(key).answer;
+    const entry={pending:true};
+    this.references.set(key,entry);
+    const current=()=>{
+      if(this.references.get(key)!==entry)throw Object.assign(Error('تغيّرت البيانات. يلزم تحديث القسم.'),{obsolete:true});
+    };
+    entry.answer=(async()=>{
+      try{
+        const result=await load();
+        current();
+        entry.pending=false;
+        if(ttl&&JSON.stringify(result).length<=1000000){entry.since=Date.now();entry.until=entry.since+ttl;}
+        else this.references.delete(key);
+        return result;
+      }catch(error){current();this.references.delete(key);throw error;}
+    })();
+    return entry.answer;
+  }
+  referenceWrite(name){
+    const keys=[];
+    if(name==='commerce_save')keys.push('profitability','design','shipping','coverage','warehouses','leaders','live');
+    if(/(^|_)(team|leader|supervisor|user|membership|staff|marketer|permissions|referral)(_|$)/.test(name)){
+      keys.push('leaders','live','titles','profitability','warehouses');
+    }
+    if(name==='practice'||name==='owner_save_console_permissions')keys.push('practice');
+    if(/(coverage|shipping|captain|warehouse|areas?|province|payment_settings)/.test(name))keys.push('coverage','shipping','warehouses','profitability');
+    if(/(product|categor|catalogue|collection|offer|design)/.test(name))keys.push('profitability','design');
+    if(/(programme|plus|club|reward|permissions)/.test(name))keys.push('programme');
+    if(name==='admin_save_pricing_plan')keys.push('plans');
+    if(keys.length){this.clearReferences(...keys);this.invalidated?.(keys);}
+  }
   request(name,args){
     const send=()=>this.client.rpc(name,args);
     if(DASHBOARD_READS.has(name))return this.pool.run(send);
@@ -75,7 +192,11 @@ export class ConsoleBackend {
   wrote(){}
   // `refreshed()`: the page is read whole; what is read beside it is read too.
   refreshed(){}
-  async write(name,send){const r=await send();if(!r.error)this.wrote(name);return r;}
+  async write(name,send){
+    const pool=this.pool,r=await send();
+    if(!r.error&&pool===this.pool){this.referenceWrite(name);this.wrote(name);}
+    return r;
+  }
   async rpc(name,args){
     const r=await this.request(name,args);if(!r.error)return r.data;
     const write=isWrite(name,args);
@@ -414,16 +535,43 @@ export class ConsoleBackend {
     return file;
   }
   teams(filters,offset,limit=50){return this.rpc('admin_team_directory',{p_filters:filters,p_limit:limit,p_offset:offset});}
-  teamFilters(){return this.rpc('admin_team_filters');}
+  teamFilters(){
+    return this.reference('leaders',async()=>{
+      const rows=await this.rpc('admin_team_filters');
+      if(!['supervisors','managers','deputies'].every(k=>Array.isArray(rows?.[k])&&rows[k].every(row=>row?.id&&typeof row.name==='string')))throw Error('تعذّرت قراءة أسماء القيادات.');
+      return rows;
+    },300000);
+  }
+  programmeAvailable(){
+    return this.reference('programme',async()=>{
+      try{
+        // Presence of the table, not a row count. The settings row can be created on first save.
+        const rows=await this.read('marketer_programme_settings','id');
+        if(!Array.isArray(rows))throw Error('تعذّر التحقق من إتاحة بلاس.');
+        return true;
+      }catch(error){
+        if(['42P01','PGRST205'].includes(error?.code))return false;
+        throw error;
+      }
+    },60000);
+  }
+  teamDirectory(source,read){
+    return this.reference(source,async()=>{
+      const dir=await read();
+      if(!Array.isArray(dir?.accounts)||!Array.isArray(dir?.teams))throw Error('تعذّرت قراءة دليل الفرق.');
+      return dir;
+    },60000);
+  }
   teamDetails(id){return this.rpc('admin_team_details',{p_team:id});}
   userDetails(role,id){return this.rpc('admin_user_details',{p_role:role,p_id:id});}
   userUpdate(role,id,data){return this.rpc('admin_user_update',{p_role:role,p_id:id,p_data:data});}
   async changeStaffPhone(user,old,phone){
-    const result=await this.client.functions.invoke('staff-change-phone',{body:{user_id:user,old,phone}});
+    const pool=this.pool,result=await this.client.functions.invoke('staff-change-phone',{body:{user_id:user,old,phone}});
     if(result.error){
       throw Error(await serviceError(result.error,'تعذّر تغيير رقم الموبايل. يلزم تحديث بيانات الحساب والتحقق من الرقم.'));
     }
     if(!result.data?.changed)throw Error('تعذّر تأكيد تغيير رقم الموبايل.');
+    if(this.pool===pool)this.referenceWrite('staff');
   }
   async captainPassword(captain,password){
     const result=await this.client.functions.invoke('admin-set-password',{body:{captain_id:captain,password}});
@@ -433,11 +581,12 @@ export class ConsoleBackend {
     if(!result.data?.ok)throw Error('تعذّر التحقق من حفظ كلمة المرور.');
   }
   async createStaff(request,data){
-    const result=await this.client.functions.invoke('staff-create',{body:{...data,request}});
+    const pool=this.pool,result=await this.client.functions.invoke('staff-create',{body:{...data,request}});
     if(result.error){
       throw Error(await serviceError(result.error,'تعذّر إنشاء الحساب. يلزم التحقق من الاتصال ثم إعادة المحاولة.'));
     }
     if(!result.data?.created)throw Error('تعذّر التحقق من إنشاء الحساب.');
+    if(this.pool===pool)this.referenceWrite('staff');
   }
   // Administrator-assisted access recovery: the server returns a one-time password once; nothing is stored.
   async recoverAccess(request,user,reason){
