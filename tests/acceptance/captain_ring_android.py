@@ -17,6 +17,7 @@ ACCEPTANCE_ALLOWANCE (the allowance in milliseconds; Google's own is ten seconds
 from datetime import datetime
 from functools import cache
 import hashlib
+from itertools import cycle
 import json
 import os
 from pathlib import Path
@@ -585,8 +586,8 @@ class Listening:
 
 def screen(held=False):
     """A screen of the app at rest, as uiautomator reads it: after a second in which nothing changes, and it gives up after ten. The page of a
-    fast order counts two times down, each at its own moment, so that second never comes. `held` stops the app for the second, and lets it go in
-    time to be read: uiautomator waits five seconds for its answer."""
+    fast order counts two times down, each at its own moment, so that second hardly ever comes. `held` stops the app for the second, and lets it
+    go in time to be read: uiautomator waits five seconds for its answer."""
     hold = f'& P=$(pidof {PACKAGE}) && kill -STOP $P && sleep 3 && kill -CONT $P && echo held $P; wait' if held else ''
     said = shell(f'rm -f /sdcard/ring.xml; uiautomator dump /sdcard/ring.xml {hold}')
     assert not held or re.search(r'^held \d+$', said, re.M), f'the app was not held for its page to be read: {said.strip()}'
@@ -963,7 +964,9 @@ def swept_away():
     touched = time.monotonic()
     wait('the app', lambda: front()[0].startswith('.MainActivity'))
     note(f'    The phone showed «افتح الطلب» at rest {seen - has:.1f} s after it had the answer. One touch at {leads[0]}, {touched - seen:.1f} s later, and the app stood before him after {time.monotonic() - touched:.1f} s.')
-    wait('the order in it', lambda: found('تفاصيل الطلب', held=True), 90)
+    # The first reading leaves the app alone: it has only just opened, and a slow phone takes one that is stopped then for one that hangs.
+    held = cycle((False, True))
+    wait('the order in it', lambda: found('تفاصيل الطلب', held=next(held)), 90)
     picture('card-4-the-order')
 
 
