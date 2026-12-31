@@ -21,6 +21,8 @@ PHONE = '0990000101'
 ADMIN = 'captain-transfer-administration@example.test'
 CAPTAIN = f'{PHONE}@captain.local'
 PRODUCT_NAME = 'صابون الاختبار'
+# A phone without the processor's help answers slowly: every wait can be made longer, and nothing else changes.
+PATIENCE = float(os.environ.get('ACCEPTANCE_PATIENCE', '1'))
 DESTINATION, CAPTAIN_ID, PRODUCT, TRANSFER = [str(uuid4()) for _ in range(4)]
 OUT = Path(sys.argv[2])
 OUT.mkdir(parents=True, exist_ok=True)
@@ -95,7 +97,8 @@ def dump():
 
 def scroll(direction):
     start, end = (815, 1630) if direction == 'up' else (1630, 815)
-    shell(f'input swipe 235 {start} 235 {end} 340')
+    # On a slow device a quick swipe arrives as one touch without its way, and opens the line it began on.
+    shell(f'input swipe 235 {start} 235 {end} {int(340 * PATIENCE)}')
 
 
 def center(node):
@@ -133,8 +136,7 @@ def names(node):
 
 def find(label, editable=False, move=None, exact=True, timeout=45, above=None, exclude_fields=False):
     labels = label if isinstance(label, tuple) else (label,)
-    # An emulator without hardware acceleration needs longer for the same page (one time in CI).
-    deadline = time.monotonic() + timeout * float(os.environ.get('ACCEPTANCE_PATIENCE', '1'))
+    deadline = time.monotonic() + timeout * PATIENCE
     scroll_attempts = 0
     while time.monotonic() < deadline:
         nodes = list(dump())
@@ -152,9 +154,11 @@ def find(label, editable=False, move=None, exact=True, timeout=45, above=None, e
             position = center(node)
             if position and (above is None or position[1] < above):
                 return position
-        if move and scroll_attempts < 5:
+        if move and scroll_attempts < 12:
             scroll(move)
             scroll_attempts += 1
+            # The way to a row far down the page takes nothing from the time allowed for it to appear.
+            deadline = max(deadline, time.monotonic() + 15 * PATIENCE)
         time.sleep(0.5)
     raise AssertionError(f'Missing Android control: {label}')
 
@@ -167,23 +171,37 @@ def tap(label, **kwargs):
 
 def hold(label, seconds=3.4, **kwargs):
     """A long press on a hold-to-confirm control (default hold 3 s): released just after it confirms, so the finger
-    is not still down when the form closes and the release cannot land on the control underneath."""
+    is not still down when the form closes and the release cannot land on the control underneath. A slow phone hears of
+    the finger later than of its leaving."""
     x, y = find(label, **kwargs)
-    shell(f'input swipe {x} {y} {x} {y} {int(seconds * 1000)}')
+    shell(f'input swipe {x} {y} {x} {y} {int((seconds + 0.6 * (PATIENCE - 1)) * 1000)}')
     time.sleep(1)
 
 
+def type_text(value):
+    """`input text` stamps all its letters at once, and Android drops those a slow phone has not taken ten seconds later: a few at a time."""
+    for at in range(0, len(value), 4):
+        shell(f'input text {value[at:at + 4]}')
+
+
 def enter(label, value, move=None):
-    tap(label, editable=True, move=move)
+    """Types a value and sees that every letter arrived: on a slow phone a keyboard that is only opening can lose the first ones."""
     assert re.fullmatch(r'[A-Za-z0-9]+', value)
-    shell(f'input text {value}')
-    keyboard = shell('dumpsys input_method')
-    if any(flag in keyboard for flag in ('mInputShown=true', 'mIsInputViewShown=true', 'isInputViewShown=true', 'mImeWindowVis=3')):
-        shell('input keyevent KEYCODE_BACK')
+    tap(label, editable=True, move=move)
+    for _ in range(3):
+        type_text(value)
+        time.sleep(0.3)
+        held = next((node.get('text', '') for node in dump() if label in names(node) and node.get('class') == 'android.widget.EditText'), value)
+        if len(held) == len(value):
+            break
+        shell('input keyevent KEYCODE_MOVE_END; input keyevent ' + ' '.join(['KEYCODE_DEL'] * (len(held) + 2)))
+    else:
+        raise AssertionError(f'{label} holds {len(held)} letters of {len(value)}')
+    hide_keyboard()
 
 
 def state(expected):
-    for _ in range(12):
+    for _ in range(int(12 * PATIENCE)):
         values = sql(f"""select i.received || ':' || i.remaining || ':' || i.damaged || ':' || i.missing || ':' ||
             coalesce((select qty from public.stock where warehouse_id='{DESTINATION}' and product_id='{PRODUCT}'),0) || ':' ||
             (select count(*) from public.stock_transfer_events where transfer_id='{TRANSFER}' and action='receive')
@@ -196,20 +214,6 @@ def state(expected):
 
 def snapshot(name):
     (OUT / f'{name}.png').write_bytes(subprocess.check_output(['adb', 'exec-out', 'screencap', '-p'], timeout=30))
-
-
-def node_center(label, exact=False, timeout=30):
-    """The centre of the first node whose description or text matches, without scrolling."""
-    deadline = time.monotonic() + timeout
-    while time.monotonic() < deadline:
-        for node in dump():
-            names = [node.get(k, '') for k in ('content-desc', 'text')]
-            if any(label == name if exact else label in name for name in names):
-                position = center(node)
-                if position:
-                    return position
-        time.sleep(0.5)
-    raise AssertionError(f'Missing Android control: {label}')
 
 
 def drag(start, end, millis):
@@ -247,89 +251,66 @@ def motion_orders():
     """)
 
 
-def search_field(field_id, *, focused=False, value=None, timeout=15):
-    deadline = time.monotonic() + timeout
-    while time.monotonic() < deadline:
-        for node in dump():
-            if field_id not in names(node) or node.get('class') != 'android.widget.EditText':
-                continue
-            if focused and node.get('focused') != 'true':
-                continue
-            if value is not None and node.get('text') != value:
-                continue
-            position = center(node)
-            if position:
-                return position
-        time.sleep(0.3)
-    raise AssertionError(f'Android input {field_id} did not reach focused={focused}, value={value!r}')
+def order_of(customer):
+    found = sql(f"select id from public.orders where captain_id='{CAPTAIN_ID}' and customer_name='{customer}'")
+    assert re.fullmatch(r'[0-9a-f-]{36}', found), 'Expected one assigned order for this fixture'
+    return found
 
 
-def enter_search(field_id, value):
-    # A refresh or a keyboard resize can move the field between the UI dump and the tap.
-    for _ in range(3):
-        x, y = search_field(field_id)
-        shell(f'input tap {x} {y}')
-        try:
-            search_field(field_id, focused=True, timeout=4)
-            break
-        except AssertionError:
-            continue
-    else:
-        raise AssertionError(f'Could not focus {field_id} before typing')
-    assert re.fullmatch(r'[A-Za-z0-9]+', value)
-    shell(f'input text {value}')
-    search_field(field_id, value=value)
+def back():
+    """The phone's own Back key."""
     shell('input keyevent KEYCODE_BACK')
-    search_field(field_id, value=value)
+    time.sleep(0.6)
 
 
-def status_chip(key):
-    # The adaptive strip may hide even a common status on narrow screens.
+def refresh():
+    """What he does to read again: the page drawn down with a finger from the top of its list, and let go."""
+    drag((540, 860), (540, 1720), int(700 * PATIENCE))
+    time.sleep(1.5 * PATIENCE)
+
+
+def show_state(key):
+    # The strip may hide even a common state on a narrow screen: all of them stand in one window.
     tap('all-statuses')
     tap('state-' + key, move='down')
 
 
 def check_card(customer):
-    # A compact card groups its heading for accessibility. On Android the
-    # customer's Text can be hidden behind the numbered details button. Check
-    # the exact fixture number and the actual name in the sheet in that case.
-    assert re.fullmatch(r'[A-Za-zء-ي ]+', customer)
-    number = sql(f"select order_no from public.orders where captain_id='{CAPTAIN_ID}' and customer_name='{customer}'")
-    assert re.fullmatch(r'[0-9]+', number), 'Expected one assigned order for this fixture'
-    button = f'تفاصيل الطلب {number}'
-    find('order-' + sql(f"select id from public.orders where captain_id='{CAPTAIN_ID}' and order_no={number}"), exclude_fields=True)
-    # A query in the search field is never evidence of a matching card.
+    """His order stands in the list, with the name on its line. What is typed in the search never counts as a line."""
+    line = 'order-' + order_of(customer)
+    find(line)
     find(customer, exact=False, exclude_fields=True)
-    return number
+    return line
 
 
-def check_identity():
-    # The compact hub puts the contact line in the profile. Previously the
-    # card showed the same name, province and number directly in the hub.
-    try:
-        find('الملف الشخصي', timeout=5)
-    except AssertionError:
-        find('كابتن الاختبار')
-        find('محافظة الكابتن')
-        find('محافظة الكابتن · ', exact=False)
-        snapshot('captain-settings-identity')
-        return
-    tap('الملف الشخصي')
-    find('كابتن الاختبار')
-    find('محافظة الكابتن · ', exact=False)
-    snapshot('captain-settings-identity')
-    tap('إغلاق')
-    find('الملف الشخصي')
+def search(open_id, field_id, text):
+    """Opens the search of the page and types: the field takes the letters at once."""
+    tap(open_id)
+    find(field_id, editable=True)
+    assert re.fullmatch(r'[A-Za-z0-9]+', text)
+    type_text(text)
+    deadline = time.monotonic() + 15 * PATIENCE
+    while time.monotonic() < deadline:
+        if any(field_id in names(node) and node.get('text') == text for node in dump()):
+            return
+        time.sleep(0.3)
+    raise AssertionError(f'{field_id} does not hold {text}')
+
+
+def hide_keyboard():
+    keyboard = shell('dumpsys input_method')
+    if any(flag in keyboard for flag in ('mInputShown=true', 'mIsInputViewShown=true', 'isInputViewShown=true', 'mImeWindowVis=3')):
+        back()
 
 
 def orders_motion_journey():
     tap('tab-orders')
-    find('orders-search')
+    find('orders-page')
     motion_orders()
-    tap('تحديث البيانات')
-    find('fresh-orders')
-    delivery = find('توصيل: ', exact=False)
-    shipping = find('شحن: ', exact=False)
+    # Drawing the list down brings what is new into it at once.
+    refresh()
+    check_card('MotionFixture')
+    delivery, shipping = find('mode-delivery'), find('mode-shipping')
     assert delivery[0] > shipping[0], 'Delivery belongs on the right in RTL'
     animation_scales = ('window_animation_scale', 'transition_animation_scale', 'animator_duration_scale')
     for scale in animation_scales:
@@ -339,36 +320,43 @@ def orders_motion_journey():
                                 stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
     try:
         time.sleep(1)
-        enter_search('orders-search', 'MotionFixture')
+        search('orders-find', 'orders-search', 'MotionFixture')
         check_card('MotionFixture')
+        hide_keyboard()
+        tap('أغلق البحث')
         print('Delivery query verified before changing modes.', flush=True)
-        shell(f'input tap {shipping[0]} {shipping[1]}')
-        check_card('زبون الشحن التجريبي')
-        enter_search('shipping-search', '0933000111')
-        # Feed successive taps ahead of the animation settling and verify the last choice and both search values.
-        delivery = find('switch-delivery')
-        shipping = find('switch-shipping')
-        shell(f'input tap {delivery[0]} {delivery[1]}; input tap {shipping[0]} {shipping[1]}; input tap {delivery[0]} {delivery[1]}')
-        search_field('orders-search', value='MotionFixture')
-        shell(f'input tap {shipping[0]} {shipping[1]}')
-        search_field('shipping-search', value='0933000111')
-        tap('مسح البحث')
-        check_card('زبون الشحن التجريبي')
-        tap('حسابي')
-        tap('open-hub')
-        check_identity()
-        # A clipped row can still appear in the XML. Scroll until its center clears the raised sale button.
-        sale_tab_y = find('tab-sale')[1]
-        tap('hub-settings', move='down', above=sale_tab_y - 180)
-        find('الإشعارات وفحص الاتصال', exact=False)
-        shell('input keyevent KEYCODE_BACK')
-        find('رجوع إلى حسابي')
-        tap('رجوع إلى حسابي')
-        find(('المتبقي للإدارة', 'المتبقي لتسليمه للإدارة'))
-        tap('الإشعارات')
-        shell('input keyevent KEYCODE_BACK')
+        tap('mode-shipping')
+        find('shipping-screen')
+        parcel = 'shipping-order-' + order_of('زبون الشحن التجريبي')
+        search('shipping-search-open', 'shipping-search', '0933000111')
+        find('زبون الشحن التجريبي', exact=False, exclude_fields=True)
+        hide_keyboard()
+        tap('رجوع إلى الشحن')
+        # Successive touches ahead of the change settling: the last choice is the one that stands.
+        delivery, shipping = find('mode-delivery'), find('mode-shipping')
+        shell(f'input tap {delivery[0]} {delivery[1]}')
+        delivery, shipping = find('mode-delivery'), find('mode-shipping')
+        shell(f'input tap {shipping[0]} {shipping[1]}; input tap {delivery[0]} {delivery[1]}; input tap {shipping[0]} {shipping[1]}')
+        find('shipping-screen')
+        tap('tab-account')
+        tap('open-hub', move='down', above=1850)
+        tap('store-card', move='down')
+        find('profile-screen')
+        find('كابتن الاختبار')
+        find('محافظة الكابتن', exact=False)
+        snapshot('captain-settings-identity')
+        back()
+        tap('hub-preferences', move='down')
+        find('preferences-screen')
+        back()
+        find('hub-screen')
+        back()
+        find('account-screen')
+        tap('notifications-button')
+        find('notifications-screen')
+        back()
         tap('tab-orders')
-        check_card('زبون الشحن التجريبي')
+        find('زبون الشحن التجريبي', exact=False)
     finally:
         adb('shell', 'pkill -INT screenrecord', check=False)
         recorder.communicate(timeout=20)
@@ -378,13 +366,13 @@ def orders_motion_journey():
             shell(f'settings put global {scale} 0')
     assert recording.is_file() and recording.stat().st_size > 10000, 'Android screen recording is missing'
     # Android's reduced-motion setting applies while the app stays open.
-    tap('توصيل: ', exact=False)
-    search_field('orders-search', value='MotionFixture')
-    tap('شحن: ', exact=False)
-    check_card('زبون الشحن التجريبي')
-    tap('توصيل: ', exact=False)
-    tap('مسح البحث')
-    print('Orders mode, RTL order, independent searches, settings, and Android back passed with motion enabled and disabled.', flush=True)
+    tap('mode-delivery')
+    find('orders-page')
+    tap('mode-shipping')
+    find('shipping-screen')
+    tap('mode-delivery')
+    find('orders-page')
+    print('Orders mode, RTL order, both searches, settings, and Android back passed with motion enabled and disabled.', flush=True)
 
 
 def recovery_journey():
@@ -447,8 +435,9 @@ def recovery_journey():
     cancelled = details()
     assert cancelled['status'] == 'cancelled' and cancelled['captain_id'] == other, cancelled
     tap('tab-orders')
-    drag((540, 860), (540, 1720), 700)  # he reads again by drawing the list down
-    status_chip('cancelled')
+    find('orders-page')
+    refresh()
+    show_state('cancelled')
     check_card('استرجاع الكابتن التجريبي')
     remote = '/sdcard/naturecare-captain-order-recovery.mp4'
     recording = OUT / 'NatureCare-Captain-Android-Order-Recovery.mp4'
@@ -457,8 +446,10 @@ def recovery_journey():
                                 stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
     try:
         tap('order-' + restored)
-        tap('استرجاع الطلب')
+        find('order-page')
+        tap('order-act')
         tap('أعده إلى الجديدة')
+        # What stays on the page says it; the passing word may be gone before a slow phone is read.
         find('order-restored', timeout=20)
         assert sql(f"select status || ':' || captain_id || ':' || (restored_at is not null) from public.orders where id='{restored}'") == f'assigned:{CAPTAIN_ID}:true'
 
@@ -474,21 +465,23 @@ def recovery_journey():
         expected = {p['role']: p['profit'] for p in details()['profits']}
         assert expected == {'marketer': 100, 'supervisor': 100}, expected
         assert all(p['balance_before'] is None and p['balance_after'] is None for p in details()['profits'])
-        shell('input keyevent KEYCODE_BACK')
-        drag((540, 860), (540, 1720), 700)
-        status_chip('in_delivery')
-        # A non-zero chip isn't enough. After the last cancelled order leaves, both the
-        # sticky area header and its newly assigned card must be on screen without a scroll.
-        # area-sort and area-fold buttons are not area headers. An area
-        # managed by a different captain may be outside this captain's list.
+        back()
+        find('orders-page')
+        refresh()
+        show_state('in_delivery')
+        # A figure on the state is not enough: after the last cancelled order leaves, both the head of the area and the
+        # line of the newly assigned order must be on screen without a scroll. An area managed by a different captain
+        # may be outside this captain's list.
         find(('area-' + second_area, 'area-none'))
-        number = check_card('إعادة الإسناد التجريبية')
-        assert number == str(assigned['order_no'])
+        line = check_card('إعادة الإسناد التجريبية')
+        assert line == 'order-' + reassigned
         snapshot('reassigned-in-delivery')
-        tap((f'تأكيد التسليم للطلب {number}', f'تم التسليم للطلب {number}', 'تم التسليم'))
+        tap(line)
+        find('order-page')
+        tap('order-act')
         hold('confirm-delivery-hold', move='down')
         # Await the UI's receipt, then query the real ledger and read the console's own detail RPC immediately.
-        find('إيصال التسليم', exact=False, timeout=30)
+        find('delivery-done', timeout=30)
         delivered = details()
         assert delivered['status'] == 'delivered'
         assert credits() == expected
@@ -510,13 +503,15 @@ def recovery_journey():
         adb('pull', remote, str(recording), check=False)
     assert recording.is_file() and recording.stat().st_size > 10000, 'Android recovery recording is missing'
     # Leave this short journey's rendered orders out of the other order-list fixture.
-    tap('إغلاق', timeout=20)
-    status_chip('assigned')
+    back()
+    find('orders-page')
+    show_state('assigned')
     call('/rest/v1/rpc/cancel_order', {'p_order': restored, 'p_note': 'إقفال طلب الاختبار'}, admin)
 
 
 number = fixture()
 adb('install', sys.argv[1])
+adb('shell', 'pm', 'grant', PACKAGE, 'android.permission.POST_NOTIFICATIONS', check=False)
 shell(f'am start -W -n {PACKAGE}/.MainActivity')
 enter('login-phone', PHONE)
 enter('login-password', PASSWORD)
@@ -536,9 +531,9 @@ find('club-empty', timeout=60)
 find('لا هدايا بانتظارك الآن')
 snapshot('club-empty-native')
 print('Club rewards opened on Android without a native accessibility role crash.', flush=True)
-shell('input keyevent KEYCODE_BACK')
+back()
 find('hub-screen')
-shell('input keyevent KEYCODE_BACK')
+back()
 # The stock is a place of the bar, and what comes to him from the company is one of its parts.
 tap('tab-stock')
 tap('الوارد', exact=False)
@@ -574,52 +569,51 @@ state('96:0:2:2:96:2')
 find('transfer-result', timeout=30)
 print('Android and the database agree on both receipts, 96 stock, 2 damaged and 2 missing.', flush=True)
 snapshot('second-receipt')
-shell('input keyevent KEYCODE_BACK')
-# 3.7: the gestures that the browser cannot prove. On Android a gesture activated by hand from its own touch-down never
-# started (the touch reaches it before it begins), so the basket bubble did not open and the arrange handle did not drag.
+back()
+# The gestures that the browser cannot prove. On Android a gesture activated by hand from its own touch-down never started
+# (the touch reaches it before it begins): the long touch on an order, the flower of the bar, and the row he drags.
 delivery_orders()
 tap('tab-orders')
-tap('تحديث البيانات')
-status_chip('in_delivery')
-x, y = node_center('سلة المنتجات · ', timeout=60)
-shell(f'input tap {x} {y}')
-find('سلة المنتجات', timeout=20)
-snapshot('basket-open')
-tap('إغلاق')
-width = int(re.findall(r'(\d+)x\d+', shell('wm size'))[-1])
-assert x < width / 2, 'the bubble starts on its default left side'
-drag((x, y), (width - 90, max(400, y - 420)), 900)
-moved = node_center('سلة المنتجات · ')
-assert moved[0] > width / 2, f'the dragged bubble lands on the right side: {moved}'
-snapshot('basket-moved')
-print('The basket bubble opens on a tap and moves with a drag on Android.', flush=True)
-try:
-    find('orders-amount', timeout=5)
-except AssertionError:
-    hold('ترتيب يدوي، اضغط مطوّلاً ثانيتين', seconds=2.8)
-else:
-    tap('orders-amount')
-    tap('ترتيب يدوي')
-find('ترتيبك', timeout=20)
-first, second = node_center('اسحب لترتيب AlphaFixture'), node_center('اسحب لترتيب BetaFixture')
+refresh()
+show_state('in_delivery')
+alpha, beta = order_of('AlphaFixture'), order_of('BetaFixture')
+hold('order-' + alpha, seconds=0.9)
+find('order-menu')
+snapshot('order-menu')
+back()
+find('orders-page')
+tap('bar-flower')
+find('pocket')
+snapshot('bags-open')
+back()
+find('orders-page')
+print('A long touch opens the menu of an order, and the flower opens the bags, on Android.', flush=True)
+tap('orders-view')
+tap('view-arrange', move='down')
+find('arrange-screen')
+first, second = find('area-grip-' + alpha), find('area-grip-' + beta)
 top, low = sorted([first, second], key=lambda point: point[1])
 drag(top, (top[0], low[1] + (low[1] - top[1]) // 2), 1400)
-after_top = node_center('اسحب لترتيب ' + ('BetaFixture' if top == first else 'AlphaFixture'))
+after_top = find('area-grip-' + (beta if top == first else alpha))
 assert after_top[1] < low[1] - 10, f'the dropped row changed places with its neighbour: {after_top} vs {low}'
+find('arrange-undo')
 snapshot('arrange-dragged')
-# The «N تغييرات» bar reviews the moved rows, then the review sheet saves them (3.6: was a plain «حفظ»).
-tap('مراجعة التغييرات')
-tap('اعتماد الترتيب', timeout=20)
-find('حُفظ ترتيبك', timeout=20)
-print('The manual arrange handle drags a row to a new place on Android.', flush=True)
-# The account and the statement as Android draws them: joined Arabic in chips and pills must not lose its last word
-# («كشف القبض» once drew as «كشف»). Captured for review in the report's artifacts.
-tap('حسابي')
-find(('المتبقي للإدارة', 'المتبقي لتسليمه للإدارة'), timeout=60)
+tap('arrange-close')
+print('The arrange handle drags a row to a new place on Android.', flush=True)
+# The account and the statement as Android draws them: joined Arabic must not lose its last word («كشف القبض» once drew as
+# «كشف»). Captured for review in the report's artifacts.
+shell(f'am force-stop {PACKAGE}')
+shell(f'am start -W -n {PACKAGE}/.MainActivity')
+find('tab-account', timeout=60)
+# The bar can be read while the opening still lies over it; a touch then belongs to the opening.
+time.sleep(3 * PATIENCE)
+tap('tab-account')
+find('custody-card', timeout=60)
 time.sleep(1.5)
 snapshot('account-native')
-tap('كشف حساب')
-find(('كشف القبض', 'القبض'), timeout=30)
+tap('open-hub', move='down', above=1850)
+tap('hub-statement', move='down')
+find('statement-screen', timeout=30)
 time.sleep(1)
 snapshot('statement-native')
 print('The account and statement screens were captured on Android.', flush=True)
@@ -639,10 +633,10 @@ for launch, customer, route in [
         time.sleep(1)
     url = f'{route}?order={order_id}&notification=1'
     shell(f"am start -W -a android.intent.action.VIEW -f 0x24000000 -n {PACKAGE}/.MainActivity -d '{url}'")
-    find('تفاصيل الطلب', timeout=60)
-    find(customer, timeout=30)
+    find('order-page', timeout=60)
+    find(customer, exact=False, timeout=30)
     snapshot('external-order-' + launch)
-    tap('إغلاق')
+    back()
     time.sleep(1)
     assert not any('Unmatched Route' in (n.get('text') or '') for n in dump())
     print('External notification opened the assigned order: ' + launch, flush=True)
@@ -655,6 +649,6 @@ for launch, customer, route in [
     'The ledger and console immediately agreed on two credits, including marketer 260 + 100 = 360. '
     'The device received 65, then 31 good units plus 2 damaged and 2 missing. '
     'The isolated database recorded exactly two receipts and 96 units in destination stock. '
-    'With two orders in delivery, a tap opened the basket bubble, a drag moved it to the other side, and the '
-    'manual arrange handle dragged one order past the other. The orders test checked RTL, fast switching, independent '
-    'searches, settings and Android hardware back with full and reduced motion. The artifact includes the device recording.\n', encoding='utf-8')
+    'With two orders in delivery, a long touch opened the menu of one, the flower opened the bags, and the arrange '
+    'handle dragged one order past the other. The orders test checked RTL, fast switching, both searches, settings and '
+    'Android hardware back with full and reduced motion. The artifact includes the device recording.\n', encoding='utf-8')

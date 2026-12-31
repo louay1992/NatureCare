@@ -23,7 +23,8 @@ Production data is test data, but still never expose it or delete it without the
 **TDD (owner's decision, 2 December 2026):** Probity (`@nizos/probity`, MIT, successor of TDD Guard) enforces
 test-first on server code and tests only (`probity.config.ts`, hook in `.claude/settings.json`). UI, docs and
 migrations are outside its scope, and so are the Android acceptance journeys in `tests/acceptance/**`, which drive the
-apps' UI and are updated with it (owner's decision, 3 December 2026). The browser journeys that open the console, named
+apps' UI and are updated with it (owner's decision, 3 December 2026), and the captain's device journey
+`tests/captain-transfer-android.py` alone (owner's decision, 31 December 2026). The browser journeys that open the console, named
 one by one in `probity.config.ts`, are outside it too (owner's decision, 27 December 2026): still see each new check fail on
 the code before its fix, and add a new console journey to that list. If it blocks an edit, write or run the failing test first; never bypass the hook.
 
