@@ -4,27 +4,26 @@
 import React, { useMemo, useState } from "react";
 import { Animated, View } from "react-native";
 import type { EdgeInsets } from "react-native-safe-area-context";
-import { BAR_ROOM, L, LeafBar, LeafGround, PageStack, RAIL_ROOM, WIDE, gutter, splitAt, useLetters, type BarStyle, type BarTab, type Frame, type GroundTone, type Kept } from "@naturecare/ui";
-import { SideBar, flowerOf, useAppWidth, type ShellFlower } from "./beside";
+import { BAR_ROOM, L, LeafBar, LeafGround, PageStack, RAIL_ROOM, WIDE, splitAt, useLetters, type BarStyle, type BarTab, type Frame, type GroundTone, type Kept } from "@naturecare/ui";
+import { SideBar, StripOver, flowerOf, useAppWidth, useStripRoom, type ShellFlower } from "./beside";
 import { steppedBack, useWindowOver } from "./Sheet";
 import { useTheme } from "./base";
 
 /** The page that lies beside the list on an open phone. `opened`: he opened it, and there is a way back from it; else it is the one that belongs there. */
 export type Beside = { id: string; page: React.ReactNode; opened?: boolean; kept?: Kept };
 
-export function Shell({ id, place, kind, order, tabs, active, onTab, bar, flower, back, backLabel, kept, beside, strip, over, insets, children }: {
+export function Shell({ id, place, kind, order, tabs, active, onTab, bar, flower, back, backLabel, kept, beside, over, insets, children }: {
   /** The page that stands now, and whether it is one of the places of the bar. */
   id: string; place: boolean; kind: "fade" | "forward" | "back"; order: readonly string[];
   tabs: BarTab[]; /** The place he is in, or the one that the page over it was opened from. */ active?: string;
   onTab: (key: string) => void; bar: BarStyle; flower: ShellFlower;
   back: () => void; backLabel: string; kept: Kept; beside?: Beside;
-  /** Over the head of every page: no connection, a failure to fetch, a place he left. */ strip?: React.ReactNode;
   /** What floats over the pages and steps back with them (the cart of a sale). */ over?: React.ReactNode;
   insets: EdgeInsets; children: React.ReactNode;
 }) {
   const { colors } = useTheme(), width = useAppWidth(), letters = useLetters(), covered = useWindowOver();
-  const [tone, setTone] = useState<GroundTone>(""), [stripHeight, setStripHeight] = useState(0);
-  const top = insets.top + (strip ? stripHeight + 10 : 0), wide = width >= WIDE, rail = wide ? RAIL_ROOM : 0, two = !!beside, list = two ? splitAt(width) : width;
+  const [tone, setTone] = useState<GroundTone>("");
+  const top = insets.top + useStripRoom(), wide = width >= WIDE, rail = wide ? RAIL_ROOM : 0, two = !!beside, list = two ? splitAt(width) : width;
   const frame = useMemo<Frame>(() => ({ top, bottom: insets.bottom, root: place, bar: place && !rail, rail, width: list, back: place ? undefined : back, backLabel, kept, onTone: setTone }), [top, insets.bottom, place, rail, list, back, backLabel, kept]);
   const opened = !!beside?.opened, stood = beside?.kept, other = useMemo<Frame>(() => ({ top, bottom: insets.bottom, root: false, bar: false, width: width - list, across: width, back: opened ? back : undefined, backLabel, kept: stood }), [top, insets.bottom, width, list, opened, back, backLabel, stood]);
   // A window that rises from the foot sends the page one step back: a little smaller, a little lower, its corners round. On a wide screen it
@@ -41,11 +40,7 @@ export function Shell({ id, place, kind, order, tabs, active, onTab, bar, flower
           <LeafBar tabs={tabs} active={active} onChange={onTab} inset={insets.bottom} kind={bar} hidden={!place} flower={flowerOf(flower, width / letters < 340)} />
         )}
         {over}
-        {!!strip && (
-          <View pointerEvents="box-none" onLayout={(event) => setStripHeight(event.nativeEvent.layout.height)} style={{ position: "absolute", top: insets.top + 8, left: 0, right: rail, paddingHorizontal: gutter(width), alignItems: "center", zIndex: 30 }}>
-            <View style={{ width: "100%", maxWidth: 728 }}>{strip}</View>
-          </View>
-        )}
+        <StripOver rail={rail} testID="net-strip" />
       </Animated.View>
     </View>
   );

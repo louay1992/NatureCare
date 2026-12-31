@@ -46,7 +46,7 @@ test("beside the list one page gives its place to another without moving", (t) =
 });
 
 type Over = { list: number; frame: { width?: number; across?: number; rail?: number } };
-type Beside = { usePageOver: () => Over; BesidePage: { Provider: unknown }; BarOver: unknown };
+type Beside = { usePageOver: () => Over; BesidePage: { Provider: unknown }; BarOver: unknown; StripProvider: unknown };
 /** A phone of this size. `bar`: the bar stands at its side, for the pages over the places. */
 function over(width: number, height: number, bar = false) {
   const p = phone(), { React } = p, went: string[] = [];
@@ -92,4 +92,18 @@ test("beside the page of an order the list goes on answering; beside another pag
   assert.deepEqual(o.went, ["stock"]);
   o.p.pass(400, (ms) => t.mock.timers.tick(ms));
   assert.deepEqual(o.went, ["stock", "closed"]);
+});
+
+test("without a connection a page over the places says so over its own head too, and a window from the foot does not", () => {
+  const top = (props: object, cut = true) => {
+    const o = over(390, 844), { usePageFrame } = o.p.kit() as unknown as { usePageFrame: () => { top: number } }; let at = 0;
+    const Page = () => { at = usePageFrame().top; return null; };
+    o.show(o.at(o.StripProvider, { strip: cut ? (testID: string) => o.at("p", { key: testID }, "بلا اتصال") : undefined }, o.at(o.Sheet, { title: "t", onClose() {}, ...props }, o.at(Page, {}))));
+    const said = o.p.seen().filter((x) => x.text === "بلا اتصال").length;
+    if (said) o.p.layout(56);
+    return [said, at];
+  };
+  assert.deepEqual(top({ edge: "leaf" }), [1, 24 + 56 + 10], "its head goes down under the strip");
+  assert.deepEqual(top({ edge: "leaf" }, false), [0, 24]);
+  assert.equal(top({})[0], 0);
 });

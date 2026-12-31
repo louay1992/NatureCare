@@ -60,14 +60,16 @@ export function AreasSheet({ groups, saved, signals, inRound, onSave, onHow, onR
   groups: AreaGroup<Order>[]; saved: string; signals: RouteSignals; /** Still in the round. */ inRound: (order: Order) => boolean; onSave: (order: string) => Promise<void>; onHow: (how: "drag" | "arrows") => void; onReview: (area: AreaGroup<Order>) => void; onClose: () => void;
 }) {
   const { prefs } = React.useContext(UiContext);
-  const [first] = useState(saved), [error, setError] = useState(""), list = orderBy(groups, (g) => g.key, parseIdList(saved)), was = orderBy(groups, (g) => g.key, parseIdList(first));
-  const count = (g: AreaGroup<Order>) => g.orders.filter(inRound), left = was[0] && list[0] !== was[0] && was[0].key !== list[0]?.key ? list.find((g) => g.key === was[0].key) : undefined, leaves = left ? areaLeaves(count(left), signals) : null;
-  const name = (g: AreaGroup<Order>) => (g.showProvince && g.province ? `${g.area}، ${g.province}` : g.area), changed = list.some((g, n) => g.key !== was[n]?.key), arrows = prefs.reorder === "arrows";
+  const list = orderBy(groups, (g) => g.key, parseIdList(saved)), [error, setError] = useState("");
+  // How the areas stood when he opened it. The round hands them over in the order he saves, so it is kept here and never worked out again.
+  const [first] = useState(() => ({ saved, keys: list.map((g) => g.key) })), was = first.keys.filter((key) => list.some((g) => g.key === key));
+  const count = (g: AreaGroup<Order>) => g.orders.filter(inRound), left = list[0]?.key !== was[0] ? list.find((g) => g.key === was[0]) : undefined, leaves = left ? areaLeaves(count(left), signals) : null;
+  const name = (g: AreaGroup<Order>) => (g.showProvince && g.province ? `${g.area}، ${g.province}` : g.area), changed = list.filter((g) => was.includes(g.key)).some((g, n) => g.key !== was[n]), arrows = prefs.reorder === "arrows";
   const save = async (value: string) => { setError(""); try { await onSave(value); } catch { setError("تعذّر حفظ الترتيب على هذا الهاتف. أعد المحاولة."); } };
   const parts = leaves ? [leaves.confirmed && plain(leaves.confirmed, CONFIRMED), leaves.calls && plain(leaves.calls, CALLS), leaves.stopped && plain(leaves.stopped, STOPS)].filter(Boolean).join("، و") : "";
   return (
     <Sheet testID="area-order-sheet" title="ترتيب المناطق" detail="يُحفظ على هذا الهاتف فوراً، ويحدد الطلب التالي" onClose={onClose}
-      footer={<View style={{ gap: 4 }}><LeafButton kind="second" label="تم" onPress={onClose} testID="area-order-save" />{changed && <LeafButton kind="text" icon="undo" label="أعد الترتيب السابق" onPress={() => void save(first)} testID="area-order-undo" />}</View>}>
+      footer={<View style={{ gap: 4 }}><LeafButton kind="second" label="تم" onPress={onClose} testID="area-order-save" />{changed && <LeafButton kind="text" icon="undo" label="أعد الترتيب السابق" onPress={() => void save(first.saved)} testID="area-order-undo" />}</View>}>
       {list.length > 1 ? <L>{`المسها بترتيب سيرك، ${arrows ? "أو حرّكها بالسهمين" : "أو اسحب المقبض"}.`}</L> : <L>في طلباتك منطقة واحدة الآن. يظهر الترتيب حين تصير منطقتين.</L>}
       {!!error && <Note icon="info" tone="bad" alert>{error}</Note>}
       {list.length > 0 && <Reorder items={list.map((g) => { const n = count(g).length; return { id: g.key, title: name(g), note: n ? `${countAr(n, ORDERS)} في الجولة` : "لا طلبات في الجولة" }; })} onChange={(ids) => void save(mergeAreas(saved, ids))} />}

@@ -10,6 +10,8 @@ import { companyStages, isShipping, sectionOfOrder, shippingAmounts, shippingOps
 import { applySectionFilter, sectionFilterOptions, type FilterOption } from "./shipping-filters.ts";
 
 export const PARCELS: CountForms = { one: "طرد واحد", two: "طردان", few: "طرود", many: "طرداً" };
+/** After «في» and «من»: «في طردين». */
+export const PARCELS_IN: CountForms = { ...PARCELS, two: "طردين" };
 /** After a verb: «سلّم طردين». */
 const parcelsAfter: CountForms = { one: "طرداً", two: "طردين", few: "طرود", many: "طرداً" };
 export const DAYS: CountForms = { one: "يوم", two: "يومين", few: "أيام", many: "يوماً" };

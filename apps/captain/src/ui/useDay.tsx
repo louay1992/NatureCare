@@ -8,7 +8,7 @@ import { deliveredThisRound, inRound, phaseOf, type Phase } from "../domain/day"
 import { arrival, fastLine, overdue, won, type Won } from "../domain/fast";
 import { orderPhoto } from "../domain/field-stop";
 import { takeOut } from "../domain/bags";
-import { firstAct } from "../domain/customerReply";
+import { askOf, askWords, firstAct } from "../domain/customerReply";
 import { alikeOf, cashAnswer, confirmWords, gateOf, type Bagged } from "../domain/stop";
 import { take } from "../domain/stand";
 import { destination as savedDestination, fullAddress } from "../domain/location";
@@ -38,7 +38,7 @@ import { OrderMenu, type MenuActions } from "./OrderMenu";
 import { GonePage, OrderPage } from "./OrderPage";
 import { OrderTag, type TagActions, type TagLook } from "./OrderTag";
 import { api } from "../services/api";
-import { askOf, askWords, CodeSheet, EtaSheet, RepliesPage } from "./Replies";
+import { CodeSheet, EtaSheet, RepliesPage } from "./Replies";
 import { AreasSheet, IncomingSheet, SumSheet } from "./RoundWindows";
 import { Sheet } from "./Sheet";
 import type { Face, Stop } from "./stop";
@@ -204,7 +204,7 @@ export function useDay(it: Outside) {
     }
     if (w.kind === "float") return <FloatSheet orders={route.list} replies={replies} money={money} onClose={close} />;
     if (w.kind === "incoming") return <IncomingSheet items={incoming} busy={it.changing} readonly={readonly || it.busy} hidden={hidden} money={money} onDecide={(h, accept) => void go.decide(h, accept).then(() => { if (incoming.length < 2) close(); })} onClose={close} />;
-    if (w.kind === "replies") return <RepliesPage orders={mine.filter(openNow)} replies={replies ?? {}} line={(o) => line(o, { look: { ...look, density: "compact", call: true } })} onClose={close} />;
+    if (w.kind === "replies") return <RepliesPage orders={mine.filter(openNow)} replies={replies ?? {}} line={(o) => line(o, { look: { ...look, density: "compact", call: true }, known: { ...known(o), why: true } })} onClose={close} />;
     if (w.kind === "fast") return <FastSheet fast={fast} hidden={hidden} money={money} onStopped={stopped} onRing={() => { close(); go.page("ring"); }} onClose={close} />;
     if (w.kind === "offer") {
       const job = fast.job(w.id);

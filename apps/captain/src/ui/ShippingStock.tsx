@@ -6,7 +6,7 @@ import { Chip, Ground, L, LeafButton, LeafIcon, Lit, Note, PageScroll, PageTool,
 import { api } from "../services/api";
 import { countAr, PIECES } from "../domain/arabic";
 import { shippingStages } from "../domain/shipping";
-import { DAYS, PARCELS } from "../domain/shipping-desk";
+import { DAYS, PARCELS, PARCELS_IN } from "../domain/shipping-desk";
 import { stockPieces, type ShippingStock as Stock, type ShippingStockOrder } from "../domain/shipping-stock";
 import { Covered, ProductRow, ShippingPage, useBig } from "./ShippingParts";
 import { Collapsible } from "./ShippingSwitcher";
@@ -87,7 +87,7 @@ export function ShippingStock({ readonly, images, asleep, onClose, onOpenOrder }
                   <Chip key={x.id ?? "all"} testID={"stock-company-" + (x.id ?? "all")} role="tab" label={x.name} name={`${x.name}: ${countAr(x.pieces, PIECES)}`} on={company === x.id} onPress={() => { setCompany(x.id); setOpenId(null); }} />
                 ))}
               </View>
-              <L testID="stock-totals"><L weight={700}>{countAr(pieces, PIECES)}</L>{` في ${countAr(orders, PARCELS)}${current ? " عند " + current.name : ""}. ليست في مخزونك، وتعود إليه إن رجع الطرد.`}</L>
+              <L testID="stock-totals"><L weight={700}>{countAr(pieces, PIECES)}</L>{` في ${countAr(orders, PARCELS_IN)}${current ? " عند " + current.name : ""}. ليست في مخزونك، وتعود إليه إن رجع الطرد.`}</L>
               {!lines.length ? (
                 <Empty icon="search" title={query.trim() ? "لا منتج بهذا الاسم عند الشركات" : "لا قطع عند هذه الشركة"}>
                   {!!query.trim() && <LeafButton kind="second" size="small" label="امسح البحث" onPress={() => setQuery("")} />}
@@ -99,7 +99,7 @@ export function ShippingStock({ readonly, images, asleep, onClose, onOpenOrder }
                     return (
                       <View key={l.id} testID={"stock-product-" + l.id}>
                         <ProductRow name={l.name} qty={l.qty} image={images[l.id]} note={l.companies.length ? l.companies.map((x) => `${short(x.name)} ${x.qty}`).join("، ") : "في " + countAr(l.orders, PARCELS)} expanded={open}
-                          label={`${l.name}: ${countAr(l.qty, PIECES)} في ${countAr(l.orders, PARCELS)}`} onPress={() => setOpenId(open ? null : l.id)} />
+                          label={`${l.name}: ${countAr(l.qty, PIECES)} في ${countAr(l.orders, PARCELS_IN)}`} onPress={() => setOpenId(open ? null : l.id)} />
                         <Collapsible open={open}>
                           {(open ? ordersOfProduct(stock, l.id, company) : []).map((o) => {
                             const stage = shippingStages[o.stage]?.label ?? "";

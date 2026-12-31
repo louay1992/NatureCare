@@ -1,5 +1,6 @@
-import type { OrderReply } from "@naturecare/ui/src/orderConfirmation";
+import { followTasks, type OrderReply } from "../../../../packages/naturecare-ui/src/orderConfirmation.ts";
 import { openStatuses } from "./model.ts";
+import { clock as hour, dayLabel } from "./operations34.ts";
 import type { Order } from "./types";
 
 export type ReplySummary = {
@@ -206,3 +207,18 @@ export function replySay(r: OrderReply, order?: Pick<Order, "status">): ReplySay
   const late = order && order.status !== "new" && order.status !== "assigned" ? " رابط الطلب يُرسل قبل بدء التوصيل فقط." : "";
   return { icon: r.first_opened || r.last_opened ? "eye" : "replyPage", tone: "plain", title: r.first_opened || r.last_opened ? "فتح صفحة الطلب ولم يؤكد" : "لم يفتح صفحة الطلب بعد", text: "التأكيد اختياري، ولا يمنع عدمه التسليم." + late };
 }
+
+export type Ask = "issue" | "call" | "ready" | "later";
+/** The one thing he asks for that nobody has answered. */
+export function askOf(reply?: OrderReply): Ask | undefined {
+  const tasks = followTasks(reply);
+  return (["issue", "call", "ready", "later"] as const).find((key) => tasks.includes(key) && !(key === "later" && reply?.ready_seen) && !(key === "ready" && reply?.ready_seen && reply.readiness !== "now"));
+}
+/** In his own words, as they stand on the round's page. */
+export function askWords(reply: OrderReply, now: number): string {
+  const day = reply.ready_at ? dayLabel(reply.ready_at, now) : "";
+  return reply.readiness === "call" ? "الزبون يريد اتصالاً منك" : reply.readiness === "now" ? "الزبون جاهز لاستلامه الآن" : reply.readiness === "waiting" ? "الزبون بانتظارك" : reply.readiness === "hour" ? `الزبون يريده بعد ساعة${reply.ready_at ? `، قرابة ${hour(reply.ready_at)}` : ""}`
+    : reply.readiness === "schedule" && reply.ready_at ? `الزبون يطلبه ${day} ${hour(reply.ready_at)}` : "الزبون يحتاج وقتاً إضافياً";
+}
+/** Why the order may not be handed over, in the fewest words: what he objects to, or that the administration decides. */
+export const objection = (reply?: OrderReply) => (reply?.approval === "dispute" && reply.issue ? replyStamp(reply).title : "القرار عند الإدارة");

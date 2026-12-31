@@ -1,5 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync, readdirSync } from "node:fs";
 import { countAr } from "../src/domain/arabic.ts";
 import { KINDS, KINDS_OF, PIECES_OF, kindsIn, countHeadline, countSplit, foundIn, gapWord, goodsBits, goodsLead, goodsTone, needGroups, dayWord, inAndOut, moveSays, monthDays, monthName, packVerdict, pickDay, shiftMonth } from "../src/domain/goods.ts";
 import type { PackState } from "../src/domain/packs.ts";
@@ -118,4 +119,10 @@ test("a day is said the way he says it: today, yesterday, or its date, with the 
   assert.equal(dayWord("2026-12-31", "2027-01-01"), "أمس");
   assert.equal(dayWord("2026-12-08", "2026-12-30"), "8 كانون الأول");
   assert.equal(dayWord("2025-12-08", "2026-12-30"), "8 كانون الأول 2025");
+});
+
+test("after «من» and «في» a count takes its own form: «من صنف واحد», «في طردين»", () => {
+  const files = readdirSync("src", { recursive: true, encoding: "utf8" }).filter((file) => /\.tsx?$/.test(file));
+  const wrong = files.filter((file) => /(^|[\s«`"])(من|في|عن|إلى|على) \$\{(kindsOf\(|kinds\(|pieces\(|countAr\([^,}]+, (PARCELS|PIECES|ORDERS|NEW_ORDERS|PRODUCTS|KINDS|KINDS_OF|BOXES|SACHETS)\))/m.test(readFileSync("src/" + file, "utf8")));
+  assert.deepEqual(wrong, []);
 });

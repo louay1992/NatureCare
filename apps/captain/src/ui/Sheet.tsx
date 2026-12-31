@@ -5,11 +5,11 @@ import { Animated, Easing, Keyboard, KeyboardAvoidingView, PanResponder, Platfor
 import Reanimated, { LinearTransition } from "react-native-reanimated";
 import { LinearGradient } from "expo-linear-gradient";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { PageFrameProvider, RoundButton, SHEET, alpha, landRun, marksOnPaper, springOf, useFoot, usePageFrame, usePhoneBars } from "@naturecare/ui";
+import { PageFrameProvider, RAIL_ROOM, RoundButton, SHEET, alpha, landRun, marksOnPaper, springOf, useFoot, usePageFrame, usePhoneBars } from "@naturecare/ui";
 import { claimsSheetDrag, fingerTrail, grabbedOffset, pullSpeed, sheetLeave, sheetLetGo, sheetPull } from "@naturecare/ui/src/sheetDrag";
 import { settled } from "@naturecare/ui/src/leaf/spring";
 import { useAnimatedValue } from "./animation";
-import { BarOver, useAppWidth, usePageOver } from "./beside";
+import { BarOver, StripOver, useAppWidth, usePageOver } from "./beside";
 import { EASE_IN_OUT } from "./easing";
 import { Text, sheetShadow, useMotion, useTheme } from "./base";
 
@@ -209,13 +209,7 @@ export function Sheet({ title, detail, ownFrame = false, children, onClose, clos
     onPanResponderTerminationRequest: () => false,
   }));
   const foot = 14 + insets.bottom;
-  const head = page ? (
-    <View style={[s.row, { gap: 12, minHeight: 60, paddingTop: insets.top + 6, paddingBottom: 6, paddingHorizontal: side }]}>
-      <RoundButton icon="back" label={closeLabel} onPress={close} disabled={closeDisabled} style={{ marginHorizontal: -2 }} />
-      <Text accessibilityRole="header" numberOfLines={2} style={[s.pageTitle, { flex: 1 }]}>{title}</Text>
-      {headerTools}
-    </View>
-  ) : (
+  const head = (
     <View {...grab.panHandlers} style={[s.sheetHeading, Platform.OS === "web" && ({ touchAction: "none", cursor: "grab" } as object)]}>
       <View style={{ position: "absolute", top: 9, left: "50%", marginLeft: -19, width: 38, height: 5, borderRadius: 3, backgroundColor: colors.rule }} />
       <View style={{ flex: 1, minWidth: 0 }}>
@@ -285,6 +279,7 @@ export function Sheet({ title, detail, ownFrame = false, children, onClose, clos
               {/* On web a non-animated sheet must not create an invisible scroll range behind its keyboard focus. */}
               {native && <View pointerEvents="none" style={{ position: "absolute", left: 0, right: 0, top: "100%", height: 480, backgroundColor: colors.bg }} />}
               <PageFrameProvider value={floats ? inWindow : outer}>{body}</PageFrameProvider>
+              {page && <StripOver rail={list ? RAIL_ROOM : over.frame.rail} testID="net-strip-page" />}
             </View>
           </Reanimated.View>
         </Animated.View>

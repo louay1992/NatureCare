@@ -7,7 +7,7 @@ import { randomUUID } from "expo-crypto";
 import { Bill, Facts, Field, GoodsBlock, GoodsCount, GoodsRow, Ground, Happenings, L, LeafButton, LeafPage, LeafSay, Mark, Note, PageScroll, PageTool, PaperPage, Progress, Road, Row, Rows, SearchField, Section, Squeeze, Strip, useLeaf, unbroken } from "@naturecare/ui";
 import { api, NetworkError } from "../services/api";
 import { useLiveRevision } from "../services/liveBus";
-import { countAr, foundIn, kinds, kindsOf, pieces, piecesOf } from "../domain/goods";
+import { countAr, foundIn, kinds, kindsIn, kindsOf, pieces, piecesOf } from "../domain/goods";
 import { when } from "../domain/operations34";
 import { lineOf, matchRest, receiptPayload, receiptSums, shiftReceipt, transferSays, transferStory, type ReceiptChange, type ReceiptDraft, type TransferDetails, type TransferItem, type TransferRow } from "../domain/transfers";
 import { BarcodeScanner, type ScanOutcome } from "./BarcodeScanner";
@@ -152,9 +152,9 @@ function Counting({ transfer, draft, atOnce, readonly, onDraft, onReview, onAbou
         fixed={finding ? undefined : (
           <View style={{ gap: 10 }}>
             <View accessible accessibilityLiveRegion="polite" style={{ flexDirection: "row-reverse", alignItems: "center", justifyContent: "space-between", gap: 10 }}>
-              <L weight={700} style={{ flexShrink: 1 }}>{sums.matched ? `طابقت ${sums.matched} من ${kindsOf(sums.of)}` : `${kinds(sums.of)}، ${pieces(total)}`}</L><L size={14} color={c.muted}>{sums.matched ? (sums.left ? `بقيت ${pieces(sums.left)}` : "لم يبق شيء") : "علّم ما وصل"}</L>
+              <L weight={700} style={{ flexShrink: 1 }}>{sums.matched ? `طابقت ${sums.matched} من ${kindsIn(sums.of)}` : `${kinds(sums.of)}، ${pieces(total)}`}</L><L size={14} color={c.muted}>{sums.matched ? (sums.left ? `بقيت ${pieces(sums.left)}` : "لم يبق شيء") : "علّم ما وصل"}</L>
             </View>
-            <Progress value={sums.matched / Math.max(1, sums.of)} label={`طابقت ${sums.matched} من ${kindsOf(sums.of)}`} />
+            <Progress value={sums.matched / Math.max(1, sums.of)} label={`طابقت ${sums.matched} من ${kindsIn(sums.of)}`} />
             <Strip inset={0} label="أصناف المناقلة" value={tab} onChange={setTab} items={TABS.map(([key, label]) => ({ key, label, count: parts[key].length || undefined }))} />
           </View>
         )}

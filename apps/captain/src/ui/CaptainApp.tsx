@@ -53,7 +53,7 @@ import { Login } from "./Login";
 import { activeTab, backLabel as backLabelTo, backTarget, isPlace, mateOf, openedFrom, parseTabs, placeOf, placeOrder, tabCatalog } from "../domain/navigation";
 import { dayCount } from "../domain/day";
 import { Pocket } from "./Pocket";
-import { BesidePage, useAppWidth } from "./beside";
+import { BesidePage, StripProvider, useAppWidth } from "./beside";
 import { ChooseHere, HouseToolsProvider, NEWS_ASIDE, NEWS_OVER_BAR, NEWS_OVER_EDGE, Shell, type Beside } from "./Shell";
 import { ItemRecord } from "./StockItem";
 import { FinanceCenter, type AccountWays } from "./Finance";
@@ -2480,6 +2480,9 @@ function AppContent() {
           <Login busy={model.busy} problem={model.entry} onLogin={(id, pw) => void model.login(id, pw)} />
         ) : (
           <BesidePage.Provider value={wide ? barHere : null}>
+          <StripProvider strip={!model.opening && (model.readonly || model.error) ? (testID) => (
+            <NetStrip testID={testID} title={model.readonly ? "بلا اتصال" : model.error} note={netNote} action="أعد المحاولة" tone={model.readonly ? "wait" : "bad"} icon={model.readonly ? "clock" : "info"} busy={refreshing} onRetry={() => void refreshData()} />
+          ) : undefined}>
             <BlurTargetView
               ref={blurTarget}
               style={{ flex: 1 }}
@@ -2496,9 +2499,6 @@ function AppContent() {
               <UiContext.Provider value={{ prefs, motion, blurTarget: null, narrow }}>
                 <Shell id={duo ? listId : pageId} place={duo || place} kind={seen.kind} order={placeOrder(myTabs)} {...bar} active={active} onTab={barHere.onTab}
                   back={headBack} backLabel={backLabelTo(before)} kept={duo ? listKept : kept} beside={duo ? besideList() : undefined} insets={{ ...insets, left: 0, right: 0 }}
-                  strip={!model.opening && (model.readonly || model.error) ? (
-                    <NetStrip testID="net-strip" title={model.readonly ? "بلا اتصال" : model.error} note={netNote} action="أعد المحاولة" tone={model.readonly ? "wait" : "bad"} icon={model.readonly ? "clock" : "info"} busy={refreshing} onRetry={() => void refreshData()} />
-                  ) : undefined}
                   over={model.opening && <View pointerEvents="none" style={{ position: "absolute", top: insets.top, left: 0, right: 0, height: 3 }}><RefreshStrip/></View>}>
                   {framed(pages[duo ? base : screen], duo ? listId : pageId, duo || place)}
                 </Shell>
@@ -2521,6 +2521,7 @@ function AppContent() {
             {repeating && <RepeatWindow order={repeating} currency={currency} onClose={() => setRepeating(null)} onRepeat={startRepeat} />}
             {confirmation && <ConfirmSheet ask={confirmation} error={confirmationError} pending={confirming || model.busy} onConfirm={() => void completeConfirmation()}
               onClose={() => { if (!confirmFlight.current) { setConfirmation(null); setConfirmationError(""); } }} />}
+          </StripProvider>
           </BesidePage.Provider>
         )}
         <LeafToast news={news} {...newsPlace} />

@@ -2,27 +2,16 @@
 import React, { useState } from "react";
 import { View } from "react-native";
 import { CodeField, L, LeafButton, Note, PageScroll, PaperPage, PaleFlower, Section } from "@naturecare/ui";
-import { followTasks, type OrderReply } from "@naturecare/ui/src/orderConfirmation";
+import type { OrderReply } from "@naturecare/ui/src/orderConfirmation";
 import { countAr } from "../domain/arabic";
-import { clock, dayLabel } from "../domain/operations34";
+import { askOf, type Ask } from "../domain/customerReply";
+import { clock } from "../domain/operations34";
 import type { Order } from "../domain/types";
 import { api } from "../services/api";
 import { Sheet } from "./Sheet";
 import { useTick } from "./tick";
 
 const CUSTOMERS = { one: "زبون واحد ينتظر", two: "زبونان ينتظران", few: "زبائن ينتظرون", many: "زبوناً ينتظرون" };
-export type Ask = "issue" | "call" | "ready" | "later";
-/** The one thing he asks for that nobody has answered. */
-export function askOf(reply?: OrderReply): Ask | undefined {
-  const tasks = followTasks(reply);
-  return (["issue", "call", "ready", "later"] as const).find((key) => tasks.includes(key) && !(key === "later" && reply?.ready_seen) && !(key === "ready" && reply?.ready_seen && reply.readiness !== "now"));
-}
-/** In his own words, as they stand on the round's page. */
-export function askWords(reply: OrderReply, now: number): string {
-  const day = reply.ready_at ? dayLabel(reply.ready_at, now) : "";
-  return reply.readiness === "call" ? "الزبون يريد اتصالاً منك" : reply.readiness === "now" ? "الزبون جاهز لاستلامه الآن" : reply.readiness === "waiting" ? "الزبون بانتظارك" : reply.readiness === "hour" ? `الزبون يريده بعد ساعة${reply.ready_at ? `، قرابة ${clock(reply.ready_at)}` : ""}`
-    : reply.readiness === "schedule" && reply.ready_at ? `الزبون يطلبه ${day} ${clock(reply.ready_at)}` : "الزبون يحتاج وقتاً إضافياً";
-}
 const GROUPS: [Ask, string][] = [["issue", "اعتراض على الطلب"], ["call", "يريدون اتصالاً"], ["ready", "جاهزون لاستلامه"], ["later", "طلبوا موعداً آخر"]];
 
 /** «متابعة الزبائن»: everyone who asked for something from the order's page, by what he asked. */

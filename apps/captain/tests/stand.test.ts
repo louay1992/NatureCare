@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { actOf, amountOf, ago, linesOf, roundSum, rowTone, sameBuilding, take, type Known } from "../src/domain/stand.ts";
+import { objection } from "../src/domain/customerReply.ts";
 import type { OrderReply } from "../../../packages/naturecare-ui/src/orderConfirmation.ts";
 import type { Order } from "../src/domain/types.ts";
 
@@ -87,6 +88,20 @@ test("what else is to be known, under the name: the change first, then what wait
   assert.deepEqual(keys({ bag: { have: 0, all: 3 } }, order(1)), [], "and a bag nobody touched is not a missing one");
   assert.equal(linesOf(order(1, { duplicates: [{ order_no: 7 }] }), { now }, money)[0].text, "يشبه الطلب 7: الهاتف نفسه والمنتجات نفسها");
   assert.equal(linesOf(order(1), { now, call: f("call", {}) }, money)[0].text, "حان الاتصال، 9:30 ص".replace("9:30 ص", "12:30 م"));
+});
+
+test("what the customer asks for from the page of his order stands under his name until it is answered", () => {
+  const said = (more: Partial<OrderReply>, known: Known = {}) => linesOf(order(1), { now, reply: reply(more), ...known }, money).map((l) => l.text);
+  assert.deepEqual(said({ readiness: "call" }), ["الزبون يريد اتصالاً منك"]);
+  assert.deepEqual(said({ readiness: "hour" }), ["الزبون يريده بعد ساعة"]);
+  assert.deepEqual(said({ readiness: "later" }), ["الزبون يحتاج وقتاً إضافياً"]);
+  assert.deepEqual(said({ readiness: "now", ready_seen: "2026-12-30T09:00:00Z" }), ["الزبون جاهز لاستلامه الآن"]);
+  assert.deepEqual(said({ readiness: "call", ready_seen: "2026-12-30T09:00:00Z" }), [], "he called him");
+  assert.deepEqual(said({ readiness: "hour", ready_seen: "2026-12-30T09:00:00Z" }), [], "he agreed to the time");
+  assert.deepEqual(said({ readiness: "call" }, { call: f("call", { requested_by: "customer" }) }), ["الزبون يريد اتصالاً منك"], "said once, not twice");
+  assert.deepEqual(said({ readiness: "call", approval: "dispute", issue: "price" }), [], "an order that is not handed over waits for the answer to his objection first");
+  assert.equal(objection(reply({ approval: "dispute", issue: "price" })), "اعتراض على المبلغ");
+  assert.equal(objection(reply({ approval: "unknown" })), "القرار عند الإدارة");
 });
 
 test("time that has passed is said in whole words", () => {

@@ -3,6 +3,7 @@
 import type { NumberTone } from "../../../../packages/naturecare-ui/src/leaf/Numbers";
 import type { OrderReply } from "../../../../packages/naturecare-ui/src/orderConfirmation";
 import { countAr } from "./arabic.ts";
+import { askOf, askWords, objection } from "./customerReply.ts";
 import { adminPayment, awaitingPayment, cashDue, fulfillmentNote, openStatuses, statusLook, walletPaid } from "./model.ts";
 import { clock, customerAsked, dayLabel, isDue, unseen, windowLabel, type Decision, type Followup, type RevisionAlert } from "./operations34.ts";
 import { isShipping, shippingActionLabel } from "./shipping.ts";
@@ -14,7 +15,7 @@ import type { Order } from "./types.ts";
 export type Known = {
   reply?: OrderReply; /** His warehouse does not hold all of it. */ hold?: boolean; wait?: OrderWaitLine[]; /** Its goods just arrived. */ ready?: boolean;
   revision?: RevisionAlert; call?: Followup; postpone?: Followup; decision?: Decision; express?: "offered" | "rapid"; /** Its own time in words. */ fast?: string; /** It was sold as a fast delivery: its price, products and captain change only at the office. */ locked?: boolean; /** Something about it is being saved now. */ saving?: boolean; /** Its delivery was sent and no answer came: neither delivered nor not. */ unsure?: boolean;
-  /** Pieces in its bag, when he has begun it. */ bag?: { have: number; all: number }; /** He keeps amounts to himself. */ hidden?: boolean; /** His cards show the order's note. */ note?: boolean; now?: number;
+  /** Pieces in its bag, when he has begun it. */ bag?: { have: number; all: number }; /** He keeps amounts to himself. */ hidden?: boolean; /** His cards show the order's note. */ note?: boolean; /** What stops it is said under its name. */ why?: boolean; now?: number;
 };
 export type Take = { kind: "cash" | "free" | "wait" | "stop"; due: number; say: string; why: string; sham: boolean };
 const no = (kind: "free" | "wait" | "stop", why: string, say = "لا تحصّل"): Take => ({ kind, due: 0, say, why, sham: false });
@@ -133,6 +134,9 @@ export function linesOf(o: Order, known: Known, money: (n: number) => string): L
     else if (isDue(known.call, now)) add("call", "phone", "حان الاتصال، " + timeOf(known.call.due_at, now));
     else add("call", "phone", "اتصل به " + timeOf(known.call.due_at, now), "quiet");
   }
+  const reply = known.reply, stopped = take(o, reply).kind === "stop", ask = askOf(reply);
+  if (stopped) { if (known.why) add("why", "unavailable", objection(reply)); }
+  else if (reply && ask && ask !== "issue" && !(ask === "call" && out.some((line) => line.key === "call"))) add("wish", ask === "call" ? "phone" : ask === "ready" ? "checkc" : reply.readiness === "hour" ? "clock" : reply.readiness === "schedule" ? "calendar" : "hourglass", askWords(reply, now));
   if (known.wait?.length) add("wait", "hourglass", "بانتظار التوفّر: " + known.wait.slice(0, 2).map(routeShort).join("، "));
   else if (known.hold) add("hold", "hourglass", "ينقصه مخزون من مستودعك");
   else if (known.ready) add("ready", "checkc", "وصلت منتجاته إلى مستودعك", "info");

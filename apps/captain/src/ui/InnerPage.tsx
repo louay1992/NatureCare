@@ -4,10 +4,10 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { Animated, KeyboardAvoidingView, Modal, Platform, Pressable, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { FeetProvider, PageFrameProvider, ToastLayer, landRun, makeFeet, marksOnPaper, usePhoneBars, type Frame } from "@naturecare/ui";
+import { FeetProvider, PageFrameProvider, RAIL_ROOM, ToastLayer, landRun, makeFeet, marksOnPaper, usePhoneBars, type Frame } from "@naturecare/ui";
 import { settled } from "@naturecare/ui/src/leaf/spring";
 import { useAnimatedValue } from "./animation";
-import { BarOver, useAppWidth, usePageOver } from "./beside";
+import { BarOver, StripOver, useAppWidth, usePageOver } from "./beside";
 import { useMotion, useTheme } from "./base";
 import { Sheet } from "./Sheet";
 
@@ -31,7 +31,7 @@ export function InnerPage({ children, onClose, onBack, closeRef, label = "إغل
   label?: string;
   /** Its head stands on the leaf: the phone's clock is white. */ light?: boolean; testID?: string;
 }) {
-  const { colors } = useTheme(), motion = useMotion(), width = useAppWidth(), insets = useSafeAreaInsets(), over = usePageOver(), { list } = over, pace = useRef(list ? { in: MELT, out: MELT } : { in: PAGE, out: LEAVE });
+  const { colors } = useTheme(), motion = useMotion(), width = useAppWidth(), insets = useSafeAreaInsets(), over = usePageOver(), { list } = over, rail = list ? RAIL_ROOM : over.frame.rail, pace = useRef(list ? { in: MELT, out: MELT } : { in: PAGE, out: LEAVE });
   const a = useAnimatedValue(motion ? 0 : 1), moves = useRef(motion), [own, shine] = useState<boolean>(), inside = useRef<(() => boolean | void) | null>(null), light = own ?? given, leaving = useRef<(() => void) | null>(null), closing = useRef(false), done = useRef(onClose), asks = useRef(onBack);
   usePhoneBars(light ? "light" : marksOnPaper(colors.dark), marksOnPaper(colors.dark));
   useEffect(() => { done.current = onClose; asks.current = onBack; });
@@ -62,6 +62,7 @@ export function InnerPage({ children, onClose, onBack, closeRef, label = "إغل
           <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : "height"} style={{ flex: 1 }}>
             <PageFrameProvider value={frame}><FeetProvider value={feet}><InnerContext.Provider value={inner}>{children}</InnerContext.Provider></FeetProvider></PageFrameProvider>
           </KeyboardAvoidingView>
+          <StripOver rail={rail} left={insets.left} testID="net-strip-inner" />
         </Animated.View>
         <BarOver leave={() => { if (inside.current?.() || asks.current?.()) return false; leave(); return true; }} />
       </View>

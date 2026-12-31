@@ -4,6 +4,7 @@ import React, { useEffect, useRef, useState } from "react";
 import { View, type ScrollView } from "react-native";
 import { Bill, BillTotal, InPlace, isCustomerChannel, isTrustedCustomer, Keys, L, LeadKeys, LeadMoney, LeadSay, LeadWho, LeafButton, LeafPage, Note, PageScroll, PageTool, PaperPage, Row, Rows, Section, StateWord, Strip, useDew, useLeaf } from "@naturecare/ui";
 import { countAr, PIECES } from "../domain/arabic";
+import { askOf, askWords } from "../domain/customerReply";
 import { billOf, changeBox, decisionWord, payName, replyWord } from "../domain/order-page";
 import { canEditItems, canHandOff, isPrivate, isRestored } from "../domain/operations";
 import { adminPayment, awaitingPayment, canChangePayment, canOpenPayment, cashDue, fulfillmentNote, mapLink, openStatuses, phone as dialled, walletPaid } from "../domain/model";
@@ -23,7 +24,6 @@ import { CashPad, HistorySheet, PictureSheet } from "./OrderPageWindows";
 import { ItemPicture } from "./ItemPicture";
 import { OfferLine } from "./OfferLine";
 import { figures, Said } from "./OrderTag";
-import { askOf, askWords } from "./Replies";
 import { Sheet } from "./Sheet";
 import { StopProvider, useStop, type Stop } from "./stop";
 

@@ -4,6 +4,7 @@ import React, { useEffect, useState } from "react";
 import { View } from "react-native";
 import { Chip, DayFlower, Facts, Ground, InPlace, L, LeafButton, LeafIcon, Name, Note, Row, Rows, Section, Squeeze, Stub, leaf, useLeaf, useLetters, useRoom } from "@naturecare/ui";
 import { countAr, ORDERS, PIECES } from "../domain/arabic";
+import { objection } from "../domain/customerReply";
 import { canChangePayment, canOpenPayment, cashDue, openStatuses, walletPaid, adminPayment } from "../domain/model";
 import { tenderOptions } from "../domain/field-stop";
 import { orderOfferLine, orderOfferWage } from "../domain/offers";
@@ -17,12 +18,11 @@ import { useStop } from "./stop";
 import { useShamAccount } from "./useShamAccount";
 
 const STOP = { dispute: ["اعتراض الزبون", "لا تسلّم ولا تحصّل الآن. اتصل بالزبون واتفق معه، ثم سجّل كيف حُلّ."], unknown: ["قال إن الطلب لا يخصّه", "القرار للإدارة وحدها. لا تسلّم ولا تحصّل أي مبلغ."], review: ["الطلب قيد المراجعة", "تراجعه الإدارة. لا تسلّم ولا تحصّل قبل ردها."] } as const;
-const ISSUE: Record<string, string> = { price: "اعتراض على المبلغ", items: "اعتراض على المنتجات", both: "اعتراض على المبلغ والمنتجات" };
 /** Why nothing is handed over now, and who undoes it. */
 export function StopNote({ call }: { call?: boolean }) {
   const { order: o, known, go } = useStop(), r = known.reply, why = r?.review ? "review" : r?.approval === "unknown" ? "unknown" : "dispute", [title, text] = STOP[why];
   return (
-    <Note icon="unavailable" tone="bad" testID="order-stopped" title={why === "dispute" ? ISSUE[r?.issue ?? ""] ?? title : title}
+    <Note icon="unavailable" tone="bad" testID="order-stopped" title={why === "dispute" && r?.issue ? objection(r) : title}
       action={call && why === "dispute" && !!o.customer_phone && <LeafButton kind="second" size="small" icon="phone" label="اتصل بالزبون" onPress={go.call} />}>{text}</Note>
   );
 }
