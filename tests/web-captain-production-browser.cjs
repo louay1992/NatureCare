@@ -7,6 +7,7 @@ const { chromium } = require('playwright');
 async function run() {
   const dir = path.resolve(process.argv[2]);
   const { origin, sourceCommit, baseUrl } = JSON.parse(fs.readFileSync(path.join(dir, 'build.json')));
+  assert.equal(origin, 'https://captain.nature-care.net');
   const policy = fs.readFileSync(path.resolve(__dirname, '../netlify.toml'), 'utf8')
     .match(/^Content-Security-Policy = "(.+)"$/m)[1];
   const browser = await chromium.launch({ executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH });
@@ -18,7 +19,7 @@ async function run() {
     await page.routeWebSocket('**/*', ws => ws.close());
     await page.route('**/*', route => {
       const req = route.request(), url = new URL(req.url());
-      if (url.origin === origin && url.pathname.startsWith(baseUrl)) {
+      if (url.origin === origin && (url.pathname.startsWith(baseUrl) || (req.isNavigationRequest() && url.pathname === '/'))) {
         const name = decodeURIComponent(url.pathname.slice(baseUrl.length));
         const file = path.resolve(dir, req.isNavigationRequest() ? 'index.html' : name);
         if (file.startsWith(dir + path.sep) && fs.existsSync(file))
@@ -36,18 +37,20 @@ async function run() {
     });
     for (const [width, height, screen] of [[320, 540, ''], [390, 844, 'orders'], [844, 390, 'stock']]) {
       await page.setViewportSize({ width, height });
-      await page.goto(origin + baseUrl + screen);
+      await page.goto(screen ? origin + baseUrl + screen : origin + '/');
+      if (screen) await page.reload();
       await page.getByText('كابتن التوصيل', { exact: true }).first().waitFor();
       assert.equal(await page.locator('html').getAttribute('lang'), 'ar');
       assert.equal(await page.locator('meta[name=source-commit]').getAttribute('content'), sourceCommit);
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
       assert.equal(await page.getByText('كابتن المعاينة').count(), 0);
-      assert.equal(new URL(page.url()).pathname.startsWith(baseUrl), true);
+      assert.equal(new URL(page.url()).origin, origin);
+      assert.ok(new URL(page.url()).pathname.startsWith(baseUrl) || (!screen && new URL(page.url()).pathname === '/'));
       const phone = page.getByLabel('رقم الموبايل', { exact: true });
       const pass = page.getByLabel('كلمة المرور', { exact: true });
       await phone.fill('0900000000');
       await pass.fill('isolated-smoke-test');
-      const login = page.getByRole('button', { name: 'تسجيل الدخول', exact: true });
+      const login = page.getByRole('button', { name: /^(تسجيل الدخول|ادخل إلى حسابي)$/ });
       await login.scrollIntoViewIfNeeded();
       const bounds = await login.boundingBox();
       assert.ok(bounds && bounds.x >= 0 && bounds.y >= 0 && bounds.y + bounds.height <= height + 1);

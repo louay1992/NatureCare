@@ -38,10 +38,11 @@ test('the live page refuses any fixture, stale build or misplaced asset and publ
   fs.unlinkSync(path.join(dir, 'lazy.js'));
   preparePage(dir, commit);
   assert.match(fs.readFileSync(page, 'utf8'), /lang="ar".*viewport-fit=cover.*name="source-commit"/);
-  assert.equal(JSON.parse(fs.readFileSync(path.join(dir, 'build.json'))).sourceCommit, commit);
+  assert.deepEqual(JSON.parse(fs.readFileSync(path.join(dir, 'build.json'))),
+    { schema: 1, sourceCommit: commit, origin: 'https://captain.nature-care.net', baseUrl: '/captain-app/' });
 });
 
-test('only the operations host rewrites live app routes, without shadowing assets, the old shell or sales hosts', () => {
+test('the legacy operations host still serves app routes, without shadowing assets, the old shell or sales hosts', () => {
   const toml = fs.readFileSync(path.join(root, 'netlify.toml'), 'utf8');
   assert.match(toml, /package = "\.\/scripts\/netlify-plugin-captain-web"/);
   const routes = toml.split('[[redirects]]').slice(1).map(r => r.trim().split('\n\n')[0]);
@@ -54,5 +55,43 @@ test('only the operations host rewrites live app routes, without shadowing asset
   assert.ok(routes.includes('from = "/captain"\nto = "/captain.html"\nstatus = 200'));
   assert.ok(!routes.some(r => r.startsWith('from = "/captain-app/')));
   for (const host of ['dashboard.nature-care.net', 'control.nature-care.net', 'nature-care.net', 'www.nature-care.net'])
-    assert.ok(routes.includes('from = "https://' + host + '/captain-app/*"\nto = "https://naturecare-operations.netlify.app/captain-app/:splat"\nstatus = 302\nforce = true'));
+    assert.ok(routes.includes('from = "https://' + host + '/captain-app/*"\nto = "https://captain.nature-care.net/captain-app/:splat"\nstatus = 302\nforce = true'));
+});
+
+const captain = 'https://captain.nature-care.net';
+test('the company host serves the Expo entry and assets internally before other site paths', () => {
+  const rules = fs.readFileSync(path.join(root, 'netlify.toml'), 'utf8').split('[[redirects]]').slice(1)
+    .map(block => Object.fromEntries([...block.matchAll(/^([a-z]+) = (.+)$/gm)].map(([, k, v]) => [k, v.replace(/^"|"$/g, '')])));
+  const routes = rules.filter(r => r.from.startsWith(captain + '/'));
+  assert.deepEqual(routes.map(({ from, to, status, force }) => [from, to, status, force]), [
+    [captain + '/', '/captain-app/index.html', '200', 'true'],
+    [captain + '/captain-app/*', '/captain-app/index.html', '200', undefined],
+  ]);
+  assert.ok(rules.indexOf(routes.at(-1)) < rules.findIndex(r => r.from.startsWith('/')));
+  // No catch-all on this hostname. An installed PWA starts at /captain.html and uses the existing files.
+  for (const legacy of ['/captain', '/captain.html', '/captain.css', '/captain-app.js', '/app-config.js',
+    '/manifest-captain.json', '/sw.js', '/downloads/delivery-captain.apk']) {
+    const url = captain + legacy;
+    assert.ok(!routes.some(r => r.from === url || (r.from.endsWith('*') && url.startsWith(r.from.slice(0, -1)))), legacy);
+  }
+});
+
+test('only captain web diagnostics are accepted from the captain origin', async () => {
+  const { diagnosticsHandler } = await import('../supabase/functions/_shared/app-diagnostics.ts');
+  const accepted = [];
+  const handle = diagnosticsHandler({ sourceSecret: 'offline-test', authenticate: async () => null,
+    ingest: async event => { accepted.push(event.app); return { accepted: true }; } });
+  const url = 'https://diagnostics.test';
+  for (const origin of [captain, captain + '.example.com', captain + ':8443', captain.replace('https:', 'http:')]) {
+    const preflight = await handle(new Request(url, { method: 'OPTIONS', headers: { origin } }));
+    assert.equal(preflight.status, origin === captain ? 204 : 403);
+    assert.equal(preflight.headers.get('access-control-allow-origin'), origin === captain ? captain : null);
+  }
+  for (const [app, platform] of [['owner','web'], ['console','web'], ['marketer','web'], ['captain','android'], ['captain','web']]) {
+    const body = JSON.stringify({ schema: 1, event_id: crypto.randomUUID(), installation: crypto.randomUUID(), severity: 'error',
+      category: 'api_failure', app, platform, environment: 'production', occurred_at: new Date().toISOString() });
+    const result = await handle(new Request(url, { method: 'POST', headers: { origin: captain, 'content-type': 'application/json' }, body }));
+    assert.equal(result.status, app === 'captain' && platform === 'web' ? 202 : 403);
+  }
+  assert.deepEqual(accepted, ['captain']);
 });

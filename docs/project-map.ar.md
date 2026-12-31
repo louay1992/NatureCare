@@ -278,7 +278,7 @@
 | `downloads.nature-care.net` | صفحة التنزيلات المستقلة. مشروع النقل على Netlify هو `naturecare-downloads`، وتظل إعدادات النشر على `dashboard.nature-care.net/api/download-page` والدخول في `web.nature-care.net/?download=account`. [سجل الانتقال](handoff/2026-12-24-1645-chatgpt-downloads-netlify.ar.md) |
 | `naturecare-operations.netlify.app` | الأصل الافتراضي، ويخدم أيضًا `/downloads` وخدمة التدريب |
 
-`captain.nature-care.net` تابع لمشروع آخر وليس لـ NatureCare (المالك، 7 كانون الأول 2026): لا تحويل له في `netlify.toml`، ولا يقبله `BUSINESS_APP_ORIGINS` في `supabase/functions/_shared/app-origins.ts`.
+يخدم `captain.nature-care.net` تطبيق الكابتن عبر إعادة كتابة داخلية. يبقى خارج `BUSINESS_APP_ORIGINS`. تقتصر الاستثناءات على تدريب التطبيق وتشخيص أحداث الويب الخاصة بالكابتن.
 
 ## مرشّح التتبّع المباشر
 
@@ -292,7 +292,7 @@
 | لوحة المالك | `owner.html` و`owner-*.js` | ويب |
 | دخول الموظفات | `staff-access.html` | ويب |
 | الكابتن (أصلي) | `apps/captain/` | `net.naturecare.delivery.captain`، [4.0.0](https://github.com/louay1992/NatureCare/releases/tag/captain-v4.0.0) (بناء 40000) |
-| الكابتن (ويب التطبيق) | `apps/captain/` | [تطبيق الكابتن](https://naturecare-operations.netlify.app/captain-app/) من نسخة Expo في الإنتاج. تُقرأ نسخة المصدر في `/captain-app/build.json`. يبقى المسار نفسه على معاينات Netlify مخصّصاً لمحاكاة الدفع المعزولة. |
+| الكابتن (ويب التطبيق) | `apps/captain/` | [تطبيق الكابتن](https://captain.nature-care.net/) من نسخة Expo في الإنتاج. تُقرأ نسخة المصدر في `/captain-app/build.json`. يبقى المسار نفسه على معاينات Netlify مخصّصاً لمحاكاة الدفع المعزولة. |
 | الكابتن (الويب القديم) | `captain.html` و`captain-app.js` | يبقى المسار `/captain` في أصل النشر، ومعه جسر التطبيق القديم (`native-push.js` و`app-updates.js`) لتثبيتات 1.x إن وُجدت. |
 | المسوّقة | `apps/marketer/` | `net.naturecare.marketer`، [الإصدار المنشور 1.8.1](https://github.com/louay1992/NatureCare/releases/tag/marketer-v1.8.1) (بناء 10801) |
 
