@@ -1562,6 +1562,47 @@ const prefSteps = require("./pref-steps.cjs");
     await orderCard.click({ delay: 900 });
     await menu.waitFor();
     assert.equal(await orderPage.count(), 0, "a long press opens the menu, not the page");
+    await closeSheet();
+    await menu.waitFor({ state: "detached" });
+    // The same with a finger. A phone's browser has a long press of its own (its menu, its selection of words), and Chrome sends no click after
+    // it: a finger that stays must still do here what it does in the app, and must not start the browser's.
+    const cdp = await context.newCDPSession(page);
+    await cdp.send("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 1 });
+    /** A finger that rests on `at` for `ms`. The browser tells its long press half a second in, as Chrome on Android does. */
+    const rest = async (at, ms) => {
+      const box = await at.boundingBox(), x = box.x + box.width / 2, y = box.y + box.height / 2;
+      await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y }] });
+      await page.waitForTimeout(550);
+      const own = await page.evaluate(([x, y]) => document.elementFromPoint(x, y).dispatchEvent(new PointerEvent("contextmenu", { bubbles: true, cancelable: true, composed: true, pointerType: "touch", clientX: x, clientY: y })), [x, y]);
+      const words = await at.evaluate((el) => [...el.querySelectorAll("*")].filter((x) => [...x.childNodes].some((n) => n.nodeType === 3) && getComputedStyle(x).userSelect !== "none").map((x) => x.textContent));
+      await page.waitForTimeout(ms - 550);
+      await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+      return { menu: own, words };
+    };
+    const unseen = { menu: false, words: [] };
+    assert.deepEqual(await rest(orderCard, 900), unseen, "a finger on an order starts nothing of the browser's");
+    await menu.waitFor();
+    assert.equal(await orderPage.count(), 0);
+    await closeSheet();
+    await menu.waitFor({ state: "detached" });
+    // The flower of the bar, held and let go, opens what it opens when touched, and once.
+    assert.deepEqual(await rest(page.getByTestId("bar-flower"), 900), unseen, "a finger on the flower starts nothing of the browser's");
+    const pocket = page.getByTestId("pocket");
+    await pocket.waitFor({ timeout: 4000 });
+    assert.equal(await pocket.count(), 1);
+    await closeSheet();
+    await pocket.waitFor({ state: "detached" });
+    // A finger that slides away from it presses nothing.
+    const heart = await page.getByTestId("bar-flower").boundingBox(), fx = heart.x + heart.width / 2, fy = heart.y + heart.height / 2;
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x: fx, y: fy }] });
+    await page.waitForTimeout(600);
+    for (const up of [20, 60, 120]) await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x: fx, y: fy - up }] });
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+    await page.waitForTimeout(400);
+    assert.equal(await pocket.count(), 0, "a finger that slid away opened nothing");
+    await cdp.send("Emulation.setTouchEmulationEnabled", { enabled: false });
+    await orderCard.click({ delay: 900 });
+    await menu.waitFor();
     await page.screenshot({ path: path.join(out, "order-menu.png") });
     await menu.getByTestId("menu-result").click();
     await page.getByTestId("status-choice-no_answer").click();
@@ -2027,7 +2068,10 @@ const prefSteps = require("./pref-steps.cjs");
       finishDelivery = resolve;
     });
     try {
-      await hold.click({ delay: 3200 });
+      // With a finger: the browser's own long press comes half a second in, and the light goes on.
+      await cdp.send("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 1 });
+      assert.deepEqual(await rest(hold, 3300), unseen, "a finger that holds to deliver starts nothing of the browser's");
+      await cdp.send("Emulation.setTouchEmulationEnabled", { enabled: false });
       await hold.getByText("يُسجَّل التسليم", { exact: true }).waitFor();
       // While it is being written the page stays: back asks nothing of him and leads nowhere yet.
       await orderPage.getByRole("button", { name: "رجوع إلى القائمة", exact: true }).click();
