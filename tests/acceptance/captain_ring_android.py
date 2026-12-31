@@ -480,8 +480,10 @@ def leaf():
 
 
 def on_page():
-    """The phone has opened the page over its lock by itself."""
+    """The phone has opened the page over its lock by itself, and he sees it. A slow phone lays a page out more than a second before it draws it,
+    and until then the lock has his finger and his keys. The page then tells what is on it once it is free again: by that time it listens."""
     wait('the page over the lock', lambda: awake() and front() == (f'{RING}.RingActivity', True), 25)
+    wait('the page under his finger', lambda: '.RingActivity' in shell("dumpsys input | grep -A 2 'FocusedWindows:'"))
     wait('the leaf on it', lambda: 'nc_ring_leaf' in views())
 
 
@@ -795,6 +797,7 @@ def without_network():
     wait('what the server knows of the ring', lambda: world.rang(order), 15)
     x, hangs, _ = leaf()
     network(False)
+    time.sleep(0.8)
     shell(f'input tap {x} {hangs}')
     touch('nc_ring_yes')
     wait('what he reads', lambda: titled('لا يوجد اتصال', 'express_ring'), 9)
@@ -912,12 +915,15 @@ def swept_away():
     another_app()
     order = offered(150)
     wait('the ring', rings, 25)
-    left, _, right, bottom = wait('the card over the app', heads_up)
-    first, y = born(), bottom - round(110 * density())
+    wait('the card over the app', heads_up)
+    first = born()
 
     def sweeps():
-        """Android decides whether a movement was a sweep, so he does it again when the card stays where it is."""
+        """Android decides whether a movement was a sweep, so he does it again when the card stays where it is. He sweeps it where it is now: a
+        slow phone shows a card before it has its full height."""
         time.sleep(0.8)
+        left, _, right, bottom = wait('the card over the app', heads_up)
+        y = bottom - round(110 * density())
         shell(f'input swipe {left + (right - left) // 5} {y} {right} {y} {round(500 * PATIENCE)}')
         end = time.monotonic() + 2 * PATIENCE
         while time.monotonic() < end:
