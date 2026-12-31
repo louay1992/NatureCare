@@ -389,6 +389,8 @@ laterConsoleFiles.push('20261231110500_team_challenge_schedule_review.sql');
 laterConsoleFiles.push('20261231111000_team_challenge_switch.sql');
 // The captain's custody in pickups with the finance right (29 December 2026).
 laterConsoleFiles.push('20261231111500_pickup_custody_right.sql');
+// No reply to a captain's request over another one unseen (29 December 2026).
+laterConsoleFiles.push('20261231112000_decision_answer_once.sql');
 
 function productionMigrationPlan(files) {
   assert.equal(new Set(files.map(file => file.slice(0, 14))).size, files.length, 'Duplicate source migration version');

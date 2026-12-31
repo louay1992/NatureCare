@@ -307,8 +307,9 @@ test('the same request twice is one answer, and the second manager reads who ans
   assert.deepEqual(said,{status:'closed',answered_by:'لمى',answer:'المبلغ الجديد 90 ل.س.\nلا يمكن أقل من ذلك.',action:'price'});return true;};
  for(const [action,extra] of [['cancel',{reason:'لا يريد'}],['reply',{}]])await assert.rejects(resolve(d,action,extra,{who:'other',note:'نعم'}),answered);
  await assert.rejects(resolve(d,'price',data,{who:'other',note:'لا يمكن أقل من ذلك.',request}),answered,'a request belongs to who sent it');
- // Then somebody writes a second reply with the form of before. That is the answer now, and the press did something else.
- await call('repliesOnly','admin_answer_decision',{p_id:d,p_answer:'تصحيح: المبلغ 100',p_close:true});
+ // Then somebody writes a second reply, after the one that is there. That is the answer now, and the press did something else.
+ const {answered_at:p_seen}=await call('other','admin_decision_detail',{p_id:d});
+ await call('repliesOnly','admin_answer_decision',{p_id:d,p_answer:'تصحيح: المبلغ 100',p_close:true,p_seen});
  await assert.rejects(resolve(d,'cancel',{reason:'لا يريد'},{who:'other'}),error=>error.message==='سبق الرد من repliesOnly: تصحيح: المبلغ 100'&&JSON.parse(error.detail).action===null);
  const later=await call('other','admin_decision_detail',{p_id:d});assert.deepEqual([later.answer,later.resolution],['تصحيح: المبلغ 100',null]);
  assert.deepEqual(await resolve(d,'price',data,{note:'لا يمكن أقل من ذلك.',request}),first,'the press sent again still has its own answer');
