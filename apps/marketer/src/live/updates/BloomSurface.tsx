@@ -8,14 +8,20 @@ import { useReducedMotionSetting } from "../../design/motion";
 import { pressFeedback } from "../../design/press";
 import { font } from "../../design/tokens";
 import { rtlRow } from "../storefront/controls";
-import packaged from "../../../.expo/bloom-v9.js";
 import { allowedAction, type BloomModel, type BloomCommand } from "./bloomProgress";
 
-const flower = { uri: packaged.flower };
+// Do not evaluate the large asset module on a normal launch. Metro caches it on first use.
+function bloomAssets(): { html: string; flower: string } {
+  return require("../../../.expo/bloom-v9.json");
+}
 
 export function BloomSurface({ model, action }: { model: BloomModel; action: (name: BloomCommand) => void }) {
   // Only materialise the full scene when it is open. Progress must never reload the WebView.
-  const source = useMemo(() => ({ html: packaged.html.replace("@@FLOWER@@", packaged.flower) }), []);
+  const reduce = useReducedMotionSetting();
+  const source = useMemo(() => {
+    const { html, flower } = bloomAssets();
+    return { html: html.replace("@@FLOWER@@", flower) };
+  }, []);
   const web = useRef<WebView<object>>(null);
   const [loaded, setLoaded] = useState(false);
   const [painted, setPainted] = useState(false);
@@ -35,7 +41,7 @@ export function BloomSurface({ model, action }: { model: BloomModel; action: (na
     return () => clearTimeout(timeout);
   }, [painted, active]);
 
-  const payload = JSON.stringify({ ...model, active }).replace(/</g, "\\u003c")
+  const payload = JSON.stringify({ ...model, active, reduce }).replace(/</g, "\\u003c")
     .replace(/\u2028/g, "\\u2028").replace(/\u2029/g, "\\u2029");
   useEffect(() => {
     if (loaded) web.current?.injectJavaScript("window.renderBloom(" + payload + ");true;");
@@ -69,6 +75,7 @@ type NoticeProps = { model: BloomModel; open: () => void; floating?: boolean; di
 
 export function BloomNotice({ model, open, floating = false, dismiss }: NoticeProps) {
   const safe = useSafeAreaInsets();
+  const flower = useMemo(() => ({ uri: bloomAssets().flower }), []);
   const reduced = useReducedMotionSetting();
   const [enter] = useState(() => new Animated.Value(0));
   const offer = model.stage === "offer";

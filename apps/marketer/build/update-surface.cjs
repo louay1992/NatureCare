@@ -11,7 +11,7 @@ module.exports = function bundleUpdater(root, dir) {
   const html = read("bloom-v9.html").toString("utf8")
     .replace("@@FOREST@@", data("forest.jpg", "image/jpeg"))
     .replace("@@WORDMARK@@", data("wordmark.woff2", "font/woff2"));
-  const file = path.join(dir, "bloom-v9.js");
-  const body = "module.exports=" + JSON.stringify({ html, flower }) + ";\n";
+  const file = path.join(dir, "bloom-v9.json");
+  const body = JSON.stringify({ html, flower }) + "\n";
   if (!fs.existsSync(file) || fs.readFileSync(file, "utf8") !== body) fs.writeFileSync(file, body);
 };

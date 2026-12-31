@@ -1,5 +1,11 @@
+import ts from "typescript";
+import { runInNewContext } from "node:vm";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { test } from "node:test";
 import {
   allowedAction, emptyTransfer, progressPercent, receiveProgress,
@@ -56,7 +62,7 @@ test("a complete stream waits for actual package verification, even on a cache h
 test("the V9 renderer contains no simulated updater, preview controls or external media", () => {
   const scene = readFileSync(new URL("../assets/updates/bloom-v9.html", import.meta.url), "utf8");
   assert.doesNotMatch(scene, /navigator\.connection|\.downlink|function session\(|s\.p\s*\+=|setInterval\(|<script src|https?:\/\//);
-  assert.match(scene, /Object\.freeze\(\{sound:true,wind:25,dew:41,water:18,birds:90,violin:7,effects:70,power:100,reduce:false\}\)/);
+  assert.match(scene, /Object\.freeze\(\{sound:true,wind:25,dew:41,water:18,birds:90,violin:7,effects:70,power:100,get reduce\(\)\{return reduced\}\}\)/);
   assert.match(scene, /window\.renderBloom=render/);
   assert.match(scene, /new Float32Array\(20\)/);
   assert.match(scene, /default-src 'none'/);
@@ -72,8 +78,65 @@ test("the scene uses the full original RGBA PNG, packaged only once", () => {
   assert.equal(png.readUInt32BE(16), 1254);
   assert.equal(png.readUInt32BE(20), 1254);
   assert.equal(png[25], 6);
-  const packed = readFileSync(new URL(".expo/bloom-v9.js", root), "utf8");
+  const packed = readFileSync(new URL(".expo/bloom-v9.json", root), "utf8");
   const uri = "data:image/png;base64," + png.toString("base64");
+  assert.equal(JSON.parse(packed).flower, uri);
   assert.equal(packed.split(uri).length, 2);
   assert.equal(packed.split("@@FLOWER@@").length, 2);
+});
+
+test("the native downloader scopes pause and partial files to one transfer", () => {
+  const pkg = "modules/marketer-updater/android/src/main/java/net/naturecare/marketer/updater/";
+  const root = fileURLToPath(new URL("../", import.meta.url));
+  const output = mkdtempSync(join(tmpdir(), "bloom-transfer-"));
+  try {
+    execFileSync("java", ["-m", "jdk.compiler/com.sun.tools.javac.Main", "-d", output,
+      pkg + "DownloadSession.java", "tests/android/DownloadSessionTest.java"], { cwd: root });
+    execFileSync("java", ["-cp", output, "net.naturecare.marketer.updater.DownloadSessionTest", output]);
+    const native = readFileSync(join(root, pkg, "MarketerUpdaterModule.kt"), "utf8");
+    assert.match(native, /val session = DownloadSession\(\)\s+require\(active\.compareAndSet\(null, session\)\)/);
+    assert.match(native, /active\.get\(\)\?\.pause\(\)/);
+    assert.match(native, /val part = DownloadSession\.partial\(dir, code, sha256\)/);
+    assert.match(native, /verifyFile\(part, version, code, size, sha256\)[\s\S]+part\.renameTo\(apk\)/);
+  } finally { rmSync(output, { recursive: true, force: true }); }
+});
+
+test("importing the updater does not load Bloom artwork, and a live motion change only updates the message", () => {
+  const code = ts.transpileModule(readFileSync(new URL("../src/live/updates/BloomSurface.tsx", import.meta.url), "utf8"), {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.React, target: ts.ScriptTarget.ES2022, esModuleInterop: true },
+  }).outputText;
+  let loads = 0;
+  let reduced = true;
+  const messages: string[] = [];
+  const web = { injectJavaScript: (command: string) => messages.push(command) };
+  const react = {
+    createElement() {},
+    useState: () => [true, () => {}],
+    useRef: () => ({ current: web }),
+    useCallback: (callback: unknown) => callback,
+    useMemo: (factory: () => unknown) => factory(),
+    useEffect(effect: () => unknown) { effect(); },
+  };
+  const imports: Record<string, unknown> = {
+    react, "react-native": { StyleSheet: { create: () => ({}) }, AppState: { addEventListener() {} } },
+    "react-native-safe-area-context": { useSafeAreaInsets: () => ({}) },
+    "../../design/motion": { useReducedMotionSetting: () => reduced },
+    "../../design/tokens": { font: {} },
+  };
+  const exports = {} as typeof import("../src/live/updates/BloomSurface.tsx");
+  runInNewContext(code, { exports, require(name: string) {
+    if (name.endsWith("/bloom-v9.json")) { loads++; return { html: "@@FLOWER@@", flower: "local" }; }
+    return imports[name] ?? {};
+  } });
+  assert.equal(loads, 0);
+  const props = { model: { stage: "load" as const, bytes: 42, total: 100, percent: 42, rate: 1, eta: 0,
+    version: "2.0.0", notes: "", error: "", pausable: true, offline: false }, action() {} };
+  exports.BloomSurface(props);
+  assert.equal(loads, 1);
+  reduced = false;
+  exports.BloomSurface(props);
+  assert.equal(messages.length, 2);
+  assert.match(messages[0], /"reduce":true/);
+  assert.match(messages[1], /"reduce":false/);
+  for (const payload of messages) assert.match(payload, /"percent":42/);
 });

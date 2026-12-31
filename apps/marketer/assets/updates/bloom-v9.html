@@ -12,7 +12,7 @@
 #ncb [hidden]{display:none!important}
 #ncb :is(button,input){font:inherit;color:inherit;margin:0;touch-action:manipulation}
 #ncb button{min-width:0;display:inline-flex;align-items:center;justify-content:center;gap:7px;appearance:none;border:0;background:none;line-height:1.55;padding:0 10px;transition:opacity .2s,transform .2s,background-color .2s;white-space:nowrap;position:relative;font-family:var(--ar);font-weight:700}
-#ncb button:active{transform:scale(.958)}
+#ncb:not(.still) button:active{transform:scale(.958)}
 #ncb button:focus-visible{outline:3px solid #e4a948;outline-offset:2px}
 #ncb button:disabled{opacity:.55}
 #ncb button svg,#ncb [data-lucide]{width:19px;height:19px;flex-shrink:0;stroke-width:1.75}
@@ -69,7 +69,7 @@
 #ncb .line svg{flex-shrink:0;color:#206142;width:24px;height:24px}
 @keyframes ncup{from{opacity:0;transform:translateY(25px)}to{opacity:1;transform:none}}
 #ncb .pop{animation:ncup .46s cubic-bezier(.2,.8,.2,1)}
-#ncb .still *,#ncb.still *{animation:none!important;transition:none!important}
+#ncb.still *,#ncb.still *::before,#ncb.still *::after{animation:none!important;transition:none!important}
 #ncb .vis{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden;white-space:nowrap}
 @container(max-width:335px){#ncb .strip button{padding:0 4px}#ncb .appBody{margin-top:0;gap:8px}#ncb .notice{gap:7px;padding:9px 8px}#ncb .notice .act{padding:0 9px}#ncb .app>header .mark{font-size:20px}#ncb .row{gap:3px}#ncb .sheet p{font-size:14px}}
 #ncb button i[data-lucide]{font-family:Arial,sans-serif;font-style:normal;text-align:center;line-height:1;font-size:19px}
@@ -273,7 +273,7 @@ html,body{height:100%;margin:0;background:#021811;overscroll-behavior:none}
 </style>
 </head>
 <body>
-<div id="ncb" dir="rtl" lang="ar">
+<div id="ncb" class="still" dir="rtl" lang="ar">
 <div class="device">
 <div class="phone" id="ncphone">
 <section class="scene" id="ncscene" aria-label="تحديث تطبيق NatureCare">
@@ -529,7 +529,7 @@ function bow(midi,span,prev=0,next=0,id=0){
 
 function soundscape(ctx){
  const {s,opt,$,clock}=ctx,{notes,sets,duration}=score(),rate=18000;
- const active=new Set(),buffers={},visible=()=>!document.hidden&&!hidden,can=()=>ac&&opt.sound&&visible(),clamp=n=>Math.min(100,Math.max(0,n));
+ const active=new Set(),buffers={},visible=()=>!opt.reduce&&!document.hidden&&!hidden,can=()=>ac&&opt.sound&&visible(),clamp=n=>Math.min(100,Math.max(0,n));
  const raw={};
  let wind,drops,strings,water,ac,master,hidden=false,birds,sfx,analyser,amps,song=null,demo=null,recent=-40,begun=false,ended=false,verified=false;
  function ready(prewarm=true){
@@ -722,7 +722,7 @@ function soundscape(ctx){
   return s.elapsed+(s.stage==='verify'?s.age:s.stage==='ready'?1.35+s.age:0)
  }
  if(window.requestIdleCallback){
-  const preload=n=>window.requestIdleCallback(()=>{const id='brook'+n;if(!buffers[id]&&!ac)raw[id]=brook(n);if(n<3&&!ac)preload(n+1)},{timeout:1300});
+  const preload=n=>window.requestIdleCallback(()=>{if(opt.reduce)return;const id='brook'+n;if(!buffers[id]&&!ac)raw[id]=brook(n);if(n<3&&!ac)preload(n+1)},{timeout:1300});
   preload(1)
  }
  return {brush,bead,position,ready,sync,reset,pulse,update,sample,view,fx,stop,playing:()=>demo&&demo.k}
@@ -1051,7 +1051,7 @@ function bootModel(){
 }
 bootModel();
 leaf.addEventListener('webglcontextlost',ev=>{
- ev.preventDefault();let el=document.createElement('canvas');el.className=leaf.className;el.id=leaf.id;el.setAttribute('aria-hidden','true');leaf.replaceWith(el);leaf=el;engine=sculpture(leaf,img,true);gpu=engine.fast;lastBloom=-1
+ ev.preventDefault();let el=document.createElement('canvas');el.className=leaf.className;el.id=leaf.id;el.setAttribute('aria-hidden','true');leaf.replaceWith(el);leaf=el;engine=sculpture(leaf,img,true);gpu=engine.fast;lastBloom=-1;requestDraw()
 });
 const edge=$('edge'),ec=edge.getContext('2d'),mist=edgeMist(),bg=$('aura'),bc=bg.getContext('2d'),fg=$('flare'),fc=fg.getContext('2d');
 let W=0,H=0,X,Y,D,R,edgeIm,rad=0,tr=0,lastPaint=-10,lastDust=-10,lastSmoke=-10;
@@ -1127,7 +1127,7 @@ function size(){
  W=q.width;H=q.height;D=W*.768;X=W/2;Y=.301*H;R=D*.5;
  let dpr=min(window.devicePixelRatio||1,ctx.lite?1.35:2.5);
  for(let c of [fg,bg]){c.width=round(W*dpr);c.height=round(H*dpr);c.getContext('2d').setTransform(dpr,0,0,dpr,0,0)}
- edge.width=ctx.lite?76:112;edge.height=round(edge.width*H/W);edgeIm=ec.createImageData(edge.width,edge.height);lastSmoke=lastPaint=lastWater=lastDust=-20;lastBloom=-1;trees=$('dawn');poolBase=null;landingCache={}
+ edge.width=ctx.lite?76:112;edge.height=round(edge.width*H/W);edgeIm=ec.createImageData(edge.width,edge.height);lastSmoke=lastPaint=lastWater=lastDust=-20;lastBloom=-1;trees=$('dawn');poolBase=null;landingCache={};requestDraw()
 }
 function reset(){
  stillWater=stillClock=0;lastWater=lastMirror=-10;started=clock.t;burst=touched=lastTap=tapWater=-8;bloom=from=.45;lastBloom=-1;stepAt=clock.t;manual.length=0;falling.length=0;landingCache={};
@@ -1174,11 +1174,12 @@ function drip(x,y){
  snd.bead(id,x,false,span+fall);lastPaint=-10
 }
 $('scene').addEventListener('pointerdown',e=>{
+ if(opt.reduce)return;
  if(e.target.closest('button')&&e.target.closest('button')!==$('garden'))return;
  if(['pause','lost','install','return','welcome'].includes(s.stage))return;
  point(e);dragging=true;dragOrigin=px;dragT=clock.t;drip(px,py)
 },{passive:true});
-$('scene').addEventListener('pointermove',e=>{if(dragging&&e.buttons){
+$('scene').addEventListener('pointermove',e=>{if(!opt.reduce&&dragging&&e.buttons){
  point(e);let travel=px-dragOrigin,elapsed=clock.t-dragT;
  if(abs(travel)>.083&&elapsed>.016){
    let speed=cl(abs(travel)/elapsed*.63);
@@ -1188,7 +1189,7 @@ $('scene').addEventListener('pointermove',e=>{if(dragging&&e.buttons){
  }
 }},{passive:true});
 for(let n of ['pointerup','pointercancel','pointerleave'])$('scene').addEventListener(n,()=>dragging=false);
-$('garden').addEventListener('click',e=>{if(e.detail===0){poke(.64,.418);drip(px,py)}});
+$('garden').addEventListener('click',e=>{if(!opt.reduce&&e.detail===0){poke(.64,.418);drip(px,py)}});
 function weather(t,live,quiet){
  falling=[];imp.fill(0);
  if(quiet)return;
@@ -1404,7 +1405,7 @@ function draw(dt){
  if(dt>.046&&dt<.28&&!ctx.lite&&++slow>=8){ctx.lite=true;size()}
  if(dt<.031)slow=max(0,slow-.23);
  if(!hold&&!quiet)stillClock+=dt;
- if(wasQuiet!==quiet){lastBloom=-1;lastSmoke=lastWater=lastDust=-9;wasQuiet=quiet}
+ if(wasQuiet!==quiet){prevG=lastBloom=-1;lastSmoke=lastWater=lastDust=-9;wasQuiet=quiet}
  let t=quiet?1.54:stillClock,dl=now-touched,db=now-burst,hit=quiet||hold?0:max(dragging?.82:0,exp(-dl*2.85)),time=snd.position(),active=play||st==='verify'||st==='ready'?time:t;
  let target=st==='offer'?.38:st==='load'||hold?.38+.59*s.p:1;
  if(!hold||lastBloom<0)bloom=quiet?target:from+(target-from)*ease((now-stepAt)/.49);
@@ -1421,7 +1422,7 @@ function draw(dt){
   let flow=quiet?0:play?currentFlow(time-.17):st==='offer'?.15+.20*sin(t*1.2):.28*exp(-db*2.7);
   let brush=.7*hit*(px-.5)*2+.95*dragFlow*exp(-3.2*(now-dragWhen));
   let desired=breeze(active-.039)*(play?1:.93)+.52*brush;
-  moveLeaves(dt,active,brush,play);
+  if(!quiet)moveLeaves(dt,active,brush,play);
   if(quiet){wind=ampFlow=energy=0}
   else {wind+=(min(1.09,max(-1.09,desired))-wind)*(1-exp(-dt*13));ampFlow+=(flow-ampFlow)*(1-exp(-dt*17));energy+=(snd.pulse()-energy)*(1-exp(-dt*8))}
  }
@@ -1470,8 +1471,8 @@ function draw(dt){
  }
 }
 let fx={reset,transition,poke,draw,size,unlock:snd.ready,stop:()=>snd.view(true)};
-img.addEventListener('load',()=>{lastBloom=-1;lastPaint=-10;lastWater=-10});
-$('dawn').addEventListener('load',()=>{lastBloom=-1;lastWater=-10;lastDust=-10;poolBase=null});
+img.addEventListener('load',()=>{lastBloom=-1;lastPaint=-10;lastWater=-10;requestDraw()});
+$('dawn').addEventListener('load',()=>{lastBloom=-1;lastWater=-10;lastDust=-10;poolBase=null;requestDraw()});
 size();if(typeof ResizeObserver!=='undefined')new ResizeObserver(size).observe($('phone'));else window.addEventListener('resize',size);
 return fx
 }
@@ -1479,9 +1480,11 @@ return fx
 // All package state, including bytes and successful installation, comes from Android.
 // The only clocks here animate the scene and dismiss the skippable post-install greeting.
 const root=document.getElementById('ncb'), $=id=>root.querySelector('#nc'+id);
- const clock={t:0},opt=Object.freeze({sound:true,wind:25,dew:41,water:18,birds:90,violin:7,effects:70,power:100,reduce:false});
+// Stay still until the first native message. Only the motion preference can change the approved mix.
+let reduced=true,frame=null,closeTimer=null;
+const clock={t:0},opt=Object.freeze({sound:true,wind:25,dew:41,water:18,birds:90,violin:7,effects:70,power:100,get reduce(){return reduced}});
 const s={stage:'offer',small:false,modal:'',age:0,p:0,rate:0,elapsed:0,restored:-10};
-let current=null,shown=-1,listening=false,visible=true,last=null,greeted=false;
+let current=null,shown=-1,listening=false,visible=false,last=null,greeted=false;
 const pct=()=>current?current.percent:0;
 const ctx={root,$,s,opt,pct,clock,lite:!!(window.navigator.deviceMemory<=3||window.navigator.hardwareConcurrency<=4)};
 const send=label=>window.ReactNativeWebView.postMessage(label);
@@ -1512,13 +1515,13 @@ const pressed=(id,a)=>$(id).setAttribute('aria-pressed',String(!!a));
 const features=['المسي ورقةً لتسقط قطرة ندى','تابعي طلباتك أثناء تحميل التحديث','استأنفي التحميل من آخر نقطة'],art=['droplets','box','cloud'];
 function spring(){
  listening=snd.playing()==='music';
- $('spring').hidden=s.stage!=='offer';
+ $('spring').hidden=opt.reduce||s.stage!=='offer';
  pressed('spring',listening);
  $('spring').innerHTML=listening?'<b aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></b>إيقاف الاستماع':ico('waves')+'سماع الطبيعة';
 }
 function feature(){
  if(s.stage!=='load')return;
- const idx=Math.floor(s.elapsed/3.6)%(current.pausable?3:2);
+ const idx=opt.reduce?1:Math.floor(s.elapsed/3.6)%(current.pausable?3:2);
  if(idx===shown)return;
  shown=idx;
  const target=$('feature');
@@ -1573,16 +1576,32 @@ function layout(x,prev){
  $('copy').classList.add('pop');$('primary').classList.add('sweep');
  fx.transition(x,prev||'offer',false,false);
 }
+function requestDraw(){
+ if(current&&visible&&!document.hidden&&frame===null)frame=requestAnimationFrame(run)
+}
 function visibility(){
  last=null;
- snd.view(document.hidden||!visible);
- if(visible&&!document.hidden&&current&&s.stage==='load'){snd.ready(false);snd.sync()}
+ if(frame!==null){cancelAnimationFrame(frame);frame=null}
+ clearTimeout(closeTimer);closeTimer=null;
+ const muted=opt.reduce||document.hidden||!visible;
+ root.classList.toggle('still',muted);
+ snd.view(muted);
+ if(!muted&&s.stage==='load'){snd.ready(false);snd.sync()}
+ if(current)spring();
+ requestDraw()
 }
 function render(model){
  const prev=current&&s.stage,oldPct=pct(),wasVisible=visible;
  current=model;visible=model.active;
  s.stage=model.stage;s.rate=model.rate;s.p=model.percent/100;
- if(wasVisible!==visible)visibility();
+ const changed=!prev||reduced!==model.reduce;
+ if(changed){
+  reduced=model.reduce===true;
+  $('garden').disabled=reduced;
+  shown=-1;
+  if(prev)fx.reset()
+ }
+ if(changed||wasVisible!==visible)visibility();
  if(prev!==s.stage||prev==='lost'&&$('title').textContent!==(current.offline?'انقطع الاتصال':'تعذّر إكمال التحميل'))layout(s.stage,prev);
  $('num').textContent=String(pct());$('dial').setAttribute('aria-valuenow',pct());
  if(s.stage==='load'&&Math.floor(pct()/25)>Math.floor(oldPct/25))$('live').textContent='اكتمل '+pct()+'% من التحميل';
@@ -1598,7 +1617,7 @@ function render(model){
   $('stats').innerHTML=s.rate?'نحو <bdi>'+speed+'</bdi>'+(secs?' · المتبقّي '+time:''):'جارٍ تقدير الوقت';
   feature();
  }
-
+ requestDraw()
 }
 window.renderBloom=render;
 window.bloomBack=()=>{if(s.modal)popup('');else send('close')};
@@ -1606,7 +1625,7 @@ root.addEventListener('click',ev=>{
  const b=ev.target.closest('button[data-go]');
  if(!current||!b||b.disabled||s.modal&&!$('sheet').contains(b))return;
  const a=b.dataset.go;
- if(a==='spring'){snd.sample('music');spring();return}
+ if(a==='spring'&&!opt.reduce){snd.sample('music');spring();return}
  if(a==='second'||a==='skip'){send('close');return}
  if(a==='back'){popup('');return}
  if(a==='third'){popup('notes');return}
@@ -1617,23 +1636,32 @@ root.addEventListener('click',ev=>{
  if(s.stage==='load'){send(current.pausable?'pause':'close');return}
  if(['offer','pause','lost'].includes(s.stage)){popup('');snd.ready(false);send('download')}
 });
+function endGreeting(){
+ if(visible&&!document.hidden&&s.stage==='welcome'&&!greeted){greeted=true;send('close')}
+}
 function run(t){
+ frame=null;
  if(!root.isConnected){snd.reset();return}
- const dt=last===null?0:Math.min(.33,Math.max(0,(t-last)*.001));last=t;
- if(document.hidden||!visible){last=null;requestAnimationFrame(run);return}
+ if(document.hidden||!visible){last=null;return}
+ const dt=last===null||opt.reduce?0:Math.min(.33,Math.max(0,(t-last)*.001));last=t;
  clock.t+=dt;s.age+=dt;
  if(s.stage==='load')s.elapsed+=dt;
- snd.update();if(listening!==(snd.playing()==='music'))spring();
- feature();fx.draw(dt);
+ if(!opt.reduce){
+  snd.update();if(listening!==(snd.playing()==='music'))spring();
+  feature()
+ }
+ fx.draw(dt);
  if(current&&!painted&&hero.naturalWidth&&$('garden').classList.contains('painted')){
    painted=true;send('painted');
  }
- if(s.stage==='welcome'&&s.age>=4.65&&!greeted){greeted=true;send('close')}
- requestAnimationFrame(run);
+ if(s.stage==='welcome'&&!greeted){
+  if(s.age>=4.65)endGreeting();
+  else if(opt.reduce&&closeTimer===null)closeTimer=setTimeout(endGreeting,(4.65-s.age)*1000)
+ }
+ if(!opt.reduce)requestDraw();
 }
 document.addEventListener('visibilitychange',visibility);
 window.addEventListener('error',()=>send('fallback'));
-requestAnimationFrame(run);
 send('ready');
 })();
 </script>
