@@ -67,7 +67,7 @@ internal class RingPage(context: Context, private val look: Look, private val ha
 
   private val edge = EdgeView(context, halo = !look.plain)
   private val head = FrameLayout(context)
-  val leaf: LeafView = LeafView(context, look.still, ::lifted) { hand.ask(Answer.ACCEPT) }.apply { id = R.id.nc_ring_leaf }
+  val leaf: LeafView = LeafView(context, look.still, ::lifted) { hand.ask(Answer.ACCEPT) }.apply { id = R.id.nc_ring_leaf; plainFocus(this) }
   private fun lifted() { hand.accept(); if (ring?.stage?.answerable == true) leaf.back() }
   private val time = label(bold, 24f, 1.35f).apply { typeface = heavy; fontFeatureSettings = "tnum" }
   private val part = label(regular, 14f, 1.4f)
@@ -350,8 +350,11 @@ internal class RingPage(context: Context, private val look: Look, private val ha
     }
   }
 
+  /** What a keyboard stands on shows it by its own edge, and Android draws no light rectangle over it. */
+  private fun plainFocus(view: View) { if (Build.VERSION.SDK_INT >= 26) view.defaultFocusHighlightEnabled = false }
+
   private fun button(name: Int, words: String, ivory: Boolean, press: () -> Unit) = Button(context).apply {
-    id = name; text = words; isAllCaps = false; typeface = bold; includeFontPadding = false; tag = floatArrayOf(if (ivory) 17f else 16f, 1.4f); sized(this)
+    id = name; plainFocus(this); text = words; isAllCaps = false; typeface = bold; includeFontPadding = false; tag = floatArrayOf(if (ivory) 17f else 16f, 1.4f); sized(this)
     setTextColor(if (ivory) INK else WHITE); gravity = Gravity.CENTER
     val high = dp(if (ivory) 58f else 54f); minHeight = high; minimumHeight = high; minWidth = 0; minimumWidth = 0
     setPadding(dp(10f), dp(8f), dp(10f), dp(8f))
