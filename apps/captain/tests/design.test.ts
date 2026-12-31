@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
+import { createRequire } from "node:module";
 import path from "node:path";
 import { palettes } from "../src/ui/palettes.ts";
 
@@ -116,4 +117,18 @@ test("the whole app is laid out on the phone by the rules of the browser it is t
 test("only the page in front says how the phone draws its clock and its keys", () => {
   const found = screens().filter((x) => /expo-status-bar|\bStatusBar\b/.test(x.text)).map((x) => x.name);
   assert.deepEqual(found, [], "usePhoneBars says it to the phone, in every window of the app");
+});
+
+test("no part of the kit asks for a hook only at times", () => {
+  // The lint of an app ends at its own folder, and the kit is drawn in all three: a hook behind a condition breaks the page on its next drawing.
+  const load = createRequire(import.meta.url), { Linter } = load("eslint"), root = new URL("../../../packages/naturecare-ui/src/", import.meta.url).pathname;
+  const linter = new Linter({ configType: "flat" }), config = [{
+    files: ["**/*.ts", "**/*.tsx"], plugins: { "react-hooks": load("eslint-plugin-react-hooks") }, rules: { "react-hooks/rules-of-hooks": "error" },
+    languageOptions: { parser: load("@typescript-eslint/parser"), parserOptions: { ecmaFeatures: { jsx: true } } }, linterOptions: { reportUnusedDisableDirectives: "off" },
+  }];
+  const files = (fs.readdirSync(root, { recursive: true }) as string[]).filter((file) => /\.tsx?$/.test(file));
+  assert.ok(files.length > 100);
+  const found = files.flatMap((file) => (linter.verify(fs.readFileSync(path.join(root, file), "utf8"), config, { filename: file }) as { fatal?: boolean; ruleId: string | null; line: number; message: string }[])
+    .filter((m) => m.fatal || m.ruleId === "react-hooks/rules-of-hooks").map((m) => `${file}:${m.line} ${m.message}`));
+  assert.deepEqual(found, []);
 });

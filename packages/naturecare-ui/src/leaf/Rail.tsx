@@ -1,7 +1,7 @@
 // The same bar where the screen is wide (an open foldable, a tablet, a phone on its side): it stands at the side of the page, within reach of
 // the thumb that holds it, and stays there over every page. Its places run from above, with the flower of the day in their middle.
 import React, { useEffect, useRef, useState } from "react";
-import { Animated, Pressable, View } from "react-native";
+import { Animated, Pressable, View, useWindowDimensions } from "react-native";
 import { native } from "../motion";
 import { useReduceMotion } from "../theme";
 import type { BarStyle, BarTab } from "./Bar";
@@ -32,7 +32,9 @@ export function LeafRail({ tabs, active, onChange, flower, top = 0, bottom = 0, 
   flower: { lit: number; label: string; name: string; onPress: () => void; count?: number; testID?: string };
   /** The phone's own edges. */ top?: number; bottom?: number; kind?: BarStyle; testID?: string;
 }) {
-  const c = useLeaf(), reduced = useReduceMotion(), [room, setRoom] = useState(0);
+  const c = useLeaf(), reduced = useReduceMotion(), { height } = useWindowDimensions(), [measured, setRoom] = useState(0);
+  // Until it is measured it has the height of the screen: a phone that is turned shows its bar from the first moment.
+  const room = measured || Math.max(0, height - top - bottom - EDGE * 2);
   const p = railPlan(kind !== "compact", tabs.length, room), half = Math.ceil(tabs.length / 2), orb = kind === "orb";
   const index = tabs.findIndex((tab) => tab.key === active), step = p.tab + p.gap, topOf = (i: number) => p.pad + i * step + (i >= half ? p.heart + p.gap : 0);
   const at = useRef(new Animated.Value(0)).current, placed = useRef(0), to = index < 0 || !room ? null : topOf(index);

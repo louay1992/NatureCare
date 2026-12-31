@@ -29,16 +29,18 @@ type Props = {
 };
 /** The road from the one page to the other, from 0 to 1: where on it the motion began, and when. */
 type Road = { at: Animated.Value; start: number; began: number };
-type State = { now: Layer; leaving: Layer | null; move: Move; turn: number; road: Road };
+type State = { now: Layer; leaving: Layer | null; move: Move; turn: number; road: Road; two: boolean };
 
 const MS = 360, MELT = 150;
 const road = (start: number): Road => ({ at: new Animated.Value(start), start, began: Date.now() });
 const reached = ({ start, began }: Road, ms: number) => start + (1 - start) * settled((Date.now() - began) / ms);
 
 class Layers extends React.Component<Props & { still: boolean }, State> {
-  state: State = { now: { id: this.props.id, node: this.props.children, frame: this.props.frame }, leaving: null, move: "over", turn: 0, road: road(1) };
+  state: State = { now: { id: this.props.id, node: this.props.children, frame: this.props.frame }, leaving: null, move: "over", turn: 0, road: road(1), two: !!this.props.inPlace };
   static getDerivedStateFromProps(props: Props & { still: boolean }, state: State): Partial<State> {
-    const now: Layer = { id: props.id, node: props.children, frame: props.frame };
+    const now: Layer = { id: props.id, node: props.children, frame: props.frame }, two = !!props.inPlace;
+    // The phone was turned or opened: every page stands where it belongs from now on, and none is on its way.
+    if (two !== state.two) return { now, leaving: null, two };
     if (props.id === state.now.id) return props.still && state.leaving ? { now, leaving: null } : { now };
     if (props.still) return { now, leaving: null };
     // Turned round on the way: the same road back, from the place where the pages are now. The value is there from the first frame.
@@ -52,7 +54,7 @@ class Layers extends React.Component<Props & { still: boolean }, State> {
   }
 }
 
-function Turn({ now, leaving, move, turn, road: { at }, gone, testID, inPlace }: State & { gone: (turn: number) => void; testID?: string; inPlace: boolean }) {
+function Turn({ now, leaving, move, turn, road: { at }, gone, testID, inPlace }: Omit<State, "two"> & { gone: (turn: number) => void; testID?: string; inPlace: boolean }) {
   const { width } = useWindowDimensions(), c = useLeaf(), moving = !!leaving, ms = inPlace ? MELT : MS;
   useLayoutEffect(() => {
     if (!moving) return;

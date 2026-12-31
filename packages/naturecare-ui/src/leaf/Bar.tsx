@@ -10,6 +10,7 @@ import { barOutline } from "./bar";
 import { alpha, useLeaf } from "./colors";
 import { DayFlower } from "./Flower";
 import { sizeWithin, widthOf } from "./figures";
+import { useRoom } from "./frame";
 import { Count } from "./Rows";
 import { useSqueeze } from "./press";
 import { leaf } from "./shape";
@@ -38,7 +39,9 @@ export function LeafBar({ tabs, active, onChange, flower, inset = 0, kind = "cla
   /** The bar where he arranges it: the slot he touched is gold, and waits for what he puts in it. */ picking?: boolean; testID?: string;
 }) {
   const c = useLeaf(), reduced = useReduceMotion(), { width } = useWindowDimensions();
-  const m = measures(kind, width), [wide, setWide] = useState(0), [words, setWords] = useState<Record<string, number>>({});
+  const m = measures(kind, width), [measured, setWide] = useState(0), [words, setWords] = useState<Record<string, number>>({});
+  // Until it is measured it has the width of its page: a phone that is turned shows its places from the first moment.
+  const room = useRoom().width, wide = measured || Math.min(520, Math.max(0, room - 24));
   const half = Math.ceil(tabs.length / 2), slot = wide ? (wide - 12 - m.wide) / Math.max(1, tabs.length) : 0;
   // A place of the bar is read whole, with large letters on a narrow phone as well.
   const letters = Math.min(useLetters(), 1.25 * (useUITheme().textScale ?? 1)), sized = (word: string, room: number) => (room > 0 ? sizeWithin(widthOf(word), room, 12, letters) : 12);
@@ -46,15 +49,15 @@ export function LeafBar({ tabs, active, onChange, flower, inset = 0, kind = "cla
   // Places run from the right; the flower stands between the two halves.
   const leftOf = (i: number) => wide - 6 - (i + 1) * slot - (i >= half ? m.wide : 0);
   const lens = Math.min(slot + 4, Math.max(Math.min(slot - 10, 78), (words[active ?? ""] ?? 0) + 12));
-  const at = useRef(new Animated.Value(0)).current, placed = useRef(false), away = useRef(new Animated.Value(hidden ? 1 : 0)).current;
+  const at = useRef(new Animated.Value(0)).current, placed = useRef(0), away = useRef(new Animated.Value(hidden ? 1 : 0)).current;
   const to = index < 0 || !slot ? null : leftOf(index) + (slot - lens) / 2;
   useEffect(() => {
     if (to === null) return;
-    if (reduced || !placed.current) { at.stopAnimation(); at.setValue(to); placed.current = true; return; }
+    if (reduced || placed.current !== wide) { at.stopAnimation(); at.setValue(to); placed.current = wide; return; }
     const run = Animated.spring(at, { toValue: to, ...springOf("lens"), useNativeDriver: native, isInteraction: false });
     run.start();
     return () => run.stop();
-  }, [to, reduced, at]);
+  }, [to, wide, reduced, at]);
   const first = useRef(true);
   useEffect(() => {
     const target = hidden ? 1 : 0;

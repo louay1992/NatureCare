@@ -1510,6 +1510,13 @@ const prefSteps = require("./pref-steps.cjs");
               range.setStart(n, word.index);
               range.setEnd(n, word.index + word[0].length);
               const t = range.getBoundingClientRect();
+              // What a line leaves out whole when it has no room for it (the kit's Cut) is not cut: nothing of it is seen.
+              let out = false;
+              for (let at = n.parentElement; at && at !== button && !out; at = at.parentElement) {
+                const box = at.getBoundingClientRect();
+                out = getComputedStyle(at).overflowY === "hidden" && (t.top >= box.bottom - air || t.bottom <= box.top + air);
+              }
+              if (out) continue;
               if (t.width && (t.left < b.left - 2 || t.right > b.right + 2 || t.top < b.top - air || t.bottom > b.bottom + air))
                 return [button.getAttribute("aria-label") || button.textContent];
             }

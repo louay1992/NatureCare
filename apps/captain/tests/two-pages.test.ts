@@ -58,11 +58,40 @@ function over(width: number, height: number, bar = false) {
   return { p, went, at, Sheet, ...kit, show: (node: unknown) => p.show(at(BesidePage.Provider, { value }, node)) };
 }
 
+test("turning the phone, or opening it, moves no page: each stands where it belongs at once", () => {
+  const p = phone(), { React } = p, { PageStack } = p.kit() as unknown as Kit, frame = { top: 24, bottom: 0, root: false, bar: false };
+  const Page = ({ name }: { name: string }) => React.createElement("span", null, name), says = () => p.seen().map((x) => x.text).join(" ");
+  const at = (id: string, inPlace: boolean) => React.createElement(PageStack as never, { id, kind: "forward", order: [], frame, inPlace } as never, React.createElement(Page, { name: id } as never));
+  p.show(at("حسابي", false));
+  p.act(() => p.render(at("بطاقتي", false)));
+  assert.match(says(), /حسابي/, "one page over the other: the first is kept for the motion");
+  // Turned on its side while his card is open: the card stands beside the list from now on, and the list's own place holds the account alone.
+  p.act(() => p.render(at("حسابي", true)));
+  assert.equal(says().match(/بطاقتي/g), null);
+  p.act(() => p.render(at("بطاقتي", false)));
+  assert.equal(says().match(/حسابي/g), null);
+});
+
 test("a page over the list has the window to itself on a phone, leaves the bar its side on a wider screen, and lies beside the list from 780 on", () => {
   const seen = (width: number, height: number, bar = false) => { const o = over(width, height, bar); let out: Over | undefined; o.show(o.at(() => { out = o.usePageOver(); return null; }, {})); return out; };
   assert.deepEqual(seen(390, 844), { list: 0, frame: { width: 390, rail: 0 } });
   assert.deepEqual(seen(700, 1000, true), { list: 0, frame: { width: 700, rail: 104 } });
   assert.deepEqual(seen(844, 390), { list: 468, frame: { width: 376, across: 844 } });
+});
+
+test("the bar has its places from the first moment the phone is turned, at its side and at its foot, before it is measured", () => {
+  const tabs = ["home", "stock", "orders", "account"].map((key) => ({ key, label: key, icon: "wallet" })), flower = { lit: 0, label: "", name: "", onPress() {} };
+  const led = (name: "LeafRail" | "LeafBar", width: number, height: number) => {
+    const p = phone(), went: string[] = [], kit = p.kit() as unknown as Record<string, unknown>;
+    p.native.useWindowDimensions = () => ({ width, height, scale: 2, fontScale: 1 });
+    p.show(p.React.createElement(kit[name] as never, { tabs, active: "orders", flower, onChange: (key: string) => went.push(key) } as never));
+    p.act(() => p.press("tab-home"));
+    p.layout(362);
+    p.act(() => p.press("tab-stock"));
+    return went;
+  };
+  assert.deepEqual(led("LeafRail", 844, 390), ["home", "stock"]);
+  assert.deepEqual(led("LeafBar", 390, 844), ["home", "stock"]);
 });
 
 test("the bar over a page asks the page before it leads him away", () => {
