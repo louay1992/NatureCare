@@ -372,7 +372,7 @@ snapshot('04-affecting-orders')
 # What else he can do about an order is one press away, in a window of its own.
 tap('خيارات أخرى للطلب', exact=False)
 tap('ذكّرني أتصل', exact=False, timeout=20)
-find('ذكّرني أتصل', exact=False, timeout=20)
+find('ذكّرني أن أتصل', timeout=20)
 time.sleep(1.2)
 snapshot('05-remind-sheet')
 tap('إغلاق')
