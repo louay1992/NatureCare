@@ -49,7 +49,7 @@ export function MetricTile({ label, value, note, tone, spokenValue, onPress, hin
   const accent = tone ? meaningColors(theme, tone) : null;
   const shown = hidden ? "••••" : value;
   const content = (
-    <Animated.View style={[{ backgroundColor: theme.surface, borderRadius: theme.radius.md, borderWidth: 1, borderColor: theme.line,
+    <Animated.View style={[{ backgroundColor: theme.surface, borderRadius: theme.radius.md, borderWidth: 1, borderColor: theme.frame ?? theme.line,
       padding: theme.density === "compact" ? 12 : 14, minHeight: 92, gap: 4 }, body]}>
       <View style={{ flexDirection: "row-reverse", alignItems: "center", gap: 6 }}>
         {accent && <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: accent.ink }} />}

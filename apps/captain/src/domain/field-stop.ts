@@ -13,19 +13,6 @@ export function canReviewCall(o: Order, captain: string, elapsed: number) {
 export function pausedOrder(r?:OrderReply) {
   return !!(r?.review || r?.approval==="dispute" || r?.approval==="unknown");
 }
-// Do not compare tracking_revision alone. A push or a note can bump it without changing collection.
-export function deliveryChanged(a:Order,b:Order,r?:OrderReply) {
-  return pausedOrder(r)||a.id!==b.id||a.captain_id!==b.captain_id||a.status!==b.status||
-    a.content_revision!==b.content_revision||a.fulfillment_warehouse_id!==b.fulfillment_warehouse_id||
-    a.customer_address!==b.customer_address||a.customer_name!==b.customer_name||
-    a.fulfillment_type!==b.fulfillment_type||a.order_source!==b.order_source||
-    a.payment_status!==b.payment_status||!!a.tsa_managed!==!!b.tsa_managed||!!a.tsa_review!==!!b.tsa_review||a.payment_method!==b.payment_method||
-    Number(a.total)!==Number(b.total)||a.order_items.length!==b.order_items.length||
-    a.order_items.some((i,index)=>{
-      const j=b.order_items[index];
-      return i.id!==j.id||i.product_id!==j.product_id||i.qty!==j.qty||i.unit_price!==j.unit_price;
-    });
-}
 export function tenderOptions(due:number) {
   return [...new Set([due,...[5000,10000,50000,100000].map(unit=>Math.ceil((due+1)/unit)*unit)])]
     .filter(x=>Number.isSafeInteger(x)&&x>0).slice(0,3);

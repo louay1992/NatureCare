@@ -4,9 +4,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  draftErrors, firstDraftError, noteNeed, parseAmount, proofFileName, proofNeed, requestRefusal, requestRoom, requestState,
-  requestTitle, showScope, submitPayload, submittedText, validRequestsPage, visibleRows,
-  type PaymentRequestRow, type RequestDraft,
+foundAmong, keepForPickups, lostReply,
+draftErrors, firstDraftError, noteNeed, parseAmount, proofFileName, proofNeed, requestRefusal, requestRoom, requestState, showScope, submitPayload, submittedText, validRequestsPage, type PaymentRequestRow, type RequestDraft
 } from "../src/domain/payment-requests.ts";
 
 const row = (no: number, extra: Partial<PaymentRequestRow> = {}): PaymentRequestRow => ({
@@ -81,13 +80,34 @@ test("payment requests: states, titles, tabs and refusals read as he would say t
   assert.match(requestState("pending").text, /لم يُخصم/);
   assert.equal(requestState("approved").tone, "success");
   assert.equal(requestState("later").label, "حالة أخرى");
-  assert.equal(requestTitle(row(7)), "#7 · دفعة نقدية");
-  assert.deepEqual(visibleRows([row(1), row(2, { status: "rejected" })], "pending").map((r) => r.id), ["r1"]);
-  assert.equal(visibleRows([row(1), row(2, { status: "rejected" })], "all").length, 2);
   assert.match(submittedText({ kind: "expense", amount: 15000 }), /سُجّل المصروف 15,000.*لن يُخصم/);
   assert.equal(requestRefusal(new Error("المبلغ غير صالح")), "المبلغ غير صالح");
   assert.match(requestRefusal(new Error("TypeError: Failed to fetch")), /تعذّر الاتصال/);
   assert.equal(requestRefusal(new Error("boom")), "تعذّر حفظ الطلب. أعد المحاولة.");
   assert.equal(proofFileName("transfer", "shamcash", "image/png", 5), "payment-shamcash-5.png");
   assert.equal(proofFileName("expense", null, "image/jpeg", 5), "payment-expense-5.jpg");
+});
+
+test("payment requests: a lost reply is told apart from a refusal, so the same request is asked about and not written again", () => {
+  assert.equal(lostReply(new Error("تعذّر الاتصال بالخادم")), true);
+  assert.equal(lostReply(new Error("TypeError: Failed to fetch")), true);
+  assert.equal(lostReply(new Error("المبلغ يتجاوز رصيدك المطلوب حالياً (100,000)")), false);
+  assert.equal(lostReply(new Error("boom")), false);
+});
+
+test("payment requests: his list answers for a request whose own answer never came", () => {
+  const transfer = (no: number, extra: Partial<PaymentRequestRow> = {}) => row(no, { method: "shamcash", tsa_managed: true, ...extra });
+  const cash = { id: "r9", electronic: false, scope: "delivery" as const }, sham = { ...cash, electronic: true };
+  assert.equal(foundAmong([row(1), row(2)], cash), undefined, "not there: it is still not known");
+  assert.equal(foundAmong([row(1), row(9, { status: "approved" })], cash)?.request_no, 9);
+  assert.equal(foundAmong([transfer(4)], sham)?.request_no, 4, "the server may keep it under a number of its own: one transfer stands on a custody");
+  assert.equal(foundAmong([transfer(4, { status: "approved" })], sham), undefined, "an earlier transfer that ended is not the answer");
+  assert.equal(foundAmong([transfer(4, { scope: "shipping" })], sham), undefined, "the other custody has its own");
+  assert.equal(foundAmong([transfer(4)], cash), undefined, "a transfer is no answer about cash");
+});
+
+test("payment requests: what the pickups he still has to pay need from his custody is told before he settles it all", () => {
+  assert.deepEqual(keepForPickups(152500, []), { need: 0, free: 152500 });
+  assert.deepEqual(keepForPickups(152500, [100000, 40000]), { need: 140000, free: 12500 });
+  assert.deepEqual(keepForPickups(50000, [100000]), { need: 100000, free: 0 });
 });

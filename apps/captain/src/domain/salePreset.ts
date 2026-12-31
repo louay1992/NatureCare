@@ -36,7 +36,3 @@ export function repeatCart(order:Order, products:CatalogProduct[], rule:Rule):{p
   return {problem,lines:problem?[]:cart};
 }
 
-export function refreshCart(lines:CartLine[], products:CatalogProduct[]) {
-  const current=new Map(products.map(p=>[p.id,p]));
-  return lines.map(line=>({...line,product:current.get(line.product.id)??{...line.product,available:0}}));
-}

@@ -10,7 +10,7 @@ import { parseAmount } from "./invest-deposits.ts";
 
 export type CarrierState = "due" | "in_flight" | "returning" | "received" | "prepaid" | "written_off" | "settled_by_admin" | "closed" | "awaiting"
   | "lost" | "disputed";
-export type CarrierTab = "due" | "in_flight" | "flagged" | "received" | "payments";
+export type CarrierTab = "due" | "in_flight" | "flagged" | "payments";
 /** A parcel he marked with the company (20261205210000_carrier_order_flags): lost, or disputed. */
 export type FlagKind = "lost" | "disputed";
 export interface CarrierFlagged { count: number; lost: number; disputed: number; total: number }
@@ -93,14 +93,12 @@ export interface CarrierPayment {
   orders?: number;
 }
 
-export const carrierPageSize = 30;
 /** captain_carrier_payments answers 50 payments a page. */
 export const carrierPaymentPageSize = 50;
 export const carrierTabs: { key: CarrierTab; label: string }[] = [
   { key: "due", label: "لم تُقبض" },
   { key: "in_flight", label: "لم تصل" },
-  { key: "received", label: "مقبوضة" },
-  { key: "payments", label: "الدفعات" },
+  { key: "payments", label: "قبضتها" },
 ];
 
 type Tone = "info" | "success" | "warning" | "danger" | "neutral";
@@ -173,15 +171,9 @@ export function carrierSearch(text: string) {
   return ascii(String(text ?? "")).replace(/[\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, "")
     .replace(/\s+/g, " ").trim().slice(0, 60);
 }
-/** Received minus expected, in words; the amount goes through the screen's formatter, so a hidden balance stays hidden. */
-export function differenceWords(diff: number, amount: (n: number) => string) {
-  const d = Math.round(diff * 100) / 100;
-  if (d === 0) return "مطابق لصافي الطلبات";
-  return d < 0 ? `أقل من الصافي بـ ${amount(-d)}` : `أكثر من الصافي بـ ${amount(d)}`;
-}
 /** Every amount of «الشحن والتسوية» goes through this: masked while the captain hides his balance. */
 export function carrierAmount(hidden: boolean, currency: string) {
-  return (n: number) => (hidden ? "••••" : money(n, currency));
+  return (n: number) => (hidden ? "•••••" : money(n, currency));
 }
 /** An older server refuses a second void of the same payment with this message; a newer one returns the payment.
  *  Either way the payment is voided (a retry after a reply that never arrived). Read without the short vowels. */
@@ -261,19 +253,6 @@ export function draftItems(lines: DraftLine[]) {
 export function payable(rows: CarrierOrder[], company: string | null) {
   return rows.filter((r) => r.state === "due" && (!company || r.company_id === company));
 }
-/** The overview's first company with money to collect, else the only company. */
-export function defaultCompany(o: CarrierOverview | undefined | null) {
-  if (!o) return null;
-  return o.companies.find((c) => c.due.count > 0)?.id ?? (o.companies.length === 1 ? o.companies[0].id : null);
-}
-/** A count of orders in Arabic. */
-export function ordersWord(n: number) {
-  return n === 0 ? "لا طلبات" : n === 1 ? "طلب واحد" : n === 2 ? "طلبان" : n <= 10 ? `${n} طلبات` : `${n} طلباً`;
-}
-/** A count of payments in Arabic. */
-export function paymentsWord(n: number) {
-  return n === 0 ? "لا دفعات" : n === 1 ? "دفعة واحدة" : n === 2 ? "دفعتان" : n <= 10 ? `${n} دفعات` : `${n} دفعة`;
-}
 
 // ───────── Lost and disputed parcels ─────────
 export const flagKinds: { key: FlagKind; label: string; hint: string }[] = [
@@ -313,6 +292,8 @@ export interface CarrierStatementDoc {
   reference: string; title: string; captain: string; currency: string; issued_at: string;
   totals: { label: string; amount: number; count?: number }[];
   orders: CarrierStatementRow[]; payments: CarrierStatementPayment[];
+  /** He hides the amounts in the file too: dots stand in their place. */
+  masked?: boolean;
 }
 /** A moment as its Damascus day (the statement's dates). */
 function damascus(at: string | null | undefined) {

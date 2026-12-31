@@ -149,8 +149,8 @@ function buildReport(manifest, { output = defaultOutput, transcode = false, vide
       return { ...item, data: uri(file, bytes), type: mime[path.extname(file).toLowerCase()], posterData: item.poster ? uri(item.poster) : groups[0].images[0].data };
     });
   } finally { fs.rmSync(temp, { recursive: true, force: true }); }
-  const regular = uri(path.join(repo, 'apps/captain/assets/fonts/Arabic-Regular.ttf'));
-  const bold = uri(path.join(repo, 'apps/captain/assets/fonts/Arabic-Bold.ttf'));
+  const regular = uri(path.join(repo, 'apps/captain/assets/fonts/Alexandria-Regular.ttf'));
+  const bold = uri(path.join(repo, 'apps/captain/assets/fonts/Alexandria-Bold.ttf'));
   const logo = uri(path.join(repo, 'apps/captain/assets/captain-192.png'));
   const date = new Intl.DateTimeFormat('ar-SY-u-nu-latn', { timeZone: 'Asia/Damascus', dateStyle: 'long' }).format(new Date(manifest.capturedAt || Date.now()));
   const tabs = [...groups.map(group => ({ id: group.id, title: group.title })), { id: 'motion', title: 'الحركة والتشغيل' }];

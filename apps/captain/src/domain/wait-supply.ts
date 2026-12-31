@@ -20,7 +20,7 @@ export interface OrderWaitLine {
   product_id: string; name: string; qty: number; route: WaitRoute; source_captain: WaitCaptain | null; source_name: string | null;
 }
 
-export const waitTitle = "بانتظار توفّر · موافقة المسوّقة";
+export const waitTitle = "بانتظار توفّر، بموافقة المسوّقة";
 export const readyTitle = "تم تأكيد توفّر المنتجات";
 export const MAIN_WAREHOUSE = "المستودع الرئيسي";
 
@@ -79,13 +79,6 @@ export const firstName = (name: string) => name.trim().split(/\s+/)[0] || name;
 /** «ومنتج آخر» / «ومنتجان آخران» / «و3 منتجات أخرى»; empty for none. */
 export function moreText(n: number) {
   return n === 1 ? "ومنتج آخر" : n === 2 ? "ومنتجان آخران" : n > 2 ? `و${n} منتجات أخرى` : "";
-}
-
-/** The card's one line: the first products' routes and how many more. */
-export function waitSummary(lines: OrderWaitLine[], max = 1) {
-  if (!lines.length) return "";
-  const more = moreText(lines.length - max);
-  return lines.slice(0, max).map(routeText).join("، ") + (more ? " " + more : "");
 }
 
 /** Orders that waited and no longer do while still open: their products reached the warehouse. */

@@ -1,12 +1,12 @@
-// Small shared pieces of the officer's shipping UI (sheet, receipt capture, share): the reduced-motion switch, haptics,
-// the rise-in wrapper, press feedback, field label/error and the pill button. Transform/opacity use the native driver.
+// Small shared pieces of the shipping screens: the reduced-motion switch, haptics, what rises into place, and press feedback. FieldError,
+// PillButton and usePress are only for the older money screens that still call them.
 import React, { type ReactNode } from "react";
-import { Animated, Platform, Pressable, View } from "react-native";
+import { Animated, Platform } from "react-native";
 import * as Haptics from "expo-haptics";
-import { Landing, useReduceMotion } from "@naturecare/ui";
-import { Icon, Text, useMotion, useTheme } from "./primitives";
+import { L, Landing, LeafButton, useLeaf, useReduceMotion } from "@naturecare/ui";
+import { useMotion } from "./primitives";
 import { useAnimatedValue } from "./animation";
-import { NatureLogoLoader, shippingMotion } from "./ShippingMotion";
+import { shippingMotion } from "./ShippingMotion";
 
 export const native = Platform.OS !== "web";
 
@@ -23,7 +23,6 @@ export const buzz = (kind: "select" | "success" | "error") => {
   void run.catch(() => {});
 };
 
-/** Content that arrives: rises 16dp (or only fades) while it fades in, after an optional delay. */
 /** Rises (or fades) into place once. `instant`: already in place (content that arrives with its container's own motion). */
 export function Reveal({ children, delay = 0, kind = "rise", ms = shippingMotion.stage.in, instant = false }: { children: ReactNode; delay?: number; kind?: "rise" | "fade"; ms?: number; instant?: boolean }) {
   const still = useStill() || instant;
@@ -43,45 +42,14 @@ export function usePress() {
   };
 }
 
-export function FieldLabel({ children, optional }: { children: string; optional?: boolean }) {
-  const { s } = useTheme();
-  return <Text style={[s.muted, { fontWeight: "700", marginBottom: 4 }]}>{optional ? `${children} (اختياري)` : children}</Text>;
-}
-
-/** The single inline error of a field (or card). Announced once as an alert. */
+/** What is wrong with a field, said under it once. */
 export function FieldError({ message }: { message: string }) {
-  const { colors } = useTheme();
+  const c = useLeaf();
   if (!message) return null;
-  return (
-    <Reveal kind="fade">
-      <Text selectable accessibilityRole="alert" accessibilityLiveRegion="assertive" style={{ color: colors.red, fontSize: 13, marginTop: 4 }}>{message}</Text>
-    </Reveal>
-  );
+  return <Reveal kind="fade"><L selectable size={14} weight={700} color={c.red} accessibilityRole="alert" accessibilityLiveRegion="assertive" style={{ marginTop: 4 }}>{message}</L></Reveal>;
 }
 
-/** A 48dp pill button: filled (the action colour), outline, or danger-outline. `busy` swaps the icon for the emblem loader. */
-export function PillButton({ label, onPress, icon, kind = "primary", disabled, busy, testID, grow }: {
-  label: string; onPress: () => void; icon?: string; kind?: "primary" | "outline" | "danger"; disabled?: boolean; busy?: boolean; testID?: string; grow?: boolean;
-}) {
-  const { colors } = useTheme();
-  const still = useStill();
-  const press = usePress();
-  const filled = kind === "primary";
-  const ink = filled ? "#fff" : kind === "danger" ? colors.red : colors.primary;
-  return (
-    <Animated.View style={{ flexGrow: grow ? 1 : 0, flexShrink: 1, transform: still ? [] : [{ scale: press.scale }] }}>
-      <Pressable testID={testID} accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ disabled: !!disabled || !!busy, busy: !!busy }} disabled={disabled || busy}
-        onPressIn={press.handlers.onPressIn} onPressOut={press.handlers.onPressOut} onPress={onPress}
-        style={({ pressed }) => ({ minHeight: 48, borderRadius: 24, flexDirection: "row-reverse", alignItems: "center", justifyContent: "center", gap: 8, paddingHorizontal: 18, paddingVertical: 6,
-          backgroundColor: filled ? colors.action : colors.card, borderWidth: filled ? 0 : 1, borderColor: kind === "danger" ? colors.red : colors.border,
-          opacity: disabled ? 0.5 : still && pressed ? 0.85 : 1 })}>
-        {busy ? <NatureLogoLoader variant="fetch" size={22} label={label} /> : icon ? <Icon name={icon} size={20} color={ink} /> : null}
-        <Text numberOfLines={2} style={{ fontWeight: "700", fontSize: 15, color: ink, flexShrink: 1, textAlign: "center" }}>{label}</Text>
-      </Pressable>
-    </Animated.View>
-  );
-}
-
-export function Row({ children, wrap, gap = 8 }: { children: ReactNode; wrap?: boolean; gap?: number }) {
-  return <View style={{ flexDirection: "row-reverse", alignItems: "center", gap, flexWrap: wrap ? "wrap" : "nowrap" }}>{children}</View>;
+/** The kit's small button by the names the older screens call it. */
+export function PillButton({ kind = "primary", grow, ...props }: { label: string; onPress: () => void; icon?: string; kind?: "primary" | "outline" | "danger"; disabled?: boolean; busy?: boolean; testID?: string; grow?: boolean }) {
+  return <LeafButton {...props} size="small" kind={kind === "primary" ? "main" : kind === "danger" ? "danger" : "second"} style={{ flexGrow: grow ? 1 : 0 }} />;
 }

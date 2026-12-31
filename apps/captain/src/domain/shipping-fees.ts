@@ -17,6 +17,9 @@ export type FeeSchedule = {
 export type DraftRow = { key: string; to: string; fee: string };
 export type DraftIssue = { row: number; field: "to" | "fee"; message: string };
 
+/** As many as the server takes. */
+export const MAX_BANDS = 20;
+
 let seq = 0;
 const key = () => "t" + ++seq;
 const group = (n: number) => n.toLocaleString("en-US", { maximumFractionDigits: 2 });
@@ -54,10 +57,10 @@ export function tiersFromDraft(rows: DraftRow[]): { tiers: FeeTier[]; issues: Dr
   rows.forEach((r, i) => {
     const from = rowFrom(rows, i), last = i === rows.length - 1;
     const to = r.to.trim() === "" ? null : parseAmount(r.to), fee = parseAmount(r.fee);
-    if (to === null && !last) issues.push({ row: i, field: "to", message: "اكتب نهاية هذه الشريحة؛ الأخيرة وحدها تبقى «وما فوق»" });
+    if (to === null && !last) issues.push({ row: i, field: "to", message: "اكتب نهاية هذه الشريحة. الأخيرة وحدها تبقى مفتوحة" });
     else if (to !== null && (!Number.isInteger(to))) issues.push({ row: i, field: "to", message: "اكتب النهاية مبلغاً صحيحاً بالليرة" });
-    else if (to !== null && Number.isFinite(from) && to < from) issues.push({ row: i, field: "to", message: `النهاية يجب ألا تقل عن البداية (${group(from)} ل.س)` });
-    if (Number.isNaN(fee)) issues.push({ row: i, field: "fee", message: "اكتب رسوم التحصيل بالليرة" });
+    else if (to !== null && Number.isFinite(from) && to < from) issues.push({ row: i, field: "to", message: `النهاية يجب أن تزيد على ${group(from - 1)}` });
+    if (Number.isNaN(fee)) issues.push({ row: i, field: "fee", message: "اكتب رسوم التحصيل" });
     tiers.push({ from: Number.isFinite(from) ? from : 0, to: to === null || Number.isNaN(to) ? null : to, fee: Number.isNaN(fee) ? 0 : fee });
   });
   return { tiers, issues };
@@ -65,6 +68,19 @@ export function tiersFromDraft(rows: DraftRow[]): { tiers: FeeTier[]; issues: Dr
 
 export const sameTiers = (a: FeeTier[], b: FeeTier[]) =>
   a.length === b.length && a.every((t, i) => t.from === b[i].from && t.to === b[i].to && t.fee === b[i].fee);
+
+/** What a band covers, as its name on the page. */
+export function bandTitle(rows: DraftRow[], i: number): string {
+  if (i === 0) return rows.length === 1 && !rows[0].to.trim() ? "كل المبالغ" : "من البداية";
+  const from = rowFrom(rows, i);
+  return Number.isFinite(from) ? "فوق " + group(from - 1) : "فوق الشريحة السابقة";
+}
+/** Whether saving the draft would change anything: a company without fees starts with an empty band, which is not a change. */
+export function draftChanged(rows: DraftRow[], saved: FeeTier[]): boolean {
+  if (!saved.length) return rows.some((r) => r.to.trim() || r.fee.trim());
+  const { tiers, issues } = tiersFromDraft(rows);
+  return issues.length > 0 || !sameTiers(tiers, saved);
+}
 
 /** The fee of an amount (the same rule as the server); null when no band covers it. */
 export function feeFor(tiers: FeeTier[], amount: number): number | null {
@@ -74,9 +90,9 @@ export function feeFor(tiers: FeeTier[], amount: number): number | null {
 
 const bands = (n: number) => (n === 1 ? "شريحة واحدة" : n === 2 ? "شريحتان" : n <= 10 ? `${n} شرائح` : `${n} شريحة`);
 
-/** One line for a closed card: how many bands and the range of fees. */
+/** One line for a company: how many bands and the range of fees. */
 export function tierSummary(tiers: FeeTier[]): string {
   if (!tiers.length) return "لم تُحدَّد بعد";
   const fees = tiers.map((t) => t.fee), lo = Math.min(...fees), hi = Math.max(...fees);
-  return lo === hi ? `${bands(tiers.length)} · ${group(lo)} ل.س لكل طلب` : `${bands(tiers.length)} · من ${group(lo)} إلى ${group(hi)} ل.س`;
+  return lo === hi ? `${bands(tiers.length)}، ${group(lo)} لكل طلب` : `${bands(tiers.length)}، من ${group(lo)} إلى ${group(hi)}`;
 }

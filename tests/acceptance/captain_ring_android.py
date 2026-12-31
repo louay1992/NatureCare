@@ -642,8 +642,8 @@ def prepare():
         type_in_focus(value, adb=adb, dump=read, sleep=time.sleep, label=name, clear=30)
         if re.search(r'mInputShown=true|mImeWindowVis=3', shell('dumpsys input_method')):
             shell('input keyevent KEYCODE_BACK')
-    tap('تسجيل الدخول')
-    wait('his day in the app', lambda: found('اليوم'), 90)
+    tap('ادخل إلى حسابي')
+    wait('his day in the app', lambda: found('dashboard-screen'), 90)
     ties(world.ties())
 
 
@@ -976,7 +976,7 @@ def swept_away():
     note(f'    The phone showed «افتح الطلب» at rest {seen - has:.1f} s after it had the answer. One touch at {leads[0]}, {touched - seen:.1f} s later, and the app stood before him after {time.monotonic() - touched:.1f} s.')
     # The first reading leaves the app alone: it has only just opened, and a slow phone takes one that is stopped then for one that hangs.
     held = cycle((False, True))
-    wait('the order in it', lambda: found('تفاصيل الطلب', held=next(held)), 90)
+    wait('the order in it', lambda: found('order-page', held=next(held)), 90)
     picture('card-4-the-order')
 
 
@@ -1001,7 +1001,7 @@ def left_by_the_home_button():
 def the_app():
     """The app is open before him, and at rest."""
     shell(f'am start -W -n {PACKAGE}/.MainActivity')
-    wait('his day in the app', lambda: found('اليوم'), 90)
+    wait('his day in the app', lambda: found('dashboard-screen'), 90)
 
 
 def in_the_app():

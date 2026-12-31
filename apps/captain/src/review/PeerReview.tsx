@@ -5,9 +5,12 @@ import NetInfo from "@react-native-community/netinfo";
 import Constants from "expo-constants";
 import { useFonts } from "expo-font";
 import * as SplashScreen from "expo-splash-screen";
+import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { SafeAreaProvider, useSafeAreaInsets } from "react-native-safe-area-context";
 import { defaults, themeIds, type Preferences } from "../domain/preferences";
 import { Card, Icon, Text, UiContext, useSystemReducedMotion, useTheme } from "../ui/primitives";
+import { fontFiles } from "../ui/fonts";
+import { KitBridge } from "../ui/KitBridge";
 import { peerReviewBlock } from "./review-guard";
 
 type Side = "sender" | "receiver";
@@ -16,27 +19,25 @@ const accounts: Record<Side, { name: string; email: string; captainId: string }>
   sender: { name: "سامر العلي — المرسل", email: "demo-sender@example.test", captainId: "00000000-0000-4000-8000-000000007001" },
   receiver: { name: "نور الخطيب — المستلم", email: "demo-receiver@example.test", captainId: "00000000-0000-4000-8000-000000007002" },
 };
+const themeNames: Record<Preferences["theme"], string> = { cedar: "أخضر NatureCare", sun: "الشمس", coast: "أزرق الساحل", night: "ليل عميق" };
 const densityNames: Record<Preferences["cardDensity"], string> = { comfortable: "مريحة", compact: "مدمجة", dense: "كثيفة" };
 const densities = ["comfortable", "compact", "dense"] as const;
 
 export default function PeerReview() {
   const block = peerReviewBlock(Constants.expoConfig?.extra?.delivery);
-  const [ready, fontError] = useFonts({
-    Arabic: require("../../assets/fonts/Arabic-Regular.ttf"),
-    ArabicBold: require("../../assets/fonts/Arabic-Bold.ttf"),
-  });
+  const [ready, fontError] = useFonts(fontFiles);
   useEffect(() => {
     if (ready || fontError) void SplashScreen.hideAsync().catch(() => {});
   }, [ready, fontError]);
   if (!ready && !fontError) return null;
-  return <SafeAreaProvider><ReviewTheme block={block} fontWarning={!!fontError} /></SafeAreaProvider>;
+  return <GestureHandlerRootView style={{ flex: 1 }}><SafeAreaProvider><ReviewTheme block={block} fontWarning={!!fontError} /></SafeAreaProvider></GestureHandlerRootView>;
 }
 
 function ReviewTheme({ block, fontWarning }: { block: string | null; fontWarning: boolean }) {
   const [prefs, setPrefs] = useState<Preferences>({ ...defaults, haptics: false, autoDownload: false });
   const reduced = useSystemReducedMotion();
   return <UiContext.Provider value={{ prefs, motion: prefs.motion === "full" && !reduced, blurTarget: null }}>
-    {block ? <Blocked message={block} /> : <LocalReview prefs={prefs} setPrefs={setPrefs} fontWarning={fontWarning} />}
+    <KitBridge>{block ? <Blocked message={block} /> : <LocalReview prefs={prefs} setPrefs={setPrefs} fontWarning={fontWarning} />}</KitBridge>
   </UiContext.Provider>;
 }
 
@@ -142,7 +143,7 @@ function LocalReview({ prefs, setPrefs, fontWarning }: {
       </View>}
       {controls ? <ScrollView style={{ maxHeight: Math.min(220, height * 0.3) }} contentContainerStyle={{ paddingTop: 6, paddingBottom: 8, gap: 8 }}>
         <View style={[s.row, { flexWrap: "wrap", gap: 8 }]}>
-          {themeIds.map(theme => <ReviewControl key={theme} label={theme === "cedar" ? "أخضر NatureCare" : theme === "coast" ? "أزرق الساحل" : "ليل عميق"}
+          {themeIds.map(theme => <ReviewControl key={theme} label={themeNames[theme]}
             onPress={() => setPrefs(value => ({ ...value, theme }))} testID={`review-theme-${theme}`} selected={prefs.theme === theme} busy={busy} />)}
         </View>
         <View style={[s.row, { flexWrap: "wrap", gap: 8 }]}>
@@ -158,7 +159,7 @@ function LocalReview({ prefs, setPrefs, fontWarning }: {
     </View>
     {authId && !busy ? open ? <View style={{ flex: 1, paddingBottom: insets.bottom }}>
       <Feature key={authId + ":" + side + ":" + stamp} captainId={accounts[side].captainId} ownerId={authId} readonly={!online} hidden={prefs.hideBalance}
-        initialKind={kind} onBack={() => setOpen(false)} onChanged={() => {}} />
+        initialKind={stamp ? kind : undefined} onBack={() => setOpen(false)} onChanged={() => {}} />
     </View> : <ScrollView contentContainerStyle={[s.content, { paddingBottom: insets.bottom + 24 }]}>
       <Text style={s.pageTitle}>رحلات المعاينة</Text><Text style={s.muted}>افتح رحلة على الحساب المحدد، ثم بدّل إلى الطرف الآخر لمراجعة الطلب وتأكيده.</Text>
       <ReviewControl label="تحويل مالي لكابتن" onPress={() => { setKind("cash"); setStamp(value => value + 1); setOpen(true); }} testID="review-open-cash" icon="cash" busy={busy} />

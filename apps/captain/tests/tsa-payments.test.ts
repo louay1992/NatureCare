@@ -1,8 +1,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
 import { adminPayment, awaitingPayment, canChangePayment, canOpenPayment, cashDue, collectLabel, officerConfirms,
   orderShareText, paymentPills, whatsapp } from "../src/domain/model.ts";
-import { deliveryChanged } from "../src/domain/field-stop.ts";
+import { gateOf } from "../src/domain/stop.ts";
 import { applicableScope, draftErrors, proofNeed, requestRoom, rowState, validRequestsPage } from "../src/domain/payment-requests.ts";
 import type { Order } from "../src/domain/types.ts";
 
@@ -28,9 +30,8 @@ for (const payment_method of ["shamcash_cod", "shamcash_prepaid"] as const) {
     assert.equal(awaitingPayment(paid), false);
     assert.match(paymentPills(review)[0].label, /المراجعة/);
     assert.match(collectLabel(paid, true), /مدفوع للإدارة/);
-    assert.equal(deliveryChanged(order, review), true);
-    assert.equal(deliveryChanged(order, paid), true);
-    assert.equal(deliveryChanged(order, { ...order, tsa_managed: false }), true);
+    const step = (o: Order) => gateOf(o, {}, {}, { out: 0, short: 0, alike: false, away: false });
+    assert.deepEqual([order, review, paid].map(step), ["pay", "pay", "give"], "handed over only once the office holds the money");
     assert.equal(paid.status, "in_delivery");
     assert.equal(paid.delivery_fee, 6500);
   });
@@ -66,4 +67,21 @@ test("the receipt remains electronic during an outage", () => {
     tsa_review: true, amount: 25, request_no: 1, id: "existing", label: "شام كاش", note: null, created_at: "" } as const;
   assert.match(rowState(row).text, /لا تُعد التحويل/);
   assert.equal(rowState({ ...row, status: "approved" }).tone, "success");
+});
+
+test("the review of Sham Cash on the web brings nothing that speaks to the server", () => {
+  // Its build refuses such a bundle (scripts/build-tsa-captain-preview.cjs), and that build runs only at Netlify, for a pull request.
+  const src = new URL("../src/", import.meta.url).pathname, start = path.join(src, "review/TsaCaptain.tsx");
+  const from = new Map<string, string>([[start, ""]]);
+  for (const file of from.keys()) {
+    const text = fs.readFileSync(file, "utf8").replace(/^(?:import|export) type [^;]*;/gm, "");
+    for (const [, name] of text.matchAll(/(?:from|import|require\()\s*"(\.[^"]+)"/g)) {
+      const base = path.resolve(path.dirname(file), name);
+      const next = ["", ".web.tsx", ".web.ts", ".tsx", ".ts", "/index.ts"].map((end) => base + end).find((one) => fs.existsSync(one) && fs.statSync(one).isFile());
+      if (next?.startsWith(src) && !from.has(next)) from.set(next, file);
+    }
+  }
+  assert.ok(from.size > 50);
+  const way = (file: string): string => (from.get(file) ? way(from.get(file)!) + " → " : "") + path.relative(src, file);
+  assert.deepEqual([...from.keys()].filter((file) => /services\/(api|vault)\.ts$/.test(file)).map(way), []);
 });
