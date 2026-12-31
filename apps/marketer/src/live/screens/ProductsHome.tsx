@@ -1,3 +1,4 @@
+import { ImageWindow } from "@naturecare/ui/src/ImageWindow";
 import { CollectionPull, platformRefresh } from "../collection/CollectionPull";
 import { NeedControls, useCatalogueSearch } from "../collection/CatalogueSearch";
 import { ProvinceFilterChip, ProvinceFilterSheet, ProvinceScope } from "../storefront/AvailabilityParts";
@@ -472,10 +473,10 @@ export const ProductsHome = memo(function ProductsHome({ catalog, cart, favorite
       {pickingProvince && <ProvinceFilterSheet catalog={catalog} current={provinceFilter?.province_id} close={()=>setPickingProvince(false)} apply={changeProvince} />}
       <ProvinceScope.Provider value={provinceFilter}>
       <CollectionPull enabled={!!selling && here && !filterOpen && !pickingProvince} atTop={()=>offset.current<=0} refresh={view?.refresh}>
-      {(refreshing,refresh)=><FlashList ref={listRef} key={layout.columns}
+      {(refreshing,refresh)=><ImageWindow>{imageScroll => <FlashList ref={listRef} key={layout.columns}
         refreshing={refreshing} onRefresh={selling && platformRefresh ? refresh : undefined} data={rows} onEndReached={here ? more : undefined} onEndReachedThreshold={1} keyExtractor={productRowKey}
         keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" showsVerticalScrollIndicator={false}
-        onScroll={(event) => { cardPass.scroll(); if (hereNow.current) offset.current = event.nativeEvent.contentOffset.y; }} scrollEventThrottle={64}
+        onScroll={(event) => { imageScroll(); cardPass.scroll(); if (hereNow.current) offset.current = event.nativeEvent.contentOffset.y; }} scrollEventThrottle={64}
         contentContainerStyle={{ paddingTop: selling?0:12 + inset.top, paddingBottom: space.lg + inset.bottom }}
         ListHeaderComponent={header}
         ListEmptyComponent={need || filtered ? <Notice icon={SearchX} title="لا نتائج مناسبة ضمن هذه الشروط" body="جرّبي ميزانية أو نطاقاً مختلفاً، أو غيّري المحافظة."/> : entrySearch
@@ -491,7 +492,7 @@ export const ProductsHome = memo(function ProductsHome({ catalog, cart, favorite
             {cells.map((product, column) => <View key={column} style={[styles.cell,selling && !fast && {paddingHorizontal:6.5},desktop&&{paddingHorizontal:0},fast&&{paddingBottom:chosen.short?7:12}]}>{shopCard(product, "grid")}</View>)}
             {Array.from({ length: columns - cells.length }, (_, index) => <View key={index + cells.length} style={[styles.cell,selling && !fast && {paddingHorizontal:6.5},desktop&&{paddingHorizontal:0},fast&&{paddingBottom:chosen.short?7:12}]} />)}
           </GridRow>
-        ))} />}
+        ))} />}</ImageWindow>}
       </CollectionPull>
       </ProvinceScope.Provider>
     </View>

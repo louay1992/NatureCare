@@ -1467,7 +1467,7 @@ const field=(name,label,value='',type='text',attrs='',help='')=>`<label class="f
 const area=(name,label,value='',rows=3,attrs='',help='')=>`<label class="field wide"><span>${label}</span><textarea name="${name}" rows="${rows}" ${attrs}>${E(value??'')}</textarea>${help?`<small class="field-help">${E(help)}</small>`:''}</label>`;
 const check=(name,label,on,help='')=>`<label class="check-field"><input type="checkbox" name="${name}" ${on?'checked':''}><span>${label}${help?`<small>${E(help)}</small>`:''}</span></label>`;
 export function studioMediaRow(m={}){
- const preview=m.kind==='video'?`<span class="media-thumb">${icon('video')}</span>`:(m.thumb_url||m.url||m.frames?.[0])?`<img class="media-thumb" src="${E(m.thumb_url||m.url||m.frames?.[0])}" alt="" loading="lazy" referrerpolicy="no-referrer">`:`<span class="media-thumb">${icon('image')}</span>`;
+ const preview=m.kind==='video'?`<span class="media-thumb">${icon('video')}</span>`:(m.thumb_url||m.url||m.frames?.[0])?`<img decoding="async" width="88" height="88" class="media-thumb" src="${E(m.thumb_url||m.url||m.frames?.[0])}" alt="" loading="lazy" referrerpolicy="no-referrer">`:`<span class="media-thumb">${icon('image')}</span>`;
  const meta=[m.width&&m.height?`${m.width}×${m.height}`:'',m.bytes?Math.round(m.bytes/1024)+' ك.ب':'',m.mime||''].filter(Boolean).join(' · ');
  return `<fieldset class="media-editor-row studio-media" data-gallery="${E(JSON.stringify(m.gallery_cover||null))}" data-thumb="${E(m.thumb_url||'')}" data-width="${E(m.width||'')}" data-height="${E(m.height||'')}" data-bytes="${E(m.bytes||'')}" data-mime="${E(m.mime||'')}"><legend>وسيط</legend>
   <div class="media-preview">${preview}<small>${E(meta)}${m.shared?` · مستخدم في ${counted(m.shared,'منتج','آخر',{after:true})}`:''}</small></div>
@@ -1588,14 +1588,14 @@ export function phonePreview(form,d,mode,pendingUrl,tiers){
  const was=previous&&previous!==span?`<s class="phone-was">${previous}</s>`:'';
  const deal=struck?`<span class="phone-deal">${discountHtml({discount_type:ds.offerType,discount_value:Number(ds.offerValue)})}</span>`:'';
  const tags=v('tags').split(/[,،]/).map(t=>t.trim()).filter(Boolean).slice(0,4);
- const img=cover?`<img src="${E(cover)}" alt="" referrerpolicy="no-referrer">`:`<span class="phone-placeholder">${icon('image')}<small>بلا غلاف</small></span>`;
+ const img=cover?`<img loading="lazy" decoding="async" src="${E(cover)}" alt="" referrerpolicy="no-referrer">`:`<span class="phone-placeholder">${icon('image')}<small>بلا غلاف</small></span>`;
  let ceilingText='حسب شريحة السعر';
  if(tiers?.bands&&price){
   const limits=[min,max].map(m=>marketerCeiling(wholeTeamPrice(price,m),tiers));
   if(min===max&&limits[0]!=null)ceilingText=limits[0]===Infinity?'مفتوح':'حتى '+M(limits[0]);
  }
  const derivative=galleryPreview(form);
- const coverImg=derivative?`<img src="${E(derivative)}" alt="" referrerpolicy="no-referrer">`:img;
+ const coverImg=derivative?`<img loading="lazy" decoding="async" src="${E(derivative)}" alt="" referrerpolicy="no-referrer">`:img;
  const cardOf=tags=>`<div class="phone-card">${coverImg}<div>${tags}<b>${E(v('name')||'اسم المنتج')}</b><small>${E(v('summary')||'')}</small><strong>${span}</strong>${was}${deal}<small>ربحكِ ${ceilingText} · ${E(v('sales_unit')||'قطعة')}</small></div></div>`;
  const card=cardOf(rankTagsHtml);
  const section=(t,x)=>x?`<h4>${E(t)}</h4><p>${E(x)}</p>`:'';
@@ -2012,7 +2012,7 @@ export function collectionForm(id,d,c){
   ${area('description','وصف قصير',x.description,2,'maxlength="500"')}
   ${field('starts_at','تبدأ',local(x.starts_at),'datetime-local','','فارغ: تبدأ عند التفعيل.')}${field('ends_at','تنتهي',local(x.ends_at),'datetime-local','','فارغ: بلا نهاية.')}
   ${field('position','ترتيب الظهور',x.position??0,'number','min="0" step="1"')}
-  <div class="field"><span>صورة الغلاف</span>${dropZone({name:'cover_file',label:'صورة الغلاف',accept:'image/jpeg,image/png,image/webp,image/avif',title:'سحب صورة الغلاف',hint:'JPG أو PNG أو WebP أو AVIF',compact:true,icon:'image'})}<input type="hidden" name="cover_url" value="${E(x.cover_url||'')}">${x.cover_url?`<img class="media-thumb" src="${E(x.cover_url)}" alt="" referrerpolicy="no-referrer">`:''}</div>
+  <div class="field"><span>صورة الغلاف</span>${dropZone({name:'cover_file',label:'صورة الغلاف',accept:'image/jpeg,image/png,image/webp,image/avif',title:'سحب صورة الغلاف',hint:'JPG أو PNG أو WebP أو AVIF',compact:true,icon:'image'})}<input type="hidden" name="cover_url" value="${E(x.cover_url||'')}">${x.cover_url?`<img loading="lazy" decoding="async" width="88" height="88" class="media-thumb" src="${E(x.cover_url)}" alt="" referrerpolicy="no-referrer">`:''}</div>
   ${check('active','تفعيل المجموعة',x.active,'المجموعة المفعّلة تظهر للمسوّقة خلال فترتها فقط، وبمنتجاتها المنشورة فقط.')}
   <fieldset class="wide"><legend>منتجات المجموعة بترتيب العرض</legend><ol id="col-items" class="col-items">${chosen.map(item).join('')}</ol>
    <label class="field"><span>إضافة منتج</span><select id="col-add"><option value="">اختيار منتج لإضافته…</option>${products.filter(p=>!p.archived_at).map(p=>`<option value="${E(p.id)}" data-status="${E(p.status)}">${E(p.name)}</option>`).join('')}</select></label></fieldset>

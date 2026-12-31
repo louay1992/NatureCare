@@ -16,7 +16,7 @@ const button=(key,title,id='')=>`<button type="button" class="button secondary" 
 const option=(id,title)=>`<option value="${E(id)}">${E(title)}</option>`;
 const stat=(key,value,tone='')=>`<div><dt>${E(key)}</dt><dd${tone?` class="money-result" data-tone="${tone}"`:''}>${E(value)}</dd></div>`;
 const cash=n=>n==null?'غير محسوب':M(n);
-const photo=x=>x.first?`<img loading="lazy" referrerpolicy="no-referrer" alt="" width="56" height="56" src="${E(x.cover?.gallery_cover.url||x.first.thumb_url||x.first.url)}">`:'';
+const photo=x=>x.first?`<img decoding="async" loading="lazy" referrerpolicy="no-referrer" alt="" width="56" height="56" src="${E(x.cover?.gallery_cover.url||x.first.thumb_url||x.first.url)}">`:'';
 const label=(s,id)=>{const w=s.warehouses.find(w=>w.id===id);return w?[w.name,w.province].filter(Boolean).join(' · '):'مبيعات بلا مستودع محدد';};
 const sizes=[[1080,1080,'منشور'],[1080,1920,'قصة'],[1200,628,'إعلان']];
 
@@ -129,7 +129,7 @@ async function studio(box,x,write){
  }
  choices.forEach(({m,ready},i)=>{
   const b=document.createElement('button');b.type='button';
-  b.innerHTML=`<img width="58" height="58" alt="" referrerpolicy="no-referrer" src="${E(m.thumb_url||m.url)}">${i===0?'مرشحة · ':''}${ready?'عزل':'أصل'} ${N(i+1)}`;
+  b.innerHTML=`<img loading="lazy" decoding="async" width="58" height="58" alt="" referrerpolicy="no-referrer" src="${E(m.thumb_url||m.url)}">${i===0?'مرشحة · ':''}${ready?'عزل':'أصل'} ${N(i+1)}`;
   b.onclick=()=>void choose(i);pics.append(b);
  });
  if(choices.length)await choose(0);

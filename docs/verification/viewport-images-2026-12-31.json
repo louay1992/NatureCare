@@ -1,0 +1,71 @@
+{
+  "date": "2026-12-31",
+  "base": "45f10ed6912d0d3defc5155af50d5d63fa2e27ca",
+  "scenario": "Local Expo Web store with 8 grids and 32 distinct product URLs. Chromium 141. Only completed visits. Time in milliseconds. Product payloads exclude headers, cached responses and hero. One aborted cold baseline case (round 2, width 360) completed on retry. No production traffic.",
+  "network": {
+    "latencyMs": 90,
+    "downloadBytesPerSec": 1500000,
+    "uploadBytesPerSec": 500000
+  },
+  "dimensions": [
+    [
+      360,
+      740
+    ],
+    [
+      768,
+      1024
+    ]
+  ],
+  "isolated": {
+    "catalogue": {
+      "metric": "cache calls with a test store (not network)",
+      "before": 32,
+      "after": 6,
+      "afterJumpAndReturn": 12,
+      "duplicateReads": 0
+    },
+    "captain": {
+      "metric": "distinct image requests, Expo Babel + React Native Web with 30 StockScreen thumbnails in 112px rows",
+      "before": 30,
+      "after": 11,
+      "bytesBefore": 422694,
+      "bytesAfter": 138734,
+      "heightBefore": 3360,
+      "heightAfter": 3360
+    },
+    "console": {
+      "metric": "prize markup in 32 compact boxes",
+      "before": 32,
+      "after": 32,
+      "bytesBefore": 437896,
+      "bytesAfter": 437896
+    }
+  },
+  "visits": [
+    {"round":1,"changed":false,"width":360,"warm":false,"total":32,"visible":4,"empty":0,"lazyVisible":2,"farEager":14,"hero":"auto","heroEnd":15847,"requests":20,"bytes":311110,"lcp":17468,"cls":0.00011},
+    {"round":1,"changed":false,"width":360,"warm":true,"total":32,"visible":4,"empty":0,"lazyVisible":2,"farEager":14,"hero":"auto","heroEnd":4984,"requests":0,"bytes":0,"lcp":7352,"cls":0},
+    {"round":1,"changed":true,"width":360,"warm":false,"total":32,"visible":4,"empty":0,"lazyVisible":0,"farEager":0,"hero":"high","heroEnd":17116,"requests":10,"bytes":129404,"lcp":19820,"cls":0.00011},
+    {"round":1,"changed":true,"width":360,"warm":true,"total":32,"visible":4,"empty":0,"lazyVisible":0,"farEager":0,"hero":"high","heroEnd":4219,"requests":0,"bytes":0,"lcp":5788,"cls":0},
+    {"round":1,"changed":false,"width":768,"warm":false,"total":32,"visible":4,"empty":0,"lazyVisible":2,"farEager":14,"hero":"auto","heroEnd":8745,"requests":26,"bytes":359276,"lcp":10560,"cls":0.00032},
+    {"round":1,"changed":false,"width":768,"warm":true,"total":32,"visible":4,"empty":0,"lazyVisible":2,"farEager":14,"hero":"auto","heroEnd":2496,"requests":0,"bytes":0,"lcp":496,"cls":0},
+    {"round":1,"changed":true,"width":768,"warm":false,"total":32,"visible":4,"empty":0,"lazyVisible":0,"farEager":0,"hero":"high","heroEnd":9563,"requests":20,"bytes":212728,"lcp":9912,"cls":0.00032},
+    {"round":1,"changed":true,"width":768,"warm":true,"total":32,"visible":4,"empty":0,"lazyVisible":0,"farEager":0,"hero":"high","heroEnd":3494,"requests":0,"bytes":0,"lcp":4812,"cls":0},
+    {"round":2,"changed":false,"width":360,"warm":false,"total":32,"visible":4,"empty":0,"lazyVisible":2,"farEager":14,"hero":"auto","heroEnd":11176,"requests":20,"bytes":311110,"lcp":12488,"cls":0.00069},
+    {"round":2,"changed":false,"width":360,"warm":true,"total":32,"visible":4,"empty":0,"lazyVisible":2,"farEager":14,"hero":"auto","heroEnd":4778,"requests":0,"bytes":0,"lcp":5608,"cls":0},
+    {"round":2,"changed":true,"width":360,"warm":false,"total":32,"visible":4,"empty":0,"lazyVisible":0,"farEager":0,"hero":"high","heroEnd":17397,"requests":10,"bytes":129404,"lcp":18984,"cls":0.00011},
+    {"round":2,"changed":true,"width":360,"warm":true,"total":32,"visible":4,"empty":0,"lazyVisible":0,"farEager":0,"hero":"high","heroEnd":9002,"requests":0,"bytes":0,"lcp":10136,"cls":0},
+    {"round":2,"changed":false,"width":768,"warm":false,"total":32,"visible":4,"empty":0,"lazyVisible":2,"farEager":14,"hero":"auto","heroEnd":15257,"requests":26,"bytes":359276,"lcp":18040,"cls":0.00032},
+    {"round":2,"changed":false,"width":768,"warm":true,"total":32,"visible":4,"empty":0,"lazyVisible":2,"farEager":14,"hero":"auto","heroEnd":4450,"requests":0,"bytes":0,"lcp":6036,"cls":0},
+    {"round":2,"changed":true,"width":768,"warm":false,"total":32,"visible":4,"empty":0,"lazyVisible":0,"farEager":0,"hero":"high","heroEnd":16880,"requests":20,"bytes":212728,"lcp":12876,"cls":0.00004},
+    {"round":2,"changed":true,"width":768,"warm":true,"total":32,"visible":4,"empty":0,"lazyVisible":0,"farEager":0,"hero":"high","heroEnd":11173,"requests":0,"bytes":0,"lcp":12196,"cls":0},
+    {"round":3,"changed":false,"width":360,"warm":false,"total":32,"visible":4,"empty":0,"lazyVisible":2,"farEager":14,"hero":"auto","heroEnd":14227,"requests":20,"bytes":311110,"lcp":17032,"cls":0.00069},
+    {"round":3,"changed":false,"width":360,"warm":true,"total":32,"visible":4,"empty":0,"lazyVisible":2,"farEager":14,"hero":"auto","heroEnd":8725,"requests":0,"bytes":0,"lcp":10592,"cls":0},
+    {"round":3,"changed":true,"width":360,"warm":false,"total":32,"visible":4,"empty":0,"lazyVisible":0,"farEager":0,"hero":"high","heroEnd":52432,"requests":10,"bytes":129404,"lcp":53360,"cls":0.00011},
+    {"round":3,"changed":true,"width":360,"warm":true,"total":32,"visible":4,"empty":0,"lazyVisible":0,"farEager":0,"hero":"high","heroEnd":4724,"requests":0,"bytes":0,"lcp":5732,"cls":0},
+    {"round":3,"changed":false,"width":768,"warm":false,"total":32,"visible":4,"empty":0,"lazyVisible":2,"farEager":14,"hero":"auto","heroEnd":18857,"requests":26,"bytes":359276,"lcp":21296,"cls":0.00004},
+    {"round":3,"changed":false,"width":768,"warm":true,"total":32,"visible":4,"empty":0,"lazyVisible":2,"farEager":14,"hero":"auto","heroEnd":9510,"requests":0,"bytes":0,"lcp":1660,"cls":0},
+    {"round":3,"changed":true,"width":768,"warm":false,"total":32,"visible":4,"empty":0,"lazyVisible":0,"farEager":0,"hero":"high","heroEnd":13087,"requests":20,"bytes":212728,"lcp":9848,"cls":0.00004},
+    {"round":3,"changed":true,"width":768,"warm":true,"total":32,"visible":4,"empty":0,"lazyVisible":0,"farEager":0,"hero":"high","heroEnd":14068,"requests":0,"bytes":0,"lcp":15816,"cls":0}
+  ]
+}

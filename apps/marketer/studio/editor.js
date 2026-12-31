@@ -46,7 +46,7 @@ module.exports = function mount(root, input, actions, theme) {
   function photo(p) {
     return (
       '<span class="photo" style="--tint:#edf5ed">' +
-      (p?.image ? '<img loading="lazy" alt="" src="' + esc(p.image) + '">' : ic("image")) +
+      (p?.image ? '<img decoding="async" loading="lazy" alt="" src="' + esc(p.image) + '">' : ic("image")) +
       "</span>"
     );
   }
@@ -192,7 +192,7 @@ module.exports = function mount(root, input, actions, theme) {
         ic("chevron-left", 14) +
         "</span></span>";
     const art =
-      '<img class="art" style="object-position:' +
+      '<img decoding="async" class="art" style="object-position:' +
       Number(a.x) +
       "% " +
       Number(a.y) +
@@ -450,7 +450,7 @@ module.exports = function mount(root, input, actions, theme) {
         .map((k) =>
           bn(
             "preset:" + k,
-            '<img alt="' + (k === "oil" ? "زيت السعد" : "السنتيلا") + '" src="' + assets[k] + '">' + (a.image === k ? ic("check", 24) : ""),
+            '<img loading="lazy" decoding="async" alt="' + (k === "oil" ? "زيت السعد" : "السنتيلا") + '" src="' + assets[k] + '">' + (a.image === k ? ic("check", 24) : ""),
             "",
             'aria-pressed="' + (a.image === k) + '"',
           ),

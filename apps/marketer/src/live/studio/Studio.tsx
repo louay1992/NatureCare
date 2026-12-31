@@ -1,3 +1,4 @@
+import { ImageSlot, ImageWindow } from "@naturecare/ui/src/ImageWindow";
 import { formatMoney } from "../../design/format";
 import type { AdvertisedOrder } from "./price";
 import React, { useEffect, useMemo, useRef, useState } from "react";
@@ -197,7 +198,7 @@ export function Studio({ catalog, templates, owner, profits, startOrder, start, 
           ) : draft ? (
             <Txt>المنتج لم يعد متاحاً. عودي إلى القائمة لاختيار منتج آخر.</Txt>
           ) : (
-            <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: 14, gap: 14, paddingBottom: 48 }}>
+            <ImageWindow>{imageScroll => <ScrollView onScroll={imageScroll} scrollEventThrottle={64} keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: 14, gap: 14, paddingBottom: 48 }}>
               <View style={[rtlRow, { gap: 6 }]}>
                 {tabs.map((x, i) => (
                   <Chip
@@ -245,7 +246,7 @@ export function Studio({ catalog, templates, owner, profits, startOrder, start, 
                     return (
                       <View style={box} key={d.id}>
                         <View style={[rtlRow, { gap: 12 }]}>
-                          {s && <Image source={s.pictures[0]} style={{ width: 60, height: 72 }} contentFit="contain" />}
+                          {s && <ImageSlot uri={s.pictures[0]} style={{ width: 60, height: 72 }}><Image source={s.pictures[0]} style={{ width: 60, height: 72 }} contentFit="contain" /></ImageSlot>}
                           <View style={{ flex: 1 }}>
                             <Txt>{s?.title ?? "منتج لم يعد متاحاً"}</Txt>
                             <Txt kind="small" tone="soft">
@@ -287,6 +288,7 @@ export function Studio({ catalog, templates, owner, profits, startOrder, start, 
                     >
                       <Image source={banner} style={StyleSheet.absoluteFill} contentFit="fill" />
                       <Image
+                        loading="eager"
                         source={hero.templates[0].spec.photo || hero.pictures[0]}
                         style={{ position: "absolute", left: "6%", top: "13%", width: "32%", height: "59%" }}
                         contentFit="contain"
@@ -378,7 +380,7 @@ export function Studio({ catalog, templates, owner, profits, startOrder, start, 
                             style={({ pressed }) => ({ opacity: pressed ? 0.65 : 1, gap: 9, flex: 1 })}
                           >
                             <View style={{ borderRadius: 14, backgroundColor: c.surfaceAlt, padding: 10 }}>
-                              <Image source={s.templates[0].spec.photo || s.pictures[0]} contentFit="contain" style={{ height: 122 }} />
+                              <ImageSlot uri={s.templates[0].spec.photo || s.pictures[0]} style={{ height: 122 }}><Image source={s.templates[0].spec.photo || s.pictures[0]} contentFit="contain" style={{ height: 122 }} /></ImageSlot>
                             </View>
                             <Txt numberOfLines={2} style={{ fontFamily: "ArabicBold" }}>
                               {s.title}
@@ -412,7 +414,7 @@ export function Studio({ catalog, templates, owner, profits, startOrder, start, 
                   {rows.length > limit && <Button title="عرض المزيد" variant="secondary" onPress={() => extend(limit + 24)} />}
                 </>
               )}
-            </ScrollView>
+            </ScrollView>}</ImageWindow>
           )}
         </KeyboardRoom>
       </SafeAreaView>

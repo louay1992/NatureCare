@@ -112,7 +112,7 @@ export function manageAppLogos({ sheet, backend, show, setDirty, setBusy }) {
     const iconName = (id) => current.icons.find((i) => i.id === id)?.name || id;
     const thumb = (logo) => logo.image_url || (logo.launcher_icon ? preview(app, logo.launcher_icon) : "");
     const rows = logos.filter((logo) => logo.app === app).map((logo) => `<div class="list-row">
-      <img src="${E(thumb(logo))}" alt="" width="40" height="40" loading="lazy" style="border-radius:10px;object-fit:cover">
+      <img decoding="async" src="${E(thumb(logo))}" alt="" width="40" height="40" loading="lazy" style="border-radius:10px;object-fit:cover">
       <div class="grow"><h3>${E(logo.name)}</h3><p>${E(windowText(logo, current.icons))}</p></div>
       ${stateBadge(logo, live)}
       <button class="button secondary" type="button" data-app-logo-edit="${E(logo.id)}">تعديل</button>
@@ -120,8 +120,8 @@ export function manageAppLogos({ sheet, backend, show, setDirty, setBusy }) {
     sheet.innerHTML = heading + `<div class="sheet-body">
       <div class="segmented" role="tablist" aria-label="التطبيق">${brandApps.map((item) => `<button type="button" role="tab" class="button ${item.id === app ? "primary" : "secondary"}" aria-selected="${item.id === app}" data-app-logo-app="${E(item.id)}">${E(item.name)}</button>`).join("")}</div>
       <section class="detail-block"><h3>الظاهر الآن في ${E(appName)}</h3>
-        <p>داخل التطبيق: ${live.image ? `<img src="${E(live.image.image_url)}" alt="" width="56" height="56" style="border-radius:14px;object-fit:cover;vertical-align:middle"> ${E(live.image.name)}` : "الشعار المدمج في التطبيق."}</p>
-        ${current.icons.length ? `<p>أيقونة الهاتف: <img src="${E(preview(app, live.icon?.launcher_icon || "default"))}" alt="" width="56" height="56" style="border-radius:14px;vertical-align:middle"> ${E(live.icon ? iconName(live.icon.launcher_icon) : "الأيقونة الأساسية")}</p>` : ""}</section>
+        <p>داخل التطبيق: ${live.image ? `<img loading="lazy" decoding="async" src="${E(live.image.image_url)}" alt="" width="56" height="56" style="border-radius:14px;object-fit:cover;vertical-align:middle"> ${E(live.image.name)}` : "الشعار المدمج في التطبيق."}</p>
+        ${current.icons.length ? `<p>أيقونة الهاتف: <img loading="lazy" decoding="async" src="${E(preview(app, live.icon?.launcher_icon || "default"))}" alt="" width="56" height="56" style="border-radius:14px;vertical-align:middle"> ${E(live.icon ? iconName(live.icon.launcher_icon) : "الأيقونة الأساسية")}</p>` : ""}</section>
       <section class="detail-block"><div class="panel-head"><h3>شعارات ${E(appName)}</h3>
       <button class="button secondary" type="button" data-app-logo-new>${icon("plus")} شعار جديد</button></div>
       <div class="list">${rows || "<p>لا توجد شعارات بعد. يظهر الشعار المدمج في التطبيق.</p>"}</div></section>

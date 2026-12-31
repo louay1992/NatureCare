@@ -1,3 +1,4 @@
+import { ImageWindow } from "@naturecare/ui/src/ImageWindow";
 import { followLabels, followTasks, readyText, type FollowKey, replyLabel, type OrderReply } from "@naturecare/ui/src/orderConfirmation";
 import { OrderServiceStatus, useServiceOrder, useSellerReplies } from "../storefront/Express";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -534,12 +535,13 @@ export function OrdersScreen({ orders, exchanges, open, refreshing, onRefresh, u
             <View key={task||group} style={orderStyles.flex}>
               {/* Keeping the first visible card in place across a new search, filter or sort jumped the list to wherever that
                   card landed (a reversed sort put it at the end): new results start from the top instead. */}
-              <FlashList ref={listRef} data={displayed} extraData={holds}
+              <ImageWindow>{imageScroll => <FlashList ref={listRef} data={displayed} extraData={holds}
                 onEndReached={jasmine ? nextPage : undefined} onEndReachedThreshold={0.8} maintainVisibleContentPosition={{ disabled: true }}
                 CellRendererComponent={listCell}
                 // The offset inside the content: iOS bounces past either end, and a bounce back from the bottom is not
                 // a scroll up that should bring the toolbar back.
                 onScroll={({ nativeEvent: { contentOffset, contentSize, layoutMeasurement } }) => {
+                  imageScroll();
                   paneOffset?.scrolled(contentOffset.y);
                   onListScroll(Math.max(0, Math.min(contentOffset.y, contentSize.height - layoutMeasurement.height)));
                 }} scrollEventThrottle={32}
@@ -566,7 +568,7 @@ export function OrdersScreen({ orders, exchanges, open, refreshing, onRefresh, u
                     body={orders.length ? "غيّري الفلتر أو كلمة البحث." : "عندما ترسلين أول طلب يظهر هنا مع حالته."}
                     action={orders.length && narrowed ? { title: "عرض كل الطلبات", onPress: showAll }
                       : jasmine && !orders.length && !showsWebRefresh() ? { title: "تحديث الطلبات", onPress: retry } : undefined} />}
-                renderItem={renderOrder} />
+                renderItem={renderOrder} />}</ImageWindow>
             </View>
             {refreshes > 0 && <RefreshNote key={refreshes} label={`تم التحديث · ${updatedText.split(" · ")[1] ?? updatedText}`} />}
           </View>

@@ -1,5 +1,6 @@
 // The web review of a confirmed saved address. Prices, gifts and delivery are exclusively from the quote.
 // The caller owns contact validation, changed prices, cross-tab guards and the one-shot submission.
+import { visibleImage } from "../v3/imageLoading";
 import React, { useEffect, useRef } from "react";
 import type { Area, QuoteReply } from "../account";
 import type { CheckoutDelivery } from "../cartDelivery";
@@ -121,7 +122,7 @@ function Products({ quote, store, items }: Props) {
     const parts = nameParts(product?.name || line.name);
     const original = line.regular_unit_price;
     return <div className="row" key={line.product_id + "-" + i}>
-      <img src={picture || "/v3/logo0.webp"} alt="" onError={(e) => {
+      <img ref={visibleImage} loading="lazy" decoding="async" width={50} height={53} src={picture || "/v3/logo0.webp"} alt="" onError={(e) => {
         if (!e.currentTarget.src.endsWith("/v3/logo0.webp")) e.currentTarget.src = "/v3/logo0.webp";
       }} />
       <div className="grow">

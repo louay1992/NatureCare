@@ -1,3 +1,4 @@
+import { ViewportScrollView, ViewportImage as Image } from "@naturecare/ui/src/ImageWindow";
 import { writingPreferences, writingRequest, type WritingChoices } from "./writingMemory";
 import { PhotoLookup } from "./PhotoLookup";
 import { teamCoaching, type TeamRead } from "./salesCoach";
@@ -17,7 +18,6 @@ import {
   Pressable,
   ScrollView,
   TextInput,
-  Image,
   Keyboard,
   ActivityIndicator,
   useWindowDimensions,
@@ -691,7 +691,7 @@ export function Chat({
           )}
         </Pressable>
       </View>
-      <ScrollView
+      <ViewportScrollView
         ref={scroll}
         style={{ flex: 1 }}
         contentContainerStyle={{
@@ -1087,7 +1087,7 @@ export function Chat({
             <Button variant="secondary" title="راجعي المسودة المحفوظة" onPress={() => open("history")} />
           </Card>
         )}
-      </ScrollView>
+      </ViewportScrollView>
       <View
         style={{
           backgroundColor: c.surface,
