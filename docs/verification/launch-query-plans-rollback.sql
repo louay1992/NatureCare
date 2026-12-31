@@ -1,4 +1,13 @@
 -- Restore the two function bodies from before 20261231093000. Check later migrations before use.
+-- 20261231111500 hides the custody amounts inside earnings_admin_pickups, which this file writes whole: roll that one back
+-- first (pickup-custody-right-rollback.sql), or this file would show them to every reader without any error.
+do $guard$
+begin
+  if position('case when money' in pg_get_functiondef('public.earnings_admin_pickups(uuid,uuid,text)'::regprocedure)) > 0 then
+    raise exception 'guard: 20261231111500 is still applied; run pickup-custody-right-rollback.sql first';
+  end if;
+end $guard$;
+
 CREATE OR REPLACE FUNCTION naturecare_private.offer_for(p_product uuid, p_channel text, p_qty integer)
  RETURNS jsonb
  LANGUAGE sql
