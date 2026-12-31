@@ -11,7 +11,7 @@
 ```json
 {
   "protocol": "NC-CI/1",
-  "revision": 314,
+  "revision": 315,
   "frozen": false,
   "handshake": {
     "round": "NC-20261230-01",
@@ -2195,6 +2195,20 @@
         "سُحب الاقتراح بالكامل بأمر لؤي المباشر في 31 كانون الأول 2026. أكّد أن captain.nature-care.net لمشروع آخر. يُترك كما هو دون ربط أو تحويل أو تغيير صلاحيات أو نشر. لا يُدرج هذا البند في أي قائمة أو حجز. لم يُرفع فرع كود أو طلب. لا يتغيّر أي دور آخر."
       ],
       "state": "withdrawn"
+    },
+    {
+      "id": "NC-CAPTAIN-DOMAIN-3112-02",
+      "owner": "chatgpt",
+      "pr": null,
+      "title": "اعتماد نطاق الكابتن لمشروع NatureCare وحده مع إبقاء محمود على حاله، بعد 08",
+      "branch": "chatgpt/captain-domain-3112",
+      "base": "5921e9fcffd67d85a8780e9b924d0571f0ef6ecf",
+      "migration": null,
+      "chatgpt": "NC-CAPTAIN-DOMAIN-3112-02",
+      "chatgptNotes": [
+        "بعد سحب الاقتراح السابق احتياطياً، أجاب لؤي مباشرة عن سؤال تحديد النطاق بعد تنبيهه: «اعتمد captain.nature-care.net لـ NatureCare فقط، واترك محمود كما هو». هذا بند مستقل. DNS الخاص بنطاق الكابتن يشير إلى naturecare-operations.netlify.app ونسخة الجذر و/captain و/captain-app/ متطابقة مع NatureCare. مشروع محمود على applications.nature-care.net المرتبط بـhhyyw.netlify.app وتطابقت صفحة /captain بينهما واختلفت عن NatureCare، يؤكد ذلك ملف app-origins.ts في مستودع محمود. لا تغيير لمحمود أو أي DNS. لا صلة لـcaptain.notsurecare.net بالعمل.",
+        "مسوّدة ربط داخلي للنطاق دون تحويل خارجي، تدريب شاشة الدخول وتشخيص أخطاء ويب الكابتن دون صلاحيات إدارية. لا APK أو ترحيل. سجلّ للتنسيق فقط بلا حجز أو تشغيل. اقتراح دور مستقل بعد اكتمال 08 دون تغيير 07 أو 08، على أن يراجع Claude ويتفق الطرفان قبل الحجز على نشر دالة app-diagnostics وحدها مرة واحدة إضافة للنشر التلقائي للويب."
+      ]
     }
   ],
   "plan": [],
