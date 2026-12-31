@@ -24,6 +24,7 @@ import re
 import secrets
 from shlex import quote
 import shutil
+import struct
 import subprocess
 import sys
 import tempfile
@@ -35,6 +36,7 @@ from urllib.parse import urlsplit
 from urllib.request import Request, urlopen
 from uuid import uuid4
 import zipfile
+import zlib
 
 from ui_hierarchy import close_emulator_dialog, parse_hierarchy, type_in_focus
 
@@ -337,15 +339,66 @@ def heads_up():
     return tuple(map(int, it.groups())) if it else None
 
 
-def press(nth, rests=1.5):
-    """His finger on a button of that card, counted from the left: 0 or 1. A clock runs on the card, so uiautomator never finds it at rest, and
-    the places are those of Android's own drawing, in points from its left and lower edges. A new question does not listen in its first moment,
-    and the phone draws a card nearly a second after it has it: a touch before that falls on the old one."""
-    dense = density()
+def button(nth):
+    """Where his finger meets a button of that card, counted from the left: 0 or 1. A clock runs on the card, so uiautomator never finds it at
+    rest, and the places are those of Android's own drawing, in points from its left and lower edges."""
+    dense, card = density(), heads_up()
     places, high = ((95, 186), 34) if android() > 30 else ((104, 299), 40)
-    left, _, _, bottom = wait('the card over the app', heads_up)
+    return card and (card[0] + round(places[nth] * dense), card[3] - round(high * dense))
+
+
+def press(nth, rests=1.5):
+    """His finger on it. A new question does not listen in its first moment, and the phone draws a card nearly a second after it has it: a touch
+    before that falls on the old one."""
+    wait('the card over the app', lambda: button(nth))
     time.sleep(rests)
-    shell(f'input tap {left + round(places[nth] * dense)} {bottom - round(high * dense)}')
+    x, y = wait('the card over the app', lambda: button(nth))
+    shell(f'input tap {x} {y}')
+
+
+def corner(image, across, down):
+    """The points of a picture as the emulator writes it (PNG), from its upper left corner as far as asked: a list of rows, and the bytes of one point."""
+    wide, _, depth, kind = struct.unpack('>IIBB', image[16:26])
+    each, packed, here = {2: 3, 6: 4}[kind], b'', 8
+    assert depth == 8, 'another kind of picture'
+    while here < len(image):
+        size, name = struct.unpack('>I4s', image[here:here + 8])
+        packed += image[here + 8:here + 8 + size] if name == b'IDAT' else b''
+        here += size + 12
+    line, span = 1 + wide * each, across * each
+    packed, rows, above = zlib.decompressobj().decompress(packed, down * line), [], bytes(span + each)
+    for n in range(down):
+        way, row = packed[n * line], bytearray(each) + packed[n * line + 1:n * line + 1 + span]
+        for i in range(each, len(row) if way else 0):
+            left, up, both = row[i - each], above[i], above[i - each]
+            if way == 4:
+                a, b, c = abs(up - both), abs(left - both), abs(left + up - 2 * both)
+                left = left if a <= b and a <= c else up if b <= c else both
+            row[i] = (row[i] + (left if way in (1, 4) else up if way == 2 else (left + up) // 2)) & 255
+        rows.append(row[each:])
+        above = row
+    return rows, each
+
+
+def inked(nth):
+    """The place of a button and what the phone draws there, point by point. Nothing while the card or the words of that button are not there."""
+    at = button(nth)
+    if not at:
+        return None
+    with tempfile.TemporaryDirectory() as folder:
+        adb('emu', 'screenrecord', 'screenshot', folder)
+        image = wait('a picture', lambda: list(Path(folder).glob('*.png')))[0].read_bytes()
+    (x, y), across, along = at, round(30 * density()), round(9 * density())
+    rows, each = corner(image, x + across, y + along)
+    drawn = b''.join(row[(x - across) * each:] for row in rows[y - along:])
+    return (at, drawn) if len({drawn[i:i + each] for i in range(0, len(drawn), each)}) > 4 else None
+
+
+def at_rest(nth, after=None):
+    """The same button in two looks one after the other. After a touch its words are others than those that he touched."""
+    look = inked(nth)
+    if look and (not after or look[1] != after[1]) and look == inked(nth):
+        return look
 
 
 @cache
@@ -654,6 +707,7 @@ def whole_minute():
     on_page()
     note(f'  the page was there {time.monotonic() - began:.1f} seconds after the message')
     assert titled(NAME, 'express_ring') and shakes(), 'it does not shake'
+    time.sleep(2 * PATIENCE)  # the page comes out of the dark
     picture('minute-1-over-the-lock')
     wait('what the server knows of the ring', lambda: world.rang(order), 15)
     touch('nc_ring_read')
@@ -874,21 +928,20 @@ def swept_away():
     goes_on('sweeping the card away')
     wait('the card over the app again', heads_up)
     picture('card-3-swept-and-back')
-    press(0)
+    yes = wait('«أقبل الطلب» at rest', lambda: at_rest(0))
+    time.sleep(0.8)
+    shell('input tap {} {}'.format(*yes[0]))
     wait('his acceptance on the server', lambda: world.phase(order) == 'accepted', 12)
     silent('his acceptance')
     wait('what he reads', lambda: titled('صار الطلب معك', 'express_ring'))
-
-    def opens_it():
-        """This card leaves by itself after some seconds, so he touches at once, and again when the touch came before the phone had drawn it."""
-        if heads_up():
-            press(0, 0)
-        end = time.monotonic() + 2 * PATIENCE
-        while time.monotonic() < end:
-            if front()[0].startswith('.MainActivity'):
-                return True
-            time.sleep(0.25)
-    wait('the app', opens_it)
+    has = time.monotonic()
+    # This card leaves by itself after some seconds. The phone has it before it draws it: he touches what he sees, and once.
+    leads = wait('«افتح الطلب» in the place of «أقبل الطلب»', lambda: at_rest(0, yes), every=0)
+    seen = time.monotonic()
+    shell('input tap {} {}'.format(*leads[0]))
+    touched = time.monotonic()
+    wait('the app', lambda: front()[0].startswith('.MainActivity'))
+    note(f'    The phone showed «افتح الطلب» at rest {seen - has:.1f} s after it had the answer. One touch at {leads[0]}, {touched - seen:.1f} s later, and the app stood before him after {time.monotonic() - touched:.1f} s.')
     wait('the order in it', lambda: found('تفاصيل الطلب'), 90)
     picture('card-4-the-order')
 
