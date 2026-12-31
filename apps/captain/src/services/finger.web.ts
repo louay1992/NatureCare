@@ -10,13 +10,17 @@ const CLICK = 90;
 /** As far as a finger that stands still trembles (held.ts in the kit). */
 const SLIP = 10;
 
-// A mouse may still copy what it reads; a finger selects only what the app offers to copy (`selectable`) and what is being typed.
+// A mouse may still copy what it reads; a finger selects only what the app offers to copy (`selectable`) and what is being typed. The page is told
+// by the hand that touches it: some Android browsers do not say that their pointer is a finger (`any-pointer`), and a laptop may have both.
 const style = document.createElement("style");
 style.id = "naturecare-touch";
 style.textContent = "*{-webkit-tap-highlight-color:transparent}"
-  + "@media (any-pointer:coarse){body{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}img{-webkit-touch-callout:none;-webkit-user-drag:none}"
-  + "input,textarea{-webkit-user-select:text;user-select:text;-webkit-touch-callout:default}}";
+  + "[data-hand=finger] body{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}[data-hand=finger] img{-webkit-touch-callout:none;-webkit-user-drag:none}"
+  + "input,textarea{-webkit-user-select:text;user-select:text;-webkit-touch-callout:default}";
 document.head.appendChild(style);
+const hand = (kind: string) => { const { dataset } = document.documentElement; if (dataset.hand !== kind) dataset.hand = kind; };
+if (navigator.maxTouchPoints > 0) hand("finger");
+window.addEventListener("pointerdown", (event) => hand(event.pointerType === "mouse" ? "mouse" : "finger"), { capture: true, passive: true });
 
 const elementOf = (target: EventTarget | null) => (target instanceof Element ? target : null);
 /** Where the browser's own long press is wanted: a field, and words he may copy. */
@@ -26,6 +30,7 @@ let finger: { at: Element; x: number; y: number; since: number } | null = null, 
 const lost = () => { finger = null; };
 
 window.addEventListener("touchstart", (event) => {
+  hand("finger");
   touched = Date.now();
   clearTimeout(late);
   const at = elementOf(event.target), one = event.touches[0];
