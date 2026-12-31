@@ -162,7 +162,8 @@ export function phone({ platform = "android", reduced = false, stands = {} }: { 
   const loaded = new Map<string, Record<string, unknown>>();
   const isFile = (p: string) => { try { return statSync(p).isFile(); } catch { return false; } };
   const find = (from: string, id: string) => {
-    const base = id === "@naturecare/ui" ? path.join(root, "packages/naturecare-ui/src/index.ts") : id.startsWith("@naturecare/ui/") ? path.join(root, "packages/naturecare-ui", id.slice("@naturecare/ui/".length)) : id.startsWith(".") ? path.resolve(path.dirname(from), id) : null;
+    // The captain app takes the kit with the parts of the leaf design, as its metro.config.js has it.
+    const base = id === "@naturecare/ui" ? path.join(root, "packages/naturecare-ui/src", from.includes(`${path.sep}apps${path.sep}captain${path.sep}`) ? "captain.ts" : "index.ts") : id.startsWith("@naturecare/ui/") ? path.join(root, "packages/naturecare-ui", id.slice("@naturecare/ui/".length)) : id.startsWith(".") ? path.resolve(path.dirname(from), id) : null;
     return base && ["", ".android.ts", ".android.tsx", ".native.ts", ".native.tsx", ".ts", ".tsx", "/index.ts", "/index.tsx", ".js", ".json"].map((end) => base + end).find(isFile);
   };
   const load = (file: string): Record<string, unknown> => {
@@ -206,7 +207,8 @@ export function phone({ platform = "android", reduced = false, stands = {} }: { 
     React, act, native: natives as Record<string, unknown>,
     /** A module of the repository, by its path from the root (without the extension it is searched as Metro does). */
     use: <T = Record<string, never>>(name: string) => load(find(path.join(root, "x"), "./" + name)!) as T,
-    kit: () => load(path.join(root, "packages/naturecare-ui/src/index.ts")),
+    /** The whole kit, the parts only the captain app takes included. */
+    kit: () => load(path.join(root, "packages/naturecare-ui/src/captain.ts")),
     show(node: unknown) { waiting = new Map(); body = new Item(1, "SCREEN"); over = new Item(1, "OVER"); at = createRoot(body); act(() => at!.render(node)); },
     render(node: unknown) { act(() => at!.render(node)); },
     leave() { act(() => at!.unmount()); },

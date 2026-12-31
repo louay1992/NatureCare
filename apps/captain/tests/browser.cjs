@@ -963,7 +963,8 @@ const prefSteps = require("./pref-steps.cjs");
     const norm = (v) => v.replace(/[\u00a0\u202f\u2009]/g, " ").replace(/[\u200e\u200f\u061c\u2066-\u2069]/g, "");
     /** What must hold once the screen has settled (a change of its size takes a frame or two). */
     const eventually = async (ok, label) => {
-      for (let tries = 0; tries < 150 && !await ok(); tries++) await page.waitForTimeout(100);
+      // Once it holds it is not asked again: a second look may meet a part that is being changed for another.
+      for (let tries = 0; tries < 150; tries++) { if (await ok()) return; await page.waitForTimeout(100); }
       assert.ok(await ok(), typeof label === "function" ? label() : label);
     };
     // An amount is drawn digit by digit and read as one word.
@@ -1475,6 +1476,8 @@ const prefSteps = require("./pref-steps.cjs");
         ),
         label + ": page overflow",
       );
+      // The bar of this width has come: at the foot of a phone, at the side from 600 points on.
+      await page.getByTestId(page.viewportSize().width >= 600 ? "side-bar" : "bottom-bar").waitFor();
       for (const key of ["home", "orders", "stock", "account"]) {
         let stands = "";
         await eventually(async () => {
