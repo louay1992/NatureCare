@@ -628,7 +628,7 @@ def prepare():
         if re.search(r'mInputShown=true|mImeWindowVis=3', shell('dumpsys input_method')):
             shell('input keyevent KEYCODE_BACK')
     tap('ادخل إلى حسابي')
-    wait('his day in the app', lambda: found('اليوم'), 90)
+    wait('his day in the app', lambda: found('dashboard-screen'), 90)
     ties(world.ties())
 
 
@@ -942,7 +942,7 @@ def swept_away():
     touched = time.monotonic()
     wait('the app', lambda: front()[0].startswith('.MainActivity'))
     note(f'    The phone showed «افتح الطلب» at rest {seen - has:.1f} s after it had the answer. One touch at {leads[0]}, {touched - seen:.1f} s later, and the app stood before him after {time.monotonic() - touched:.1f} s.')
-    wait('the order in it', lambda: found('تفاصيل الطلب'), 90)
+    wait('the order in it', lambda: found('order-page'), 90)
     picture('card-4-the-order')
 
 
@@ -967,7 +967,7 @@ def left_by_the_home_button():
 def the_app():
     """The app is open before him, and at rest."""
     shell(f'am start -W -n {PACKAGE}/.MainActivity')
-    wait('his day in the app', lambda: found('اليوم'), 90)
+    wait('his day in the app', lambda: found('dashboard-screen'), 90)
 
 
 def in_the_app():
