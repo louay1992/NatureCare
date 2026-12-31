@@ -392,6 +392,14 @@ laterConsoleFiles.push('20261231111500_pickup_custody_right.sql');
 // No reply to a captain's request over another one unseen (29 December 2026).
 laterConsoleFiles.push('20261231112000_decision_answer_once.sql');
 
+// Batch reads and selective foreign-key probes, after the December migrations.
+laterConsoleFiles.push(
+  '20270101080000_query_path_indexes.sql',
+  '20270101081000_catalogue_read_cost.sql',
+  '20270101082000_batch_order_marks_and_balances.sql',
+  '20270101083000_admin_catalogue_stock_totals.sql',
+);
+
 function productionMigrationPlan(files) {
   assert.equal(new Set(files.map(file => file.slice(0, 14))).size, files.length, 'Duplicate source migration version');
   for (const file of adsFiles) assert.ok(files.includes(file), `Missing reviewed Ads migration: ${file}`);
