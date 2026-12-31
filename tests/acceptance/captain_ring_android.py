@@ -587,8 +587,9 @@ def screen(held=False):
     """A screen of the app at rest, as uiautomator reads it: after a second in which nothing changes, and it gives up after ten. The page of a
     fast order counts two times down, each at its own moment, so that second never comes. `held` stops the app for the second, and lets it go in
     time to be read: uiautomator waits five seconds for its answer."""
-    hold = f'& P=$(pidof {PACKAGE}); kill -STOP $P; sleep 3; kill -CONT $P; wait' if held else ''
-    shell(f'rm -f /sdcard/ring.xml; uiautomator dump /sdcard/ring.xml {hold}')
+    hold = f'& P=$(pidof {PACKAGE}) && kill -STOP $P && sleep 3 && kill -CONT $P && echo held $P; wait' if held else ''
+    said = shell(f'rm -f /sdcard/ring.xml; uiautomator dump /sdcard/ring.xml {hold}')
+    assert not held or re.search(r'^held \d+$', said, re.M), f'the app was not held for its page to be read: {said.strip()}'
     root = parse_hierarchy(adb('exec-out', 'cat /sdcard/ring.xml', check=False))
     return None if root is None or close_emulator_dialog(root, adb) else root
 
