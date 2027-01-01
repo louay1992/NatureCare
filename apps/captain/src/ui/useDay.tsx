@@ -98,6 +98,8 @@ export function useDay(it: Outside) {
   const names = (o: Order) => nameParts(o.customer_name, open_);
   // On an open phone the next one stands beside the list until he opens another; the line of the one that stands there is lit.
   const mate = it.beside ? route.lead ?? route.list[0] : undefined;
+  /** The statement, or back to the lines he had before it. */
+  const turnDense = () => { if (prefs.cardDensity !== "dense") keepDensity(prefs.cardDensity); void it.savePrefs({ cardDensity: dense ? lastDensity : "dense" }); };
   const look: TagLook = { open: it.two ? (it.stop?.order ?? mate)?.id : undefined, density: prefs.cardDensity, hidden, call: prefs.cardContacts, items: prefs.cardItems, note: prefs.cardNote, swipe: prefs.swipeOrder, quick: prefs.swipeFast, haptics: prefs.haptics, readonly: readonly || it.busy };
   const map = (o: Order) => {
     const saved = savedDestination(o.map_url), to = saved ? saved.url : mapLink(o), other = saved?.kind === "coords" ? saved.fallback : to, none = () => it.say("لا يوجد تطبيق خرائط. انسخ العنوان بدلاً من ذلك.", true);
@@ -173,7 +175,7 @@ export function useDay(it: Outside) {
     const close = closingLead({ state: closing, balance: Number(data.balance?.balance ?? 0), hidden, shown: shown === "close", onShow: () => show("close"), money, next: route.lead, onNext: go.details, onRound: () => go.page("round"), onCount: go.count });
     return (
       <Home phase={phase} onPhase={(next) => pick({ auto, phase: next })} bags={packing.left} fresh={fresh.length} left={route.list.length} now={now} dense={dense} canDense round={round} needs={needs} onNeed={need} onAll={() => go.orders("in_delivery")} onHideHint={prefs.denseHintSeen ? undefined : () => void it.savePrefs({ denseHintSeen: true }).catch(() => {})} refresh={it.refresh}
-        onDense={() => { if (prefs.cardDensity !== "dense") keepDensity(prefs.cardDensity); void it.savePrefs({ cardDensity: dense ? lastDensity : "dense" }); }} fast={slot(phase === "close")}
+        onDense={turnDense} fast={slot(phase === "close")}
         prep={{ ...prep, body: prepBody() }}
         close={{ ...close, body: <ClosingBody state={closing} hidden={hidden} money={money} now={now} left={route.list.length} stopped={route.stopped.length} back={backs} later={mine.filter((o) => openNow(o) && (away(o) || o.status === "no_answer" || o.status === "closed")).length} onRound={() => go.page("round")} onCount={go.count} onPast={go.past} onLeft={() => pick({ auto, phase: "round" })} onReturns={go.returns} onLater={() => go.orders("followup")} /> }}
         closeLine={sinceLine(closing.round, it.closedAt, now)} />
@@ -262,6 +264,6 @@ export function useDay(it: Outside) {
     return row ? { ...row, busy: fast.busy === "arrive", error: "", onPress: () => void fast.run("arrive", { order: o.id, note: "وصلت ولم يرد الزبون" }).then((ok) => { if (ok) { tick("success"); it.say("سُجّل وصولك، والإدارة تراجعه", false, { icon: "pin", high: true }); } else it.say("لم يُسجَّل وصولك. حاول مرة أخرى.", true, { high: true }); }) } : undefined;
   };
   const sum = (orders: Order[], title: string) => open({ kind: "sum", orders, title });
-  return { home, window, stop, stopBack: () => (pageClose.current ?? (() => it.onStop(null)))(), sending: !!delivery.sending, line, sum, known, names, area, look, on, route, fast, packing, phase, bags: packing.left, follow, stops, money, map, arrive };
+  return { home, window, turnDense, stop, stopBack: () => (pageClose.current ?? (() => it.onStop(null)))(), sending: !!delivery.sending, line, sum, known, names, area, look, on, route, fast, packing, phase, bags: packing.left, follow, stops, money, map, arrive };
 }
 export type Day = ReturnType<typeof useDay>;

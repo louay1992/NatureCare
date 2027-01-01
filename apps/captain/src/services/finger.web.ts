@@ -14,7 +14,8 @@ const SLIP = 10;
 // by the hand that touches it: some Android browsers do not say that their pointer is a finger (`any-pointer`), and a laptop may have both.
 const style = document.createElement("style");
 style.id = "naturecare-touch";
-style.textContent = "*{-webkit-tap-highlight-color:transparent}"
+// A finger that draws a page in from the edge takes the app one page back: the browser may not go back by the same touch, or it would be two.
+style.textContent = "*{-webkit-tap-highlight-color:transparent}html,body{overscroll-behavior-x:none}"
   + "[data-hand=finger] body{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}[data-hand=finger] img{-webkit-touch-callout:none;-webkit-user-drag:none}"
   + "input,textarea{-webkit-user-select:text;user-select:text;-webkit-touch-callout:default}";
 document.head.appendChild(style);

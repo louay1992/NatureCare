@@ -5,7 +5,7 @@ import React from "react";
 import { Platform, Text, View } from "react-native";
 import * as Haptics from "expo-haptics";
 import { SwipeActions } from "@naturecare/ui/src/SwipeActions";
-import { L, LeafButton, LeafIcon, OrderRow, RoundButton, useLeaf, useThumbRow, type NameParts } from "@naturecare/ui";
+import { L, LeafButton, LeafIcon, OrderPlace, OrderRow, RoundButton, useLeaf, useThumbRow, type NameParts } from "@naturecare/ui";
 import { countAr, ORDERS } from "../domain/arabic";
 import { money as pounds, openStatuses } from "../domain/model";
 import { actOf, amountOf, linesOf, rowTone, take, type Act, type Known, type Line } from "../domain/stand";
@@ -67,12 +67,12 @@ export function OrderTag({ order, known, money, name, place, now, look, on, swip
       )}
     </OrderRow>
   );
-  if (!swipes || gone || !look.swipe) return row;
+  if (!swipes || gone || !look.swipe) return <OrderPlace id={order.id}>{row}</OrderPlace>;
   return (
-    <SwipeActions testID={"swipe-" + order.id} enabled={!known.saving} haptics={look.haptics} quick={look.quick} guardEdges={16} radius={0}
+    <OrderPlace id={order.id}><SwipeActions testID={"swipe-" + order.id} enabled={!known.saving} haptics={look.haptics} quick={look.quick} guardEdges={16} radius={0}
       back={open && order.customer_phone ? { label: "اتصل", icon: null, color: c.action, onAction: () => on.onCall(order), drop: { icon: "phone", fill: c.greenFill, ink: c.green, ready: c.action, onReady: "#FFFFFF" } } : undefined}
       forward={open && !look.readonly ? { label: "سجّل نتيجة", icon: null, color: c.warn, onAction: () => on.onResult(order), drop: { icon: "flag", fill: c.warnFill, ink: c.warn, ready: c.warn, onReady: c.bg } } : undefined}>
       {row}
-    </SwipeActions>
+    </SwipeActions></OrderPlace>
   );
 }

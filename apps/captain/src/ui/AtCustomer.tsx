@@ -2,7 +2,7 @@
 // and last the hand-over, which is held and not touched. When it is done the page becomes its receipt, and the next customer waits on it.
 import React, { useEffect, useState } from "react";
 import { View } from "react-native";
-import { Chip, DayFlower, Facts, Ground, InPlace, L, LeafButton, LeafIcon, Name, Note, Row, Rows, Section, Squeeze, Stub, leaf, useLeaf, useLetters, useRoom } from "@naturecare/ui";
+import { useLanding, Chip, DayFlower, Facts, Ground, InPlace, L, LeafButton, LeafIcon, Name, Note, Row, Rows, Section, Squeeze, Stub, leaf, useLeaf, useLetters, useRoom } from "@naturecare/ui";
 import { countAr, ORDERS, PIECES } from "../domain/arabic";
 import { objection } from "../domain/customerReply";
 import { canChangePayment, canOpenPayment, cashDue, openStatuses, walletPaid, adminPayment } from "../domain/model";
@@ -14,7 +14,7 @@ import { ago, HIDDEN, take, timeOf } from "../domain/stand";
 import { cashAnswer, waitsForNet } from "../domain/stop";
 import type { Order } from "../domain/types";
 import { ChangeNote, Pieces } from "./OrderPage";
-import { useStop } from "./stop";
+import { useStop, type Stop } from "./stop";
 import { useShamAccount } from "./useShamAccount";
 
 const STOP = { dispute: ["اعتراض الزبون", "لا تسلّم ولا تحصّل الآن. اتصل بالزبون واتفق معه، ثم سجّل كيف حُلّ."], unknown: ["قال إن الطلب لا يخصّه", "القرار للإدارة وحدها. لا تسلّم ولا تحصّل أي مبلغ."], review: ["الطلب قيد المراجعة", "تراجعه الإدارة. لا تسلّم ولا تحصّل قبل ردها."] } as const;
@@ -137,11 +137,13 @@ function Transfer({ first }: { first?: boolean }) {
 }
 
 /** The one act of the step, in reach of the thumb. */
+/** At his foot stands one button: another one that follows it takes over its body. */
+export const oneButton = ({ gate, readonly, hand, twin }: Stop) => !["done", "short", "odd", "lack"].includes(gate) && !(gate === "bag" && twin) && !(hand.memo && (gate === "off" || (readonly && waitsForNet(gate))));
 export function CustomerFoot({ onCash }: { onCash: () => void }) {
   const stop = useStop(), { gate, readonly, hand, sending } = stop;
   const id = sending ? "sending" : readonly && waitsForNet(gate) ? `net${hand.memo ? "-memo" : ""}` : gate;
   // The three that end in a delivery are one button that only changes its words, so a finger that is on its way to it finds it there.
-  return <InPlace id={["sending", "give"].includes(id) ? "give" : id} rise={8}><Foot onCash={onCash} /></InPlace>;
+  return <InPlace id={["sending", "give"].includes(id) ? "give" : id} rise={8} atFoot button={oneButton(stop)}><Foot onCash={onCash} /></InPlace>;
 }
 function Two({ title, text, children }: { title: string; text?: string; children: React.ReactNode }) {
   const c = useLeaf();
@@ -192,15 +194,15 @@ function BagTag({ order, onPress }: { order: Order; onPress: () => void }) {
 
 /** It is done. What entered his custody and what is his, and the customer who comes next. */
 export function DoneFace() {
-  const { order: o, done, count, hide, money, now, next, nextLine, go, known } = useStop(), c = useLeaf(), { width, height } = useRoom(), letters = useLetters(), [open, setOpen] = useState(done ? count.done - 1 : count.done);
-  // Its leaf opens in front of him: the flower of the day has one more.
-  useEffect(() => { if (!done) return; const t = setTimeout(() => setOpen(count.done), 260); return () => clearTimeout(t); }, [done, count.done]);
+  const { order: o, done, count, hide, money, now, next, nextLine, go, known } = useStop(), c = useLeaf(), { width, height } = useRoom(), letters = useLetters(), [early, setOpen] = useState(done ? count.done - 1 : count.done), landing = useLanding(), falls = landing?.waits ?? false, fell = (landing?.petal ?? -1) >= 0, open = falls ? count.done - 1 : fell ? count.done : early;
+  // Its leaf falls into the flower of the day, or opens there when nothing falls: it has one more.
+  useEffect(() => { if (!done || falls || fell) return; const t = setTimeout(() => setOpen(count.done), 260); return () => clearTimeout(t); }, [done, falls, fell, count.done]);
   const got = cashDue(o) || (o.payment_method === "shamcash_prepaid" ? Number(o.total) : 0), amount = (n: number) => (hide ? HIDDEN : money(n)), change = done?.change ?? custodyOf(o, o.owed_amount == null ? undefined : Number(o.owed_amount)), all = Math.max(count.all, count.done), whole = count.done >= all && all > 0;
   const how = o.payment_method === "shamcash_cod" ? "بشام كاش" : o.payment_method === "shamcash_prepaid" ? "دفعها مسبقاً إلى حسابك" : "نقداً", at = o.delivered_at ?? done?.at, lit = all ? Math.round((Math.max(0, open) / all) * 24) : 24, near = next && sameDoor(next, o), wage = orderOfferWage(o, "ل.س"), size = Math.min(190, width * 0.48, height * 0.24);
   return (
     <View testID="delivery-done">
       <View accessibilityLiveRegion="polite" style={{ alignItems: "center", paddingTop: 10 }}>
-        <DayFlower lit={lit} size={size} />
+        <View ref={(node) => landing?.flower(node, whole ? 23 : Math.max(0, Math.round((count.done / Math.max(1, all)) * 24) - 1))} collapsable={false}><DayFlower lit={lit} size={size} landed={landing?.petal} /></View>
         <L accessibilityRole="header" size={Math.min(26, (width * 0.078) / letters)} weight={800} center style={{ marginTop: 6, lineHeight: undefined }}>{`سُلّم الطلب ${o.order_no}`}</L>
         <L center style={{ marginTop: 4 }}>{got ? <><L weight={700}>{amount(got)}</L>{` ${how}، `}</> : `${payName(o)}، `}{at ? timeOf(at, now) : ""}</L>
         {count.all > 1 && <L size={14} center color={c.muted}>{whole ? "تفتّحت زهرة يومك كاملة" : `${countAr(count.done, ORDERS)} من ${all} في جولتك`}</L>}

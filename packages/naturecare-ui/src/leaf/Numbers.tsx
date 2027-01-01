@@ -13,6 +13,7 @@ import { Lit, Rise, Squeeze, useRise } from "./press";
 import { gutter, leaf, type LeafSize } from "./shape";
 import { useOnGround } from "./Rows";
 import { L, LeafIcon, useLetters } from "./text";
+import { Goes } from "./Travel";
 
 /** How the number stands: with him, to be delivered without money, stopped, waiting, done, no longer his; `now` is the one in his hand. */
 export type NumberTone = "" | "now" | "free" | "stop" | "wait" | "done" | "off";
@@ -40,7 +41,8 @@ export function Stub({ no, tone = "", dense, onPress, label, testID }: { no: str
   const size = sizeWithin(widthOf(text), w - 6, most, enlarged);
   const face: StyleProp<ViewStyle> = [{ width: w, height: h, alignItems: "center", justifyContent: "center", backgroundColor: ground }, leaf(dense ? "chip" : "key")];
   const number = <L selectable={false} weight={700} size={size} color={ink} maxFontSizeMultiplier={1.15} numberOfLines={1} style={{ writingDirection: "ltr", lineHeight: undefined, fontVariant: ["tabular-nums"] }}>{text}</L>;
-  return onPress ? <Squeeze testID={testID} accessibilityRole="button" accessibilityLabel={label} onPress={onPress} hitSlop={{ top: 8, bottom: 8, left: 6, right: 6 }} to={0.94} face={face}>{number}</Squeeze> : <View style={face}>{number}</View>;
+  const inside = <Goes part="no" px={size * enlarged} edge="center">{number}</Goes>;
+  return <Goes part="leaf">{onPress ? <Squeeze testID={testID} accessibilityRole="button" accessibilityLabel={label} onPress={onPress} hitSlop={{ top: 8, bottom: 8, left: 6, right: 6 }} to={0.94} face={face}>{inside}</Squeeze> : <View style={face}>{inside}</View>}</Goes>;
 }
 
 /** What else is to be known about the order, under its place: a change, a time, something missing. */
@@ -60,9 +62,9 @@ export function OrderRow({ no, name, place, amount, amountWord, amountColor, ton
   const words = (
     <View style={{ flex: 1, minWidth: 0 }}>
       <View style={[rtlRow, { alignItems: "flex-start", gap: 8 }]}>
-        <Name parts={name} size={17} color={done ? c.muted : c.text} lines={dense ? 1 : undefined} style={{ flex: 1 }} />
+        <Goes part="name" px={17 * letters} style={{ flex: 1, minWidth: 0 }}><Name parts={name} size={17} color={done ? c.muted : c.text} lines={dense ? 1 : undefined} /></Goes>
         {marks}
-        {!under && money}
+        {!under && !!money && <Goes part="amount" px={17 * letters} edge="left" say={amount} style={{ flexShrink: 0 }}>{money}</Goes>}
       </View>
       {/* A ledger stays a line an order: the whole address is in its page. */}
       {!!place && <L size={14} color={c.muted} numberOfLines={dense ? 1 : undefined}>{place}</L>}

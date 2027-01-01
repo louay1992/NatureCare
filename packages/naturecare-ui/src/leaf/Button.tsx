@@ -9,7 +9,8 @@ import { useReduceMotion } from "../theme";
 import { alpha, glow, useLeaf, type LeafColors } from "./colors";
 import { useDew, type Dew } from "./Ground";
 import { Count, useOnGround } from "./Rows";
-import { useSqueeze } from "./press";
+import { useWords } from "./InPlace";
+import { useGlow, useSqueeze } from "./press";
 import { isBig, leaf } from "./shape";
 import { L, LeafIcon, useLetters } from "./text";
 
@@ -71,19 +72,23 @@ export type LeafButtonProps = {
 
 export function LeafButton({ label, onPress, kind = "main", size = "medium", icon, busy, disabled, soft, name, hint, testID, style, ground, ink, letters, air, lines, count, expanded }: LeafButtonProps) {
   const c = useLeaf(), dew = useDew(), onGround = useOnGround(), big = isBig(useLetters()), locked = !!(disabled || busy), press = useSqueeze(locked);
-  const own = faceOf(c, dew, kind, onGround), pale = !busy && (disabled || soft) && kind !== "text" && kind !== "dew" && kind !== "ivory";
+  const own = faceOf(c, dew, kind, onGround), pale = !busy && (disabled || soft) && kind !== "text" && kind !== "dew" && kind !== "ivory", light = useGlow(!pale && ["main", "gold", "danger", "dew"].includes(kind)), words = useWords();
   const face: ViewStyle = busy && kind !== "ivory" && kind !== "dew" ? { backgroundColor: c.tint } : pale ? { backgroundColor: onGround ? c.paper : c.wash } : ground ? { backgroundColor: ground, boxShadow: kind === "main" ? glow(ground) : undefined } : own.box;
   const word = busy && kind !== "ivory" && kind !== "dew" ? c.primary : pale ? c.muted : ink ?? own.ink;
   const large = size === "large", small = size === "small";
+  const says = <>
+    {busy ? <Waiting color={word} /> : !!icon && <LeafIcon name={icon} size={small ? 20 : 22} color={word} />}
+    <L center numberOfLines={lines ?? (big ? 3 : 2)} adjustsFontSizeToFit minimumFontScale={0.8} size={letters ?? (large ? 20 : small ? 15 : 17)} weight={large ? 800 : 700} color={word} style={{ lineHeight: undefined }}>{label}</L>
+    {!!count && <Count n={count} />}
+  </>;
   return (
     <Pressable testID={testID} disabled={locked} onPress={onPress} accessibilityRole="button" accessibilityLabel={name ?? label} accessibilityHint={hint} aria-busy={!!busy} aria-expanded={expanded}
-      accessibilityState={{ disabled: locked, busy: !!busy, ...(expanded === undefined ? null : { expanded }) }} onPressIn={press.onPressIn} onPressOut={press.onPressOut} style={[{ minWidth: 0, flexShrink: 1 }, style]}>
+      accessibilityState={{ disabled: locked, busy: !!busy, ...(expanded === undefined ? null : { expanded }) }} onPressIn={(event) => { press.onPressIn(); light.onPressIn(event); }} onPressOut={() => { press.onPressOut(); light.onPressOut(); }} style={[{ minWidth: 0, flexShrink: 1 }, style]}>
       {({ pressed }) => (
         <Animated.View style={[rtlRow, { flexGrow: 1, justifyContent: "center", gap: small ? 7 : 10, minHeight: large ? 60 : small ? 48 : 56, paddingVertical: small ? 4 : 11, paddingHorizontal: air ?? (kind === "text" ? 10 : small ? 16 : 20), transform: [{ scale: press.scale }] },
           leaf(large ? "cta" : small ? "small" : "body"), face, (disabled && !busy && (kind === "text" || kind === "dew" || kind === "ivory")) && { opacity: 0.5 }, press.reduced && pressed && { opacity: 0.86 }]}>
-          {busy ? <Waiting color={word} /> : !!icon && <LeafIcon name={icon} size={small ? 20 : 22} color={word} />}
-          <L center numberOfLines={lines ?? (big ? 3 : 2)} adjustsFontSizeToFit minimumFontScale={0.8} size={letters ?? (large ? 20 : small ? 15 : 17)} weight={large ? 800 : 700} color={word} style={{ lineHeight: undefined }}>{label}</L>
-          {!!count && <Count n={count} />}
+          {light.draw(leaf(large ? "cta" : small ? "small" : "body"))}
+          {words === null ? says : <Animated.View testID="button-words" style={[rtlRow, { flexShrink: 1, minWidth: 0, gap: small ? 7 : 10, opacity: words as never }]}>{says}</Animated.View>}
         </Animated.View>
       )}
     </Pressable>
@@ -95,12 +100,13 @@ export function DewButton({ icon, label, onPress, size = 44, count, on, disabled
   icon: string; label: string; onPress: () => void; size?: number; count?: number; on?: boolean; disabled?: boolean; testID?: string; hint?: string; expanded?: boolean;
   /** Drawn in place of the icon (a bell that rings, the mark that turns while the page is fetched). */ children?: React.ReactNode; ring?: string;
 }) {
-  const c = useLeaf(), dew = useDew(), press = useSqueeze(!!disabled, 0.94);
+  const c = useLeaf(), dew = useDew(), press = useSqueeze(!!disabled, 0.94), light = useGlow(!on);
   return (
     <Pressable testID={testID} onPress={onPress} disabled={disabled} hitSlop={Math.max(0, (52 - size) / 2)} accessibilityRole="button" accessibilityLabel={label} accessibilityHint={hint}
-      accessibilityState={{ disabled: !!disabled, ...(on === undefined ? null : { selected: on }), ...(expanded === undefined ? null : { expanded }) }} aria-expanded={expanded} onPressIn={press.onPressIn} onPressOut={press.onPressOut}>
+      accessibilityState={{ disabled: !!disabled, ...(on === undefined ? null : { selected: on }), ...(expanded === undefined ? null : { expanded }) }} aria-expanded={expanded} onPressIn={(event) => { press.onPressIn(); light.onPressIn(event); }} onPressOut={() => { press.onPressOut(); light.onPressOut(); }}>
       {({ pressed }) => (
         <Animated.View style={[{ width: size, height: size, borderRadius: size / 2, alignItems: "center", justifyContent: "center", opacity: disabled ? 0.5 : 1, transform: [{ scale: press.scale }] }, on ? { backgroundColor: c.ivory } : dew.round, press.reduced && pressed && { opacity: 0.8 }]}>
+          {light.draw({ borderRadius: size / 2 })}
           {children ?? <LeafIcon name={icon} size={size >= 60 ? 26 : 23} color={on ? c.onIvory : "#FFFFFF"} />}
           {!!count && <Count n={count} style={{ position: "absolute", top: -3, left: -4 }} ring={ring ?? alpha(c.leaf, 1)} />}
         </Animated.View>

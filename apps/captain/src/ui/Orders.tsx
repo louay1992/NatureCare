@@ -6,8 +6,8 @@ import { type FlatList, View, type LayoutChangeEvent, type StyleProp, type ViewS
 import { ViewportList } from "@naturecare/ui/src/ImageWindow";
 import Animated, { FadeOut, ReduceMotion, useAnimatedStyle, useSharedValue, withSpring } from "react-native-reanimated";
 import Svg, { Rect } from "react-native-svg";
-import {
-  AreaHead, Chip, FoldCell, Ground, L, LeafButton, LeafIcon, Lit, Note, PageList, PageScroll, PageTool, PaperPage, Row, Rows, SearchField, Section, Segments, Squeeze, Strip, Stub, TitlePair,
+import { Glide, GlideList, GlideMark,
+  AreaHead, Chip, FoldCell, Ground, L, LeafButton, LeafIcon, Lit, Note, PageList, PageScroll, PageTool, PaperPage, Pinch, Row, Rows, SearchField, Section, Segments, Squeeze, Strip, Stub, TitlePair,
   leaf, springOf, useFolding, useLeaf, useLetters, useGutter, type LeafSegment, type PageRefresh,
 } from "@naturecare/ui";
 import type { AreaGroup } from "../domain/operations34";
@@ -105,6 +105,8 @@ export function OrdersPage({ day, prefs, switcher, filter, counts, onFilter, que
     keep((key) => (key === g.key ? open : folded(key)));
   };
   const rows = listRows({ groups: shape === "single" ? [{ key: "", area: "", province: null, showProvince: false, orders, pieces: 0 }] : groups, shape, folded: (key) => folded(key) && folding?.key !== key, why: (of) => (live ? outsideWords(of, replies) : "") });
+  // How the orders stand, whatever is folded: a fold is not a change of place.
+  const stand = (shape === "single" ? orders : groups.flatMap((g) => g.orders)).map((o) => o.id);
   useEffect(() => { rowsNow.current = rows; });
   const to = useCallback((id: string, animated: boolean) => { const index = rowsNow.current.findIndex((row) => row.kind === "order" && row.order.id === id); if (index >= 0) list.current?.scrollToIndex({ index, viewPosition: 0.2, animated }); }, []);
   useImperativeHandle(handle, () => ({
@@ -126,7 +128,7 @@ export function OrdersPage({ day, prefs, switcher, filter, counts, onFilter, que
       return (
         <View style={{ backgroundColor: c.bg, marginTop: index && !dense ? 6 : 0 }}>
           <AreaHead testID={row.key} name={areaName(g)} note={says} open={!shut} folds={!dense} amount={sum > 0 ? (hidden ? HIDDEN : figures(sum)) : undefined}
-            fan={here.map((o) => ({ no: o.order_no, tone: o === lead ? "now" as const : rowTone(o, day.known(o)) }))} label={`${areaName(g)}، ${says}${sum > 0 && !hidden ? `، ${day.money(sum)}` : ""}`} onPress={() => press(g, !shut, index)} onLongPress={onAreas} onHeld={tick} />
+            folding={folding?.key === g.key ? folding.value : null} fan={here.map((o) => ({ id: o.id, no: o.order_no, tone: o === lead ? "now" as const : rowTone(o, day.known(o)) }))} label={`${areaName(g)}، ${says}${sum > 0 && !hidden ? `، ${day.money(sum)}` : ""}`} onPress={() => press(g, !shut, index)} onLongPress={onAreas} onHeld={tick} />
         </View>
       );
     }
@@ -156,7 +158,7 @@ export function OrdersPage({ day, prefs, switcher, filter, counts, onFilter, que
       ]}
       strip={searching ? undefined : <Strip onLeaf label="حالات الطلبات" items={tabs} value={filter} onChange={onFilter} end={<States onPress={onStates} />} />}>
       <View style={{ flex: 1 }}>
-        <Under still={searching}><PageList refresh={refresh}>
+        <Pinch gathered={dense} dims onTurn={() => { if (!searching && orders.length) day.turnDense(); }} onTick={tick}><Under still={searching}><GlideList order={stand} scope={`${filter}|${view}`} atTop={() => first.current.index < 1}><PageList refresh={refresh}>
           <ViewportList
             ref={list} testID="orders-list" data={rows} keyExtractor={(row: ListRow) => row.key} extraData={[prefs, replies, folding, flash, own, day]} accessibilityElementsHidden={searching} importantForAccessibility={searching ? "no-hide-descendants" : "auto"}
             showsVerticalScrollIndicator={false} removeClippedSubviews={false} windowSize={9} initialNumToRender={9} maxToRenderPerBatch={8} maintainVisibleContentPosition={folding ? undefined : { minIndexForVisible: 0 }}
@@ -165,13 +167,14 @@ export function OrdersPage({ day, prefs, switcher, filter, counts, onFilter, que
             onScrollToIndexFailed={(info: { averageItemLength: number; index: number }) => setTimeout(() => list.current?.scrollToOffset({ offset: info.averageItemLength * info.index, animated: true }), 60)}
             contentContainerStyle={{ paddingTop: waiting && letters <= 1.1 && !dense ? 34 : 10 }}
             ListHeaderComponent={<Wide><>
+              <GlideMark />
               {sales > 0 && <Rows><Row testID="orders-sales" icon="cart" title="مبيعاتك الخاصة" note={sales === 1 ? "واحد لم تسلّمه بعد" : `${sales} لم تسلّمها بعد`} onPress={onSales} chevron /></Rows>}
               {!!denseHint && orders.length > 9 && !dense && <DenseHint count={orders.length} onShow={denseHint.onShow} onHide={denseHint.onHide} />}
             </></Wide>}
             ListEmptyComponent={<Empty icon={empty.icon} title={empty.title} detail={empty.detail} testID="orders-empty">{empty.start && <LeafButton size="small" kind="second" label="اعرض الجديدة" onPress={() => onFilter("assigned")} />}</Empty>}
-            CellRendererComponent={Cell} renderItem={({ item, index }: { item: ListRow; index: number }) => draw(item, index)}
+            CellRendererComponent={Cell} renderItem={({ item, index }: { item: ListRow; index: number }) => <Glide id={item.key}>{draw(item, index)}</Glide>}
           />
-        </PageList></Under>
+        </PageList></GlideList></Under></Pinch>
         {!searching && waiting > 0 && <News key="news" count={waiting} onPress={onWaiting} slim={dense} />}
         {searching && <Found query={asked ?? ""} find={find} recent={recent} onQuery={ask} day={day} />}
       </View>

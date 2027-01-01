@@ -2,7 +2,7 @@
 // lit, with the leaf's corners and a little past its words. Without motion both only change their light. A line that can be held rises a little
 // under a finger that stays, and opens what it holds when the finger leaves.
 import React, { useEffect, useRef, useState } from "react";
-import { Animated, Easing, Platform, Pressable, View, type GestureResponderEvent, type PointerEvent, type PressableProps, type StyleProp, type ViewStyle } from "react-native";
+import { Animated, Easing, Platform, Pressable, StyleSheet, View, type GestureResponderEvent, type PointerEvent, type PressableProps, type StyleProp, type ViewStyle } from "react-native";
 import { native } from "../motion";
 import { landRun } from "../readableFade";
 import { useReduceMotion } from "../theme";
@@ -30,15 +30,46 @@ export function useSqueeze(locked = false, to = 0.97) {
   };
 }
 
+type Finger = GestureResponderEvent | PointerEvent;
+/** Where the finger is, in the page. A keyboard and a reader press without one. */
+const spotOf = (event: Finger): Spot | null => {
+  const n = event.nativeEvent as { touches?: { pageX: number; pageY: number }[]; changedTouches?: { pageX: number; pageY: number }[]; pageX: number; pageY: number }, at = n.touches?.[0] ?? n.changedTouches?.[0] ?? n;
+  return Number.isFinite(at.pageX) && Number.isFinite(at.pageY) && (at.pageX || at.pageY) ? { x: at.pageX, y: at.pageY } : null;
+};
+/** Where it is inside what it presses. */
+const within = (event: Finger): Spot | null => {
+  const at = spotOf(event), box = (event.currentTarget as unknown as { getBoundingClientRect?: () => { x: number; y: number; width: number } } | null)?.getBoundingClientRect?.();
+  return at && box?.width ? { x: at.x - box.x, y: at.y - box.y } : null;
+};
+/** A light that is strongest under the finger. */
+const gathers = (at: Spot | null, colour: string, far: number): ViewStyle => ({ backgroundImage: `radial-gradient(circle at ${at ? `${Math.round(at.x)}px ${Math.round(at.y)}px` : "50% 50%"}, ${colour} 0px, ${colour.replace(/,\s*[\d.]+\)$/, ",0)")} ${far}px)` });
+
+/** The light that gathers under the finger on a button and goes out after it: in the shape of its face, under its words. `bright`: the button is
+ *  dark or stands on the leaf. In full sun nothing is a gradient. */
+export function useGlow(bright: boolean) {
+  const c = useLeaf(), [light] = useState(() => new Animated.Value(0)), [spot, setSpot] = useState<{ at: Spot | null } | null>(null), goes = useRef<() => void>(undefined), colour = bright ? "rgba(255,255,255,0.42)" : alpha(c.primary, 0.26), flat = c.art === "flat";
+  useEffect(() => () => goes.current?.(), []);
+  return {
+    onPressIn: (event: GestureResponderEvent) => { if (flat) return; goes.current?.(); setSpot({ at: within(event) }); light.stopAnimation(); light.setValue(1); },
+    onPressOut: () => { if (flat) return; goes.current?.(); goes.current = landRun(Animated.timing(light, { toValue: 0, duration: 240, easing: Easing.linear, useNativeDriver: native, isInteraction: false }), () => setSpot(null), 240); },
+    draw: (shape: ViewStyle) => (spot ? <Animated.View testID="touch-light" pointerEvents="none" style={[StyleSheet.absoluteFill, shape, gathers(spot.at, colour, 78), { opacity: light }]} /> : null),
+  };
+}
+/** The corners of a face, if it has any: a light without them would show a box where there is none. */
+const cornersOf = (face: StyleProp<ViewStyle>): ViewStyle | null => {
+  const { borderRadius, borderTopLeftRadius, borderTopRightRadius, borderBottomLeftRadius, borderBottomRightRadius, backgroundColor } = StyleSheet.flatten(face) ?? {};
+  return backgroundColor && (borderRadius ?? borderTopLeftRadius) ? { borderRadius, borderTopLeftRadius, borderTopRightRadius, borderBottomLeftRadius, borderBottomRightRadius } : null;
+};
+
 /** A button's body: whatever it draws gives under the finger. `style` places it, `face` is drawn. */
 export function Squeeze({ children, style, face, to, disabled, ...props }: Omit<PressableProps, "style" | "children"> & {
   children: React.ReactNode; style?: StyleProp<ViewStyle>; face?: StyleProp<ViewStyle>; to?: number;
 }) {
-  const press = useSqueeze(!!disabled, to);
+  const press = useSqueeze(!!disabled, to), glow = useGlow(false), corners = cornersOf(face);
   return (
     <Pressable {...props} disabled={disabled} style={style}
-      onPressIn={(event) => { press.onPressIn(); props.onPressIn?.(event); }} onPressOut={(event) => { press.onPressOut(); props.onPressOut?.(event); }}>
-      {({ pressed }) => <Animated.View style={[face, { transform: [{ scale: press.scale }] }, press.reduced && pressed && { opacity: 0.86 }]}>{children}</Animated.View>}
+      onPressIn={(event) => { press.onPressIn(); if (corners) glow.onPressIn(event); props.onPressIn?.(event); }} onPressOut={(event) => { press.onPressOut(); if (corners) glow.onPressOut(); props.onPressOut?.(event); }}>
+      {({ pressed }) => <Animated.View style={[face, { transform: [{ scale: press.scale }] }, press.reduced && pressed && { opacity: 0.86 }]}>{corners && glow.draw(corners)}{children}</Animated.View>}
     </Pressable>
   );
 }
@@ -70,13 +101,6 @@ export function Rise({ by, children, style, onLeaf }: { by: Rising; children: Re
     </Animated.View>
   );
 }
-
-type Finger = GestureResponderEvent | PointerEvent;
-/** Where the finger is, in the page. A keyboard and a reader press without one. */
-const spotOf = (event: Finger): Spot | null => {
-  const n = event.nativeEvent as { touches?: { pageX: number; pageY: number }[]; changedTouches?: { pageX: number; pageY: number }[]; pageX: number; pageY: number }, at = n.touches?.[0] ?? n.changedTouches?.[0] ?? n;
-  return Number.isFinite(at.pageX) && Number.isFinite(at.pageY) && (at.pageX || at.pageY) ? { x: at.pageX, y: at.pageY } : null;
-};
 
 /** What opens under a finger that stays, and is moved in until the finger leaves. `open` says whether there was anything to open; `lost`: the phone
  *  took the touch away, or it was only a slow tap. */
@@ -134,14 +158,15 @@ export function useRest(onPress: () => void, hold?: Holding): PressableProps {
 export function Lit({ children, style, past = 10, shape = "small", ground, disabled, onPress, onLongPress, onHeld, rise, ...props }: Omit<PressableProps, "style" | "children" | "onLongPress"> & {
   children: React.ReactNode; style?: StyleProp<ViewStyle>; past?: number; shape?: LeafSize; ground?: string; onLongPress?: () => void; onHeld?: () => void; rise?: Rising;
 }) {
-  const c = useLeaf(), light = useRef(new Animated.Value(0)).current, [touch] = useState(() => makeTouch()), holds = !!onLongPress && !disabled, risen = rise?.stage === "up";
+  const c = useLeaf(), light = useRef(new Animated.Value(0)).current, lit = useRef(false), [touch] = useState(() => makeTouch()), holds = !!onLongPress && !disabled, risen = rise?.stage === "up", [spot, setSpot] = useState<Spot | null>(null);
   useEffect(() => () => light.stopAnimation(), [light]);
   useEffect(() => () => touch.cancel(), [touch]);
   const go = (value: number, ms: number) => Animated.timing(light, { toValue: value, duration: ms, easing: Easing.linear, useNativeDriver: native, isInteraction: false }).start();
   // The line has a ground of its own once it has risen: its light would only be a stain on it.
   useEffect(() => { if (!risen) return; const run = Animated.timing(light, { toValue: 0, duration: 120, easing: Easing.linear, useNativeDriver: native, isInteraction: false }); run.start(); return () => run.stop(); }, [risen, light]);
   const down = (event: Finger, fingers = 1) => { const at = spotOf(event); if (!at || fingers > 1) return lost(); touch.down(at); rise?.raise(); };
-  const move = (event: Finger) => { const at = spotOf(event); if (at && !touch.move(at)) rise?.drop(); };
+  // A finger that has set out is taking the line somewhere, or the page: the line is not pressed any more.
+  const move = (event: Finger) => { const at = spotOf(event); if (!at || touch.move(at)) return; rise?.drop(); if (lit.current) { lit.current = false; go(0, 160); } };
   const left = (event: Finger) => { move(event); const opens = touch.up(); rise?.drop(); return opens; };
   const lost = () => { touch.cancel(); rise?.drop(); };
   const finger: PressableProps | undefined = holds ? {
@@ -159,8 +184,8 @@ export function Lit({ children, style, past = 10, shape = "small", ground, disab
     <Pressable {...props} {...finger} disabled={disabled} style={style}
       onPress={holds && onPress ? (event) => { if (!spotOf(event) || touch.tap()) onPress(event); } : onPress}
       onLongPress={holds ? (event) => { if (!spotOf(event)) onLongPress!(); else if (touch.hold(onLongPress!)) onHeld?.(); } : undefined}
-      onPressIn={(event) => { go(1, 40); props.onPressIn?.(event); }} onPressOut={(event) => { go(0, 280); props.onPressOut?.(event); }}>
-      <Animated.View pointerEvents="none" style={[{ position: "absolute", top: 0, bottom: 0, left: -past, right: -past, backgroundColor: ground ?? c.pressed, opacity: light }, leaf(shape)]} />
+      onPressIn={(event) => { lit.current = true; if (c.art !== "flat") setSpot(within(event)); go(1, 40); props.onPressIn?.(event); }} onPressOut={(event) => { go(0, 280); props.onPressOut?.(event); }}>
+      <Animated.View pointerEvents="none" style={[{ position: "absolute", top: 0, bottom: 0, left: -past, right: -past, backgroundColor: ground ?? c.pressed, opacity: light }, !!spot && gathers({ x: spot.x + past, y: spot.y }, c.pressed, 170), leaf(shape)]} />
       {children}
     </Pressable>
   );
