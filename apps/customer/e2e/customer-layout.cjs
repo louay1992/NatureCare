@@ -1,5 +1,5 @@
 // Compare layout bounds in the offline storefront and refuse network requests.
-// node e2e/customer-layout.cjs /path/to/NatureCare-Store-5.1.ar.html
+// node e2e/customer-layout.cjs /path/to/NatureCare-Store-5.1.3.ar.html
 const assert = require("node:assert/strict");
 const { pathToFileURL } = require("node:url");
 const { chromium } = require("playwright");
@@ -48,8 +48,27 @@ async function run() {
     await grid.first().waitFor();
     assert.deepEqual(await grid.evaluateAll(nodes => nodes.map(el => Number(el.dataset.art)).sort((a,b) => a-b)),
       slots.slice(2).sort((a,b) => a-b));
+
+    // The local review bar must not intercept the close button in the photo viewer.
+    await page.setViewportSize({ width:412, height:938 });
+    await page.getByTestId("tab-home").tap();
+    await page.locator(".glass-card .productName").first().tap();
+    const photo = page.locator(".gallery .frame button.wide").first();
+    const close = page.getByTestId("zoom-close");
+    const bar = page.locator("#demoNav");
+    await bar.waitFor();
+    for (const action of ["tap", "back"]) {
+      await photo.tap();
+      await close.waitFor();
+      assert.equal(await bar.isVisible(), false, "Review bar covers the viewer");
+      if (action === "tap") await close.tap();
+      else await page.goBack();
+      await close.waitFor({ state:"detached" });
+      await bar.waitFor();
+      await photo.waitFor();
+    }
     assert.deepEqual(errors, []);
-    console.log("OK: 21 layouts, home rail, horizontal shelves and all 13 category tiles");
+    console.log("OK: 21 layouts, home rail, horizontal shelves, all 13 category tiles, zoom close and Back");
   } finally {
     await browser.close();
   }

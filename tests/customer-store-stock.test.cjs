@@ -67,3 +67,69 @@ test("customer store stock | quantity discount is the same final piece as the cu
   assert.ok(reduced > 0 && reduced < ordinary && reduced !== ordinary / 2);
   assert.deepEqual(result.terms[rose].multibuy, {id:promo.id,ordinary,reduced,pieces:Math.floor(result.limits[rose]/3)});
 });
+
+test("customer store stock | a company and seller giving the same SKU draw both gifts from one balance", async t => {
+  const { c, codes, customer, call } = await shop(t, undefined, {availability:true});
+  const rose = id(1), oil = id(4);
+  // A profitable offer that stays active even at one remaining gift.
+  await c.raw("update products set price=100000 where id=$1", [rose]);
+  await c.raw("update products set price=18181.82 where id=$1", [oil]);
+  await c.call("Sara", "select marketer_save_profit($1,$2)", [rose,15000]);
+  await c.call("Sara", "select marketer_save_profit($1,$2)", [oil,1000]);
+  const open = () => c.call("Sara", "select showcase_open()");
+  const draft = await open();
+  const own = {id:"rose-gift", product_id:rose, ends_at:null, kind:"gift", buy_qty:2, gift_product_id:oil};
+  await c.call("Sara", "select showcase_save($1::jsonb,$2)", [
+    JSON.stringify({...draft.draft,offers:[own]}), draft.draft_revision
+  ]);
+  await c.call("Sara", "select showcase_publish($1)", [(await open()).draft_revision]);
+  const signed = await customer("0944500104", "منى");
+  await call(signed, "select customer_link($1,false)", [codes.sara]);
+  const save = (offer, changes) => c.call("admin", "select admin_save_offer($1,$2::jsonb)", [offer,JSON.stringify({
+    title:"ورد وزيت", kind:"gift", scope:"products", product_ids:[rose], gift_product_id:oil,
+    buy_qty:2, get_qty:1, starts_at:new Date(Date.now()-86400000).toISOString(), active:true, ...changes
+  })]);
+  const promo = await save(null, {});
+  const stock = qty => c.raw("update stock set qty=$2 where product_id=$1", [oil,qty]);
+  const check = () => call(signed, "select customer_store_stock($1,$2)", [codes.sara,c.area]);
+  const quote = qty => call(signed, "select customer_quote_order($1,$2,$3,$4::jsonb,$5::jsonb)", [
+    codes.sara,c.province,c.area,JSON.stringify([{product_id:rose,qty}]),"{}"
+  ]);
+  for (const [balance, limit] of [[0,1],[1,1],[2,3],[3,3],[4,5]]) {
+    await stock(balance);
+    const result = await check();
+    assert.equal(result.limits[rose], limit, "shared gift balance " + balance);
+    assert.equal(result.terms[rose].gift.pieces, Math.floor(limit / 2));
+  }
+  await stock(2);
+  const q = await quote(2);
+  assert.equal(q.status, "ok");
+  assert.deepEqual(q.lines.filter(l => l.free).map(l => [l.product_id,l.qty]), [[oil,1],[oil,1]]);
+  // The first read reserves nothing. Confirmation rechecks actual inventory.
+  await stock(1);
+  const rejected = await call(signed, "select customer_submit_order($1,$2,$3::jsonb)", [
+    id(810),q.quote.id,JSON.stringify({recipient:{name:"منى",phone:"0944500104"},address:"المزة، شارع الجلاء"})
+  ]);
+  assert.equal(rejected.status, "unavailable");
+  assert.equal(rejected.availability.find(l => l.product_id===oil).short, 1);
+
+  // Apply each threshold and the company cap before adding both free quantities.
+  await save(promo.id, {buy_qty:3,get_qty:2,max_per_order:3});
+  for (const balance of [1,2,3,4,5,6,7,8]) {
+    await stock(balance);
+    const need = qty => Math.floor(qty/2) + Math.min(3, 2*Math.floor(qty/3));
+    const max = (await check()).limits[rose];
+    assert.ok(need(max) <= balance && need(max+1) > balance, "different thresholds, stock " + balance);
+  }
+
+  // Two distinct gifts, each with one unit, still cover the first pair.
+  const sample = id(5);
+  await c.raw(`insert into products(id,name,price,cost,category_id,app_published,published_at)
+    select $1,'Mini',10,1,category_id,true,now() from products where id=$2`, [sample,oil]);
+  await c.raw("insert into stock(warehouse_id,product_id,qty) values($1,$2,1)", [id(3),sample]);
+  await save(promo.id, {gift_product_id:sample});
+  await stock(1);
+  assert.equal((await check()).limits[rose], 3);
+  const gifts = (await quote(2)).lines.filter(l => l.free).map(l => l.product_id);
+  assert.deepEqual(gifts.sort(), [oil,sample].sort());
+});

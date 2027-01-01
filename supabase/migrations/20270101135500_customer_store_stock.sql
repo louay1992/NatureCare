@@ -54,7 +54,8 @@ begin
     from needs n join public.products p on p.id = n.id
     left join public.product_availability a on a.product_id = n.id
   ), combined as (
-    select b.*, paid.room, coalesce(sg.room,0) seller_room, coalesce(cg.room,0) company_room
+    select b.*, paid.room, coalesce(sg.room,0) seller_room, coalesce(cg.room,0) company_room,
+      b.seller ->> 'kind' = 'gift' and b.company ->> 'kind' = 'gift' and sg.id = cg.id as shared_gift
     from benefits b join capacity paid using (id)
     left join capacity sg on sg.id = (b.seller ->> 'gift_product_id')::uuid
     left join capacity cg on cg.id = (b.company ->> 'gift_product_id')::uuid
@@ -66,8 +67,12 @@ begin
         naturecare_private.free_pieces(c.company,q) cg) f
       where q + case when c.seller ->> 'kind' = 'bundle' then f.sg else 0 end
         + case when c.company ->> 'kind' = 'bundle' then f.cg else 0 end <= c.room
-        and (c.seller ->> 'kind' is distinct from 'gift' or f.sg <= c.seller_room)
-        and (c.company ->> 'kind' is distinct from 'gift' or f.cg <= c.company_room)
+        -- Both gifts are owed. Apply each offer's thresholds and caps first,
+        -- then check their combined demand once if they share a warehouse SKU.
+        and case when c.shared_gift then f.sg + f.cg <= c.seller_room
+          else (c.seller ->> 'kind' is distinct from 'gift' or f.sg <= c.seller_room)
+            and (c.company ->> 'kind' is distinct from 'gift' or f.cg <= c.company_room)
+        end
     ),0) end), '{}'::jsonb) into limits from combined c;
   -- For a multibuy, discounting the customer's retail price would also discount the
   -- seller's earnings. Use the same reduced base and rounding as multibuy_lines.
