@@ -6,6 +6,7 @@ import { Animated, Platform, View, useWindowDimensions, type StyleProp, type Vie
 import { native } from "../motion";
 import { landRun } from "../readableFade";
 import { useReduceMotion } from "../theme";
+import { line, moving } from "./flow";
 import { CopyOf } from "./Travel";
 import { settled, springOf, standsAfter } from "./spring";
 
@@ -125,6 +126,6 @@ class Line extends React.Component<Props, { on: boolean }> {
   componentWillUnmount() { this.stop?.(); const { frame, id } = this.props; if (frame?.lines.get(id) === this) frame.lines.delete(id); }
   private landed = () => { this.stop = undefined; this.by.setValue(0); this.seen.setValue(1); this.setState({ on: false }); };
   render() {
-    return <Animated.View ref={this.node as never} style={[this.props.style, this.state.on && { opacity: this.seen, transform: [{ translateY: this.by }] }]}>{this.props.children}</Animated.View>;
+    return <Animated.View {...(this.state.on ? moving : line)} ref={this.node as never} style={[this.props.style, this.state.on && { opacity: this.seen, transform: [{ translateY: this.by }] }]}>{this.props.children}</Animated.View>;
   }
 }

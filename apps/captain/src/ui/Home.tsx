@@ -2,7 +2,7 @@
 // to stands there, with what he takes; at the end what he still owes the administration. Everything that waits for him follows on the paper.
 import React from "react";
 import { View } from "react-native";
-import { Glide, GlideList, GlideMark, Ground, L, LeadAct, LeadBranch, LeadMoney, LeadPlace, LeadSay, LeadTitle, LeadWho, LeafButton, LeafPage, Lit, OrderPlace, OrderWalk, InPlace, Pinch, DayFlower, DewButton, PageTool, Rise, Row, Rows, Section, Strip, SumRow, useLeaf, useReduceMotion, useRise, type GroundTone, type NameParts, type PageRefresh } from "@naturecare/ui";
+import { Glide, GlideList, GlideMark, Ground, L, LeadAct, LeadBranch, LeadMoney, LeadPlace, LeadSay, LeadTitle, LeadWho, LeafButton, LeafPage, Lit, OrderPlace, OrderWalk, own, InPlace, Pinch, DayFlower, DewButton, PageTool, Rise, Row, Rows, Section, Strip, SumRow, useLeaf, useReduceMotion, useRise, type GroundTone, type NameParts, type PageRefresh } from "@naturecare/ui";
 import { countAr, ORDERS, PIECES } from "../domain/arabic";
 import { emptyRound, roundTitle, type Phase } from "../domain/day";
 import type { Need } from "../domain/needs";
@@ -93,7 +93,7 @@ export function RoundBody({ round, dense, onAll, after }: { round: HomeRound; de
   const order = dense ? [...blocks.flatMap(({ key, orders }) => [key, `${key}:ground`, ...orders.map((o) => o.id)]), "sum", "areas"]
     : [...[...(here ? [lead!] : []), ...near, ...rest.slice(0, MORE)].map((o) => o.id), ...(rest.length ? ["after"] : []), ...(rest.length > MORE ? ["more"] : []), "sum"];
   return (
-    <GlideList order={order}><View>
+    <GlideList order={order}><View {...own}>
       <GlideMark />
       {dense ? <Ledger round={round} blocks={blocks} /> : <>
         {!!here && <Section first title={here} end={[near.length ? countAr(near.length + 1, ORDERS) : "", area(lead!) === here ? "" : area(lead!)].filter(Boolean).join("، ")} />}

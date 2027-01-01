@@ -14,6 +14,7 @@ import { useDew } from "./Ground";
 import { useOnGround, type Segment } from "./Rows";
 import { PANEL, isBig, leaf } from "./shape";
 import { besideTools, widthOf } from "./figures";
+import { AtSide } from "./Sides";
 import { springOf } from "./spring";
 import { L, useLetters } from "./text";
 
@@ -106,6 +107,7 @@ export function Strip<K extends string>({ items, value, onChange, onLeaf, end, l
   const ground = edge ?? (onLeaf ? undefined : c.bg);
   return (
     <View testID={testID} style={[rtlRow, { marginHorizontal: -inset }, style]}>
+      <AtSide at={at < 0 ? items.length : at} />
       <View style={{ flex: 1, minWidth: 0 }}>
         <ScrollView ref={scroll} horizontal showsHorizontalScrollIndicator={false} accessibilityRole="tablist" accessibilityLabel={label} scrollEventThrottle={32} keyboardShouldPersistTaps="handled"
           onScroll={(event) => { offset.current = event.nativeEvent.contentOffset.x; measure(); }}

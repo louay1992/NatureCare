@@ -7,6 +7,7 @@ import { native } from "../motion";
 import { landRun } from "../readableFade";
 import { rtlRow } from "../internal";
 import { useReduceMotion } from "../theme";
+import { folds } from "./flow";
 import { useLeaf } from "./colors";
 import { useRoom } from "./frame";
 import { stubInk, type NumberTone } from "./Numbers";
@@ -166,7 +167,7 @@ export function FoldCell({ folding, at, of, id, children }: { folding: Animated.
   }, [folding, at, id]);
   const height = folding ? folding.interpolate({ inputRange: [n / all, (n + 1) / all], outputRange: [0, high], extrapolate: "clamp", easing: Easing.linear }) : undefined;
   return (
-    <Animated.View ref={cell as never} style={folding ? { height, overflow: "hidden" } : undefined}>
+    <Animated.View {...(folding ? folds : null)} ref={cell as never} style={folding ? { height, overflow: "hidden" } : undefined}>
       <Animated.View ref={line as never} style={folding ? { position: "absolute", top: 0, left: 0, right: 0, opacity: folding.interpolate({ inputRange: [0.25, 0.8], outputRange: [0, 1], extrapolate: "clamp" }) } : undefined}>{children}</Animated.View>
     </Animated.View>
   );

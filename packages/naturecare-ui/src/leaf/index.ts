@@ -42,4 +42,6 @@ export { WordMark } from "./WordMark";
 export { SameLayout } from "./SameLayout";
 export { Glide, GlideList, GlideMark } from "./Glide";
 export { OrderWalk } from "./Walk";
+export { flows, footOf, own } from "./flow";
+export { useFlow } from "./useFlow";
 export { drawPhoneBars, marksOnPaper, usePhoneBars, type Marks } from "./phoneBars";

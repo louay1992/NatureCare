@@ -6,6 +6,7 @@ import { Animated, View, type StyleProp, type ViewStyle } from "react-native";
 import { native } from "../motion";
 import { landRun } from "../readableFade";
 import { useReduceMotion } from "../theme";
+import { own } from "./flow";
 import { settled } from "./spring";
 
 const MS = 300, STILL = 140;
@@ -45,7 +46,7 @@ export function InPlace({ id, children, rise = 10, atFoot, button, style, testID
   const reduced = useReduceMotion(), around = useWords() ?? 1, what = useMemo(() => ({ node: children, button: !!button }), [children, button]);
   return (
     <Crossing id={id} what={what}>{({ now, comes, old, goes, leaves, arrives }) => { const one = now.what.button && (reduced || !!old?.what.button); return (
-      <View testID={testID} style={style}>
+      <View testID={testID} style={style} {...(old ? own : null)}>
         {[now, ...(old ? [old] : [])].sort((a, b) => (a.id < b.id ? -1 : 1)).map((layer) => layer === now
           ? <Animated.View key={layer.id} style={comes && one ? !reduced && { opacity: arrives } : comes && { opacity: comes, transform: reduced ? undefined : [{ translateY: comes.interpolate({ inputRange: [0, 1], outputRange: [rise, 0], easing: settled }) }] }}><Words.Provider value={one && comes ? comes : around}>{layer.what.node}</Words.Provider></Animated.View>
           : <Animated.View key={layer.id} pointerEvents="none" aria-hidden importantForAccessibility="no-hide-descendants" accessibilityElementsHidden style={[{ position: "absolute", left: 0, right: 0, zIndex: 1, opacity: one ? leaves : goes }, atFoot ? { bottom: 0 } : { top: 0 }]}><Words.Provider value={one ? goes : around}>{layer.what.node}</Words.Provider></Animated.View>)}

@@ -18,6 +18,9 @@ import { usePageMove, usePaperSpot } from "./pageMove";
 import { DewButton } from "./Button";
 import { alpha, useLeaf } from "./colors";
 import { useFoot } from "./feet";
+import { moving } from "./flow";
+import { Sides, SidesProvider, type Turning } from "./Sides";
+import { useFlow } from "./useFlow";
 import { sizeWithin, widthOf } from "./figures";
 import { GroundToneProvider, LeafGround, groundOf, useDew, useGroundTone, type GroundTone } from "./Ground";
 import { OnLeafProvider, useOnLeaf } from "./onLeaf";
@@ -209,14 +212,14 @@ export function PageList({ refresh, children }: { refresh?: PageRefresh; childre
 
 /** A list or a form under a head. `strip`: the parts of the page, on the leaf with it. `fixed`: what stands over the list and does not move. */
 export function PaperPage({ strip, fixed, foot, children, testID, refresh, ...head }: HeadProps & { strip?: React.ReactNode; fixed?: React.ReactNode; foot?: React.ReactNode; refresh?: PageRefresh; children: React.ReactNode }) {
-  const c = useLeaf(), frame = usePageFrame(), side = useGutter(), ends = usePageEnds(), move = usePageMove(), spot = usePaperSpot(), [footed, setFooted] = useState(!!foot), { under } = ends, atTop = useCallback(() => !under, [under]);
+  const c = useLeaf(), frame = usePageFrame(), side = useGutter(), ends = usePageEnds(), move = usePageMove(), spot = usePaperSpot(), [footed, setFooted] = useState(!!foot), flows = useFlow(), turning = useRef<Turning | null>(null), [turns] = useState<Turning>(() => ({ before: () => turning.current?.before() ?? (() => {}) })), { under } = ends, atTop = useCallback(() => !under, [under]);
   useShellTone("");
   usePhoneBars(frame.root ? "light" : marksOnPaper(c.dark), marksOnPaper(c.dark));
   const list = refresh ? <PullDown {...refresh} atTop={atTop}>{children}</PullDown> : children;
   const top = (
     <OnLeafProvider value={frame.root}>
       <PageHead {...head} />
-      {!!strip && <Animated.View style={{ paddingHorizontal: side, paddingBottom: frame.root ? 12 : 8, marginTop: frame.root ? 0 : 8, opacity: (frame.root && move?.words) || 1, transform: frame.root && move?.aside ? [{ translateX: move.aside }] : undefined }}>{strip}</Animated.View>}
+      {!!strip && <Animated.View style={{ paddingHorizontal: side, paddingBottom: frame.root ? 12 : 8, marginTop: frame.root ? 0 : 8, opacity: (frame.root && move?.words) || 1, transform: frame.root && move?.aside ? [{ translateX: move.aside }] : undefined }}><SidesProvider value={turns}>{strip}</SidesProvider></Animated.View>}
     </OnLeafProvider>
   );
   const body = (
@@ -224,7 +227,7 @@ export function PaperPage({ strip, fixed, foot, children, testID, refresh, ...he
       <Foot.Provider value={!!foot}>
         {!!fixed && <View style={{ paddingHorizontal: side, paddingTop: frame.root ? 16 : 0, paddingBottom: 6 }}>{fixed}</View>}
         <View style={{ flex: 1, minHeight: 0, overflow: "hidden" }}>
-          {list}
+          {strip ? <Sides turning={turning}>{list}</Sides> : list}
           <Under shown={ends.under} color={c.bg} radius={frame.root && !fixed ? 12 : undefined} />
           {frame.bar && !footed && <BarMelt color={c.bg} inset={frame.bottom} gone={ends.end} />}
         </View>
@@ -232,9 +235,9 @@ export function PaperPage({ strip, fixed, foot, children, testID, refresh, ...he
       </Foot.Provider>
     </Ends.Provider>
   );
-  if (!frame.root) return <View testID={testID} style={{ flex: 1, backgroundColor: c.bg, paddingRight: frame.rail }}>{top}{body}</View>;
+  if (!frame.root) return <View ref={flows} testID={testID} style={{ flex: 1, backgroundColor: c.bg, paddingRight: frame.rail }}>{top}{body}</View>;
   return (
-    <View testID={testID} style={{ flex: 1, paddingRight: frame.rail }}>
+    <View ref={flows} testID={testID} style={{ flex: 1, paddingRight: frame.rail }}>
       {top}
       <Animated.View ref={(node) => { if (spot) spot.paper = node as never; }} testID="page-paper" style={{ flex: 1, minHeight: 0, backgroundColor: c.bg, borderTopLeftRadius: PAPER, borderTopRightRadius: PAPER, overflow: "hidden", transform: move?.paper ? [{ translateY: move.paper }] : undefined }}>{body}</Animated.View>
     </View>
@@ -282,7 +285,7 @@ export function LeafPage({ lead, action, after, children, tone = "", ground, tes
   const c = useLeaf(), frame = usePageFrame(), { width } = useRoom(), side = gutter(width), letters = useLetters();
   const at = useRef(new Animated.Value(0)).current;
   const [view, setView] = useState(0), [high, setHigh] = useState(0), [full, setFull] = useState(0), [press, setPress] = useState({ y: 0, h: 0 });
-  const [footed, setFooted] = useState(!!foot);
+  const [footed, setFooted] = useState(!!foot), flows = useFlow();
   const dock = foot ? 0 : frame.bar ? BAR_ROOM + frame.bottom : frame.bottom, colour = groundOf(c, tone);
   // How far the lead goes before it stands still: until its foot is in view over the bar.
   const over = Math.max(0, high - (view - dock - (frame.bar ? 30 : 24))), most = Math.max(0, full - view);
@@ -336,7 +339,7 @@ export function LeafPage({ lead, action, after, children, tone = "", ground, tes
           {after}
         </OnLeafProvider>
       </Animated.View>
-      <Animated.View ref={(node) => { if (spot) spot.paper = node as never; }} testID="page-paper" style={[{ flexGrow: 1, zIndex: 1, backgroundColor: c.bg, opacity: move?.paperSeen ?? 1, transform: move?.paper ? [{ translateY: move.paper }] : glide.on ? [{ translateY: glide.at }] : undefined, borderTopLeftRadius: PAPER, borderTopRightRadius: PAPER, boxShadow: "0px -18px 38px -22px rgba(0,26,10,0.6)", paddingTop: 20, paddingHorizontal: side, paddingBottom: 28 + dock }, paperStyle]}>
+      <Animated.View {...(glide.on ? moving : null)} ref={(node) => { if (spot) spot.paper = node as never; }} testID="page-paper" style={[{ flexGrow: 1, zIndex: 1, backgroundColor: c.bg, opacity: move?.paperSeen ?? 1, transform: move?.paper ? [{ translateY: move.paper }] : glide.on ? [{ translateY: glide.at }] : undefined, borderTopLeftRadius: PAPER, borderTopRightRadius: PAPER, boxShadow: "0px -18px 38px -22px rgba(0,26,10,0.6)", paddingTop: 20, paddingHorizontal: side, paddingBottom: 28 + dock }, paperStyle]}>
         {glide.on && <View pointerEvents="none" style={{ position: "absolute", left: 0, right: 0, top: "100%", height: 320, backgroundColor: c.bg }} />}
         <Animated.View style={{ width: "100%", maxWidth: 760, alignSelf: "center", opacity: move?.inside ?? 1 }}><OnLeafProvider value={false}>{children}</OnLeafProvider></Animated.View>
       </Animated.View>
@@ -344,7 +347,7 @@ export function LeafPage({ lead, action, after, children, tone = "", ground, tes
   );
   return (
     <GroundToneProvider value={tone}>
-      <View testID={testID} style={{ flex: 1, paddingRight: frame.rail }}>
+      <View ref={flows} testID={testID} style={{ flex: 1, paddingRight: frame.rail }}>
         {ground && <Animated.View style={[StyleSheet.absoluteFill, { opacity: move?.ground ?? 1 }]}><LeafGround tone={tone} across={frame.across} /></Animated.View>}
         <OnLeafProvider value><PageHead {...head} /></OnLeafProvider>
         <View ref={(node) => { if (spot) spot.frame = node; }} style={{ flex: 1, minHeight: 0, borderTopLeftRadius: PAPER, borderTopRightRadius: PAPER, overflow: "hidden" }}>
