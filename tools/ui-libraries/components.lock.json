@@ -1,0 +1,46 @@
+{
+  "affectui/button.tsx": {
+    "url": "https://raw.githubusercontent.com/flohoeller/affectui/c4ca5e1f70da04c2f360736ca4cae92480dca983/components/button.tsx",
+    "sha256": "7c04dbc5edbe5153c522eb0b564430b32208ec86ab88ee2aa3843362f653e38b"
+  },
+  "affectui/LICENSE": {
+    "url": "https://raw.githubusercontent.com/flohoeller/affectui/c4ca5e1f70da04c2f360736ca4cae92480dca983/LICENSE",
+    "sha256": "3b02a57acfb985557a9a8244a0e84d8765c10ad4892ab6345c66fd688d998a14"
+  },
+  "magicui/animated-circular-progress-bar.tsx": {
+    "url": "https://raw.githubusercontent.com/magicuidesign/magicui/09eb415382a431f5e635fa4973e9dd060cb898d0/apps/www/registry/magicui/animated-circular-progress-bar.tsx",
+    "sha256": "563ed3614351c644725e0f29608fdd5e1d21868d2c3306d50cb6f1b7fcc13097"
+  },
+  "magicui/LICENSE.md": {
+    "url": "https://raw.githubusercontent.com/magicuidesign/magicui/09eb415382a431f5e635fa4973e9dd060cb898d0/LICENSE.md",
+    "sha256": "0147b84235ed916b8b4e89c1f80655351c5afe7d211b629be61f553a227b34ba"
+  },
+  "react-bits/ClickSpark.tsx": {
+    "url": "https://raw.githubusercontent.com/DavidHDev/react-bits/9dccc7e0f435e05c78c1464bce375cd37281b7d1/src/ts-tailwind/Animations/ClickSpark/ClickSpark.tsx",
+    "sha256": "dda835707f07922a0caad9d6b2a61e53e364ae0e40dec6360f8b213d3556c645"
+  },
+  "react-bits/LICENSE.md": {
+    "url": "https://raw.githubusercontent.com/DavidHDev/react-bits/9dccc7e0f435e05c78c1464bce375cd37281b7d1/LICENSE.md",
+    "sha256": "4bdd1fa59a6b7d5954bc3b213dbc34e455c635a94bbcecf9293553797d0fad02"
+  },
+  "animate-ui/switch.tsx": {
+    "url": "https://raw.githubusercontent.com/imskyleen/animate-ui/43ac1f4d356eb0c2fd162a45d0b4e735a948a5fb/apps/v1/apps/www/registry/components/radix/switch/index.tsx",
+    "sha256": "b506592ce354af393496b6b545cd9c59dd0efc6a38b773728f216efeadc42679"
+  },
+  "animate-ui/primitives/radix/switch.tsx": {
+    "url": "https://raw.githubusercontent.com/imskyleen/animate-ui/43ac1f4d356eb0c2fd162a45d0b4e735a948a5fb/apps/v1/apps/www/registry/primitives/radix/switch/index.tsx",
+    "sha256": "2a3ed7198822fe2cc04d78ec8d04219f483aab090f0769dde17af50d07b19902"
+  },
+  "lib/get-strict-context.tsx": {
+    "url": "https://raw.githubusercontent.com/imskyleen/animate-ui/43ac1f4d356eb0c2fd162a45d0b4e735a948a5fb/apps/v1/apps/www/registry/lib/get-strict-context/index.tsx",
+    "sha256": "11e131ad0fea82497777b9fce9e7cff17929deb3f776a9a81482c753434d7818"
+  },
+  "hooks/use-controlled-state.tsx": {
+    "url": "https://raw.githubusercontent.com/imskyleen/animate-ui/43ac1f4d356eb0c2fd162a45d0b4e735a948a5fb/apps/v1/apps/www/registry/hooks/use-controlled-state/index.tsx",
+    "sha256": "30a1a0b4a3f73ee60393c34ce18a40e3b0b420cf62aa3b32eb253ee6c61db295"
+  },
+  "animate-ui/LICENSE.md": {
+    "url": "https://raw.githubusercontent.com/imskyleen/animate-ui/43ac1f4d356eb0c2fd162a45d0b4e735a948a5fb/LICENSE.md",
+    "sha256": "bb145c4b692008a88e8e565953d1ca258f2f9ea25190afaa86877a9e9de1c040"
+  }
+}

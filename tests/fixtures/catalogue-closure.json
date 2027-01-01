@@ -1,7 +1,7 @@
 {
-  "md5": "75fe5609ce9cae149dde266a2a2b7b52",
+  "md5": "af07e7a44dcf0e17856a8f2e08e9ce0d",
   "schema_epoch": 1,
-  "decision": "replace",
-  "migration": "20261231053000_customer_profit_bands.sql",
-  "note": "Refresh old per-product limits, published cards and customer profit bands once at the next sync."
+  "decision": "identical",
+  "migration": "20270101081000_catalogue_read_cost.sql",
+  "note": "The same multi-warehouse provinces in UUID order, with a single scan. tests/catalogue-read-cost.test.cjs compares the full availability and sync results byte for byte."
 }

@@ -138,7 +138,8 @@ for(const [name,size,bar] of [['phone',PHONE,'.tabbar'],['desk',DESK,'.sidebar']
   assert.deepEqual(now,[false,true,true],'closed already, and still seen to go');
   await press(1);await page.locator('#sheet.docked[open]').waitFor();await page.waitForTimeout(500);
   assert.equal(await sheet.evaluate(d=>d.inert||!!d.dataset.motion),false);assert.equal(await page.evaluate(()=>window.wide),0,'the list stays as it is');
-  await page.keyboard.press('Escape');await page.waitForFunction(()=>!document.querySelector('#sheet').getClientRects().length);
+  // The browser hides the record first and tells the page after it (the close event), and the address goes back after that.
+  await page.keyboard.press('Escape');await page.waitForFunction(()=>!document.querySelector('#sheet').getClientRects().length&&!document.querySelector('.workspace').classList.contains('has-record')&&location.hash==='#orders');
   assert.deepEqual(await page.evaluate(()=>[document.querySelector('.workspace').classList.contains('has-record'),document.querySelector('#sheet').className.trim(),location.hash]),[false,'','#orders']);
  });
  for(const [name,size] of [['phone',PHONE],['desk',DESK]])test('a menu of a number and the window of a step let the next press through: '+name,async t=>{
