@@ -5,7 +5,7 @@ import NetInfo from "@react-native-community/netinfo";
 import { applyNotificationPrivacy, keepStartTheme, native } from "./native";
 import { reportAppVersion } from "./deviceReport";
 import { isAuthRetryableFetchError, type Session } from "@supabase/supabase-js";
-import { api, client, AccessError, NetworkError } from "./api";
+import { api, client, AccessError, NetworkError, clearCaptainReferences } from "./api";
 import { vault, authStorage } from "./vault";
 import { createFieldDrafts, fieldKey, fieldScope, type FieldArchive } from "../domain/field-drafts";
 import { reviewPackingDraft, type PackingDraft } from "../domain/packing";
@@ -186,6 +186,7 @@ export function useCaptain() {
     await vault.remove(privateKey(owner,"return"));
   }, [field, drain]);
   const clear = useCallback(async () => {
+    clearCaptainReferences();
     const owner = current.current?.owner;
     // Auth expiry / account replacement also invalidate posted Android taps.
     // Avoid Supabase calls from the auth callback. Native sync retries offline.

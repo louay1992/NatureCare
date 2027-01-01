@@ -1,7 +1,10 @@
 // Where she wants it delivered, chosen before any phone number: kept on this device for each store, shown beside the
-// search, and used by «يصل إلى» and by the cart's delivery line. The fees are the server's (customer_store_places, a
-// guest read); a fee it does not give is said to be unknown, never zero.
+// search, and used by «يصل إلى» and by the cart's delivery line. Guests read customer_store_places.
+// Linked customers read customer_places. An unknown fee is never shown as free.
 import { useCallback, useEffect, useMemo, useSyncExternalStore } from "react";
+import { inTime, readPlaces, type Places } from "./account";
+import { activeRead } from "./activeRead";
+import { useActiveRead } from "./useActiveRead";
 import { readStorePlaces, type StorePlaces } from "./api";
 import { load, save } from "./storage";
 
@@ -14,30 +17,58 @@ export function readArea(raw: string | null): ChosenArea | null {
   } catch { return null; }
 }
 
-type Held = { chosen?: ChosenArea | null; places?: StorePlaces | null; failed?: boolean };
-const held = new Map<string, Held>();
+// The four public fields form a local revision for the selected names, independent of price or coverage.
+const nameRevision = (x: ChosenArea | null) => x && JSON.stringify([x.province, x.provinceName, x.area, x.name]);
+// Only the coarse choice survives closing the sheet. No fee, coverage or door service goes to disk.
+const choices = new Map<string, ChosenArea | null>();
+const restoring = new Set<string>();
 const listeners = new Set<() => void>();
-const put = (code: string, part: Held) => { held.set(code, { ...held.get(code), ...part }); listeners.forEach((fn) => fn()); };
+const put = (code: string, value: ChosenArea | null) => { choices.set(code, value); listeners.forEach(fn => fn()); };
 const subscribe = (fn: () => void) => { listeners.add(fn); return () => { listeners.delete(fn); }; };
-const asking = new Set<string>();
+const guest = activeRead<StorePlaces | null>();
+const linked = activeRead<Places>();
+const FEE_MS = 60_000;
 
-/** `ask`: the fees are wanted now (the sheet, the cart); the store itself never waits for them. */
-export function useArea(code: string, ask = false) {
-  const state = useSyncExternalStore(subscribe, () => held.get(code), () => undefined);
-  useEffect(() => { if (held.get(code)?.chosen === undefined) void load(key(code)).then((raw) => { if (held.get(code)?.chosen === undefined) put(code, { chosen: readArea(raw) }); }); }, [code]);
-  const read = useCallback(() => {
-    if (asking.has(code)) return;
-    asking.add(code);
-    void readStorePlaces(code).then((places) => put(code, { places, failed: false }), () => put(code, { failed: true })).finally(() => asking.delete(code));
+/** Checkout has a separate scope and always asks the server for itself. */
+export function useLinkedPlaces(code: string, user: string | null, scope: string | null) {
+  const read = useCallback(() => inTime(readPlaces(code)), [code]);
+  return useActiveRead(linked, user && scope ? JSON.stringify([user, code, scope]) : null, read, FEE_MS);
+}
+
+type View = "cart" | "areas" | "product" | false;
+/** An open cart, picker or product with a known destination asks for live coverage. Shelves only read names. */
+export function useArea(code: string, view: View = false, user: string | null = null) {
+  const stored = useSyncExternalStore(subscribe, () => choices.get(code), () => undefined);
+  useEffect(() => {
+    if (choices.has(code) || restoring.has(code)) return;
+    restoring.add(code);
+    void load(key(code)).then(raw => { if (!choices.has(code)) put(code, readArea(raw)); }).finally(() => restoring.delete(code));
   }, [code]);
-  const missing = ask && state?.places === undefined && !state?.failed;
-  useEffect(() => { if (missing) read(); }, [missing, read]);
-  const choose = useCallback((chosen: ChosenArea | null) => { put(code, { chosen }); void save(key(code), JSON.stringify(chosen)); }, [code]);
-  return useMemo(() => {
-    const chosen = state?.chosen ?? null, places = state?.places;
-    // The area as the server lists it now: gone from the list, it is asked for again.
-    const now = chosen && places ? places.provinces.find((p) => p.id === chosen.province)?.areas.find((a) => a.id === chosen.area) ?? null : undefined;
-    return { chosen, places, failed: !!state?.failed, now, gone: !!chosen && now === null, choose, retry: () => { put(code, { failed: false }); read(); } };
-  }, [state, choose, code, read]);
+  const choose = useCallback((chosen: ChosenArea | null) => {
+    const previous = choices.get(code);
+    if (previous !== undefined && nameRevision(previous) === nameRevision(chosen)) return;
+    put(code, chosen);
+    void save(key(code), JSON.stringify(chosen));
+  }, [code]);
+  const ask = view && stored !== undefined && (view !== "product" || stored);
+  const scope = ask ? JSON.stringify([view, stored?.province, stored?.area]) : null;
+  const read = useCallback((signal: AbortSignal) => readStorePlaces(code, signal), [code]);
+  const publicRead = useActiveRead(guest, !user && scope ? JSON.stringify([code, scope]) : null, read, FEE_MS);
+  const privateRead = useLinkedPlaces(code, user, scope);
+  const { state, retry } = user ? privateRead : publicRead;
+  const places = state.phase === "ready" ? state.value : undefined;
+  const zones = privateRead.state.phase === "ready" ? privateRead.state.value : null;
+  const failed = state.phase === "failed" || (state.phase === "ready" && !!state.stale) || places === null;
+  const province = stored && places?.provinces.find(p => p.id === stored.province);
+  const now = !failed && stored && places ? province?.areas.find(a => a.id === stored.area) ?? null : undefined;
+  useEffect(() => {
+    if (stored && province && now && choices.get(code) === stored) {
+      choose({ province: province.id, provinceName: province.name, area: now.id, name: now.name });
+    }
+  }, [stored, province, now, code, choose]);
+  return useMemo(() => ({
+    chosen: stored ?? null, places, zones, failed,
+    now, gone: !!stored && now === null, choose, retry,
+  }), [stored, places, zones, failed, now, choose, retry]);
 }
 export type AreaApi = ReturnType<typeof useArea>;

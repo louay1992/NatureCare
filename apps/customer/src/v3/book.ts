@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { AccountError, inTime, readPlaces, rpc, type Places } from "../account";
+import { AccountError, inTime, rpc, type Places } from "../account";
 import type { AreaApi } from "../area";
 
 export type Address = { id: string; kind: "home" | "work" | "other"; label: string; province: string; provinceName: string;
   area: string; areaName: string; detail: string; building: string; floor: string; apartment: string };
 type Book = { entries: Address[]; revision: number };
-type Data = { key: string; book: Book; zones: Places | null };
+type Data = { key: string; book: Book };
 export const locate = (places: Places | null, x?: Address | null) =>
   places?.provinces.find(p => p.id === x?.province)?.areas.find(a => a.id === x?.area);
 export const describe = (x: Address) => [x.provinceName, x.areaName, x.detail, x.building && "بناء " + x.building,
@@ -25,11 +25,10 @@ export function useBook(user: string | null, code: string, linked: boolean, area
     fail(""); set(undefined); saving(false);
     if (!user) { select(undefined); return; }
     try {
-      const [book, zones] = await Promise.all([inTime(rpc<Book>("customer_address_book", { p_user: user })),
-        linked ? inTime(readPlaces(code)) : Promise.resolve(null)]);
-      if (guard.current === n) set({ key, book, zones });
+      const book = await inTime(rpc<Book>("customer_address_book", { p_user: user }));
+      if (guard.current === n) set({ key, book });
     } catch { if (guard.current === n) fail("تعذّر تحميل عناوينك. تحقّق من الاتصال وأعد المحاولة."); }
-  }, [code, user, linked, key, invalidate]);
+  }, [user, key, invalidate]);
   useEffect(() => {
     let alive = true;
     void Promise.resolve().then(() => { if (alive) return reload(); });
@@ -37,12 +36,13 @@ export function useBook(user: string | null, code: string, linked: boolean, area
   }, [reload, invalidate]);
   const current = data?.key === key ? data : null;
   const entries = current?.book.entries ?? [];
-  const zones = current?.zones ?? (area.places && { door_fee: 0, provinces: area.places.provinces.map(p => ({
+  const zones = linked ? area.zones : (area.places && { door_fee: 0, provinces: area.places.provinces.map(p => ({
     ...p, areas: p.areas.map(a => ({ ...a, shipping_company: a.shipping_company ?? undefined, door: false, served: a.served && a.fee !== null, fee: a.fee ?? 0 })),
   })) }) ?? null;
   const selected = (choice?.key === key && entries.find(x => x.id === choice.id)) || entries[0] || null;
   const chosenZone = locate(zones, selected);
-  const door = !!(choice?.key === key && selected?.id === choice.id && choice.door && chosenZone?.door);
+  // Keep her explicit request across the transition to checkout. The checkout verifies it independently.
+  const door = !!(choice?.key === key && selected?.id === choice.id && choice.door);
   const { choose } = area;
   useEffect(() => {
     if (selected) choose({ province: selected.province, area: selected.area, name: selected.areaName, provinceName: selected.provinceName });
@@ -66,7 +66,9 @@ export function useBook(user: string | null, code: string, linked: boolean, area
       return false;
     } finally { if (guard.current === token) saving(false); }
   };
-  return { entries, selected, zones, chosenZone, error, busy, door, ready: !!current, reload, commit,
+  return { entries, selected, zones, chosenZone, coverageFailed: area.failed, busy, door, ready: !!current, commit,
+    error: error || (area.failed ? "تعذّر تحميل مناطق التوصيل. تحقّق من الاتصال وأعد المحاولة." : ""),
+    reload: () => { if (area.failed) area.retry(); if (error || !current) return reload(); },
     pick: (id: string, useDoor: boolean) => select({ key, id, door: useDoor }) };
 }
 export type BookApi = ReturnType<typeof useBook>;

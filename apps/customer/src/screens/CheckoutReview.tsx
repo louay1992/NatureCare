@@ -16,7 +16,7 @@ import { Page } from "../v3/Page";
 
 type Quote = Extract<QuoteReply, { status: "ok" }>;
 type Props = {
-  store: OpenStore; items: ServerItem[]; delivery: CheckoutDelivery; area: Area | null; placesError: string | null;
+  store: OpenStore; items: ServerItem[]; delivery: CheckoutDelivery; area: Area | null; placesError: string | null; retryPlaces: () => void;
   needsAddress: boolean; back: () => void; edit: () => void; form: ContactForm; invalid: boolean;
   recipient: React.ReactNode; account: React.ReactNode; warnings: React.ReactNode;
   invoice: React.ReactNode; quote: Quote | null; priceChange: React.ReactNode;
@@ -65,6 +65,7 @@ export function CheckoutReview(props: Props) {
                 </span>
                 <span className="nc-edit">{x ? "تغيير" : "اختيار"}</span>
               </button>
+              {placesError && <button type="button" className="textlink" onClick={props.retryPlaces}>أعد المحاولة</button>}
             </section>
             <details className="nc-address" ref={details}>
               <summary className="split">

@@ -70,7 +70,7 @@ const adminAiOrigin=document.querySelector('meta[name="naturecare-admin-ai-origi
 const adminAiEnabled=DELIVERY_CONFIG.adminAi===true||adminAiOrigin===location.origin;
 const consoleSessionKey=DELIVERY_CONFIG.sessionNamespace?DELIVERY_CONFIG.sessionNamespace+'-console-auth':'naturecare-console-auth';
 // While the account cannot be checked the strip says so and every request waits for a fresh check (recheckAccess below).
-const access=createAccessWatch({recheck:()=>recheckAccess(),changed(known,back){setOnline(known);if(!back||!state.user)return;if(state.error&&!busy)void refresh();else rereadOrder();}});
+const access=createAccessWatch({recheck:()=>recheckAccess(),changed(known,back){setOnline(known);if(!back||!state.user)return;visibleReferences(known,true);if(state.error&&!busy)void refresh();else rereadOrder();}});
 // The console's own addresses (the training accounts, the download page) take the same session, so they wait for the same check.
 const gatedFetch=access.gate((...a)=>fetch(...a));
 const client=supabase.createClient(DELIVERY_CONFIG.supabaseUrl,DELIVERY_CONFIG.supabaseAnonKey,{auth:{storageKey:consoleSessionKey},
@@ -344,7 +344,7 @@ const pageSlice=(model,field)=>({get result(){return model()[field];},set result
 const inventorySection=({model,field='page',offset='offset',rpc,params,ask=()=>[rpc,params()],size=()=>STOCK_PAGE_SIZE,...section})=>({
  slice:(slice=>()=>slice)(pageSlice(model,field)),size,offset:()=>Number(model()[field]?.offset)||0,key:()=>JSON.stringify(ask()),total:page=>Number(page.total)||0,
  async read(){
-  const [rpc,asked]=ask(),[page,counts]=await Promise.all([backend.rpc(rpc,asked),inside()?backend.rpc('admin_inventory_warehouses'):null]);
+  const [rpc,asked]=ask(),[page,counts]=await Promise.all([backend.rpc(rpc,asked),inside()?backend.directoryRead('warehouses'):null]);
   if(!Array.isArray(page?.rows))throw Error('تعذّر قراءة الصفحة من الخادم.');
   return {...inventoryRows(stockPage(page)),offset:asked.p_offset||0,asked:askedOf(rpc,asked),extra:counts};
  },
@@ -365,7 +365,7 @@ const inventorySections={
   slice:(slice=>()=>slice)({page:null,get result(){const rows=state.stock.warehouses;if(!rows)return null;if(this.page?.rows!==rows)this.page={rows,total:rows.length,offset:0};return this.page;},
    set result(page){this.page=page;state.stock.warehouses=page.rows;},get loading(){return state.stock.loading;}}),
   size:()=>Infinity,offset:()=>0,key:()=>'',total:page=>page.total,plain:()=>true,first(){},
-  async read(){const [rows,supply]=await Promise.all([backend.rpc('admin_inventory_warehouses'),backend.stockAttention()]);if(!Array.isArray(rows))throw Error('تعذّر قراءة المستودعات.');return {rows,total:rows.length,offset:0,extra:supply};},
+  async read(){const [rows,supply]=await Promise.all([backend.directoryRead('warehouses'),backend.stockAttention()]);if(!Array.isArray(rows))throw Error('تعذّر قراءة المستودعات.');return {rows,total:rows.length,offset:0,extra:supply};},
   extra(supply){if(supply)state.data.stockAttention=supply;}}};
 const thisWarehouse=signal=>signal.kind==='stock'&&(signal.id==null||signal.id===state.stock.warehouse);
 // The home page is many small reads (console-home-live.js): each answers with what it puts in the state. How often each
@@ -704,6 +704,8 @@ async function readAccess(snapshot){
  // A session that could not be renewed would ask as a stranger and be refused as one.
  const signed=await client.auth.getSession();if(signed.error)throw signed.error;
  if(!signed.data?.session)throw Error('انتهت جلسة الدخول. يلزم تسجيل الدخول من جديد.');
+ if(snapshot!==generation)return false;
+ if(state.user&&signed.data.session.user.id!==state.user.id){clean();void boot();return false;}
  // A part of the check that got no answer is undefined: it decides nothing, and only what the others say by themselves counts.
  let unheard=null;const ask=call=>call.catch(error=>{if(!noAnswer(error))return null;unheard??=error;return undefined;});
  if(state.brokerGrants){
@@ -943,6 +945,21 @@ const waitingWork=waitingReader({state,read:()=>backend.waitingWork(),missing:mi
 // Who has the bell: every account of the console's own sections.
 const told=()=>!!state.user&&!state.partnerOnly&&!state.adsOnly;
 const readPass=passReader({state,backend,session:()=>generation,changed:()=>homeChanged()});
+backend.invalidated=keys=>{
+ if(keys.includes('leaders')){
+  state.orders.leaders=state.teams.options=null;
+  if(['teams','orders'].includes(state.route))void loadOrderLeaders();
+ }
+ if(keys.includes('live')||keys.includes('practice')){
+  const data=state.data;
+  if(data){
+   delete data.teamDirectories;delete data.teamDirectoryRequest;
+   if(state.route==='teams'&&!state.scoped)void loadTeamDirectories(data).then(()=>{if(state.data===data&&state.route==='teams')paintTeams();});
+  }
+ }
+ if(keys.includes('programme')&&['catalogue','goals','points'].includes(state.route))void checkProgramme();
+ if(keys.includes('coverage'))state.coverageOptions=null;
+};
 backend.wrote=name=>{passWork?.hooks.wrote(name);if(!told()||name==='admin_notifications_read'||/_push_/.test(name))return;notices.soon();if(!state.scoped)waitingWork.soon();if(state.route===EVENING_ROUTE)evening?.soon();};
 // «تحديث», the arrival and every full reading of the page.
 backend.refreshed=()=>{state.waitingWork.late=false;void waitingWork.load();notices.again(2000);};
@@ -1010,7 +1027,7 @@ async function refresh({boot:bootKind='all',directory:readDirectory=true}={}){
   // Directory reads are independent of the dashboard snapshot and scoped to this refresh.
   const teamData={};
   // A catch-up on «الفرق» takes the directories navigate() is reading (or read) for the page instead of reading them twice.
-  const prior=state.data,reuse=!readDirectory&&(prior?.teamDirectoryRequest||prior?.teamDirectories);
+  const prior=state.data,reuse=!readDirectory&&prior?.teamDirectoryRequest;
   const teams=route!=='teams'?null:reuse?Promise.resolve(prior.teamDirectoryRequest).then(()=>{teamData.teamDirectories=prior.teamDirectories;teamData.teamDirectoryErrors=prior.teamDirectoryErrors;}):loadTeamDirectories(teamData);
   // A section change that only catches up on stale data leaves the section's own reads to navigate().
   const directory=readDirectory?Promise.resolve().then(()=>refreshDirectory(route,inquiries)).then(()=>null,error=>({error})):Promise.resolve(null);
@@ -1056,7 +1073,7 @@ let coverageRead = 0;
 async function loadCoverageOptions(paint = true) {
   const snapshot = generation, read = ++coverageRead;
   try {
-    const options = await backend.rpc('admin_area_coverage_options');
+    const options = await backend.directoryRead('coverage');
     if (!options || !['areas', 'companies', 'schedules', 'deadlines'].every(key => Array.isArray(options[key]))) {
       throw Error('تعذّر قراءة إعدادات التوصيل والشحن.');
     }
@@ -1066,7 +1083,10 @@ async function loadCoverageOptions(paint = true) {
     }
     return options;
   } catch (error) {
-    if (snapshot === generation && read === coverageRead) state.coverageError = arabicError(error,'تعذّر تحميل إعدادات التغطية.');
+    if (snapshot === generation && read === coverageRead && !error?.obsolete) {
+      state.coverageOptions = null;
+      state.coverageError = arabicError(error,'تعذّر تحميل إعدادات التغطية.');
+    }
     return null;
   } finally {
     if (paint && snapshot === generation && read === coverageRead && state.route === 'coverage') render();
@@ -1076,7 +1096,8 @@ async function loadTeamDirectories(data){
  if(data.teamDirectoryRequest)return data.teamDirectoryRequest;
  data.teamDirectoryRequest=(async()=>{
   const sources=['live','practice'];
-  const results=await Promise.allSettled([backend.rpc('team_directory'),practiceAdmin({action:'team-directory'})]);
+  const results=await Promise.allSettled([backend.teamDirectory('live',()=>backend.rpc('team_directory')),backend.teamDirectory('practice',()=>practiceAdmin({action:'team-directory'}))]);
+  if(results.some(result=>result.reason?.obsolete))return;
   data.teamDirectories={};data.teamDirectoryErrors={};
   results.forEach((result,index)=>{
    const source=sources[index],dir=result.value;
@@ -1084,7 +1105,8 @@ async function loadTeamDirectories(data){
    else data.teamDirectoryErrors[source]='تعذّر تحميل حسابات '+(source==='live'?'التشغيل':'التدريب')+'. يمكن إعادة التحديث.';
   });
  })();
- try{await data.teamDirectoryRequest;}finally{delete data.teamDirectoryRequest;}
+ const request=data.teamDirectoryRequest;
+ try{await request;}finally{if(data.teamDirectoryRequest===request)delete data.teamDirectoryRequest;}
 }
 // Door delivery and Sham Cash (20261202150000): the last 30 days by payment method, for «المالية». Optional: a server
 // without it shows nothing extra.
@@ -1506,10 +1528,10 @@ function goTo(route,filters={},opts={}){if(!state.user||state.partnerOnly)return
   nav.commit(route,opts);bringSection(true);entering=refreshScoped();if((opts.left||prev)!==listPlace())enterSection(opts.motion||(opts.fromHistory?'back':'forward'));$('main')?.focus({preventScroll:true});nav.arrive(listPlace(),!!opts.restore);
   return;
  }
- if(sheet.open&&sheet.classList.contains('docked')&&!dirty)sheet.close();nav.leave(opts.left||prev);if(state.adsOnly)route='ad-funding';else if(!canRead(route))route='home';state.route=route;if(route==='teams'&&state.loaded&&!state.data.teamDirectories){const data=state.data;void loadTeamDirectories(data).then(()=>{if(state.data===data&&state.route==='teams')render();});}Object.assign(state,keptFilters.arrive(route,filters));if(route==='orders'&&filters.status){state.orders.filters={...blankOrderFilters(),sort:state.orders.filters.sort,statuses:STATUS_ROUTES[filters.status]??[filters.status]};state.orders.offset=0;keepOrderFilters();}document.querySelector('.workspace')?.classList.remove('menu-open');setMenuExpanded(false);nav.commit(route,opts);bringSection(true);
+ if(sheet.open&&sheet.classList.contains('docked')&&!dirty)sheet.close();nav.leave(opts.left||prev);if(state.adsOnly)route='ad-funding';else if(!canRead(route))route='home';state.route=route;if(route==='teams'&&state.loaded){const data=state.data;void loadTeamDirectories(data).then(()=>{if(state.data===data&&state.route==='teams')render();});}Object.assign(state,keptFilters.arrive(route,filters));if(route==='orders'&&filters.status){state.orders.filters={...blankOrderFilters(),sort:state.orders.filters.sort,statuses:STATUS_ROUTES[filters.status]??[filters.status]};state.orders.offset=0;keepOrderFilters();}document.querySelector('.workspace')?.classList.remove('menu-open');setMenuExpanded(false);nav.commit(route,opts);bringSection(true);
  // These two draw themselves as they ask, so the page is built once.
  const asks=have(partOf(route))&&{orders:()=>void loadOrders(),catalogue:()=>void loadCatalogue()}[route];if(asks)asks();else render();
- if((opts.left||prev)!==listPlace()&&opts.motion!=='none')enterSection(opts.motion||(opts.fromHistory?'back':'forward'));if(route==='settings')void otpWindow.load();if(PEER_ROUTES.includes(route))void peerWork.load(route);if(route==='shipping')void shippingWork.load();if(route==='coverage')void loadCoverageOptions();if(route==='investments')void investWork.load();if(route==='home'){void peerWork.loadSummary();if(!state.trends.result&&!state.trends.loading&&state.loaded)void loadTrends();}if(route==='diagnostics'){void diagnosticWork.load();diagnosticWork.start();}if(route==='catalogue'&&!asks)void loadCatalogue();if(route==='activity')void loadAudit();if(route==='pickups')void loadPickups();if(route==='finance')void loadPaymentStats();if(OPS_ROUTES.includes(route))void captainWork.load(route);if(route===REQUESTS_ROUTE)void requestsWork.load();if(route===INCENTIVES_ROUTE)void incentivesWork.load();if(route===INCENTIVE_SETTINGS_ROUTE)void incentiveSettingsWork.load();if(route===WAIT_ROUTE)waitWork.enter();if(route===EVENING_ROUTE)void withEvening(page=>page.enter());if(route==='finance'||route==='home')void requestsWork.loadSummary();if(route==='staff')void loadUsers();if(route==='orders'&&!asks){void loadOrders();void loadOrderLeaders();}if(route==='teams'){if(filters.teamStatus){state.teams.tab='live';state.teams.filters={...blankTeams().filters,status:filters.teamStatus};state.teams.offset=0;}void loadTeams();void loadTeamOptions();}if(inventoryRoute())void loadInventory();$('main')?.focus({preventScroll:true});nav.arrive(listPlace(),!!opts.restore);
+ if((opts.left||prev)!==listPlace()&&opts.motion!=='none')enterSection(opts.motion||(opts.fromHistory?'back':'forward'));if(route==='settings')void otpWindow.load();if(route==='goals')void checkProgramme();if(PEER_ROUTES.includes(route))void peerWork.load(route);if(route==='shipping')void shippingWork.load();if(route==='coverage')void loadCoverageOptions();if(route==='investments')void investWork.load();if(route==='home'){void peerWork.loadSummary();if(!state.trends.result&&!state.trends.loading&&state.loaded)void loadTrends();}if(route==='diagnostics'){void diagnosticWork.load();diagnosticWork.start();}if(route==='catalogue'&&!asks)void loadCatalogue();if(route==='activity')void loadAudit();if(route==='pickups')void loadPickups();if(route==='finance')void loadPaymentStats();if(OPS_ROUTES.includes(route))void captainWork.load(route);if(route===REQUESTS_ROUTE)void requestsWork.load();if(route===INCENTIVES_ROUTE)void incentivesWork.load();if(route===INCENTIVE_SETTINGS_ROUTE)void incentiveSettingsWork.load();if(route===WAIT_ROUTE)waitWork.enter();if(route===EVENING_ROUTE)void withEvening(page=>page.enter());if(route==='finance'||route==='home')void requestsWork.loadSummary();if(route==='staff')void loadUsers();if(route==='orders'&&!asks){void loadOrders();void loadOrderLeaders();}if(route==='teams'){if(filters.teamStatus){state.teams.tab='live';state.teams.filters={...blankTeams().filters,status:filters.teamStatus};state.teams.offset=0;}void loadTeams();void loadTeamOptions();}if(inventoryRoute())void loadInventory();$('main')?.focus({preventScroll:true});nav.arrive(listPlace(),!!opts.restore);
  // A narrow read after a write left the rest of the dashboard as it was: the new section catches up in full (its own
  // reads above stay its own).
  if(catchUpOnArrival(prev,route,{stale:bootStale,loaded:state.loaded,isOwner:state.isOwner}))void refresh({directory:false});}
@@ -1809,10 +1831,24 @@ function pageOrders(value){
  if(target==null)return;
  clearTimeout(ordersTimer);o.offset=target;void loadOrders({paging:target/size+1});
 }
-let leadersAsked=null;
 async function loadOrderLeaders(){
- if(state.orders.leaders||leadersAsked===generation)return;const snapshot=leadersAsked=generation;
- try{const options=await backend.teamFilters();if(snapshot===generation&&options&&!Array.isArray(options)){state.orders.leaders=options;ordersLater();}}catch{}finally{if(leadersAsked===snapshot)leadersAsked=null;}
+ const snapshot=generation;
+ try{
+  const options=await backend.teamFilters();
+  if(snapshot!==generation)return;
+  if(state.orders.leaders!==options||state.teams.options!==options){
+   state.orders.leaders=state.teams.options=options;
+   if(state.route==='orders')ordersLater();
+   if(state.route==='teams')paintTeams();
+  }
+  return options;
+ }catch(error){
+  if(snapshot===generation&&!error?.obsolete){
+   state.orders.leaders=state.teams.options=null;
+   if(state.route==='orders')ordersLater();
+   if(state.route==='teams')paintTeams();
+  }
+ }
 }
 function setOrderFilters(next,{debounce=false}={}){
  if(leavesNumber(next)){toOwnList(next);return;}
@@ -1842,7 +1878,13 @@ async function exportOrders(){
    labels[key]=(state.data[key]||[]).map(({id,name})=>({id,name}));
   }
   if(!have('excel'))await bring('excel');
-  const bytes=await excelReport('orders',data,f,labels,state.orders.leaders);
+  if(!current())return;
+  const filtered=f.supervisor||f.manager||f.deputy;
+  const leaders=filtered?await loadOrderLeaders():state.orders.leaders;
+  if(!current())return;
+  if(filtered&&!leaders)throw Error('تعذّر تحديث أسماء القيادات. يلزم تكرار محاولة التصدير.');
+  const bytes=await excelReport('orders',data,f,labels,leaders);
+  if(filtered&&leaders!==state.orders.leaders)throw Error('تغيّرت أسماء القيادات. يلزم تكرار محاولة التصدير.');
   if(!current())return;
   download(bytes,'طلبات-NatureCare-'+dayKey()+'.xlsx');
   notify(data.truncated?'صُدّر أحدث '+counted(data.orders.length,'طلب','',{after:true})+' من '+data.total+'؛ يلزم تضييق الفلاتر لتصدير الباقي.':'صُدّر '+counted(data.orders.length,'طلب')+' مع بنودها.',{kind:data.truncated?'info':'success',key:'orders-export'});
@@ -1930,16 +1972,21 @@ async function loadAudit(){
 }
 // ---- Catalogue centre ----
 let catalogueRead=0,studioTimer,studioFiles=new Map(),studioMode='card';
-// Whether NatureCare Club is available. Checked on every data load (not only from the catalogue), so the club's
-// entry points on «الأهداف» and «النقاط والاستبدال» show however the console was opened.
+// A successful probe is a navigation hint. A failed one never means the club is disabled.
 let programmeRead=0;
 async function checkProgramme(){
  const read=++programmeRead,snapshot=generation,c=state.catalogue;
- const available=await backend.read('marketer_programme_settings','id').then(()=>true,()=>false);
- if(read!==programmeRead||snapshot!==generation||c.programme===available)return;
- c.programme=available;
- if(state.route==='catalogue')catalogueLater();
- else if(['goals','points'].includes(state.route))render();
+ let available=null,failed=false;
+ try{available=await backend.programmeAvailable();}
+ catch(error){if(error?.obsolete)return;failed=true;}
+ if(snapshot!==generation)return;
+ if(read!==programmeRead)return available;
+ if(c.programme!==available||c.programmeError!==failed){
+  c.programme=available;c.programmeError=failed;
+  if(state.route==='catalogue')catalogueLater();
+  else if(['goals','points'].includes(state.route))render();
+ }
+ return available;
 }
 async function loadCatalogue(inquiries){
  const c=state.catalogue,read=++catalogueRead,snapshot=generation,ask=askCatalogue();c.loading=true;c.error='';if(c.data||!ask.here)paintCatalogue();
@@ -2083,7 +2130,7 @@ async function openGalleryPlans(trigger){
  const session=generation,modal=modalGeneration;
  busy=true;
  try{
-  const doc=await backend.rpc('seller_pricing_plans',{});
+  const doc=await backend.directoryRead('plans');
   if(session!==generation||modal!==modalGeneration||state.route!=='catalogue')return;
   if(!doc?.revision||doc.percent?.length!==3||doc.amount?.length!==3)throw Error('missing plans');
   editor=null;dirty=false;
@@ -2608,10 +2655,7 @@ async function loadTeams({stay=false}={}){
  catch(e){if(read===teamsRead&&snapshot===generation){if(sorts.refused(e,'teams'))return loadTeams({stay});t.error=arabicError(e,'تعذّر تحميل الفرق. يمكن إعادة المحاولة.');}}
  finally{if(read===teamsRead&&snapshot===generation){t.loading=t.stay=false;paintTeams();}}
 }
-async function loadTeamOptions(){
- const snapshot=generation;
- try{const options=await backend.teamFilters();if(snapshot===generation){state.teams.options=options;paintTeams();}}catch{}
-}
+async function loadTeamOptions(){return loadOrderLeaders();}
 // The marketer invitation: the web app for iPhone, the Android APK and the ready WhatsApp message (marketer-app-links.js).
 let shownTeam=null;
 // Opened from a sheet (the team, an account, the temporary password) the invitation is one level deeper: back returns
@@ -3626,9 +3670,11 @@ async function managePractice(){
  }catch(e){if(snapshot===generation&&modal===modalGeneration&&sheet.open)sheet.innerHTML=sheetHead('حسابات التدريب')+'<p class="padded" role="alert">'+E(arabicError(e))+'</p>';}
 }
 async function practiceAdmin(input){
- const {data,error}=await client.auth.getSession();
- if(error||!data.session)throw Error('يلزم تسجيل الدخول مجددًا.');
- return practice(input,data.session.access_token,gatedFetch);
+ const session=generation,{data,error}=await client.auth.getSession();
+ if(error||!data.session||session!==generation)throw Error('يلزم تسجيل الدخول مجددًا.');
+ const result=await practice(input,data.session.access_token,gatedFetch);
+ if(session===generation&&!['users','team-directory'].includes(input.action))backend.referenceWrite('practice');
+ return result;
 }
 async function changePractice(input,control){
  if(busy)return;const modal=modalGeneration,free=working(control);busy=true;sheet.inert=true;
@@ -3703,9 +3749,9 @@ async function edit(value){
   editor=null;openSheet(sheetHead('حسابات الفريق')+'<p class="padded">جارٍ تحميل الحسابات…</p>');
   const modal=modalGeneration,data=state.data;
   data.ownerSales=state.isOwner===true;
-  await Promise.all([loadTeamDirectories(data),backend.rpc('sales_titles',{}).then(rows=>{data.salesTitles=rows;}).catch(()=>{data.salesTitles=null;})]);
+  await Promise.all([loadTeamDirectories(data),backend.reference('titles',()=>backend.rpc('sales_titles',{})).then(rows=>{data.salesTitles=rows;}).catch(()=>{data.salesTitles=null;})]);
   if(!sheet.open||modal!==modalGeneration||data!==state.data)return;
-  if(kind==='team'&&id&&!Object.values(data.teamDirectories).some(dir=>dir.teams.some(t=>t.id===id))){
+  if(kind==='team'&&id&&!Object.values(data.teamDirectories??{}).some(dir=>dir.teams.some(t=>t.id===id))){
    sheet.innerHTML=sheetHead('إعداد الفريق')+'<p class="form-error">تعذّر تحميل الفريق. يمكن إعادة التحديث.</p>';return;
   }
  }
@@ -4334,7 +4380,7 @@ async function loadInventory({overview=false,quiet=false,paging=null}={}) {
  try{
   if(runout){
    // The warehouses say who stands in each, and whether this server has the rule.
-   const [page,list]=await Promise.all([inventoryPage(rpc,params,runout,offsetKey,current),overview||!stock.warehouses?backend.rpc('admin_inventory_warehouses'):null]);
+   const [page,list]=await Promise.all([inventoryPage(rpc,params,runout,offsetKey,current),overview||!stock.warehouses?backend.directoryRead('warehouses'):null]);
    if(!current())return;
    if(list)stock.warehouses=list;
    // Its warehouse was not known before.
@@ -4342,7 +4388,7 @@ async function loadInventory({overview=false,quiet=false,paging=null}={}) {
    runout.page=page;
   }else if(route==='stock'&&(overview||!stock.warehouses)){
    const [list,attention]=await Promise.all([
-    backend.rpc('admin_inventory_warehouses'),
+    backend.directoryRead('warehouses'),
     state.scoped&&!warehouse?backend.stockAttention().catch(()=>null):null
    ]);
    if(!current())return;
@@ -4641,7 +4687,7 @@ async function lowStockTransfer(warehouse='') {
  const modal=modalGeneration,current=()=>session===generation&&modal===modalGeneration&&sheet.open;
  try{
   if(!warehouse){
-   const list=(await backend.rpc('admin_inventory_warehouses')).filter(w=>!w.main&&Number(w.low)>0);
+   const list=(await backend.directoryRead('warehouses')).filter(w=>!w.main&&Number(w.low)>0);
    if(!current())return;
    sheet.innerHTML=sheetHead('مناقلة للمخزون المنخفض','يلزم اختيار مستودع الكابتن المطلوب تعبئته من المستودع الرئيسي.')+`<div class="sheet-body">${list.length?`<div class="low-stock-choices">${list.map(w=>`<button type="button" class="low-stock-choice" data-action="transfer-low" data-value="${E(w.id)}"><span class="round-icon amber">${icon('warehouse')}</span><span><b>${E(w.name)}</b><small>${E([w.captains,w.province].filter(Boolean).join(' · ')||'بلا كابتن مرتبط')}</small></span><span class="low-count"><b>${w.low}</b> منخفض أو نافد</span>${icon('arrow-left')}</button>`).join('')}</div>`:empty('لا مستودعات كباتن فيها نقص','كل منتجات مستودعات الكباتن فوق حد المنخفض الآن.','','','check-circle')}</div>`;
    sheet.querySelector('button.low-stock-choice,button')?.focus({preventScroll:true});
@@ -5043,6 +5089,12 @@ document.addEventListener('click',async e=>{
  }
  if((a==='sales-programme'||a==='goal-wizard')&&state.user&&!busy){
    if(!have('plus'))return need('plus',()=>pressAgain(b));
+   const snapshot=generation,route=state.route;
+   busy=true;
+   try{
+    backend.clearReferences('programme');
+    if(!await checkProgramme()||snapshot!==generation||state.route!==route)return;
+   }finally{if(snapshot===generation)busy=false;}
    editor=null;dirty=false;closePopovers();
    // The club is a page now: both entries open its section (the goals section with the wizard for a new goal).
    if(sheet.open)sheet.close();
@@ -5073,7 +5125,7 @@ document.addEventListener('click',async e=>{
  // Today's numbers and the period bar open the orders list on the rule they count.
  if(a==='home-today'){if(v==='collected'){navigate('finance');return;}const day=state.trends.result?.to||dayKey();
   openOrders(v==='created'?{date:'today'}:v==='delivered'?{delivered_from:day,delivered_to:day}:{statuses:['moving','postponed']});return;}
- if(a==='home-split'){const t=state.trends.result;if(t)openOrders({statuses:[v],date:'custom',from:t.from,to:t.to});return;}if(a==='route'){if(b.closest('.sidebar'))press(v);else navigate(v);}if(a==='refresh'||a==='part-retry'){if(state.partnerOnly&&a==='part-retry')return boot();numberLine.again();if(state.route===EVENING_ROUTE)evening?.clean();bringSection(true);if(state.loading)render();await refresh();}if(a==='part-renew')return renewPage();if(a==='link-copy'){await copyRecordLink();return;}if(a==='way'){if(!busy)await openTarget(JSON.parse(v));return;}if(a==='link-retry'){if(linked)void follow({record:linked},{entry:sheetDepth,section:state.loaded?entering:refresh()});return;}if(a==='record-back'){if(sheetDepth>0)history.back();else await closeSheet();return;}if(a==='popover-close'){const d=b.closest('details.popover');closePopovers();d?.querySelector('summary')?.focus({preventScroll:true});return;}if(a==='menu'){const w=document.querySelector('.workspace');w?.classList.toggle('menu-open');setMenuExpanded(!!w?.classList.contains('menu-open'));if(w?.classList.contains('menu-open'))document.querySelector('.sidebar .nav-item')?.focus();}
+ if(a==='home-split'){const t=state.trends.result;if(t)openOrders({statuses:[v],date:'custom',from:t.from,to:t.to});return;}if(a==='route'){if(b.closest('.sidebar'))press(v);else navigate(v);}if(a==='refresh'||a==='part-retry'){if(state.loading||!state.user)return;backend.clearReferences();if(state.partnerOnly&&a==='part-retry')return boot();numberLine.again();if(state.route===EVENING_ROUTE)evening?.clean();bringSection(true);if(state.loading)render();await refresh();}if(a==='part-renew')return renewPage();if(a==='link-copy'){await copyRecordLink();return;}if(a==='way'){if(!busy)await openTarget(JSON.parse(v));return;}if(a==='link-retry'){if(linked)void follow({record:linked},{entry:sheetDepth,section:state.loaded?entering:refresh()});return;}if(a==='record-back'){if(sheetDepth>0)history.back();else await closeSheet();return;}if(a==='popover-close'){const d=b.closest('details.popover');closePopovers();d?.querySelector('summary')?.focus({preventScroll:true});return;}if(a==='menu'){const w=document.querySelector('.workspace');w?.classList.toggle('menu-open');setMenuExpanded(!!w?.classList.contains('menu-open'));if(w?.classList.contains('menu-open'))document.querySelector('.sidebar .nav-item')?.focus();}
  if(a==='search')openSearch();if(a==='search-close')command.close();if(a==='edit')edit(v||({catalogue:'new-product',teams:'team',coverage:'province'}[state.route]||'province'));if(a==='new-product')edit('new-product');if(a==='close')await closeSheet();if(a==='appearance')appearance();if(a==='keys-help')openShortcuts(shortcutRows(shortcutsHere()));
  if(a==='order')await showOrder(v);if(a==='order-reread')await showOrder(v,{again:true});if(a==='finance-captain')await showCaptainAccount(v);if(a==='assign')await assign(v);if(a==='next-waiting')await orderWork.next(v,b);if(a==='order-postpone'&&!held())await orderWork.postpone(v,shownButton('order-postpone',v));if(a==='product-save-next')await saveProductNext(b);if(a==='order-act')await orderAction(v);if(a==='price-decide')await priceDecide(v);if(a==='staff-recover')await recoverAccess(v);if(a==='earn-statement')await earningsStatement(v);if(a==='earn-wd')await earningsWithdrawal(v);if(a==='pickup-details')showPickup(v);if(a==='pickup-status'&&state.route==='pickups'){state.filters={...state.filters,status:v};render();void loadPickups();}if(a==='pickups-clear'&&state.route==='pickups'){state.filters={};state.query='';render();void loadPickups();}if(a==='pickups-refresh')await loadPickups();if(a==='pickup-cash-retry'){const window_=pickupWindow?.form.contains(b)&&pickupWindow;if(window_)void window_.again();else{void withBusy(b,()=>loadPickupCash(),'جارٍ التحميل…').then(()=>{paintPickups();if(state.route==='pickups'&&!state.pickupCash.error&&!sheet.open){const title=document.querySelector('#page h1,#page h2');if(title){title.tabIndex=-1;title.focus({preventScroll:true});}}});}return;}if(a==='pickup-cash-sort'){pickupWindow?.sort(e.detail===0);return;}if(a==='order-edit-decide')await orderEditDecide(v);const again={'search-retry':()=>{queueSearch();renderSearch();$('global-search').focus();},'audit-retry':()=>loadAudit(),'payment-stats-retry':()=>loadPaymentStats(),'coverage-retry':()=>loadCoverageOptions()}[a];if(again){void withBusy(b,again,'جارٍ التحميل…');return;}if(a==='audit-page'){state.audit.offset=Math.max(0,state.audit.offset+(v==='next'?50:-50));await loadAudit();}
  if(a==='payment-all'){payAll(b.form);return;}
@@ -5669,11 +5721,22 @@ async function recheckAccess(){
   endSession(arabicError(e,'تعذّر التحقق من الجلسة.'));return false;
  }
 }
-window.addEventListener('focus',()=>void access.again());
+// The account check always comes first, including on resuming an old tab.
+function visibleReferences(allowed,back=false){
+ if(!allowed||!state.user||!state.loaded||state.loading||busy||state.partnerOnly||state.adsOnly)return;
+ if(back)backend.clearReferences('leaders','live','practice','programme','profitability');
+ if(['orders','teams'].includes(state.route))void loadOrderLeaders();
+ if(state.route==='teams'&&!state.scoped&&!backend.hasReference('live')){
+  const data=state.data;
+  void loadTeamDirectories(data).then(()=>{if(state.data===data&&state.route==='teams')paintTeams();});
+ }
+ if(['goals','catalogue'].includes(state.route))void checkProgramme();
+}
+window.addEventListener('focus',()=>void access.again().then(ok=>visibleReferences(ok,true)));
 // The browser itself says the line is cut: the next request waits for a fresh check, however short the cut was.
 window.addEventListener('offline',()=>{if(state.user)access.lost();});
 window.addEventListener('online',()=>void access.back());
-setInterval(()=>{newOrders.sweep();freshenPostponed();if(!document.hidden&&!busy)void access.again();},60000);
+setInterval(()=>{newOrders.sweep();freshenPostponed();if(!document.hidden&&!busy)void access.again().then(ok=>visibleReferences(ok));},60000);
 watchTabs();watchFolds();watchResults();watchRailTips();watchCutText();watchDropZones();watchWaits();watchContacts(notify);watchRecordBar();arrived('orders',()=>watchOrderPage(()=>state.user?.id));watchDigits();watchInvalid();watchProblems();watchViewport();watchPhoneSheets();watchSheets({held:d=>d===sheet?busy||leaveGuard.dirty('sheet'):leaveGuard.dirty(d)});keepFocus(root,()=>state.route);
 // Lists draw cards on phones and tables elsewhere, so crossing the breakpoint redraws the section (the list position is kept by the browser).
 // The text size of the browser moves the breakpoint too. It is chosen in the browser's own settings, so the console sees it on the way back.

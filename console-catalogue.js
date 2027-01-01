@@ -469,7 +469,7 @@ export function cataloguePage(s){
    <td>${x.active?badge('فعّال','green'):badge('متوقف','gray')}</td><td class="row-actions">${ps.length&&s.canPrice?.()?button('تعديل الأسعار','prices-open',x.id,'text').replace('<button ',`<button aria-label="تعديل أسعار صنف ${E(x.name)}" `):''}${button('تعديل','edit','category:'+x.id,'text')}</td></tr>`;}).join('')}</tbody></table></div>`
    :empty('لا أصناف بعد','الصنف نوع المنتج الدائم، مثل العناية بالبشرة أو الشعر.','edit','صنف جديد','leaf',2);
  }
- const programme=st.programme?button('NatureCare Plus','sales-programme','','plain','gift'):'';
+ const programme=st.programme?button('NatureCare Plus','sales-programme','','plain','gift'):st.programmeError?button('تعذّر التحقق من بلاس · إعادة المحاولة','refresh','','plain','arrows-clockwise'):'';
  // The cost report says it is loading in its own head line, next to the period it reads.
  const busy=st.tab==='offers'?st.offerView!=='report'&&st.offers?.loading&&st.offers.list:st.loading;
  // On a phone the bar is the tabs, then the search with its filters; the other tools wait in one sheet (saving a view joins

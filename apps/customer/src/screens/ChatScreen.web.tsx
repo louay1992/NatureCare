@@ -1,3 +1,4 @@
+import { forgetPhoto } from "../api";
 import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useHoldKeyboardRoom, useWebKeyboard } from "@naturecare/ui/src/webKeyboard";
 import { isEmptyDraft } from "@naturecare/ui/src/chat/ChatComposer";
@@ -164,7 +165,7 @@ function Conversation({ store, chat, ask, asked, back, openProduct, signIn, open
       <header className="ncm-head">
         <button className="ico" data-testid="chat-back" aria-label="رجوع" onClick={back}><I name="right" /></button>
         <img src={photo || "/v3/logo0.webp"} width="40" height="40" alt=""
-          onError={e => { if (!e.currentTarget.src.endsWith("/v3/logo0.webp")) e.currentTarget.src = "/v3/logo0.webp"; }} />
+          onError={e => { void forgetPhoto(photo); if (!e.currentTarget.src.endsWith("/v3/logo0.webp")) e.currentTarget.src = "/v3/logo0.webp"; }} />
         <div className="grow">
           <h1 data-testid="chat-peer">{peer}</h1>
           <span id="ncm-state">{replyHoursText(store.store.reply_hours) || "الرد من صاحب المعرض مباشرة"}</span>

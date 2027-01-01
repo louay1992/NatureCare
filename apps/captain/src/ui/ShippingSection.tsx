@@ -56,17 +56,8 @@ export function useShippingDue(enabled: boolean, key: string): ShippingDueState 
   return { ...data, refresh: load };
 }
 
-/** The shipping companies of the officer (names and tracking links), by id. Quiet on failure: cards just omit them. */
-export function useShippingCompanies(enabled: boolean): Record<string, ShippingCompany> {
-  const [rows, setRows] = useState<Record<string, ShippingCompany>>({});
-  useEffect(() => {
-    if (!enabled) return;
-    let live = true;
-    api.shippingCompanies().then((list) => { if (live) setRows(Object.fromEntries((list || []).map((c) => [c.id, c]))); }).catch(() => {});
-    return () => { live = false; };
-  }, [enabled]);
-  return rows;
-}
+// The list, count and return review now use the same assignment and lifetime.
+export { useShippingReferences as useShippingCompanies } from "../services/useShippingReferences";
 
 /** How many shipping orders need the officer now: due for pickup, due for return, or a failed attempt. */
 export function shippingUrgent(orders: Order[], due: ShippingDueMap): number {

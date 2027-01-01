@@ -364,7 +364,7 @@ export function shippingController(ctx) {
     const st = s(), read = ++reads, session = ctx.session();
     st.loading = true; st.error = ''; ctx.render();
     try {
-      const jobs = [call('admin_shipping_overview', {}).then(v => { if (read === reads && session === ctx.session()) st.overview = v; })];
+      const jobs = [(backend.directoryRead ? backend.directoryRead('shipping') : call('admin_shipping_overview', {})).then(v => { if (read === reads && session === ctx.session()) st.overview = v; })];
       if (st.tab === 'orders') jobs.push(loadOrders(read, session));
       if (st.tab === 'setup') jobs.push(call('admin_shipping_fees', {}).then(v => { if (read === reads && session === ctx.session()) st.fees = v; }));
       await Promise.all(jobs);

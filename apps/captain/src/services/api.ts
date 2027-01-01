@@ -8,6 +8,7 @@ import "react-native-url-polyfill/auto";
 import { createClient, processLock } from "@supabase/supabase-js";
 import type { Session } from "@supabase/supabase-js";
 import { config } from "./config";
+import { returnProtocol, shippingReference } from "./shippingReference";
 import {guardPreviewApi} from "../domain/preview";
 import {previewOperations} from "./previewOperations";
 import { authStorage } from "./vault";
@@ -205,6 +206,43 @@ const orderColumns = "*,order_items(id,product_id,qty,unit_price,list_price,offe
 /** The live controller's catch-up digest; null on a server without it (the app then keeps its 20 s refresh). */
 export class LiveMissing extends Error { code = "PGRST202"; }
 const missing = (e: any) => ["PGRST202", "42883", "404"].includes(String(e?.code)) || /could not find the function/i.test(e?.message || "");
+// One server per app build. Its checked-return capability is independent of user data.
+const returns = returnProtocol();
+export const originalShipping = () => config.quickPreview || returns.original();
+type SettingsResponse = { checked_return?: boolean; revision: string; display?: Record<string, string>; live: Record<string, string> };
+let appearance: { scope: string; revision: string; display: Record<string, string> } | undefined;
+let referenceEpoch = 0;
+export const shippingAreasSource = shippingReference<ShippingSettings, ShippingSettingsSave>(async (save) =>
+  unwrap<ShippingSettings>(await client.rpc("captain_shipping_settings", { p_save: save ?? null })));
+const carriers = shippingReference<ShippingCompany[], never>(async () =>
+  unwrap<ShippingCompany[]>(await client.rpc("shipping_company_lookup")));
+export function clearCaptainReferences() {
+  referenceEpoch++;
+  appearance = undefined;
+  shippingAreasSource.invalidate();
+  carriers.invalidate();
+}
+export function refreshCarriers() {
+  carriers.invalidate();
+}
+async function loadSettings(scope: string) {
+  const request = ++referenceEpoch;
+  const previous = appearance?.scope === scope ? appearance : undefined;
+  const result = await client.rpc("captain_reference_settings", { p_known: previous?.revision ?? null });
+  if (result.error && missing(result.error)) {
+    const direct = await client.from("settings").select("key,value");
+    if (request === referenceEpoch && !direct.error) returns.beforeMigration(result);
+    return direct;
+  }
+  const settings = unwrap<SettingsResponse | null>(result);
+  if (!settings) throw new Error("تعذّر تأكيد إعدادات الكابتن");
+  const { revision, live, display, checked_return } = settings;
+  const fields = display ?? (previous?.revision === revision ? previous.display : undefined);
+  if (!fields || !live) throw new Error("تعذّر تأكيد إعدادات الكابتن");
+  returns.confirm(checked_return);
+  if (request === referenceEpoch) appearance = { scope, revision, display: fields };
+  return { data: Object.entries({ ...fields, ...live }).map(([key, value]) => ({ key, value })), error: null };
+}
 const methods = {
   async orderReplies() {
     return unwrap<import("@naturecare/ui/src/orderConfirmation").ReplyList>(await client.rpc("express_replies",{p_captain:true}));
@@ -515,7 +553,8 @@ const methods = {
   },
   // Shipping orders (a shipping company delivers and collects the cash). The server decides every transition.
   async shippingCompanies() {
-    return unwrap<ShippingCompany[]>(await client.rpc("shipping_company_lookup"));
+    if (!returns.enabled()) return unwrap<ShippingCompany[]>(await client.rpc("shipping_company_lookup"));
+    return carriers.read();
   },
   /** Contact step. outcome: no_answer | closed | other (note required) | confirmed (needs infoOk and amountOk) | reopen (note required) | cancel (note required). */
   async shippingContact(order: string, outcome: ShippingContactOutcome, note: string, infoOk = false, amountOk = false) {
@@ -533,6 +572,13 @@ const methods = {
   },
   async shippingStartReturn(order: string, note: string) {
     return unwrap(await client.rpc("shipping_start_return", { p_order: order, p_note: note.trim() || null }));
+  },
+  async checkedReturn(order: string, company: ShippingCompany, bearer: "naturecare" | "captain", loss: number, note: string) {
+    if (!company.return_loss_bearer) throw new Error("راجع شركة الشحن قبل تأكيد المرتجع.");
+    const result = await client.rpc("captain_checked_return", { p_order: order, p_company: company.id,
+      p_default: company.return_loss_bearer, p_bearer: bearer, p_loss: loss, p_note: note.trim() || null });
+    if (result.error && missing(result.error)) throw new Error("تعذّر تأكيد جهة تحمّل الخسارة. حاول بعد تحديث الخادم.");
+    return unwrap(result);
   },
   async shippingReceiveReturn(order: string, bearer: "naturecare" | "captain", loss: number, note: string) {
     return unwrap(await client.rpc("shipping_receive_return", { p_order: order, p_bearer: bearer, p_loss: loss, p_note: note.trim() || null }));
@@ -588,7 +634,7 @@ const methods = {
   },
   /** Reads (no argument) or saves the pickup/return days per area. */
   async captainShippingSettings(save?: ShippingSettingsSave) {
-    return unwrap<ShippingSettings>(await client.rpc("captain_shipping_settings", { p_save: save ?? null }));
+    return save ? shippingAreasSource.save(save) : shippingAreasSource.read();
   },
   /** Cancels `source` as reassigned and moves its parcel (waybill, stage) to `target`; the notice must then be photographed again. */
   async shippingReassign(source: string, target: string, note: string) {
@@ -749,7 +795,7 @@ const methods = {
         .select("*")
         .eq("captain_id", captain.id)
         .maybeSingle(),
-      client.from("settings").select("key,value"),
+      loadSettings(JSON.stringify([config.supabaseUrl, session.user.id, captain.id, captain.warehouse_id])),
       client
         .from("price_requests")
         .select("id,order_id,status,old_total,new_total,reason,admin_note,created_at,decided_at")

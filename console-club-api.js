@@ -23,6 +23,7 @@ export function clubApi(backend) {
     async upsert(table, row) {
       const response = await backend.client.from(table).upsert(row, { onConflict: "id" });
       if (response?.error) throw arabicFailure(response.error, "تعذّر حفظ السجل. يمكن إعادة المحاولة.");
+      if (table === 'marketer_programme_settings') backend.referenceWrite?.('programme');
       return row;
     },
     decideVoucher: (id,accept,note) => rpc("admin_marketer_reward_decision", {p_claim:id,p_accept:accept,p_note:note}),
