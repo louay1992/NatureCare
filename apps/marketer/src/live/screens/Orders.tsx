@@ -219,6 +219,7 @@ export function OrdersScreen({ orders, exchanges, open, refreshing, onRefresh, u
   const [task,setTask]=useState<FollowKey>();
   const [group, setGroup] = useState("all");
   const [railWidth,setRailWidth] = useState(0);
+  const [previousStatus,rememberStatus]=useState(group);
   const [railFrames,setRailFrames] = useState<Record<string,{x:number;width:number}>>({});
   const holds = useOrderHolds(updatedAt);
   const customerReplies = useSellerReplies(!offline && orders.length ? owner || "active" : undefined, updatedAt);
@@ -401,7 +402,7 @@ export function OrdersScreen({ orders, exchanges, open, refreshing, onRefresh, u
   const [paneOffset] = useState(() => (Platform.OS === "web" ? createPaneOffset() : null));
   // «بانتظار المخزون» joins the filters only while an order waits.
   const shownGroups = counts.stock || group === "stock" ? [...groups.slice(0, 2), { key: "stock", title: "بانتظار المخزون", matches: () => false, Icon: Hourglass }, ...groups.slice(2)] : groups;
-  const openFilters = useCallback(() => { setDraft({ ...filters }); setFocus(undefined); setFilterError(""); }, [filters]);
+  const openFilters = useCallback(() => { setDraft({ ...filters }); setFocus(undefined); setFilterError(""); }, [filters,setDraft,setFocus,setFilterError]);
   const editFilter = (key: string) => { setDraft({ ...filters }); setFocus(key === "area" ? "area" : "dates"); setFilterError(""); };
   // The sheet leaves with its own exit (closeRef), as from ✕, the scrim or Back; its onClose then forgets the draft. A wrong
   // range is said under the dates while she picks them, and the button waits (dateRangeProblem, applyButton).
@@ -423,11 +424,15 @@ export function OrdersScreen({ orders, exchanges, open, refreshing, onRefresh, u
   // The same renderItem and header while she scrolls: the toolbar's tuck and the hairline flip re-render this screen, and
   // a new function or element each time made FlashList redraw every visible card with it.
   const openQuick = useCallback((id:string) => setPanel({kind:"quick",id}),[]);
-  const renderOrder = useCallback(({ item, target }: { item: Order; target?: string }) => <OrderCard order={item} customerReply={customerReplies?.[item.id]} shipping={shipping?.get(item.id)} density={density}
+  const renderOrder = useCallback(({ item, index, target }: { item: Order; index:number; target?: string }) => {
+    const card=<OrderCard order={item} customerReply={customerReplies?.[item.id]} shipping={shipping?.get(item.id)} density={density}
     products={products} more={jasmine ? () => openQuick(item.id) : undefined} pinned={marks[item.id]?.pinned}
     reminder={marks[item.id]?.due ? (marks[item.id].due! <= now ? "حان موعد المتابعة" : "تذكير · " + formatDate(new Date(marks[item.id].due!).toISOString())) : undefined}
     hideAmounts={hideAmounts} refreshRevision={updatedAt} hold={holds[item.id]} loadFollowup={target !== "Measurement"}
-    open={() => { if (query.trim()) remember(query); open(item.id); }} />, [customerReplies, shipping, density, hideAmounts, updatedAt, holds, query, remember, open, products, jasmine, marks, now, openQuick]);
+    open={() => { if (query.trim()) remember(query); open(item.id); }} />;
+    return Platform.OS==="web" || reduced || index>=3 || target==="Measurement" ? card :
+      <Landing from={{y:7}} start={.76} delay={index*24} ms={300+index*40}>{card}</Landing>
+  }, [reduced,customerReplies, shipping, density, hideAmounts, updatedAt, holds, query, remember, open, products, jasmine, marks, now, openQuick]);
   const compactSummary = (width - 2 * space.lg) / textScale < 300;
   const wideToolbar = width / textScale >= 540;
   const sortShortcut = jasmine && (
@@ -505,8 +510,10 @@ export function OrdersScreen({ orders, exchanges, open, refreshing, onRefresh, u
                       <View onLayout={event => {
                         const {x,width} = event.nativeEvent.layout;
                         setRailFrames(old => old[key]?.x === x && old[key]?.width === width ? old : {...old,[key]:{x,width}});
-                      }}><StatusTab name={name} title={shownGroups.find(g=>g.key===key)?.title} count={loading ? undefined : counts[key]}
-                        attention={key === "follow"} selected={!task && group === key} choose={() => {setTask(undefined);setGroup(key);}} /></View>
+                      }}><StatusTab travel={railFrames[previousStatus] && railFrames[key] ?
+                          railFrames[previousStatus].x-railFrames[key].x+(railFrames[previousStatus].width-railFrames[key].width)/2:0}
+                        name={name} title={shownGroups.find(g=>g.key===key)?.title} count={loading ? undefined : counts[key]}
+                        attention={key === "follow"} selected={!task && group === key} choose={() => {rememberStatus(group);setTask(undefined);setGroup(key);}} /></View>
                       {key === "all" && chips.length > 0 && jasmineFilters}
                       {key === "all" && filters.sort !== "recent" && (
                         <Chip title={orderSortLabels[filters.sort] + " ×"} active onPress={() => setFilters({...filters,sort:"recent"})} />
@@ -520,7 +527,7 @@ export function OrdersScreen({ orders, exchanges, open, refreshing, onRefresh, u
               {/* With a filter or a preset, the chosen status stays first (its count is the result), then that slot, then the rest. */}
               {(chips.length || presets.length ? railOrder(shownGroups, group) : shownGroups).map(({ key, title, Icon }, index) => (
                 <React.Fragment key={key}>
-                  <StatusPill title={title} count={loading ? undefined : counts[key]} Icon={Icon} selected={!task&&key === group} onPress={() => {setTask(undefined);setGroup(key);}} />
+                  <StatusPill title={title} count={loading ? undefined : counts[key]} Icon={Icon} selected={!task&&key === group} onPress={() => {rememberStatus(group);setTask(undefined);setGroup(key);}} />
                   {index === 0 && <RailFilters chips={chips} removeChip={(chip) => { tick(); setFilters((current) => clearOrderFilter(current, chip as "area" | "dates")); }}
                     clearChips={() => { tick(); setFilters((current) => clearOrderFilter(current, "all")); }} editChip={editFilter}
                     presets={presets} applyPreset={applyPreset} />}

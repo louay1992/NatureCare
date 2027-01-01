@@ -10,6 +10,7 @@ import { useSound } from "../../sound/SoundProvider";
 import { AppState, Linking, useWindowDimensions, View } from "react-native";
 import { CatalogueImage as Image } from "../imageCache/CatalogueImage";
 import { Megaphone } from "lucide-react-native";
+import { SalesTrack } from "../home/SalesTrack";
 import { HeroStage, type StageCause } from "@naturecare/ui/src/HeroStage";
 import { Txt } from "../../design/kit";
 import { useJasmine, usePalette, useTextScale } from "../../design/Theme";
@@ -157,7 +158,7 @@ export function HomeStage({ owner, data, actions, active, revised, open, pausePr
     <View testID="home-stage">
       {jasmine ? <JasmineStage data={{ ...data, now: Math.max(time, revised), roomy }} actions={actions} panels={panels}
         index={index} onStep={step} autoplay={autoplay && !details} onHaptic={haptic} testID="home-stage-frame" />
-        : <HeroStage panels={panels} index={index} onStep={step} autoplay={autoplay} onHaptic={haptic} testID="home-stage-frame" />}
+        : <HeroStage track={SalesTrack} panels={panels} index={index} onStep={step} autoplay={autoplay} onHaptic={haptic} testID="home-stage-frame" />}
       {details && <Sheet title={details.title} onClose={() => setDetails(undefined)}>
         {details.image && <Image source={details.image} contentFit="contain" style={{ height: 180 }} accessibilityLabel={details.title} />}
         {!!details.description && <Txt>{details.description}</Txt>}

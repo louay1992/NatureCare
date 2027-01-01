@@ -1,3 +1,4 @@
+import {Capacity, Canopy} from "../../design/interaction/Artwork";
 import React, { type ReactNode } from "react";
 import { View } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
@@ -22,11 +23,12 @@ function ManagementCard({ testID, face, children }: { testID: string; face: Reac
   const corners = useCorners();
   return <View testID={testID} style={{ borderRadius: corners.lg, backgroundColor: c.surface, ...shadow.card }}>
     <View style={{ overflow: "hidden", borderRadius: corners.lg }}>
-      <LinearGradient colors={[c.heroFrom, c.heroTo]} start={{ x: 1, y: 0 }} end={{ x: 0, y: 1 }}
+      <LinearGradient testID={"pane-"+testID} colors={[c.heroFrom, c.heroTo]} start={{ x: 1, y: 0 }} end={{ x: 0, y: 1 }}
         style={{ gap: space.md, paddingHorizontal: space.lg, paddingVertical: space.lg, overflow: "hidden" }}>
         <View pointerEvents="none" aria-hidden style={{ position: "absolute", left: -38, top: -46, opacity: 0.075 }}>
           <NatureCareFlower size={180} color={c.onHero} side={false} />
         </View>
+        <Canopy type={testID==="team-card"?"identity":"net"}/>
         {face}
       </LinearGradient>
       <View style={{ padding: space.md, gap: space.md }}>{children}</View>
@@ -50,6 +52,7 @@ export function IdentityCard({ team, name, busy, canEditCode, edit, retry }: {
       {!!name && <Txt kind="small" style={{ color: c.heroMuted }}>المشرفة · {name}</Txt>}
       {!!team.manager_name && <Txt kind="small" style={{ color: c.heroMuted }}>مديرة المبيعات · {team.manager_name}</Txt>}
     </View>
+    <Capacity active={team.active_members} total={team.capacity}/>
   </>}>
     <InviteCode team={team} testID="team-code-share" onRetry={retry} card />
     <View style={actions}>
@@ -90,7 +93,7 @@ export function FinanceCard({ split, team, period, hidden, details, statement }:
         </View>)}
     </View>
   </>}>
-    <View style={{ gap: space.xs, padding: space.md, borderRadius: corners.md, backgroundColor: c.surfaceAlt }}>
+    <View testID="expected102" style={{ gap: space.xs, padding: space.md, borderRadius: corners.md, backgroundColor: c.surfaceAlt }}>
       <View style={actions}>
         <Clock3 size={18} color={c.brand} aria-hidden />
         <Txt tone="brand" kind="small" style={{ flexGrow: 1, ...bold }}>متوقّع الآن · كل الفترات</Txt>

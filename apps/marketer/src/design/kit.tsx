@@ -16,7 +16,7 @@ import {
   type ViewStyle,
 } from "react-native";
 import { ActionPressable } from "./ActionPressable";
-import Animated, { cubicBezier, FadeOut, ReduceMotion, useAnimatedStyle, useSharedValue } from "react-native-reanimated";
+import Animated, { cubicBezier, FadeOut, ReduceMotion, useAnimatedStyle, useSharedValue, withSequence } from "react-native-reanimated";
 import { useFeedback } from "./Feedback";
 import { useSound } from "../sound/SoundProvider";
 import type { SoundId } from "@naturecare/ui";
@@ -188,8 +188,8 @@ export function Button({
         // The web build does not pass accessibilityState on: the browser's screen reader (and the journeys) read these.
         {...(Platform.OS === "web" ? { "aria-busy": loading, "aria-disabled": off } : {})}
         disabled={off}
-        onPressIn={() => { scale.set(timing(0.97, 90)); depth.set(timing(2, 90)); }}
-        onPressOut={() => { scale.set(timing(1, 140)); depth.set(timing(0, 140)); }}
+        onPressIn={() => { scale.set(timing(0.965, 68)); depth.set(timing(2, 90)); }}
+        onPressOut={() => { scale.set(withSequence(ReduceMotion.System,timing(1.012,135),timing(1,152))); depth.set(timing(0, 140)); }}
         onPress={() => {
           if (haptic) feedback();
           if (tapSound) sound(tapSound);
@@ -397,10 +397,12 @@ export function Field({
 
 // ---- Surfaces ---------------------------------------------------------------------------------------------
 export function Card({
+  testID,
   children,
   style,
   tone = "plain",
 }: {
+  testID?: string;
   children: React.ReactNode;
   style?: StyleProp<ViewStyle>;
   tone?: "plain" | "brand" | "gold";
@@ -411,7 +413,7 @@ export function Card({
   const dark = isDark(useThemeName());
   const bg = tone === "brand" ? color.brand : tone === "gold" ? color.goldSoft : color.surface;
   return (
-    <View
+    <View testID={testID}
       style={[
         {
           backgroundColor: bg,

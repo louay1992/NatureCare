@@ -1,5 +1,6 @@
 import { JasmineIcon } from "../design/JasmineIcon";
 import { useJasmine , ThemeProvider, usePalette, themedStyles } from "../design/Theme";
+import { flight as teamFlight } from "./storefront/teamFlight";
 import { DockSlot, useJasmineAnchors } from "./plus/portal/anchors";
 import { cataloguePreference, directSale } from "./collection/selling";
 import { prepareProduct } from "./screens/ProductRoute";
@@ -251,7 +252,9 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
   // Only her own Back out of the team space (controls.close) plays the shop's return from the right (plan 032). A close
   // on the way to something else (a new order, the wallet, rewards) leaves the motion to what opens.
   const teamBack = useRef(false);
+  useEffect(()=>teamFlight.listen(),[]);
   const closeTeam = useCallback((options?: { back?: boolean }) => {
+    teamFlight.back(options?.back===true);
     teamBack.current = options?.back === true;
     setTeamRequested(false);
     void reload({ keepSnapshot: true, background: true, light: true }).catch(() => {});
@@ -478,7 +481,6 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
       ? null : Math.ceil(bottom / space.sm) * space.sm);
   });
   const reportOfferBottom = useCallback((bottom: number | null) => { offerRailBottom.current = bottom; updateOfferFooter(); }, [updateOfferFooter]);
-  const trackHomeScroll = useCallback((offset: number) => { homeOffset.current = offset; updateOfferFooter(); }, [updateOfferFooter]);
   useEffect(() => { updateOfferFooter(); }, [contentArea?.height, updateOfferFooter]);
   const [topBars, setTopBars] = useState({ header: 0, band: 0 });
   // The product page's name has scrolled under the header: the header shows it in place of «تفاصيل المنتج».
@@ -616,7 +618,12 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
   const dockPage = jasmine ? inTeam ? "team" : tab !== "products" && (!top || top.k === "programme") ? tab : undefined : undefined;
   const portalPrefsAccess = useMemo(() => portalSettings(portal.memory, portal.update, dockPage),
     [portal.memory, portal.update, dockPage]);
-  const anchors = useJasmineAnchors(dockPage);
+  const anchors = useJasmineAnchors(dockPage,contentView);
+  const trackHomeScroll = useCallback((offset: number) => {
+    homeOffset.current = offset;
+    anchors.scroll(offset);
+    updateOfferFooter();
+  }, [anchors,updateOfferFooter]);
   const portalArea = useMemo(() => {
     const box = portalFramed?.area;
     return box && dockPage ? {...box,y:0,height:box.y+box.height} : box ?? null;
@@ -2280,7 +2287,8 @@ function plusMarkEstimate(width: number) {
   };
 }
 /** The portal's word «Plus» above a logo rectangle. */
-const wordAbove = (logo: Rect): Rect => ({
+const wordAbove = (logo: Rect): Rect => logo.width<PORTAL_FRAME.logo-.01 ?
+  {x:logo.x+logo.width/2-16,y:logo.y+logo.height/2-20.35-32/7,width:32,height:64/7} : ({
   x: logo.x + logo.width / 2 - PORTAL_FRAME.wordWidth / 2, y: logo.y - PORTAL_FRAME.gap - PORTAL_FRAME.word, width: PORTAL_FRAME.wordWidth, height: PORTAL_FRAME.word,
 });
 

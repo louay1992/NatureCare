@@ -204,7 +204,7 @@ export const PortalHost = React.forwardRef<PortalHostHandle, {
 
   return (
     <>
-    <PlusPortal ref={portal} area={area} dock={anchor} seated={!!anchor && !loose} blocked={expanded}
+    <PlusPortal ref={portal} surface={surface} area={area} dock={anchor} seated={!!anchor && !loose} blocked={expanded}
       visibility={expanded ? (anchor ? "quiet" : "hidden") : visibility} masked={masked}
       personality={memory.personality} reduced={reduced} spot={spot} reserved={zones} besideInset={layout?.besideInset} onMoving={dock ? setMoving : undefined}
       capsule={capsule ? {
@@ -236,7 +236,7 @@ export const PortalHost = React.forwardRef<PortalHostHandle, {
       onSound={(id, strength) => sound(id, { intensity: strength })}
       onMoveBy={moveBy} />
     {dock && area && layout && (!moving || !!anchor) && visibility !== "hidden" && !covered && !gone &&
-      <TeamDock free={!!anchor} key={dock.preference.mode + side + area.width + ":" + area.height}
+      <TeamDock rowFlow={anchor?.flow} free={!!anchor} key={dock.preference.mode + side + area.width + ":" + area.height}
         {...dock} width={area.width} layout={layout} onExpand={setExpanded} />}
     </>
   );
