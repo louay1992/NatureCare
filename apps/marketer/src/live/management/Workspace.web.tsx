@@ -2,7 +2,7 @@ import { useWebBack } from "../web/history";
 import React, { useEffect, useRef, useState } from "react";
 import { View } from "react-native";
 import { ChevronRight, EyeOff, MessagesSquare } from "lucide-react-native";
-import { JasmineIcon, type JasmineMark } from "../../design/JasmineIcon";
+import { BrandMark, type SalesMark } from "./BrandMark.web";
 import { useJasmine, usePalette } from "../../design/Theme";
 import { WEB_COLUMN } from "../../design/webColumn";
 import { WalletScreen } from "../screens/WalletRoute";
@@ -20,7 +20,7 @@ const headings = {
   movement:"تفاصيل الحركة",inbox:"محادثات الإدارة",thread:"المحادثة",pickups:"طلبات القبض",invite:"رمز الإحالة",
   insights:"مصادر أرباحي",ranks:"ترتيب الفرق",pending:"الأرباح المتوقّعة",summary:"أرباحي",
 };
-const tabs: [Area|"summary",JasmineMark,string][] = [
+const tabs: [Area|"summary",SalesMark,string][] = [
  ["teams","team","فرقي"],["people","account","المشرفات"],["orders","order","الطلبات"],["follow","clipboard","المتابعات"],["summary","wallet","أرباحي"],
 ];
 const directory=(k:Page["k"]):k is Area=>k==="teams"||k==="people"||k==="orders"||k==="follow";
@@ -108,8 +108,8 @@ export function Workspace(props:Destination){
     <button className="ncBack" aria-label="رجوع" onClick={back}><ChevronRight size={23} color="currentColor" /></button>
     <div className="ncCaption"><h1 key={k} tabIndex={-1} ref={head}>{title}</h1><small>{identity?identity.name+" · "+roleName:"NatureCare"}</small></div>
     {identity&&k!=="inbox"&&k!=="thread"&&<button className="ncInbox" aria-label="محادثات الإدارة" onClick={()=>go({k:"inbox"})}><MessagesSquare size={21} color="currentColor"/><UnreadCount/></button>}
-    {identity&&k!=="thread"&&<button aria-label={hidden?"إظهار المبالغ":"إخفاء المبالغ"} onClick={()=>props.hide?props.hide(!hidden):localHide(!hidden)}>{hidden?<EyeOff size={19} color="currentColor"/>:<JasmineIcon name="eye" size={24}/>}</button>}
-    <button aria-label="العودة إلى المتجر" onClick={props.close}><JasmineIcon name="home" size={30}/></button>
+    {identity&&k!=="thread"&&<button aria-label={hidden?"إظهار المبالغ":"إخفاء المبالغ"} onClick={()=>props.hide?props.hide(!hidden):localHide(!hidden)}>{hidden?<EyeOff size={19} color="currentColor"/>:<BrandMark name="eye" size={24}/>}</button>}
+    <button aria-label="العودة إلى المتجر" onClick={props.close}><BrandMark name="home" size={30}/></button>
    </div>
    {!identity?<div className="sales ncBody"><LoadState failed={id.failed||id.value!==undefined} retry={id.retry}/></div>:<>
     {fetchTeams&&<View style={{flex:1,minHeight:0,display:directory(k)?"flex":"none"}}>
@@ -134,7 +134,7 @@ export function Workspace(props:Destination){
     })}
     {(directory(first)||first==="summary")&&ndx===0&&<nav aria-label="أقسام الإدارة" className="sales ncNav">
      {tabs.filter(([t])=>manager||t!=="people").map(([tab,mark,label])=>
-      <button key={tab} aria-pressed={tab===k} onClick={()=>goTab({k:tab})}><JasmineIcon name={mark} size={26}/>{!manager&&tab==="teams"?"فريقي":label}</button>)}
+      <button key={tab} aria-pressed={tab===k} onClick={()=>goTab({k:tab})}><BrandMark name={mark} size={26}/>{!manager&&tab==="teams"?"فريقي":label}</button>)}
     </nav>}
    </>}
   </div>

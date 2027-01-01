@@ -183,7 +183,7 @@ export function TeamDirectory(props:DirectoryProps) {
 function Pulse({teams,people,full,apply}:{teams:ScopeTeam[];people:boolean;full:boolean;apply:(key:NonNullable<Filter["activity"]>)=>void}) {
   const c=usePalette(),r=useCorners(),jade=useJasmine();
   const groups=bands[people?1:0].map(key=>({key,n:teams.filter(t=>activity(t,people)===key).length}));
-  return <LinearGradient colors={[c.heroFrom,c.heroTo]} start={{x:0,y:0.75}} end={{x:1,y:0.15}}
+  return <LinearGradient colors={jade?[c.heroFrom,c.heroTo]:["#063d2d","#0c674c"]} start={{x:0,y:0.75}} end={{x:1,y:0.15}}
     style={{borderRadius:r.lg,padding:6,borderWidth:jade?1:0,borderColor:c.gold,overflow:"hidden"}}>
     {jade&&<LinearGradient colors={[c.heroAccent+"38",c.heroAccent+"00"]} start={{x:0.9,y:0}} end={{x:0.75,y:0.8}}
       pointerEvents="none" style={{position:"absolute",top:0,bottom:0,left:0,right:0}}/>}

@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
-import { ArrowDownLeft, ArrowUpRight, ArrowDown, ArrowUp, CalendarDays, ChevronDown, ChevronLeft, Download, Search, SlidersHorizontal, Undo2, X } from "lucide-react-native";
-import { JasmineIcon, type JasmineMark } from "../../design/JasmineIcon";
+import { ArrowUpRight, ArrowDown, ArrowUp, CalendarDays, ChevronDown, ChevronLeft, Leaf, Search, SlidersHorizontal, Undo2, X } from "lucide-react-native";
+import { BrandMark, type SalesMark } from "./BrandMark.web";
 import { damascusDay } from "../storefront/calendar";
 import { formatAmount, formatMoney } from "../../design/format";
 import { sources, kinds, checkedRows, movementTitle, normalize, labels, ar, interval, completeStatement } from "./finance";
@@ -78,7 +78,7 @@ function Lines({rows,hidden,go}:{rows:SalesMovement[];hidden:boolean;go:Common["
  return <>{[...groups].map(([d,items])=><section className="f8day" key={d}>
   <div className="f8bar"><b>{d===today?"اليوم":day(d)}</b><small>{d===today?day(d):""}</small></div>
   <div className="f8box">{items.map(x=>{
-    const paid=x.kind==="paid", Arrow=x.kind==="return"?Undo2:x.delta<0?ArrowUpRight:ArrowDownLeft;
+    const paid=x.kind==="paid", Arrow=x.kind==="return"?Undo2:x.delta<0?ArrowUpRight:Leaf;
     const label=x.team?[x.teamNumber?"الفريق "+ar(x.teamNumber):x.team,x.route?"عبر "+x.route:x.supervisor].filter(Boolean).join(" · "):x.customer||(!hidden&&x.reason)||"";
     return <button className={"f8entry "+(paid?"f8post":x.delta<0?"f8out":"f8in")} key={x.uid} onClick={()=>go({k:"movement",row:x})}>
      <i><Arrow size={18} color="currentColor" aria-hidden/></i>
@@ -136,17 +136,17 @@ export function Statement({identity,go,hidden,initial,services,active}:Common&{a
    finally{if(alive()){job.current=null;wait(undefined);}}
  }
  const period=q.from===interval(30).from&&q.to===damascusDay(), label=labels(q);
- const actions:[JasmineMark,string,Page][]=[["chart","مصادر أرباحي",{k:"insights"}]];
+ const actions:[SalesMark,string,Page][]=[["chart","مصادر أرباحي",{k:"insights"}]];
  if(manager)actions.push(["team","ترتيب الفرق",{k:"ranks"}]);
  actions.push(["order","المتوقّع",{k:"pending"}]);
  return <div className="f8root f8statement">
   {wallet?<div className="sixBanner f8summary">
    <div className="f8bar"><button className="f8available" onClick={()=>go({k:"parts"})}><span>الرصيد المالي المتاح {chev}</span><Amount n={wallet.available} hidden={hidden}/></button>
-   <button className="f8collect" onClick={()=>go({k:"pickups"})}><JasmineIcon name="wallet" size={25}/>طلب قبض</button></div>
+   <button className="f8collect" onClick={()=>go({k:"pickups"})}><BrandMark name="wallet" size={25}/>طلب قبض</button></div>
    <div className="f8bar f8held"><button onClick={()=>go({k:"pickups"})}>محجوز للقبض <bdi>{money(wallet.held,hidden)}</bdi></button><button onClick={()=>go({k:"parts"})}>تفاصيل الرصيد {chev}</button></div>
   </div>:!request.failed?<div className="ncSummaryPending" aria-hidden/>:null}
-  <div className="f8quick">{actions.map(([mark,title,page])=><button key={title} onClick={()=>go(page)}><JasmineIcon name={mark} size={25}/><span>{title}</span></button>)}
-  {services&&<button onClick={services}><JasmineIcon name="gear" size={25}/>المحفظة</button>}</div>
+  <div className="f8quick">{actions.map(([mark,title,page])=><button key={title} onClick={()=>go(page)}><BrandMark name={mark} size={25}/><span>{title}</span></button>)}
+  {services&&<button onClick={services}><BrandMark name="gear" size={25}/>المحفظة</button>}</div>
   <div className="f8toolbar">
    <div className="f8search"><Search size={17} aria-hidden/><input aria-label="بحث في الحركات" value={search} onChange={e=>type(e.target.value)} placeholder={manager?"طلب، فريق، مشرفة أو نائبة":"رقم الطلب أو اسم الزبونة"} maxLength={70}/>{!!search&&<button aria-label="مسح البحث" onClick={()=>type("")}><X size={16}/></button>}</div>
    <button className={"f8filterBtn"+(label?" f8filtered":"")} onClick={()=>show("filter")}><SlidersHorizontal size={16} color="currentColor"/>تصفية</button>
@@ -158,7 +158,7 @@ export function Statement({identity,go,hidden,initial,services,active}:Common&{a
   {(label||!period)&&<div className="f8labels"><button onClick={()=>show("filter")}>{label||"فترة مخصّصة"}</button><button onClick={()=>reset(interval(30))}>مسح الكل <X size={14}/></button></div>}
   {problem&&<button role="alert" className="f8soft" onClick={request.retry}>{problem}</button>}
   {l?<><div className="f8periodRow"><button onClick={()=>show("period")}><b>ملخّص الفترة</b><small>{periodDate.format(new Date(l.period.from+"T12:00Z"))} – {periodDate.format(new Date(l.period.to+"T12:00Z"))}</small>{chev}</button>
-   <button className="f8pdf" disabled={hidden||!l.count||!!busy} onClick={()=>void more(true)}><Download size={16} color="currentColor"/>{hidden?"التصدير مخفي":busy&&busy!=="more"?busy:label||!period?"تصدير النتائج PDF":"كشف كامل PDF"}</button></div>
+   <button className="f8pdf" disabled={hidden||!l.count||!!busy} onClick={()=>void more(true)}><Leaf size={16} color="currentColor"/>{hidden?"التصدير مخفي":busy&&busy!=="more"?busy:label||!period?"تصدير النتائج PDF":"كشف كامل PDF"}</button></div>
    <div className="f8bar f8stats"><button aria-label="تبديل ترتيب الحركات" onClick={()=>set({...filter,asc:!q.asc})}>{q.asc?<ArrowUp size={15} color="currentColor"/>:<ArrowDown size={15} color="currentColor"/>} {ar(l.count)} حركة · {q.asc?"الأقدم":"الأحدث"}</button><span>أثرها على المتاح <bdi>{money(l.delta,hidden,true)}</bdi></span></div>
    <Lines rows={l.rows} go={go} hidden={hidden}/>
    {l.next&&<button className="f8soft" disabled={!!busy} onClick={()=>void more(false)}>{busy==="more"?"جارٍ التحميل…":"عرض المزيد"}</button>}

@@ -1,6 +1,6 @@
 import React, { useState } from "react";
 import { ArrowLeft, CheckCircle2, ChevronDown, ChevronLeft, ClipboardList, Scale } from "lucide-react-native";
-import { JasmineIcon } from "../../design/JasmineIcon";
+import { BrandMark } from "./BrandMark.web";
 import { useRead } from "./read";
 import { ar, movementTitle, sources } from "./finance";
 import { readSalesInsights, readSalesStatement, type SalesMovement, type SalesSource } from "./statementData";
@@ -17,7 +17,7 @@ export function Movement({row:r,go,hidden,identity}:Common & {row:SalesMovement}
   <section className="mv8slip">
    <div className="mv8head">
     <div className="mv8heading"><div><small>{stamp}</small><h2>{movementTitle(r)}</h2></div>
-     <i className="mv8seal"><JasmineIcon name={r.source!=null&&r.source>=2?"team":"wallet"} size={34}/></i>
+     <i className="mv8seal"><BrandMark name={r.source!=null&&r.source>=2?"team":"wallet"} size={34}/></i>
     </div>
     <div className="mv8sum"><strong>{money(paid?r.face:r.delta,hidden,!paid)}</strong>
      <small>{paid?"المبلغ المصروف":refund?"المستردّ من الربح":hold?"حجز من المتاح":r.kind==="profit"?"حصّتي المقيّدة":"التغيّر في المتاح"}</small></div>

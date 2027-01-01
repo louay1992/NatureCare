@@ -242,16 +242,20 @@ export const workspaceStyle = `
 .ncSalesLive .ncHeader .ncCaption{min-width:0;flex:1;padding-inline:4px}
 .ncSalesLive .ncHeader .ncCaption h1{font-size:18px;line-height:1.42;overflow-wrap:anywhere;outline:none}
 .ncSalesLive .ncHeader .ncCaption small{display:block;font-size:12px;line-height:1.57;overflow-wrap:anywhere}
-.ncSalesLive:not(.n-original) .ncHeader button:last-child{background:linear-gradient(#fff,#f9f7ef);box-shadow:0 2px 3px #2438251f,inset 0 0 0 1px var(--line)}
+.ncSalesLive .ncHeader button:last-child{background:linear-gradient(#fff,#f9f7ef);box-shadow:0 2px 3px #2438251f,inset 0 0 0 1px var(--line)}
 .ncSalesLive .ncHeader .ncInbox{position:relative;background:var(--mint)}
 .ncSalesLive .ncHeader .ncUnread{direction:ltr;position:absolute;top:0;left:-3px;min-width:20px;padding:0 4px;color:white;background:#a9391d;border:1.5px solid #fff;border-radius:20px;font:11px/18px ArabicBold,system-ui}
 .ncSalesLive .ncNav{display:flex;flex-shrink:0;background:linear-gradient(#fffef9,#f9f8e9);box-shadow:0 5px 17px #19280f21;border-radius:22px;border:1px solid var(--line);padding:3px 4px;margin:4px 10px max(8px,env(safe-area-inset-bottom));z-index:3}
 .ncSalesLive .ncNav button{display:flex;flex:1;align-items:center;justify-content:center;flex-direction:column;color:var(--pine);font-size:13px;line-height:1.4;border-radius:18px;padding:3px 1px;min-height:56px}
 .ncSalesLive .ncNav button[aria-pressed=true]{background:linear-gradient(#fff7db,#f9e1a2);box-shadow:inset 0 0 0 1px #d9bd765c}
-.ncSalesLive.n-original .ncNav{background:white;box-shadow:none}
+.ncSalesLive.n-original .ncNav{background:#073a24;box-shadow:0 4px 12px #183b2a24;border:0;padding:4px;min-height:66px}
+.ncSalesLive.n-original .ncNav button{color:#fff;gap:4px}
+.ncSalesLive.n-original .ncNav button[aria-pressed=true]{color:var(--pine)}
+.ncSalesLive.n-original .ncHeader .ncCaption small{font-size:11.5px;line-height:1.45}
+.ncSalesLive.n-original .ncHeader .ncCaption{padding-inline:1px}
 .ncSalesLive.n-original .ncNav button[aria-pressed=true]{background:var(--mint);box-shadow:none}
 .ncSalesLive .sixBanner{color:white;background:radial-gradient(ellipse 90% 130% at 5% 5%,#30674d,transparent),linear-gradient(125deg,#072e23,#0c4433);border:1px solid #cdb675;border-radius:23px;box-shadow:var(--shadow)}
-.ncSalesLive.n-original .sixBanner{background:linear-gradient(125deg,#137456,#064835);border:0;border-radius:16px}
+.ncSalesLive.n-original .sixBanner{background:linear-gradient(125deg,#064432,#0b674c);border:0;border-radius:16px}
 .ncSalesLive .ncTrack{display:block;border-radius:5px;height:5px;background:#e7eee7;margin-top:6px}
 .ncSalesLive .ncTrack i{display:block;background-color:#138961;height:100%;border-radius:inherit}
 .ncSalesLive .ncDialog{position:fixed;inset:auto 0 0;margin:0 auto;max-height:88dvh;overflow:auto;overscroll-behavior:contain;width:min(100%,650px);max-width:100vw;border-radius:28px 28px 0 0;padding:14px 16px max(18px,env(safe-area-inset-bottom));border:none;color:var(--ink);font-family:Arabic,system-ui}
