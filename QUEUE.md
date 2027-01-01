@@ -11,7 +11,7 @@
 ```json
 {
   "protocol": "NC-CI/1",
-  "revision": 518,
+  "revision": 519,
   "frozen": false,
   "handshake": {
     "round": "NC-20261230-01",
@@ -2861,7 +2861,27 @@
     }
   ],
   "plan": [],
-  "active": null,
+  "active": {
+    "id": "NC-CAPTAIN-FLOWER-HOLD-01",
+    "session": "session_01FZihCWiKN2uG4Jsa7rskTz",
+    "orderId": "NC-ORDER-20270101-10",
+    "owner": "claude",
+    "pr": null,
+    "branch": "claude/captain-design-1",
+    "storageBranch": "claude/captain-design-1",
+    "base": "cf70e2ca0a45350fba8e934fc45d05237422be35",
+    "previousHead": null,
+    "head": "e04c0f441e243b605f88059ee924c2fe35fa9216",
+    "action": "open",
+    "state": "reserved",
+    "title": "الزهرة تفتح أكياس الجولة تحت الإصبع، والشريط السفلي يتبع الإصبع",
+    "migration": null,
+    "reservedAt": "2027-01-01T08:52:25Z",
+    "runs": [],
+    "notes": [
+      "القراءة قبل الحجز: لا تشغيل طلب يعمل أو ينتظر، ولا طلب مفتوح غير المسودة #660. التشغيل 53113241769 مجدول ليلي على main وحده، ومتفق أن المجدول لا يمنع الحجز. الرأس والأساس ثابتان. يُفتح الطلب مرة واحدة من الفرع نفسه بلا دفع، وفيه صور المقاسات الستة. تدمجه جلسة الكابتن بنفسها بعد نجاح كل الفحوص ومراجعة جلسة لوحة التحكم للصور، حتى لا يتكرر العمل."
+    ]
+  },
   "history": [
     {
       "owner": "claude",
