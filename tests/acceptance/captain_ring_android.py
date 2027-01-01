@@ -672,13 +672,37 @@ def network(on, loses=False):
     shell('; '.join(f'while iptables -D {rule} 2>/dev/null; do :; done' for rule in (none, silent)) if on else f'iptables -I {silent if loses else none}')
 
 
+def left_cards():
+    """The cards of the ring that are on the phone."""
+    return any(c[0].startswith('express_ring') for c in cards())
+
+
+def leaves_by_itself(seconds):
+    """Whether the card of an answered offer goes by itself within `seconds`. The server knows his answer a moment before the app reads the
+    server's word and takes its card away."""
+    end = time.monotonic() + seconds * PATIENCE
+    while left_cards():
+        if time.monotonic() > end:
+            return False
+        time.sleep(0.25)
+    return True
+
+
 def calm():
-    """Whatever an earlier case left behind is gone: nothing rings, and the open phone shows its first screen."""
+    """Whatever an earlier case left behind is gone: nothing rings, and the open phone shows its first screen. An app that is ended in the middle
+    of its work is brought back by Android, with its card, seconds later and in the next case: so it is ended only when its card stays, and the
+    next case waits until it has come back and gone quiet."""
     network(True)
     shell(f'dumpsys deviceidle unforce; dumpsys battery reset; appops set --uid {PACKAGE} USE_FULL_SCREEN_INTENT allow; pm grant {PACKAGE} android.permission.POST_NOTIFICATIONS')
-    if any(c[0].startswith('express_ring') for c in cards()):
+    if not leaves_by_itself(6):
         shell(f'rm -f {KEPT}/express-ring-v1.xml; kill -9 $(pidof {PACKAGE})')
-        wait('silence before the case', lambda: not card() and not card('express_ring_phone'))
+        quiet = [time.monotonic()]
+
+        def stays_quiet():
+            if left_cards():
+                quiet[0] = time.monotonic()
+            return time.monotonic() - quiet[0] > 6
+        wait('silence before the case', stays_quiet, 30)
     opens()
     shell('cmd statusbar collapse; input keyevent KEYCODE_HOME')
 
