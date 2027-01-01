@@ -1,6 +1,5 @@
 import React, { useEffect, useRef } from "react";
-import { freePieces, freeNext } from "../../../../packages/naturecare-ui/src/freeOffer";
-import { dealPieces, dealNext, type DealOffer } from "../../../../packages/naturecare-ui/src/deals";
+import { earned, type LineOfferView } from "../lineOffers";
 import { arDigits, damascusDate, damascusTime, money } from "../format";
 import type { ProductOffer, StoreProduct } from "../model";
 import { I } from "./I";
@@ -39,43 +38,44 @@ export function OfferBadge({ offer, test }: { offer: ProductOffer; test: string 
     </span>
   );
 }
-const pieces = (n: number) => (n === 1 ? "قطعة" : n === 2 ? "قطعتان" : arDigits(String(n)) + " قطع");
+const pieces = (n: number) => (n === 1 ? "قطعة" : n === 2 ? "قطعتان" : arDigits(String(n)) + (n <= 10 ? " قطع" : " قطعة"));
 export function Benefit({
   o,
   qty,
   p,
   cart,
   detail,
+  compact,
   test,
 }: {
-  o: ProductOffer;
+  o: LineOfferView;
   qty: number;
   p: StoreProduct;
   cart?: boolean;
   detail?: boolean;
+  compact?:boolean;
   test?: string;
 }) {
   const ref = useVisible();
   const rule = o.nudge,
     half = rule?.kind === "half";
-  const deal: DealOffer | null = half
-    ? { id: o.key, title: o.label, description: o.terms, ends_at: o.ends_at ?? null, max_per_order: null, remaining: null, ...rule }
-    : null;
-  const reached = rule ? (deal ? dealPieces(deal, qty) : freePieces(rule, qty)) : 0;
-  const next = rule ? (deal ? dealNext(deal, qty) : freeNext(rule, qty)) : null;
-  const goal = rule ? rule.buy_qty + (half ? rule.get_qty : 0) : 0;
-  const filled = next ? goal - next.missing : reached ? goal : 0;
-  const amount = (o.perPiece ?? 0) * Math.max(1, qty) + reached * (o.perFree ?? 0);
+  const { goal, filled, reached, next, possible, saving, won } = earned(o, qty);
+  const amount = qty > 0 ? saving : (o.perPiece ?? 0);
   const caption = rule
     ? reached
       ? half
         ? "استفدت من الخصم"
-        : "حصلت على " + (reached === 1 ? "هدية" : arDigits(String(reached)) + " هدايا")
+        : "حصلت على " + (reached === 1 ? "هدية" : reached === 2 ? "هديتين" : arDigits(String(reached)) + (reached <= 10 ? " هدايا" : " هدية"))
       : qty && next
         ? "باقي " + pieces(next.missing) + "!"
         : o.label
     : o.label;
-  const won = !!(reached || (!rule && qty));
+  if(compact) return <span ref={ref} className={"glass-benefit"+(won?" earned":"")} title={o.terms||o.label} data-testid={test}>
+    {rule&&possible&&goal>0&&<span className="glass-meter" role="progressbar" aria-label="تقدّم العرض" aria-valuenow={filled} aria-valuemax={goal}>
+      {Array.from({length:Math.min(goal,6)},(_,i)=><i key={i} style={{backgroundSize:Math.min(1,Math.max(0,(filled/goal)*Math.min(goal,6)-i))*100+"% 100%"}}/>)}
+    </span>}
+    <span>{qty||!rule||half||rule.buy_qty!==2||rule.get_qty!==1?caption:"هدية مع كل قطعتين"}</span>
+  </span>;
   return (
     <span ref={ref} className={"ncBenefit" + (rule && !half ? " present" : "") + (won ? " earned" : "")} data-testid={test}>
       <strong>
@@ -83,7 +83,7 @@ export function Benefit({
         {caption}
       </strong>
       <span>{o.terms || o.label}</span>
-      {amount > 0 ? (
+      {rule && !possible ? <small>{o.deferred ? "تُراجع قيمة الخصم عند تأكيد الطلب" : qty > (o.limit ?? Infinity) ? "عدّل الكمية للاستفادة من العرض" : "لا تكفي الكمية المتاحة لتفعيل العرض"}</small> : amount > 0 ? (
         <small>
           {rule && !half ? "قيمة الهدايا " : qty ? "وفّرت " : "وفّر "}
           {money(amount)}
@@ -91,7 +91,7 @@ export function Benefit({
       ) : o.saving ? (
         <small>{o.saving}</small>
       ) : null}
-      {!!rule && goal > 0 && (
+      {!!rule && possible && goal > 0 && (
         <span className="steps" role="progressbar" aria-label="تقدّم العرض" aria-valuenow={filled} aria-valuemax={goal}>
           {Array.from({ length: Math.min(goal, 12) }, (_, i) => (
             <i key={i} style={{ backgroundSize: Math.min(1, Math.max(0, (filled / goal) * Math.min(goal, 12) - i)) * 100 + "% 100%" }} />

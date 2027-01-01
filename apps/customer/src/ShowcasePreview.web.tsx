@@ -1,3 +1,5 @@
+import {changeMark,type SavedChoices} from "./glass/marks";
+import { ComparePanel } from "./glass/ComparePanel";
 // The seller sends a display-only projection to this window. No Router, sign-in,
 // persisted cart, order submission, seller session or chat connection.
 import React, { useEffect, useReducer, useState } from "react";
@@ -44,14 +46,16 @@ export function ShowcasePreview() {
   }, [data]);
   if (data) return <Show data={data} />;
   return <div dir="rtl" className="v3 loading" role="status">
-    {owner || native ? "جارٍ فتح المعرض…" : "افتحي المعرض من حسابكِ في تطبيق المبيعات."}
+    {owner || native ? "جارٍ فتح متجركِ…" : "افتحي «متجري» من حسابكِ في تطبيق المبيعات."}
   </div>;
 }
 
 function Show({ data: { store, edit, avatar, coverPhoto, focus } }: { data: Preview }) {
   const [tab, select] = useState<Tab | "saved">("home");
   const [view, setView] = useState<StoreView>({});
-  const [id, product] = useState("");
+  const [id, setId] = useState("");
+  const [option, setOption] = useState<string>();
+  const product = (next:string, choice?:string) => { setId(next); setOption(choice); };
   const target=focus?.target, stamp=focus?.stamp;
   useEffect(()=>{
     if(!target)return;
@@ -62,15 +66,15 @@ function Show({ data: { store, edit, avatar, coverPhoto, focus } }: { data: Prev
     setView(where==="cat"?{cat:key}:where==="collections"?{sec:"c-"+key}:where==="routines"?{sec:"r-"+key}:where==="group"?{sec:"b-"+key}:{});
     });return ()=>cancelAnimationFrame(frame);
   },[target,stamp]);
-  const [saved, save] = useState<string[]>([]);
+  const [bookmarks, save] = useState<SavedChoices>({saved:[]});
   const [basket, dispatch] = useReducer((c: Cart, a: CartAction) => cartReducer(c, a), "PREVIEW", code => emptyCart(code));
   const area = useArea("PREVIEW");
   const cart = { cart: basket, dispatch, loaded: true, soldOut: [], changes: [], dismissChanges: () => {} };
   const { moves, undo } = useCartMoves(store, cart, tab === "cart");
   const toast = useToast();
   const explain = () => toast.show({ title: "معاينة فقط", message: "المحادثة والحساب والطلبات متاحة للزبون في متجره.", meaning: "info" });
-  const toggle = (id: string): undefined => void save(a => a.includes(id) ? a.filter(x => x !== id) : [...a, id]);
-  const marks = { saved, isSaved: new Set(saved), recent: [], visits: 0, ready: true, toggle, rememberOption: () => undefined };
+  const toggle = (id:string, choice?:string):undefined => void save(m=>changeMark(m,id,choice));
+  const marks = { ...bookmarks, isSaved: new Set(bookmarks.saved), recent: [], visits: 0, ready: true, toggle, rememberOption: () => undefined };
   const actions = useShelfActions({ moves, open: product, choose: product, ask: explain, save: toggle });
   const go = (to: Tab | "saved") => {
     if (to === "orders" || to === "account") { explain(); return; }
@@ -88,12 +92,13 @@ function Show({ data: { store, edit, avatar, coverPhoto, focus } }: { data: Prev
         <button key={key} onClick={() => send(key)}>{["هوية متجري", "عروضي", "مجموعاتي", "روتيناتي", "ترتيب"][index]}</button>)
         : <span>معاينة المتجر · لا تُرسل طلبات</span>}
     </div>}
-    {id ? <ProductScreen {...common} moves={moves} id={id} openProduct={product} back={() => product("")} ask={explain} />
+    {id ? <ProductScreen {...common} moves={moves} id={id} option={option} openProduct={product} back={() => product("")} ask={explain} />
       : tab === "saved" ? <SavedScreen {...common} back={home} shop={home} />
       : tab === "cart" ? <CartSheet {...common} openSaved={openSaved} open moves={moves} undo={undo} close={home} browse={home} openProduct={product} cards={{ actions, isSaved: marks.isSaved }} />
       : tab === "sections" ? <SectionsScreen {...common} open={openList} />
       : <StoreScreen {...common} view={view} setView={setView} leaveList={home} clearSearch={home}
           openSaved={openSaved} otherStore={explain} previewAvatar={avatar} previewCover={coverPhoto} openSections={() => go("sections")} chat={{ open: explain, unread: 0 }} />}
+    <ComparePanel store={store} cart={cart} area={area} openArea={explain} openCart={openCart} openProduct={product} openCategory={id=>openList({cat:id})} marks={marks} door={0} offline={false} />
     <BottomBar tab={id || tab === "saved" ? null : isList(view) ? "sections" : tab} count={cartCount(basket)} open={go} />
   </View>;
 }

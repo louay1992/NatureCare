@@ -2,14 +2,16 @@
 // digits, a brand in either script), a suggestion when a word matches nothing, and the filters. Pure
 // (tests/find.test.ts). The words she typed are never changed: a suggestion is offered, and taking it keeps the first
 // text beside it so she can go back.
-import { fold, reaches, type Catalog, type Entry } from "./catalog.ts";
+import { fold, type Catalog, type Entry } from "./catalog.ts";
 import { cardPrice, type OpenStore } from "./model.ts";
 import type { SortKey, StoreView } from "./route.ts";
 
 const bare = (w: string) => (w.length > 4 && w.startsWith("ال") ? w.slice(2) : w);
 const aliases = [
+  ["فاتيكا", "ڤاتيكا", "vatika"], ["نيفيا", "نيڤيا", "nivea"], ["ديكسيه","دكسيه","ديكسي","dexe","دكسي","ديكس"],
+  ["افين","avene","avène"], ["سيليماكس","celimax"], ["بني","brown"], ["اسود","black"],
   ["سنتيلا", "سانتيلا", "سينتيلا", "centella"],
-  ["ديكسي", "دكسي", "ديكس", "dexe"], ["انوا", "anua"],
+  ["انوا", "anua"],
   ["ميديكيوب", "مديكيوب", "medicube"], ["سكين1004", "سكن1004", "skin1004"],
 ].map((set) => new Set(set.map(fold)));
 const SIZE = /^\d+(?:d\d+)?(?:ml|kg|g)$/;
@@ -37,17 +39,56 @@ function exactScore(e: Entry, w: string) {
   return e.hay.rest.includes(w) ? 1 : 0;
 }
 
-/** The products every word finds, the closest first; equal ones keep the store's order. */
+// Select a purchasable option, never combine a colour from one option with the size of another.
+const shades = new Map([["black","اسود"],["brown","بني"],["أسود","اسود"]]);
+function intent(text:string) {
+  const words = queryWords(text.replace(/\bsun\s*(?:screen|block)\b/gi,"واقي شمس")).map(w => shades.get(w) ?? w);
+  const include: string[] = [], avoid: string[] = [];
+  let exclude = false;
+  for (const [i,w] of words.entries()) {
+    if (["بدي","بدّي","اريد","لون","بلون"].includes(w)) continue;
+    if (["بدون","دون","مو","بلا","ليس","مش"].includes(w) || w==="ما"&&words[i+1]==="بدي") { exclude=true;continue; }
+    if(exclude){avoid.push(w);exclude=false;}else include.push(w);
+  }
+  return {include,avoid};
+}
+const includes = (hay:string,w:string) => queryWords(hay).some(v => (shades.get(v) ?? v)===w);
+function variantIntent(e:Entry, plan:ReturnType<typeof intent>){
+  const options = e.product.options;
+  const variantWords = plan.include.filter(w => options.some(o => includes(o.value,w)));
+  const onOptions = plan.avoid.filter(w => options.some(o => includes(o.value,w)));
+  if (!variantWords.length && !onOptions.length) return undefined;
+  const good=options.filter(o => {
+    const values=queryWords(o.value);
+    const contains=(w:string) => values.some(k=>(shades.get(k)??k)===w);
+    const without=values.some(k=>["بدون","دون","بلا"].includes(k));
+    return variantWords.every(contains) && (!variantWords.includes("مع")||!without)
+      && onOptions.every(w=>!contains(w)||without);
+  });
+  return good.find(o=>o.available)?.id ?? good[0]?.id ?? null;
+}
+export const searchOption = (e:Entry, query:string) => query ? variantIntent(e,intent(query)) ?? undefined : undefined;
+
+/** Exact titles and intended use beat an incidental ingredient in a description. */
 export function search(catalog: Catalog, query: string): Entry[] {
-  const words = queryWords(query);
-  if (!words.length) return catalog.entries;
+  const plan=intent(query), words=plan.include;
+  if (!words.length && !plan.avoid.length) return catalog.entries;
   const found: { e: Entry; score: number }[] = [];
   for (const e of catalog.entries) {
-    let score = 0;
-    for (const w of words) { const s = wordScore(e, w); if (!s) { score = 0; break; } score += s; }
-    if (score) found.push({ e, score });
+    const exact=e.hay.name===fold(query.trim());
+    if(exact){found.push({e,score:Number.MAX_SAFE_INTEGER});continue;}
+    if(plan.avoid.some(w=>includes(e.hay.name,w)&&!["بدون","دون","بلا"].some(x=>e.hay.name.includes(x+" "+w))))continue;
+    const option=variantIntent(e,plan);
+    if(option===null)continue;
+    let score=0;
+    for (const w of words) {
+      const s=wordScore(e,w);
+      if (!s){score=-1;break;}
+      score+=s+(s>=5?12:0);
+    }
+    if(score>=0)found.push({e,score:score*10+(option?2:0)+(e.product.available?1:0)});
   }
-  return found.sort((a, b) => b.score - a.score || a.e.index - b.e.index).map((f) => f.e);
+  return found.sort((a,b)=>b.score-a.score||a.e.index-b.e.index).map(f=>f.e);
 }
 
 /** Keep related sizes outside the exact result set, both before and after the user sorts. */
@@ -136,10 +177,10 @@ export function filterEntries(store: Pick<OpenStore, "offers" | "products">, ent
   return entries.filter((e) => {
     const p = e.product;
     if (f.cat && p.category_id !== f.cat) return false;
-    if (f.brand && e.brandKey !== f.brand) return false;
+    if (f.brand && e.brandKey !== f.brand.normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().replace(/[^a-z0-9]/g,"")) return false;
     if (f.type && e.type !== f.type) return false;
     if (f.avail && !p.available) return false;
-    if (f.near && province && reaches(e.parts.place, province) === false) return false;
+    if (f.near && province && !p.available) return false;
     if (f.min != null || f.max != null) {
       const { price } = cardPrice(store, p);
       if (price == null || (f.min != null && price < f.min) || (f.max != null && price > f.max)) return false;

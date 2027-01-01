@@ -130,7 +130,7 @@ export function AccountScreen({ teamAccess, owner = "", active = true, openLevel
   /** Starts the refresh and resolves with whether it succeeded (the animated refresh icon ends with a check or a
    *  warning); null when the press was turned away because another operation is running (no result at all). */
   onRefresh: () => void | null | Promise<boolean>; onLogout: () => void; busy: boolean; version: string;
-  openSettings: (view?: "security" | "storage") => void; openCustomers: () => void; openShowcase?: () => void; /** «محادثات الزبائن», where the server has them; the conversations with something unread. */ openChats?: () => void; chatsUnread?: number; openWallet: () => void; openTelecom?: () => void; openPersonalShop?: () => void; openPickups: () => void; openProgramme: () => void; customize: () => void; appearance: () => void; revised?: number;
+  openSettings: (view?: "security" | "storage") => void; openCustomers: () => void; openShowcase?: () => void; /** «محادثات زبائني», where the server has them; the conversations with something unread. */ openChats?: () => void; chatsUnread?: number; openWallet: () => void; openTelecom?: () => void; openPersonalShop?: () => void; openPickups: () => void; openProgramme: () => void; customize: () => void; appearance: () => void; revised?: number;
   overview: Overview; saveCard: (card: AccountCardOptions) => Promise<void>;
   teamAccess?: { name: string; open: () => void; configure: () => void };
   storefront: StorefrontOptions; openStorefrontSettings: () => void;
@@ -203,15 +203,12 @@ export function AccountScreen({ teamAccess, owner = "", active = true, openLevel
       {(shortcutsFirst || storefront.accountCard.style === "minimal" || !storefront.accountCard.expected) && <SettingsRow icon={TrendingUp} brand={{ name: "trend" }} title="ربح الطلبات الجارية" detail="متوقع عند تسليمها" value={hide(expected)} />}
     </SettingsGroup>
   );
-  const customers = <SettingsRow icon={Users} brand={{ name: "customers", customers: customerPhones }} title="العملاء" detail="سجل زبائنك وطلباتهم" onPress={openCustomers} />;
-  const showcase = openShowcase && <SettingsRow icon={Store} item="showcase" title="معرض الزبائن" detail="منتجاتك وأسعارك كما يراها زبائنك" onPress={openShowcase} />;
-  const chats = openChats && <SettingsRow icon={MessageCircleMore} item="chats" title="محادثات الزبائن" detail={waitingText(chatsUnread) || "أسئلة زبائن معرضك وردودك"} onPress={openChats} />;
   return (
     <RankStage account={owner} place="account" active={active} rank={rank} trusted={trusted} loading={rankView.loading} failed={rankView.failed} retry={onRefresh} onGoals={openLevel ?? openProgramme}>
     <RowStageProvider value={stageValue}>
     <RankScrollView ref={scrollRef} contentContainerStyle={[styles.page, { paddingTop: space.md + inset.top, paddingBottom: space.xl + inset.bottom }]} scrollEventThrottle={animatedIcons ? 100 : undefined}
       onScroll={animatedIcons ? stage.tick : undefined} onLayout={animatedIcons ? stage.tick : undefined} onContentSizeChange={animatedIcons ? stage.tick : undefined}>
-      {shortcutsFirst && <>{earnings}<SettingsGroup>{customers}{showcase}{chats}</SettingsGroup></>}
+      {shortcutsFirst && earnings}
       <ProfileCard profile={profile} photo={photo} overview={overview} options={storefront.accountCard} rank={rankView}
         hidden={hideAmounts} locked={amountsLocked} expected={expected} wallet={openWallet} points={openRewards ?? openProgramme}
         customize={() => setCardOpen(true)} toggleHidden={setHideAmounts && (() => setHideAmounts(!hideAmounts))} />
@@ -224,9 +221,11 @@ export function AccountScreen({ teamAccess, owner = "", active = true, openLevel
         <SettingsRow icon={UserRound} brand={{ name: "profile", secured }} title="الملف الشخصي" detail="الصورة والاسم ورقم الموبايل" onPress={() => openSettings()} />
         <SettingsRow icon={ShieldCheck} title="الأمان" detail="كلمة المرور وحماية الجهاز" onPress={() => openSettings("security")} />
         <SettingsRow icon={Settings} title="الإعدادات" detail="التخزين وتوفير البيانات" onPress={() => openSettings("storage")} />
-        {!shortcutsFirst && customers}
-        {!shortcutsFirst && showcase}
-        {!shortcutsFirst && chats}
+      </SettingsGroup>
+      <SettingsGroup title="متجري و زبائني">
+        {openShowcase && <SettingsRow icon={Store} item="showcase" title="متجري" detail="منتجاتي وأسعاري كما يراها زبائني" onPress={openShowcase} />}
+        <SettingsRow icon={Users} brand={{ name: "customers", customers: customerPhones }} title="زبائني" detail="سجل زبائني وطلباتهم" onPress={openCustomers} />
+        {openChats && <SettingsRow icon={MessageCircleMore} item="chats" title="محادثات زبائني" detail={waitingText(chatsUnread) || "أسئلة زبائني وردودي"} onPress={openChats} />}
       </SettingsGroup>
       <Notifications />
       {openPersonalShop && <SettingsGroup title="التسوّق من رصيدي"><SettingsRow icon={Wallet} brand={{ name: "wallet" }} item="wallet-personal" title="طلب لنفسي" detail="المنتجات والتوصيل من رصيدك، دون ربحك" onPress={openPersonalShop} /></SettingsGroup>}

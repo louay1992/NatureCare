@@ -12,14 +12,15 @@ const labels = { home: "المنزل", work: "العمل", other: "آخر" };
 const blank = (): Address => ({ id: newKey(), kind: "home", label: labels.home, detail: "", building: "", floor: "",
   apartment: "", province: "", provinceName: "", area: "", areaName: "" });
 export type AddressMode = "manage" | "select" | "order" | "change";
-export function Addresses({ mode, book, close, confirm, estimate, previous }: {
+export function Addresses({ mode, book, close, confirm, estimate, previous, first }: {
+  first?: boolean;
   mode: AddressMode; book: BookApi; close: () => void; confirm: (x: Address, door: boolean) => void;
   estimate: (x: Address) => { total: number; free: boolean; blocked: number }; previous?: number | null;
 }) {
   const panel = useRef<HTMLDivElement>(null);
   const [managing, manage] = useState(false);
-  const [edit, change] = useState<Address>();
-  const [main, setMain] = useState(false);
+  const [edit, change] = useState<Address | undefined>(() => first?book.draft || {...blank(),...book.coarse}:undefined);
+  const [main, setMain] = useState(!!first);
   const [deleting, remove] = useState<string>();
   const [pick, choose] = useState(book.selected?.id);
   const [door, setDoor] = useState(book.door);
@@ -38,6 +39,7 @@ export function Addresses({ mode, book, close, confirm, estimate, previous }: {
   const delta = fee != null && previous != null ? fee - previous : 0;
   const back = () => {
     if (busy) return;
+    if (first) { book.remember(edit); close(); return; }
     if (edit) { change(undefined); warn(""); }
     else if (deleting) remove(undefined);
     else if (managing) manage(false);
@@ -57,12 +59,15 @@ export function Addresses({ mode, book, close, confirm, estimate, previous }: {
     const saved = { ...edit, label, detail };
     const rest = entries.filter(x => x.id !== edit.id);
     const next = main ? [saved, ...rest] : existing ? entries.map(x => x === existing ? saved : x) : [...rest, saved];
-    if (await book.commit(next)) { choose(saved.id); change(undefined); warn(""); }
+    if (await book.commit(next)) {
+      if(first){book.remember(undefined);confirm(saved,Boolean(formZone?.door && door));return;}
+      choose(saved.id); change(undefined); warn("");
+    }
   };
-  const title = edit ? existing ? "تعديل العنوان" : "إضافة عنوان" : choosing ? "اختيار عنوان التوصيل" : "عناويني";
+  const title = first ? "عنوان التوصيل" : edit ? existing ? "تعديل العنوان" : "إضافة عنوان" : choosing ? "اختيار عنوان التوصيل" : "عناويني";
   const add = (solid = false) => <button className={solid ? "primary wide" : "ad-add wide"} data-testid="address-add"
     disabled={entries.length >= 30 || busy} onClick={() => start()}><I name="plus" size={19}/>إضافة عنوان جديد</button>;
-  const update = (patch: Partial<Address>) => { change(x => x && { ...x, ...patch }); warn(""); };
+  const update = (patch: Partial<Address>) => { if(edit){const next={...edit,...patch}; if(first)book.remember(next);change(next);} warn(""); };
   const action = () => {
     if (book.coverageFailed || !selected || !place?.served) return;
     if (useDoor && (!selected.building.trim() || !selected.floor.trim())) { start(selected); return; }
@@ -72,7 +77,7 @@ export function Addresses({ mode, book, close, confirm, estimate, previous }: {
     <label className="ad-control">{text}<input className="ad-input" maxLength={["floor", "apartment"].includes(key) ? 24 : 40}
       data-testid={"address-" + key} value={edit?.[key]} placeholder={placeholder} onChange={e => update({ [key]: e.target.value })}/></label>;
   const foot = edit ? <button className="primary wide" onClick={() => void submit()} disabled={busy || book.coverageFailed} data-testid="address-save">
-    <I name="tick" size={19}/>{busy ? "جارٍ الحفظ…" : existing ? "حفظ التعديلات" : "حفظ العنوان"}</button> :
+    <I name="tick" size={19}/>{busy ? "جارٍ الحفظ…" : first ? "تأكيد العنوان والمراجعة" : existing ? "حفظ التعديلات" : "حفظ العنوان"}</button> :
     !choosing || !entries.length ? add(true) : <div className="row ad-foot">
       <div className="cartCost" aria-live="polite">
         {fee != null && <><small>{amount && !amount.blocked ? "المجموع التقديري" : "أجرة التوصيل"}</small>
@@ -107,6 +112,8 @@ export function Addresses({ mode, book, close, confirm, estimate, previous }: {
             </div>
             <label className="ad-control">العنوان التفصيلي<textarea className="ad-input" id="ad-text" data-testid="address-detail" rows={3}
               maxLength={300} value={edit.detail} onChange={e => update({ detail: e.target.value })} placeholder="الشارع، البناء، الطابق، وأقرب نقطة دالّة"/></label>
+            {first && !book.coverageFailed && formZone?.door && zones && <label className="ad-main"><input type="checkbox" checked={door}
+              onChange={e => setDoor(e.target.checked)}/>إلى الباب +{money(zones.door_fee)}</label>}
             {formZone?.door && <details className="ad-extra" open={(ordering && door) || !!edit.building || undefined}>
               <summary>تفاصيل المبنى <I name="down" size={16}/></summary><p>البناء والطابق مطلوبان عند اختيار التوصيل إلى الباب.</p>
               <div className="ad-columns">{field("building", "البناء", "رقم أو اسم")}{field("floor", "الطابق", "الثاني")}{field("apartment", "الشقة", "اختياري")}</div>

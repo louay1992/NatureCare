@@ -14,6 +14,8 @@ export const describe = (x: Address) => [x.provinceName, x.areaName, x.detail, x
 // No private address in localStorage, history or the guest catalogue. Only the coarse delivery zone is shared with the shelves.
 export function useBook(user: string | null, code: string, linked: boolean, area: AreaApi) {
   const key = [user, code, linked].join(":");
+  // In memory only. Never write unsaved addresses to the device or a different login.
+  const [draft, setDraft] = useState<{key:string;address:Address}>();
   const [data, set] = useState<Data>();
   const [choice, select] = useState<{ key: string; id: string; door: boolean }>();
   const [error, fail] = useState("");
@@ -22,6 +24,7 @@ export function useBook(user: string | null, code: string, linked: boolean, area
   const invalidate = useCallback(() => ++guard.current, []);
   const reload = useCallback(async () => {
     const n = invalidate();
+    setDraft(d => d?.key === key ? d : undefined);
     fail(""); set(undefined); saving(false);
     if (!user) { select(undefined); return; }
     try {
@@ -66,7 +69,10 @@ export function useBook(user: string | null, code: string, linked: boolean, area
       return false;
     } finally { if (guard.current === token) saving(false); }
   };
-  return { entries, selected, zones, chosenZone, coverageFailed: area.failed, busy, door, ready: !!current, commit,
+  const coarse=area.chosen ? {area:area.chosen.area,areaName:area.chosen.name,province:area.chosen.province,provinceName:area.chosen.provinceName}:{};
+  return { entries, selected, zones, chosenZone, coarse,
+    draft:draft?.key===key?draft.address:undefined,
+    remember:(address?:Address)=>{setDraft(address?{key,address}:undefined);}, coverageFailed: area.failed, busy, door, ready: !!current, commit,
     error: error || (area.failed ? "تعذّر تحميل مناطق التوصيل. تحقّق من الاتصال وأعد المحاولة." : ""),
     reload: () => { if (area.failed) area.retry(); if (error || !current) return reload(); },
     pick: (id: string, useDoor: boolean) => select({ key, id, door: useDoor }) };

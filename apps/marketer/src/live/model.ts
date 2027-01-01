@@ -17,6 +17,9 @@ export type Customer = {
   note: string;
 };
 export type Product = {
+  unit?: string | null;
+  is_demo?: boolean;
+  available?: boolean | number | null;
   open_profit?: boolean;
   id: string;
   name: string;

@@ -53,7 +53,7 @@ export function CustomerWindow({ build, edit, action, controls }: PreviewProps) 
   if (!embeddedShop || !controls) return null;
   const { close, switchEdit, manage, review, share, notice } = controls;
   const show=!!(edit&&controls.studio);
-  return <dialog dir="rtl" data-testid="showcase-v3" aria-label="معرض الزبائن" ref={box} onCancel={e => { e.preventDefault(); close(); }}
+  return <dialog dir="rtl" data-testid="showcase-v3" aria-label="متجري" ref={box} onCancel={e => { e.preventDefault(); close(); }}
     style={{ width: "100%", height: "100%", maxWidth: "none", maxHeight: "none", margin: 0, border: 0, padding: 0,
       color: "#124c32", background: "#fffefa", fontFamily: "inherit", fontSize: 14 }}>
     <div style={{ display: "flex", height: "100%", flexDirection: "column", paddingTop: "env(safe-area-inset-top)", boxSizing: "border-box" }}>
@@ -90,7 +90,7 @@ export function CustomerWindow({ build, edit, action, controls }: PreviewProps) 
         </div>}
       <div style={{flex:1,minHeight:0,minWidth:0,display:show&&!wide?"none":"flex",maxWidth:show?468:undefined,background:"white",borderRadius:show?22:0,overflow:"hidden"}}>
       {status !== "visible" && <div role="status" style={{ margin: "auto", padding: 16, textAlign: "center" }}>
-        {status !== "failed" ? "جارٍ فتح المعرض…" : <>
+        {status !== "failed" ? "جارٍ فتح المتجر…" : <>
           <p>تعذّر تحميل المتجر. تحقّقي من الاتصال ثم أعيدي المحاولة.</p>
           <button style={button} onClick={() => { set("opening"); retry(n => n + 1); }}>إعادة المحاولة</button>
         </>}

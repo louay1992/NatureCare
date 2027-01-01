@@ -1,4 +1,4 @@
-// «معرض الزبائن» (customer app plan §5.2.1: drawn with the products gallery) against synthetic server answers only: the
+// «متجري» (customer app plan §5.2.1: drawn with the products gallery) against synthetic server answers only: the
 // customer's view and its search, «تحرير» with its filters, a product that waits for a price (set in the products gallery
 // alone), «مختاراتي» as a rail, the identity window, a new collection with the shared picker, the categories' order, a
 // rail's «عرض الكل», the publish review and publishing;
@@ -125,6 +125,32 @@ function createShowcaseFixture(catalog, savedProfit) {
       }
       const name = u.pathname.split("/").pop();
       const body = () => JSON.parse(r.request().postData() || "{}");
+      // Exercise the production shared web variant without impersonating a seller in app code.
+      if (process.env.SHOWCASE_AS_SUPERVISOR === "1") {
+        if (name === "supervisor_storefront_catalog") { j(catalog); return true; }
+        if (name === "staff_my_profile") {
+          // staff_my_profile keeps an authorised supervisor's workspace when a team/general sales title is present.
+          const title = process.env.SHOWCASE_SALES_TITLE || null;
+          assert.ok([null, "team", "general"].includes(title));
+          j({ name: "ليلى حسن", role: "supervisor", sales_title: title, team: "فريق دمشق", membership: null, province: "دمشق", must_change_password: false });
+          return true;
+        }
+        if (name === "supervisor_session") {
+          j({ state: "active", name: "ليلى حسن", teams: [{ id: "team-1", name: "فريق دمشق", join_code: "12345", margin: 10,
+            primary: true, active_members: 1, pending_members: 0, capacity: 10, capacity_warn: 8 }] });
+          return true;
+        }
+      }
+      if (name === "seller_chat_inbox") {
+        j({ ok: true, live: false, topic: null, seq: 0, unread: 0, rooms: [], more: false, delta: false });
+        return true;
+      }
+      if (name === "customer_store_light") {
+        assert.equal(body().p_code, state.store.code);
+        j({ status: "open", store: { code: state.store.code, revision: state.store.published_revision },
+          thresholds: [{ title: "توصيل مجاني", min: 120000, kind: "none", value: 0, free_delivery: true }] });
+        return true;
+      }
       if (name === "showcase_open") { j(view()); return true; }
       if (name === "showcase_save") {
         const input = body(); state.saves.push(input);
@@ -180,16 +206,39 @@ async function runShowcaseReview({ page, shot, out, fixture }) {
   await page.getByRole("heading", { name: "أهلاً ليلى", exact: true }).waitFor();
   await page.getByRole("tab", { name: "حسابي", exact: true }).click();
   // DESIGN_THEME=night and TEXT_SIZE=larger apply through «مظهر التطبيق», as she would.
-  if (process.env.DESIGN_THEME === "night" || process.env.TEXT_SIZE) {
+  if (process.env.DESIGN_THEME === "night" || process.env.DESIGN_THEME === "nature" || process.env.TEXT_SIZE) {
     await button("مظهر التطبيق").click();
+    if (process.env.DESIGN_THEME === "nature") await page.getByRole("radio", { name: "الأصلي", exact: true }).click();
     if (process.env.DESIGN_THEME === "night") await page.getByRole("radio", { name: "ليلي", exact: true }).click();
     if (process.env.TEXT_SIZE) await page.getByRole("radio", { name: { large: "كبير", larger: "أكبر" }[process.env.TEXT_SIZE], exact: true }).click();
     await button("مراجعة التغييرات").click();
     await button("اعتماد المظهر").click();
     await page.getByRole("heading", { name: "مظهر التطبيق", exact: true }).waitFor({ state: "hidden" });
+    await page.getByText("اعتُمدت التغييرات", { exact: true }).waitFor({ state: "hidden" });
     mark("appearance applied before the showcase: " + [process.env.DESIGN_THEME, process.env.TEXT_SIZE].filter(Boolean).join(" + "));
   }
-  await page.getByRole("button", { name: /معرض الزبائن/ }).first().click();
+  const shopHeader = page.getByRole("heading", { name: "متجري و زبائني", exact: true });
+  await button("محادثات زبائني").waitFor();
+  await shopHeader.waitFor();
+  const group = shopHeader.locator("..");
+  assert.deepEqual(await group.getByRole("button").evaluateAll(rows => rows.map(r => r.getAttribute("aria-label"))),
+    ["متجري", "زبائني", "محادثات زبائني"]);
+  for (const name of ["متجري", "زبائني", "محادثات زبائني"]) {
+    assert.equal(await button(name).count(), 1, name + " appears exactly once");
+  }
+  await shopHeader.evaluate(el => el.scrollIntoView({ block: "center", behavior: "instant" }));
+  const top = async title => (await page.getByRole("heading", { name: title, exact: true }).boundingBox()).y;
+  assert.ok(await top("الحساب") < await top("متجري و زبائني") && await top("متجري و زبائني") < await top("الإشعارات"));
+  await shot("account5");
+  await button("زبائني").click();
+  await button("طلبات ريم القبّاني").waitFor();
+  await button("رجوع").click();
+  await button("محادثات زبائني").click();
+  await page.getByTestId("customer-chats-list").waitFor();
+  await button("رجوع").click();
+  await shopHeader.waitFor();
+  mark("the grouped rows open customer history and conversations, then return to the same account");
+  await button("متجري").click();
   if (process.env.SHOWCASE_WEB_DIR) return require("./showcase-storefront.cjs").check(page, fixture, shot);
   await page.getByTestId("showcase-cover").waitFor();
   await page.getByTestId("shop-card-p1").waitFor();
@@ -369,7 +418,7 @@ async function runShowcaseReview({ page, shot, out, fixture }) {
   mark("NatureCare's offers list with a switch each; one shown everywhere is locked");
   await page.getByTestId("store-offers-mine").click();
   const pick = async (slot, id) => { await page.getByTestId(slot).click(); await page.getByTestId("store-pick-" + id).click(); await page.getByTestId("store-picker").waitFor({ state: "detached" }); };
-  await page.getByRole("button", { name: "عرض جديد", exact: true }).click();
+  await page.getByTestId("store-offers").getByRole("button", { name: "عرض جديد", exact: true }).click();
   await pick("showcase-offer-product", "p1");
   await page.getByTestId("showcase-offer-value").fill("٥٠");
   await page.getByTestId("showcase-offer-fix-value").waitFor();

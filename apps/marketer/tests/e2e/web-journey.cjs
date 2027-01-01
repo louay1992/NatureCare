@@ -60,7 +60,7 @@ const orderReview = process.env.REVIEW_ORDERS === "1" ? require("./review-orders
 const ordersToolbarReview = process.env.REVIEW_ORDERS_TOOLBAR === "1" ? require("./review-orders-toolbar.cjs").createOrdersToolbarFixture(orders) : null;
 const exchangeReview = process.env.REVIEW_EXCHANGES === "1" ? require("./review-exchanges.cjs").createExchangeFixture() : null;
 const changesReview = process.env.REVIEW_CHANGES === "1" ? require("./review-changes.cjs").createChangesFixture() : null;
-// «معرض الزبائن» (customer app plan, phase 1): review-showcase.cjs, with the journey's catalogue and saved profits.
+// «متجري» (customer app plan, phase 1): review-showcase.cjs, with the journey's catalogue and saved profits.
 const showcaseReview = process.env.REVIEW_SHOWCASE === "1" ? require("./review-showcase.cjs").createShowcaseFixture(catalog, savedProfit) : null;
 showcaseReview?.install();
 const clubReview = process.env.REVIEW_CLUB === "1" ? require("./review-club.cjs").createClubFixture() : null;
@@ -1590,7 +1590,7 @@ const server = http.createServer((q, r) => {
   await page.getByRole("button", { name: "إغلاق", exact: true }).click();
   await page.getByRole("button", { name: "رجوع", exact: true }).click();
   await page.getByRole("button", { name: "فتح كشف الرصيد من بطاقتي", exact: true }).getByText(/115,000/).waitFor();
-  await page.getByRole("button", { name: "العملاء", exact: true }).click();
+  await page.getByRole("button", { name: "زبائني", exact: true }).click();
   await page.getByRole("button", { name: "طلبات ريم القبّاني", exact: true }).click();
   await page.getByRole("button", { name: "طلب 103، ريم القبّاني، تم التسليم", exact: true }).click();
   await page.getByText("النقاط المحصّلة بعد التسليم", { exact: true }).waitFor();
@@ -2001,7 +2001,7 @@ const server = http.createServer((q, r) => {
   await shot("13-pickup-receipt");
   await page.getByRole("button", { name: "إغلاق", exact: true }).click();
   await page.getByRole("button", { name: "رجوع", exact: true }).click();
-  await page.getByRole("button", { name: "العملاء", exact: true }).click();
+  await page.getByRole("button", { name: "زبائني", exact: true }).click();
   await page.getByRole("button", { name: "طلبات ريم القبّاني", exact: true }).click();
   await page.getByRole("button", { name: "اطلبي له مجدداً", exact: true }).click();
   await page.getByRole("button", { name: "إنشاء مسودة من الطلب", exact: true }).click();

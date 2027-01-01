@@ -1,12 +1,16 @@
+import { WatchButton } from "../WatchButton.web";
+import { openCompare, openAlternatives } from "../glass/CompareFlow";
+import { marked } from "../marks";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Benefit,OfferBadge } from "../v3/Benefits";
 import { OfferSavingsMeter } from "@naturecare/ui/src/OfferPitch";
 import { useReduceMotion } from "@naturecare/ui/src/theme";
 import { feeText } from "../AreaSheet";
-import { lineKey, maxQty } from "../cart";
+import { lineKey, orderLimit } from "../cart";
 import { catalogOf, shipsTo, titleOf, type Entry } from "../catalog";
 import { arDigits, piecesText, storeTitle } from "../format";
-import { cardPrice, offerProgress, optionPrice, productOffers } from "../model";
+import { cardPrice, optionPrice } from "../model";
+import { earned, lineOffers } from "../lineOffers";
 
 import { leavePicture } from "../sharedPicture";
 import { useDetails } from "../useDetails";
@@ -41,7 +45,7 @@ function Detail({ store, refreshStore, id, entry, option: requested, back, cart,
     return () => window.removeEventListener("popstate", going);
   }, [id]);
   const leave = () => { leavePicture(id, frame.current); back(); };
-  const saved = marks.isSaved.has(id);
+
   const mine = cart.cart.lines.filter((l) => l.product_id === id);
   const only = product.options.length === 1 && product.options[0].available ? product.options[0].id : undefined;
   const [picked, setPicked] = useState<string>();
@@ -49,6 +53,7 @@ function Detail({ store, refreshStore, id, entry, option: requested, back, cart,
   const [wanted, setWanted] = useState(1);
   const optionId = picked ?? requested ?? marks.options?.[id] ?? mine[0]?.option_id ?? only;
   const option = product.options.find((o) => o.id === optionId);
+  const saved = marked(marks,id,option?.id);
   const chooses = product.options.length > 0 && !option;
   const price = optionPrice(store, product, option);
   const before = option?.price ?? cardPrice(store, product).was;
@@ -56,18 +61,26 @@ function Detail({ store, refreshStore, id, entry, option: requested, back, cart,
   const key = lineKey({ product_id: id, option_id: option?.id ?? null });
   const line = chooses ? undefined : mine.find((l) => lineKey(l) === key);
   const others = mine.filter((l) => l !== line).reduce((sum, l) => sum + l.qty, 0);
-  const count = mine.filter((l) => !cart.soldOut.includes(lineKey(l))).reduce((sum, l) => sum + l.qty, 0);
-  const progress = offerProgress(store, product, line ? count : count + wanted);
-
-  const offers = productOffers(store, product);
   const { now, chosen } = area;
+  const max = orderLimit(product, option?.id);
+  const qty = line?.qty ?? wanted;
+  const over = qty > max && max > 0;
+  const eligible = available && !chooses && !over && !cart.soldOut.includes(key);
+  const offers = lineOffers(store, product, option?.id, now?.fulfillment === "shipping");
+  const selectedQty = eligible ? qty : 0;
+  const saving = offers.reduce((sum, o) => sum + earned(o, selectedQty).saving, 0);
+  const multi = offers.find(o => o.source === "multibuy");
+  const multibuy = multi && earned(multi, selectedQty);
+  const ordinary = store.stockTerms?.[option?.id ?? product.id]?.multibuy?.ordinary;
+  const payable = multibuy?.reached && ordinary != null
+    ? ordinary * qty - multibuy.saving : (price ?? 0) * qty;
   const far = !shipsTo(product, chosen?.provinceName);
   const pick = (choice: string) => {
     if (!product.options.some((o) => o.id === choice && o.available)) return;
     setPicked(choice);
     setWanted(1);
     setAsked(false);
-    if (saved) marks.rememberOption(id, choice);
+
   };
   const question = () => ask?.(id, option?.id);
   const similar = useMemo(() => similarTo(store.products, entry), [store.products, entry]);
@@ -84,12 +97,12 @@ function Detail({ store, refreshStore, id, entry, option: requested, back, cart,
         setAsked(true);
         choices.current?.scrollIntoView({ block: "center", behavior: reduced ? "instant" : "smooth" });
       }}>اختر {product.option_name ?? "الخيار"}</button>
-      : <><Qty value={line?.qty ?? wanted} remove={!!line} max={maxQty(product)} name={parts.short} test="product-qty"
+      : <><Qty value={qty} remove={!!line} max={max} name={parts.short} test="product-qty"
           set={(qty) => line ? moves.set(key, qty, id) : setWanted(qty)} />
         {line ? <button className="primary" onClick={openCart} data-testid="product-view-cart">عرض السلّة <I name="bag" size={20} /></button>
-          : <button className="primary" data-testid="product-add" style={{ minWidth: 0, flexWrap: "wrap", gap: 5, paddingInline: 9 }}
+          : <button className="primary" data-testid="product-add" disabled={over} style={{ minWidth: 0, flexWrap: "wrap", gap: 5, paddingInline: 9 }}
             onClick={(event) => { if (moves.add(id, option?.id ?? null, wanted, event.currentTarget)) setWanted(1); }}>
-            <span>{option ? "أضف " + option.value : "أضف للسلّة"}</span><Money value={(price ?? 0) * wanted} />
+            <span>{option ? "أضف " + option.value : "أضف للسلّة"}</span><Money value={payable} />
           </button>}</>}
   </div>;
   return <Page name="product" restore={restore} scrollKey={store.store.code + "|p|" + id} foot={foot}>
@@ -113,12 +126,17 @@ function Detail({ store, refreshStore, id, entry, option: requested, back, cart,
           {parts.size && <span className="sizeLabel">{arDigits(parts.size)}</span>}
           {!!offers[0] && <OfferBadge offer={offers[0]} test="product-offer-badge"/>}
         </div>
-        {available && offers.length > 0 && <OfferSavingsMeter amount={progress.saving} numerals="arabic" label="توفيرك مع العرض" reserve testID="product-offer-saving" />}
+        {over && <p role="alert" data-testid="product-over-limit">المتاح الآن {piecesText(max)} · <button className="textlink" onClick={() => line ? moves.set(key, max, id) : setWanted(max)}>اعتماد الكمية المتاحة</button></p>}
+        {eligible && offers.length > 0 && <OfferSavingsMeter amount={Math.round(saving)} numerals="arabic" label="توفيرك مع العرض" reserve testID="product-offer-saving" />}
         {!!offers.length&&<div className="studioBenefits" data-testid="product-offers">
-          {offers.map(o=><Benefit key={o.key} o={o} p={product} qty={count} detail
+          {offers.map(o=><Benefit key={o.key} o={o} p={product} qty={eligible || over ? qty : 0} detail
             test={o.source==="own"||o.source==="company"?"product-offer-"+o.source:"product-deal-"+o.source}/>)}
         </div>}
         {parts.place && <p className="small" style={{ color: far ? "#913e26" : undefined }}>{far ? "لا يصل إلى " + chosen?.provinceName + " · " : ""}{parts.place}</p>}
+          <div className="glass-tools">
+            <button type="button" data-testid="product-compare" onClick={() => openCompare(store.store.code,id,option?.id)}><I name="compare" size={18} />قارن في سلّتي</button>
+            <button type="button" data-testid="product-alternatives" onClick={() => openAlternatives(store.store.code,id,option?.id)}><I name="leaf" size={18} />البدائل والتوفّر</button>
+          </div>
         {!!product.options.length && <div ref={choices} data-testid="product-options">
           <Variants product={product} store={store} selected={option?.id} pick={pick} />
           <small aria-live="polite" data-testid="option-said" style={{ color: asked && chooses ? "#913e26" : undefined }}>
@@ -132,6 +150,7 @@ function Detail({ store, refreshStore, id, entry, option: requested, back, cart,
           <I name="pin" size={21} /><span className="grow">{chosen ? chosen.provinceName + " · " + chosen.name : "أضف عنوان التوصيل لمعرفة الأجرة"}</span>
           {chosen && now && <small>{feeText(now)}</small>}<I name="left" size={16} />
         </button>}
+        {(!chosen || now?.served) && <WatchButton store={store} product={product} area={chosen} option={option?.id} chooseArea={openArea} />}
         {stale && <div role="alert">هذه آخر تفاصيل محفوظة. تعذّر تحديث التحذيرات. <button className="textlink" onClick={retry}>أعد المحاولة</button></div>}
       {phase === "loading" ? <small role="status" data-testid="product-details-loading">جارٍ تحميل تفاصيل المنتج…</small>
           : phase === "failed" ? <div data-testid="product-details-failed" className="split">تعذّر التحقّق من أحدث التفاصيل والتحذيرات. <button className="textlink" onClick={retry}>أعد المحاولة</button></div>

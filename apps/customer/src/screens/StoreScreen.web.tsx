@@ -1,3 +1,4 @@
+import { ShelfTools } from "../glass/ShelfTools";
 import { StudioHome, SetDetail, SetList } from "../v3/StudioHome";
 import { forgetPhoto } from "../api";
 import React, { useMemo, useRef, useState } from "react";
@@ -84,7 +85,7 @@ function Brand({ previewAvatar, previewCover, store, openSaved, chat, otherStore
         <div className="row"><img alt="" width={54} height={54} src={photo || "/v3/logo0.webp"} onError={() => void forgetPhoto(photo)} /><div>{seller.welcome || name}<p className="small">{hours}</p></div></div>
         {seller.bio && <p>{seller.bio}</p>}
         {openArea && <button className="areaLine" onClick={() => { setOpen(false); openArea(); }}><I name="pin" /><span className="grow">{area.chosen?.name ?? "عنوان التوصيل"}</span><I name="left" /></button>}
-        {otherStore && <button className="subtle wide" onClick={() => { setOpen(false); otherStore(); }}>فتح معرض آخر</button>}
+        {otherStore && <button className="subtle wide" onClick={() => { setOpen(false); otherStore(); }}>فتح متجر آخر</button>}
       </div></div>
     </Sheet>
   </div>;
@@ -155,7 +156,8 @@ function Home(props: StoreScreenProps) {
         <Art tile={tile} /><span>{tile.name}</span>
       </button>)}
     </div>
-    {!!discovery.length && <><Title title="اكتشف المنتجات" open={all} /><Grid {...props} entries={discovery} /></>}
+    <ShelfTools code={store.store.code} seller={store.store.display_name} title="اكتشف المنتجات" all={all}/>
+    {!!discovery.length && <><Grid {...props} entries={discovery} /></>}
     {!!promo && <><Title title={productOffers(store, promo.product)[0]?.ends_at ? "عرض لفترة محدودة" : "عرض المتجر"} label="تفاصيل العرض" open={() => openList({ sec: "offers" })} />
       <section className="promo">
         <button onClick={() => actions.open(promo.product.id)} aria-label="تفاصيل العرض"><Picture uri={pictureOf(promo.product)} alt="غلاف العرض" /></button>

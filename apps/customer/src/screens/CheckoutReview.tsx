@@ -5,7 +5,7 @@ import React, { useEffect, useRef } from "react";
 import type { Area, QuoteReply } from "../account";
 import type { CheckoutDelivery } from "../cartDelivery";
 import { nameParts } from "../catalog";
-import { quoteSaving, type ContactForm, type ServerItem } from "../checkout";
+import { GIFT_NOTE, NOTE_LIMIT, quoteSaving, type ContactForm, type ServerItem } from "../checkout";
 import { testOrders } from "../config";
 import { arDigits, money, piecesText } from "../format";
 import { pictureOf, type OpenStore } from "../model";
@@ -18,7 +18,7 @@ type Quote = Extract<QuoteReply, { status: "ok" }>;
 type Props = {
   store: OpenStore; items: ServerItem[]; delivery: CheckoutDelivery; area: Area | null; placesError: string | null; retryPlaces: () => void;
   needsAddress: boolean; back: () => void; edit: () => void; form: ContactForm; invalid: boolean;
-  recipient: React.ReactNode; account: React.ReactNode; warnings: React.ReactNode;
+  gift: boolean; toggleGift: (gift:boolean)=>void; recipient: React.ReactNode; account: React.ReactNode; warnings: React.ReactNode;
   invoice: React.ReactNode; quote: Quote | null; priceChange: React.ReactNode;
   showChange: () => void; sending: boolean; quoting: boolean; enabled: boolean; confirm: () => void;
 };
@@ -67,6 +67,11 @@ export function CheckoutReview(props: Props) {
               </button>
               {placesError && <button type="button" className="textlink" onClick={props.retryPlaces}>أعد المحاولة</button>}
             </section>
+            <label className="ad-main"><input type="checkbox" data-testid="checkout-gift" checked={props.gift}
+              disabled={sending || (!props.gift && form.note.length > NOTE_LIMIT-GIFT_NOTE.length)}
+              onChange={e=>{ props.toggleGift(e.target.checked); if(e.target.checked && details.current)details.current.open=true; }}/>
+              إرسال الطلب هدية</label>
+            {props.gift && <div className="nc-trial" role="note">أدخل اسم المستلم ورقمه. تظهر رسالة الإهداء في ملاحظة الطلب للمتجر. يدفع المستلم عند الاستلام.</div>}
             <details className="nc-address" ref={details}>
               <summary className="split">
                 <span>{form.name || "المستلم"} · <bdi dir="ltr">{form.phone || "رقم الموبايل"}</bdi></span>
@@ -74,7 +79,10 @@ export function CheckoutReview(props: Props) {
               </summary>
               <div className="nc-recipient">{recipient}</div>
             </details>
-            {form.note && <small>{form.note}</small>}
+            {props.gift ? <section className="gift-card5" data-testid="checkout-gift-card">
+              <I name="gift" size={22}/><div><b>هدية إلى {form.name || "المستلم"}</b>
+              {!!form.note.slice(GIFT_NOTE.length).trim() && <p>{form.note.slice(GIFT_NOTE.length)}</p>}</div></section>
+              : form.note && <small>{form.note}</small>}
             <div className="title">
               <h2>المنتجات</h2>
               <button className="textlink" disabled={sending} onClick={props.edit}>تعديل السلّة</button>

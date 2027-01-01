@@ -1,11 +1,13 @@
+import { changeMark } from "./glass/marks";
 // What this device remembers of a store for her: the products she marked (♡) and the ones she looked at last. Kept here
 // only: the server has no list of them, so another device starts empty and the screen says so. Pure lists plus one small
 // shared state, so every card follows a mark at once.
 import { useCallback, useEffect, useMemo, useSyncExternalStore } from "react";
 import { load, save } from "./storage";
 
+export { marked } from "./glass/marks";
 export const MAX_RECENT = 12, MAX_SAVED = 200;
-export type Marks = { saved: string[]; recent: string[]; visits: number; options?: Record<string, string> };
+export type Marks = { saved: string[]; recent: string[]; visits: number; options?: Record<string, string>; variants?: Record<string,string[]> };
 const none: Marks = { saved: [], recent: [], visits: 0 };
 
 const strings = (value: unknown, max: number) => (Array.isArray(value) ? value.filter((v): v is string => typeof v === "string" && v.length <= 64).slice(0, max) : []);
@@ -18,18 +20,14 @@ export function readMarks(raw: string | null): Marks {
       const o = value.options?.[id];
       return typeof o === "string" && o.length <= 64 && o ? [[id, o]] : [];
     }));
-    return { saved, ...(Object.keys(options).length ? { options } : {}), recent: strings(value.recent, MAX_RECENT), visits: Number.isInteger(value.visits) ? value.visits : 0 };
+    const variants=Object.fromEntries(saved.flatMap(id=>{
+      const choices=[...new Set(strings(value.variants?.[id],MAX_SAVED).filter(Boolean))];
+      return choices.length>1?[[id,choices]]:[];
+    }));
+    return { saved, ...(Object.keys(variants).length?{variants}:{}), ...(Object.keys(options).length ? { options } : {}), recent: strings(value.recent, MAX_RECENT), visits: Number.isInteger(value.visits) ? value.visits : 0 };
   } catch { return none; }
 }
-export const toggled = (m: Marks, id: string, option?: string): Marks => {
-  const saved = m.saved.includes(id) ? m.saved.filter((x) => x !== id) : [id, ...m.saved].slice(0, MAX_SAVED);
-  const options = Object.fromEntries(Object.entries(m.options ?? {}).filter(([key]) => saved.includes(key)));
-  if (option && saved.includes(id)) options[id] = option;
-  const next = { ...m, saved };
-  if (Object.keys(options).length) next.options = options;
-  else delete next.options;
-  return next;
-};
+export const toggled = (m: Marks, id:string, option?:string):Marks => changeMark(m,id,option,MAX_SAVED);
 export const lookedAt = (m: Marks, id: string): Marks => ({ ...m, recent: [id, ...m.recent.filter((x) => x !== id)].slice(0, MAX_RECENT) });
 
 const key = (code: string) => `naturecare.customer.marks.${code}`;

@@ -83,14 +83,14 @@ export function filterTotal(view: StoreView) {
 }
 // Remember expanded result pages during in-app Back without rendering the entire catalog for a new query.
 const expanded = new Map<string, number>();
-function Results({ shop, shown, place, restore }: { shop: Shop; shown: Entry[]; place: string; restore: boolean }) {
+function Results({ shop, shown, place, restore, query, favorites }: { query?:string; favorites?:boolean; shop: Shop; shown: Entry[]; place: string; restore: boolean }) {
   const [limit, setLimit] = useState(() => (restore && expanded.get(place)) || 18);
   const show = () => {
     if (expanded.size > 40) expanded.clear();
     expanded.set(place, limit + 18);
     setLimit(limit + 18);
   };
-  return <><Grid entries={shown.slice(0, limit)} {...shop} test="store-results" />
+  return <><Grid entries={shown.slice(0, limit)} {...shop} query={query} favorites={favorites} test="store-results" />
     {shown.length > limit && <NextBatch remaining={shown.length - limit} reveal={show} />}</>;
 }
 export function Listing(props: ListingProps) {
@@ -150,7 +150,7 @@ export function Listing(props: ListingProps) {
       <div className="title"><span data-testid="list-count" className="small" role="status">{productsText(shown.length)}</span>
         <button className="textlink" onClick={filter}><I name="filter" size={17} />تصفية وترتيب</button></div>
       {!!shown.length && !!alternatives.length && <Title title="الحجم المطابق" />}
-      {shown.length ? <Results shop={props} key={place} shown={shown} place={place} restore={restore} /> :
+      {shown.length ? <Results shop={props} query={words} favorites={savedOnly} key={place} shown={shown} place={place} restore={restore} /> :
         <div className="zero" role="status" data-testid="store-no-results">
           <div><I name="search" size={38} /></div><h2>{view.q ? "لا نتائج لكلمة «" + view.q + "»" : "لا منتج بهذه الشروط"}</h2>
           {other && !savedOnly ? <button className="primary" data-testid="suggestion" onClick={() => setView({ ...view, q: other.text, was: view.q })}>اعرض «{other.text}» · {productsText(other.count)}</button>

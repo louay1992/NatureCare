@@ -12,7 +12,7 @@ export function ChatsNote({ unread, open }: { unread: number; open: () => void }
   const palette = usePalette();
   const corners = useCorners();
   return (
-    <ActionPressable onPress={open} accessibilityRole="button" accessibilityLabel={waitingText(unread)} accessibilityHint="يفتح محادثات الزبائن" testID="home-chats-open"
+    <ActionPressable onPress={open} accessibilityRole="button" accessibilityLabel={waitingText(unread)} accessibilityHint="يفتح محادثات زبائني" testID="home-chats-open"
       style={({ pressed }) => [rtlRow, { gap: space.sm, minHeight: 48, paddingHorizontal: space.md, marginBottom: space.sm, borderRadius: corners.md, backgroundColor: palette.brandSoft, opacity: pressed ? 0.8 : 1 }]}>
       <MessageCircleMore size={20} color={palette.brand} aria-hidden />
       <Txt kind="small" tone="brand" style={{ flex: 1, fontFamily: font.bold }}>{waitingText(unread)}</Txt>

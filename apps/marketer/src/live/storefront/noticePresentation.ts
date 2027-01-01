@@ -140,7 +140,7 @@ export function noticeActionLabel(target: NoticeTarget | undefined, notice: Noti
     case "team": return target.page === "decision" ? "عرض التفاصيل" : target.page === "order" ? "متابعة الطلب" : target.page === "requests" ? "مراجعة طلبات الانضمام" : "فتح إدارة الفريق";
     case "pickup": return "فتح طلب القبض";
     case "product": return "فتح المنتج والتحقق من التوفّر";
-    case "showcase": return "فتح معرض الزبائن";
+    case "showcase": return "فتح متجري";
     case "customerChat": return "فتح المحادثة";
     default: return "فتح التفاصيل";
   }

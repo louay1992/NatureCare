@@ -1,3 +1,7 @@
+import { useWatchNotices } from "./src/WatchNotices";
+import { ComparePanel, useCompareVisible } from "./src/glass/ComparePanel";
+import { useStoreStock } from "./src/useStoreStock";
+import { Text, Pressable } from "react-native";
 // NatureCare's customer store (web first): a seller's link opens her store, its products and a cart kept on the device.
 // Orders stay closed until the owner opens the store (config.ordersOpen); every build says what it is at the top.
 import React, { useCallback, useEffect, useRef, useState } from "react";
@@ -11,6 +15,7 @@ import type { TransitionKind } from "@naturecare/ui/src/ScreenTransition";
 import { RefreshStrip } from "@naturecare/ui/src/RefreshStrip";
 import { ToastProvider, useToast } from "@naturecare/ui/src/Toast";
 import { AreaSheet } from "./src/AreaSheet";
+import { sameAddress } from "./src/cartDelivery";
 import { cartFromServer } from "./src/checkout";
 import { lostAttempt } from "./src/storage";
 import { Addresses, type AddressMode } from "./src/v3/Addresses";
@@ -286,7 +291,12 @@ function StoreRoute({ route, go, back, step, from, top }: {
   route: InStore; go: ReturnType<typeof useRoute>["go"]; back: ReturnType<typeof useRoute>["back"]; step: Step; from: Route | null; top: React.Ref<ScrollHandle>;
 }) {
   const { state, retry } = useStore(route.code, route.kind === "checkout");
-  const shown = state.phase === "ready" && state.read.status === "open" ? state.read : null;
+  const raw = state.phase === "ready" && state.read.status === "open" ? state.read : null;
+  const selectedZone = useArea(route.code).chosen;
+  const comparing = useCompareVisible(route.code);
+  const stock = useStoreStock(route.code, state.phase === "ready" && !state.kept ? raw : null, selectedZone);
+  const shown = stock.store ?? raw;
+  const refreshStock = () => { retry();stock.retry(); };
   // The store as the server gave it for this visit. A copy this device kept is only shown: her cart is not put to its
   // prices, her account is not met with it, and an order is not opened on it until the server has answered.
   const kept = state.phase === "ready" ? state.kept : null;
@@ -295,6 +305,7 @@ function StoreRoute({ route, go, back, step, from, top }: {
   const account = useAccount(route.code, open, cart);
   const [signingIn, setSigningIn] = React.useState(false);
   const toast = useToast();
+  useWatchNotices(open, selectedZone, go);
   // «أعد الطلب»: the confirmation of one of her orders (its lines and quote, kept by the comparison).
   const reorder = route.kind === "checkout" ? route.reorder : undefined;
   const draft = useDraft(reorder, account.person);
@@ -348,20 +359,22 @@ function StoreRoute({ route, go, back, step, from, top }: {
   const [fromCart, startCheckout] = useState(false);
   const signed = Platform.OS === "web" && account.state.phase === "ready" ? account.state : null;
   const linked = signed?.session.relation === "linked";
-  const area = useArea(code, placing || bookMode ? "areas" : (listed || linked) && cartOpen ? "cart"
+  const area = useArea(code, placing || bookMode || (linked && route.kind==="checkout") ? "areas" : (listed || linked) && (cartOpen || comparing) ? "cart"
     : listed && route.kind === "product" ? "product" : false, linked ? signed.user : null);
   const book = useBook(signed?.user ?? null, code, linked, area);
   const address = book.selected;
   const canPick = !!signed && linked;
   const summary = (x: Address) => {
     if (!shown) return { total: 0, free: false, blocked: 0 };
+    const zone=book.zones?.provinces.find(p=>p.id===x.province)?.areas.find(a=>a.id===x.area);
     const again = reorder && draft.draft;
-    const result = cartSummary(again ? cartFromServer(code, again.items, shown) : cart.cart, again ? [] : cart.soldOut, shown, x.provinceName);
+    const source = shown.stockArea && shown.stockArea !== x.area && raw ? raw : shown;
+    const result = cartSummary(again ? cartFromServer(code, again.items, source) : cart.cart, again || source !== shown ? [] : cart.soldOut, source, x.provinceName, zone?.fee,zone?.fulfillment==="shipping");
     return { total: result.total, free: result.free, blocked: result.blocked.size };
   };
   const lastFee = book.chosenZone?.served && address ? (summary(address).free ? 0 : book.chosenZone.fee) +
     (book.door ? book.zones!.door_fee : 0) : area.now?.fee;
-  const openArea = signed ? () => showBook(cartOpen && canPick && canOrder() && cart.cart.lines.length ? "order" : "select")
+  const openArea = signed ? () => showBook(!comparing && cartOpen && canPick && canOrder() && cart.cart.lines.length ? "order" : "select")
     : listed && area.places !== null ? () => setPlacing(true) : undefined;
   useEffect(() => { showBook(undefined); }, [route, signed?.user]);
   useEffect(() => { if (route.kind !== "checkout") { approve(undefined); startCheckout(false); } }, [route.kind, signed?.user]);
@@ -381,7 +394,7 @@ function StoreRoute({ route, go, back, step, from, top }: {
     const at = window.location.href;
     void lostAttempt(code, signed.user).then(pending => {
       if (at !== window.location.href || here.current !== signed.user) return;
-      if (pending) checkout(); else showBook("order");
+      if (pending || (book.ready&&!book.entries.length)) checkout(); else showBook("order");
     });
   };
   const backToStore = useCallback(() => back({ kind: "store", code: route.code, view: { ...storeView, cart: undefined } }), [back, route.code, storeView]);
@@ -450,11 +463,15 @@ function StoreRoute({ route, go, back, step, from, top }: {
   else if (state.read.status === "closed") body = <Closed home={home} />;
   else if (state.read.status === "paused") body = <Paused name={state.read.store.display_name} />;
   else {
-    const read = state.read;
+    const read = shown ?? state.read;
     // NatureCare's thresholds carry no end the device could read: a kept copy promises none until the server has answered.
     const forCart = kept ? { ...read, thresholds: undefined } : read;
     body = (
       <View style={{ flex: 1 }}>
+        {!kept && stock.pending && <RefreshStrip label="نتحقّق من الكميات لمنطقتك" testID="stock-refreshing" />}
+        {!kept && stock.failed && <Column><Pressable accessibilityRole="button" onPress={refreshStock}>
+          <Text style={{ textAlign: "center", padding: 10, color: "#80521c" }}>تعذّر تحديث الكميات لمنطقتك · إعادة المحاولة</Text>
+        </Pressable></Column>}
         {kept && !kept.failed && <RefreshStrip label="جارٍ تحديث المعرض" testID="store-refreshing" />}
         {kept?.failed && <Column style={{ paddingTop: 8 }}><StaleLine at={kept.at} retry={retry} compact offline={kept.failed === "offline"} testID="store-stale" /></Column>}
         <View style={{ flex: 1, display: Platform.OS === "web" && cartOpen ? "none" : "flex" }}>
@@ -477,8 +494,16 @@ function StoreRoute({ route, go, back, step, from, top }: {
             : route.kind === "checkout" && reorder && !draft.ready
             ? <View style={{ flex: 1 }} testID="checkout-reorder-loading" />
             : route.kind === "checkout"
-            ? <CheckoutScreen delivery={canPick && (fromCart || address || !book.ready || reorder) ? {
+            ? <CheckoutScreen firstAddress={canPick && !reorder && book.ready && !book.entries.length && !bookMode ?
+              <Addresses first mode="change" book={book} close={openCart} previous={lastFee} estimate={summary}
+                confirm={(x,door)=>{book.pick(x.id,door);approve(x.id);}}/> : undefined} delivery={canPick && (fromCart || address || !book.ready || !book.entries.length || reorder) ? {
                 selected: approved === address?.id && approved ? address : null, door: book.door, choose: () => showBook("change"),
+                resume: saved => {
+                  if (!address || !sameAddress(address,saved) || (saved.door && !book.chosenZone?.door)) return false;
+                  book.pick(address.id,saved.door);
+                  approve(address.id);
+                  return true;
+                },
               } : undefined} key={account.person} store={read} cart={cart} account={account} back={reorder ? backToReorder : backToStore} openCart={openCart} openSignIn={() => setSigningIn(true)} refreshStore={retry} arrived={arrived} unplaced={unplaced}
                 reorder={reorder ? { order: reorder, draft: draft.draft } : undefined}
                 // «العودة إلى المعرض» after an order goes to the store, never back to the comparison it came from.
@@ -503,6 +528,9 @@ function StoreRoute({ route, go, back, step, from, top }: {
           checkout={canOrder() ? resumeCheckout : undefined} cards={{ actions, isSaved: marks.isSaved, options: marks.options }} openRecent={() => openList({ sec: "recent" })}
           openProduct={(id, option?: string) => go({ kind: "product", code, id, option, view: {} }, "replace")} />
         <InstallSheet open={installing} close={() => setInstalling(false)} install={install} address={typeof window !== "undefined" && window.location ? `${window.location.origin}/s/${code}` : ""} />
+        <ComparePanel key={code} store={read} cart={cart} area={area} openArea={openArea} openCart={openCart}
+          openProduct={openProduct} openCategory={id=>openList({cat:id})} marks={marks} door={book.chosenZone?.door && address && book.door ? book.zones!.door_fee : 0}
+          offline={!!kept} pending={stock.pending} retryStock={stock.failed?refreshStock:undefined} />
         {signed && bookMode && <Addresses mode={bookMode} book={book} close={() => showBook(undefined)}
           estimate={summary} previous={lastFee} confirm={(x, door) => {
             book.pick(x.id, door);

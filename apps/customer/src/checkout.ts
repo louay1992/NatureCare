@@ -1,7 +1,7 @@
 // The pure side of signing in and ordering (docs/customer-app-plan.ar.md, phase 3): the cart kept on the device meets the
 // cart kept on her account, a phone is written the one way the server keeps it, an attempt keeps one key until it gives
 // an order, and a changed price is told as «before → after». No screen, no network: the screens and tests share it.
-import { cartReducer, emptyCart, lineFor, lineKey, maxQty, type Cart, type CartLine } from "./cart.ts";
+import { cartReducer, emptyCart, lineFor, lineKey, catalogLimit, type Cart, type CartLine } from "./cart.ts";
 import type { OpenStore } from "./model.ts";
 
 /** A line as the server keeps a cart (customer_cart_save) and prices it (customer_quote_order). */
@@ -35,9 +35,9 @@ export function mergeCarts(local: Cart, saved: readonly ServerItem[], store: Ope
     const key = lineKey(line);
     const here = cart.lines.find((l) => lineKey(l) === key);
     if (here) {
-      if (item.qty > here.qty) cart = cartReducer(cart, { type: "set", key, qty: item.qty, max: maxQty(product) }, now);
+      if (item.qty > here.qty) cart = cartReducer(cart, { type: "set", key, qty: item.qty, max: catalogLimit(product) }, now);
     } else {
-      cart = cartReducer(cart, { type: "add", line, max: maxQty(product) }, now);
+      cart = cartReducer(cart, { type: "add", line, max: catalogLimit(product) }, now);
     }
   }
   return cart.lines.length === local.lines.length && cart.lines.every((l, i) => l === local.lines[i]) ? local : cart;
@@ -259,6 +259,8 @@ export function differences(before: QuoteAnswer, after: QuoteAnswer): Difference
 }
 
 /** The contact part of an order, checked on the device the way the server checks it. */
+export const GIFT_NOTE = "هدية ·";
+export const NOTE_LIMIT = 500;
 export type ContactForm = { name: string; phone: string; contactPhone: string; backupPhone: string; address: string; note: string;
   door: { street: string; building: string; floor: string; apartment: string; landmark: string } };
 export type ContactErrors = Partial<Record<"name" | "phone" | "contactPhone" | "backupPhone" | "address" | "street" | "building" | "floor", string>>;

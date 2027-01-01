@@ -295,6 +295,7 @@ function Hero({ order, justSent, ask }: { order: OrderDetail; justSent: boolean;
         <T size={15} testID="order-next">{nextWords(order)}</T>
       </View>
       {ask && <div dir="rtl" className="v3 nc-order-detail">
+        {order.stage === "placed" && <p data-testid="order-missed-info">نسيت قطعة؟ اسأل المتجر عن إمكانية إضافتها. المحادثة لا تغيّر طلبك تلقائياً.</p>}
         <button className="subtle wide" data-testid="order-chat" onClick={ask}><Art name="chat" />محادثة المتجر عن الطلب</button>
       </div>}
     </Card>

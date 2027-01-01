@@ -105,7 +105,7 @@ function land(mark: HTMLElement) {
     ], onComplete: () => dot.remove() }, .1);
   }
   timeline.fromTo(mark, { scale: .72, rotation: -15 }, { scale: 1, rotation: 0, ease: "elastic.out(1.15,.42)", duration: .68 }, 0);
-  return () => { timeline.kill(); mark.parentElement?.querySelectorAll(".dust").forEach(dot => dot.remove()); };
+  return () => { timeline.kill(); gsap.set(mark,{ clearProps:"transform" }); mark.parentElement?.querySelectorAll(".dust").forEach(dot => dot.remove()); };
 }
 
 export function BottomBar({ tab, open, count, news = 0 }: { tab: Tab | null; open: (tab: Tab) => void; count: number; news?: number }) {
@@ -116,14 +116,19 @@ export function BottomBar({ tab, open, count, news = 0 }: { tab: Tab | null; ope
   const { bag } = usePetal();
   const mark = useRef<HTMLSpanElement>(null);
   const shown = useLandedCount(count);
-  const before = useRef(shown);
   const here = active >= 0;
   useEffect(() => here ? bag(mark as unknown as React.RefObject<ViewNode | null>) : undefined, [here, bag]);
   useEffect(() => {
-    const added = shown > before.current;
-    before.current = shown;
-    if (here && added && !reduced && mark.current) return land(mark.current);
-  }, [shown, here, reduced]);
+    const node = mark.current;
+    if (!here || reduced || !node) return;
+    // Only a completed flight pulses the mark. Restores and remote count changes are silent.
+    const pulse = (event: Event) => {
+      const register = (event as CustomEvent<(cancel: () => void) => void>).detail;
+      register(land(node));
+    };
+    node.addEventListener("nc:land", pulse);
+    return () => node.removeEventListener("nc:land",pulse);
+  }, [here,reduced]);
   const swipe = useRef<{ x: number; id: number; icon: Element } | null>(null);
   const suppress = useRef(0);
   const choose = (index: number) => {

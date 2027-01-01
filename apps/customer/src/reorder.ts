@@ -4,7 +4,7 @@
 // alone), why a line cannot be ordered now, the sentence that heads the comparison, the totals then and now, what the
 // confirmation takes from it, and her cart with its lines added. No React here, so node tests read it.
 import type { QuoteReply } from "./account.ts";
-import { cartReducer, lineFor, lineKey, maxQty, type Cart } from "./cart.ts";
+import { cartReducer, lineFor, lineKey, maxQty, orderLimit, type Cart } from "./cart.ts";
 import type { ContactForm, ServerItem } from "./checkout.ts";
 import { money, piecesText, plural } from "./format.ts";
 import { pictureOf, type OpenStore } from "./model.ts";
@@ -152,7 +152,7 @@ export function addToCart(cart: Cart, store: OpenStore, items: readonly ServerIt
   for (const item of items) {
     const product = store.products.find((p) => p.id === item.product_id);
     const line = product ? lineFor(store, product, item.option_id ?? null, item.qty) : null;
-    if (!product || !line) { skipped += 1; continue; }
+    if (!product || !line || (store.stockArea && item.qty > orderLimit(product, item.option_id))) { skipped += 1; continue; }
     const key = lineKey(line);
     const here = next.lines.find((l) => lineKey(l) === key);
     const before = next;

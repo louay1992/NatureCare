@@ -4,7 +4,8 @@
 // wide window. A notice leads to its order or its conversation, and Back from there returns here, to the same choice and
 // place. The address is /notices, so the browser's Back closes it and a reload opens it again.
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { Animated, FlatList, Platform, Pressable, View, useWindowDimensions, type ListRenderItem } from "react-native";
+import { WatchList } from "./WatchNotices";
+import { Animated, FlatList, Platform, Pressable, ScrollView, View, useWindowDimensions, type ListRenderItem } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { CheckCheck, ChevronLeft, X } from "lucide-react-native";
 import { StatePanel } from "@naturecare/ui/src/StatePanel";
@@ -154,16 +155,16 @@ function Centre({ returning, close, go, shop, signIn, settings }: Pick<React.Com
         style={{ minHeight: 44, justifyContent: "center", paddingHorizontal: 16, paddingVertical: 8, backgroundColor: theme.goldSoft }}>
         <T size={13} color={theme.goldInk} accessibilityLiveRegion="polite">{problem} اضغط لإعادة المحاولة.</T>
       </Pressable>}
-      {phase === "guest" ? <Middle><StatePanel testID="notices-guest" icon={<Mark />} title="ادخل لترى إشعاراتك"
-          body="حين يخرج طلبك أو يتحدّد موعده أو يصلك رد من المعرض، تجده هنا أولاً." action={<PrimaryButton label="الدخول برقم الموبايل" onPress={signIn} testID="notices-sign-in" />} /></Middle>
+      {phase === "guest" ? <ScrollView contentContainerStyle={{ flexGrow: 1, paddingBottom: insets.bottom }}><View style={{paddingHorizontal:16}}><WatchList go={go} /></View><Middle><StatePanel testID="notices-guest" icon={<Mark />} title="ادخل لترى إشعاراتك"
+          body="حين يخرج طلبك أو يتحدّد موعده أو يصلك رد من المعرض، تجده هنا أولاً." action={<PrimaryButton label="الدخول برقم الموبايل" onPress={signIn} testID="notices-sign-in" />} /></Middle></ScrollView>
         : phase === "loading" ? <Skeletons />
-        : phase === "failed" ? <Middle><StatePanel testID="notices-failed" tone="problem" icon={<StateGlyph meaning="problem" size={30} />} title="تعذّر فتح إشعاراتك" body={problem ?? ""}
-            action={<PrimaryButton label="حاول مجدداً" onPress={() => void refreshNotices()} testID="notices-retry" />} /></Middle>
+        : phase === "failed" ? <ScrollView contentContainerStyle={{ flexGrow: 1 }}><View style={{paddingHorizontal:16}}><WatchList go={go} /></View><Middle><StatePanel testID="notices-failed" tone="problem" icon={<StateGlyph meaning="problem" size={30} />} title="تعذّر فتح إشعاراتك" body={problem ?? ""}
+            action={<PrimaryButton label="حاول مجدداً" onPress={() => void refreshNotices()} testID="notices-retry" />} /></Middle></ScrollView>
         : <Landing key={`${read}:${kind}`} ms={140} style={{ flex: 1 }}>
           <FlatList ref={view} data={rows} keyExtractor={(r) => r.key} renderItem={renderItem} testID="notices-list" initialNumToRender={14} windowSize={9}
             onScroll={(e) => { if (!want.current) kept.y = e.nativeEvent.contentOffset.y; }} scrollEventThrottle={32}
             onContentSizeChange={(_, h) => { const to = want.current; if (to && h >= to) { want.current = 0; view.current?.scrollToOffset({ offset: to, animated: false }); } }}
-            ListHeaderComponent={<View style={{ paddingHorizontal: 16, paddingTop: 12 }}><PushSettingsRow active invite /></View>}
+            ListHeaderComponent={<View style={{ paddingHorizontal: 16, paddingTop: 12 }}><PushSettingsRow active invite />{read === "all" && !kind && <WatchList go={go} />}</View>}
             ListEmptyComponent={<Middle><StatePanel testID="notices-empty" icon={<Mark />} title={empty.title} body={empty.body}
               action={<PrimaryButton tone="soft" label={empty.action === "shop" ? "تصفّح المعرض" : "عرض الكل"} testID="notices-empty-action"
                 onPress={() => { if (empty.action === "shop") shop(); else { setKind(null); chooseRead("all"); } }} />} /></Middle>}

@@ -1,10 +1,6 @@
-// What a card says about a product, read from the catalogue as it is written today: many names carry a brand, a size, a
-// place («/ دمشق وريفها فقط»), a guarantee or a discount in the same line. The card shows a short name with each fact in
-// its own place; nothing is lost (the product page keeps the catalogue's full name), and what a name claims about
-// authenticity, scarcity or a discount is never turned into a badge or a former price: only the catalogue's own fields
-// do that (model.ts cardPrice, productOffers).
-//
-// Pure, no React: tests/catalog.test.ts holds real names.
+// A catalogue name can contain obsolete distribution notes. Remove these before
+// indexing text or computing editorial titles. Only a warehouse decision can restrict delivery.
+import { cleanProductName } from "../../../packages/naturecare-ui/src/productName.ts";
 import { foldArabic } from "../../../packages/naturecare-ui/src/place.ts";
 import type { StoreProduct } from "./model.ts";
 
@@ -13,13 +9,10 @@ export type NameParts = {
   short: string;
   /** «٢٥٠ مل», «٢٠ ظرف», «٤ قطع»: written by the catalogue, not worked out. */
   size: string | null;
-  /** «دمشق وريفها فقط»: where the company distributes it, in the catalogue's words. */
+  /** Compatibility for existing card layouts. A title never declares a market. */
   place: string | null;
 };
 
-const PLACES = "(?:دمشق|ريف دمشق|ريفها|حمص|حماة|حماه|حلب|إدلب|ادلب|(?:ال)?لاذقية|طرطوس|(?:ال)?ساحل|درعا|(?:ال)?سويداء|القنيطرة|دير الزور|دير|الرقة|الحسكة|الجزيرة|بانياس|مصياف|جميع المحافظات)";
-const PLACE_TAIL = new RegExp("\\s*[/|\\-–]\\s*((?:توصيل\\s+|(?:غير\\s+)?متوفر(?:\\s+في|\\s+ب)?\\s*)?" + PLACES +
-  "(?:[\\s،,.]+و?\\s*" + PLACES + ")*(?:\\s+فقط)?)\\s*C?\\s*$");
 const CLAIM = /\s*[(\[]?\s*(?:🛡️?|✅|☑️?)?\s*ضمان\s+(?:ال)?(?:[أا]صالة|جودة)\s*[)\]]?/g;
 const DISCOUNT = /\s*[-–(📌]*\s*(?:(?:off|خصم)\s*\d{1,2}\s*[%٪]|\d{1,2}\s*[%٪]\s*(?:off|خصم))\s*\)?/giu;
 const UNIT = "(?:مل|مللي|ml|غ|غرام|جرام|gr|g|كغ|ظرف|ظروف|قطع|قطعة|كبسول|كبسولة|كبسولات|حبة|حبات|أمبولة|أمبولات|لصقة|لصقات|لاصقة|لاصقات|تابليت|شريط|شرائط|غاميز|سوفت جيل)";
@@ -40,10 +33,9 @@ function withoutBrand(name: string, brand: string | null) {
 }
 
 export function nameParts(name: string, brand: string | null = null): NameParts {
+  name = cleanProductName(name);
   let rest = name.replace(CLAIM, " ").replace(DISCOUNT, " ").replace(EMOJI, " ").replace(/\s+/g, " ").trim().replace(MARKET, "");
-  let place: string | null = null, size: string | null = null;
-  const at = rest.match(PLACE_TAIL);
-  if (at) { place = tidy(at[1]); rest = rest.slice(0, at.index).trim(); }
+  let size: string | null = null;
   rest = tidy(rest.replace(MARKET, ""));
   const wrapped = rest.match(SIZE_WRAPPED);
   if (wrapped) {
@@ -55,7 +47,7 @@ export function nameParts(name: string, brand: string | null = null): NameParts 
     if (loose) { size = `${loose[1]} ${loose[2]}`; rest = tidy(rest.replace(loose[0], " ")); }
   }
   const short = titleOf(name)?.short ?? withoutBrand(rest, brand);
-  return { short: short || name.trim(), size, place };
+  return { short: short || name.trim(), size, place: null };
 }
 
 const LATIN = /[A-Za-z]/;
@@ -103,7 +95,10 @@ export function isCatalogProduct(p: StoreProduct) {
   return !/^(?:منتج (?:2|تجريبي)|test product)$/.test(fold(p.name));
 }
 export function buildCatalog(source: StoreProduct[]): Catalog {
-  const products = source.filter(isCatalogProduct);
+  const products = source.filter(isCatalogProduct).map(p => {
+    const name = cleanProductName(p.name);
+    return p.name === name ? p : { ...p, name };
+  });
   const spellings = new Map<string, Map<string, number>>();
   const brandTag = products.map((p) => p.tags.find((t) => LATIN.test(t) && brandKey(t).length > 1) ?? titleOf(p.name)?.brand ?? null);
   for (const tag of brandTag) {
@@ -164,23 +159,12 @@ export function catalogOf(products: StoreProduct[]): Catalog {
   return catalog;
 }
 
-/** Whether the catalogue's own words say a product reaches a governorate: null when it says nothing (most products). */
-export function reaches(place: string | null, province: string): boolean | null {
-  if (!place || !province) return null;
-  const text = fold(place), at = fold(province).replace(/^ال/, "");
-  const excluded = text.includes("غير متوفر");
-  // A list can mix regions and governorates. Keep Damascus separate from its countryside.
-  const inside = text.includes("جميع المحافظات") ||
-    (at === "ريف دمشق" ? text.includes("ريفها") || text.includes(at)
-      : at === "دمشق" ? text.replace(/ريف دمشق/g, "").includes(at)
-      : text.includes(at) || (text.includes("ساحل") && [fold("لاذقية"), "طرطوس"].includes(at))
-        || (at === "دير الزور" && text.includes("دير"))
-        || (at === "طرطوس" && text.includes("بانياس"))
-        || (at === fold("حماة") && text.includes("مصياف"))
-        || (at === fold("حسكة") && text.includes(fold("جزيرة"))));
-  return excluded ? !inside : inside;
+/** Legacy display call sites accept no answer from a name. */
+export function reaches(_place: string | null, _province: string): boolean | null {
+  return null;
 }
 
-export function shipsTo(product: StoreProduct, provinceName: string | null | undefined): boolean {
-  return !provinceName || reaches(nameParts(product.name).place, provinceName) !== false;
+/** A fallback catalogue flag alone cannot establish an address-specific restriction. */
+export function shipsTo(product: StoreProduct, _provinceName?: string | null): boolean {
+  return product.order_limit !== 0;
 }

@@ -1,8 +1,10 @@
+import { CartReviewDialog } from "./glass/CartReview.web";
+import { quoteCart } from "./cartQuote";
+import { openCompare, openBudget, openAlternatives } from "./glass/CompareFlow";
 import { Benefit } from "./v3/Benefits";
-import { freePieces } from "../../../packages/naturecare-ui/src/freeOffer";
 // The same cart, offers, availability and checkout as native. Web renders the V3 structure and motion.
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { cartCount, changeText, lineKey, maxQty, type CartLine } from "./cart";
+import { cartCount, changeText, lineKey, orderLimit, type CartLine } from "./cart";
 import { cartSummary, planSwitch, switchAction, type SwitchPlan } from "./cartOptions";
 import { CartCost, EmptyBasket, Money, useLineMotion, useRemovalMotion } from "./cartMotion.web";
 import type { CartSheetProps } from "./CartSheet";
@@ -11,9 +13,9 @@ import { config } from "./config";
 import { arDigits, money, piecesText } from "./format";
 import { sectionEntries } from "./home";
 import type { ViewNode } from "./identity";
-import { pictureOf, productOffers, type StoreProduct } from "./model";
+import { pictureOf, type StoreProduct } from "./model";
 import { Picture, ProductCard } from "./v3/Catalog";
-import { thresholdProgress } from "./threshold";
+import { lineOffers } from "./lineOffers";
 import { ThresholdBar } from "./ThresholdBar";
 import { useDialogFocus } from "./useDialogFocus";
 import { I } from "./v3/I";
@@ -30,6 +32,8 @@ function Basket(props: CartSheetProps) {
   const panel = useRef<HTMLDivElement>(null);
   useDialogFocus(true, close, panel as unknown as React.RefObject<ViewNode | null>);
   const [picking, setPicking] = useState<string>();
+  const [review, setReview] = useState<{short:boolean; last?:ReturnType<typeof quoteCart>}>();
+  const prior = useRef<{cart:typeof cart.cart; area:string; quote:ReturnType<typeof quoteCart>} | null>(null);
   const [switched, setSwitched] = useState<{ plan: SwitchPlan; store: typeof store }>();
   useEffect(() => {
     if (!switched) return;
@@ -40,19 +44,30 @@ function Basket(props: CartSheetProps) {
     && switched.plan.after === cart.cart ? switched.plan : null;
   const count = cartCount(cart.cart), catalog = useMemo(() => catalogOf(store.products), [store.products]);
   const province = area?.chosen?.provinceName;
-  const summary = useMemo(() => cartSummary(cart.cart, cart.soldOut, store, province), [cart.cart, cart.soldOut, store, province]);
-  const { blocked, total, excluded } = summary;
-  const free = summary.free && (!area?.chosen || !!area.now?.served);
-  let giftValue=0;
-  for(const [id,qty] of summary.count)for(const o of productOffers(store,summary.products.get(id)!)){
-    if(o.nudge&&o.nudge.kind!=="half")giftValue+=freePieces(o.nudge,qty)*(o.perFree??0);
-  }
-  giftValue=Math.round(giftValue);
+  const shipping = area?.now?.fulfillment==="shipping", listedFee=area?.now?.fee;
+  const summary = useMemo(() => cartSummary(cart.cart, cart.soldOut, store, province,listedFee,shipping), [cart.cart, cart.soldOut, store, province,listedFee,shipping]);
+  const { blocked, total } = summary;
+  const free = !shipping && summary.free && (!area?.chosen || !!area.now?.served);
+  const giftValue=summary.gifts.reduce((total,g)=>{
+    const gift=g.productId?summary.products.get(g.productId):undefined;
+    const price=gift?.options.find(o=>o.id===g.optionId)?.price ?? gift?.price;
+    return total+(price??0)*g.qty;
+  },0);
   const unserved = !!area?.gone || area?.now?.served === false;
   const fee = unserved ? null : free ? 0 : area?.now?.served ? area.now.fee : null;
-  const surcharge = door?.enabled && !unserved ? door.fee : 0;
-  const amount = total + (fee ?? 0) + surcharge;
+  const surcharge = door?.enabled && !shipping && !unserved ? door.fee : 0;
+  const amount = summary.last.size ? Math.round((total + (fee ?? 0) + surcharge) * 100) / 100 : 0;
   const needArea = blocked.size > 0 || unserved;
+  const zone = area?.chosen?.area;
+  useEffect(() => {
+    if (!zone || store.stockArea !== zone || listedFee == null || unserved || area?.failed) return;
+    const quote = quoteCart(store, cart.cart, listedFee, surcharge, Date.now(), shipping);
+    if (quote.valid && !quote.pending) prior.current = {cart:cart.cart,area:zone,quote};
+  },[cart.cart,store,zone,listedFee,unserved,area?.failed,surcharge,shipping]);
+  const inspect = () => {
+    const old = prior.current;
+    setReview({short:true,last:old && old.cart === cart.cart && old.area === zone ? old.quote : undefined});
+  };
   const active = cart.cart.lines.find((l) => lineKey(l) === picking);
   const target = active && summary.products.get(active.product_id);
   const removing = useRemovalMotion();
@@ -85,23 +100,30 @@ function Basket(props: CartSheetProps) {
         <div>
           <div className="nc-lines">{cart.cart.lines.map((line, index) => {
             const key = lineKey(line);
-            return <Line key={key} line={line} index={index} catalog={catalog} props={props} summary={summary}
+            return <Line key={key} line={line} index={index} catalog={catalog} props={props} summary={summary} inspect={inspect}
               pick={() => setPicking(key)} remove={(row) => {
                 removing(row);
                 if (moves) moves.remove(key);
                 else cart.dispatch({ type: "remove", key });
               }} />;
           })}</div>
+          <div className="glass-tools">
+            <button type="button" onClick={() => openCompare(store.store.code)} data-testid="cart-compare"><I name="compare" size={18} />قارن في سلّتي</button>
+            <button type="button" onClick={() => openBudget(store.store.code)} data-testid="cart-budget"><I name="leaf" size={18} />بدّل ضمن ميزانيتي</button>
+          </div>
+          <button className="nc-more" onClick={() => setReview({short:false})} data-testid="cart-missed-open"><I name="plus" size={17}/> نسيت قطعة؟</button>
           <button className="nc-more" onClick={browse ?? close}><I name="plus" size={17} /> إضافة منتجات أخرى</button>
         </div>
         <div>
-          <ThresholdBar progress={thresholdProgress(cart.cart, excluded, store)} />
+          <ThresholdBar progress={summary.threshold} />
           <Destination props={props} fee={fee} free={free} unserved={unserved} />
           <section className="nc-bill">
             <h2>ملخّص الطلب</h2>
             <div className="invoice">
-              <div className="split">{blocked.size ? "المنتجات المتاحة" : "قيمة المنتجات"} <Money value={total} testID={fee != null ? "cart-total" : undefined} /></div>
-              {summary.saved > giftValue && <div className="split offer" data-testid="cart-offer-saving">توفيرك التقديري مع العروض <Money value={summary.saved-giftValue} /></div>}
+              <div className="split">{blocked.size ? "المنتجات المتاحة" : "قيمة المنتجات"} <Money value={summary.subtotal} testID={fee != null ? "cart-total" : undefined} /></div>
+              {summary.discount>0&&<div className="split offer" data-testid="cart-offer-discount">خصم العروض والعتبة <Money value={summary.discount}/></div>}
+              {summary.gifts.map((g,i)=><div key={i} className="split offer" data-testid="included-gift"><span>هدية · {g.name}</span><b>× {arDigits(String(g.qty))}</b></div>)}
+              {summary.saved > 0 && <div className="split offer" data-testid="cart-offer-saving">توفيرك التقديري مع العروض <Money value={summary.saved} /></div>}
               {giftValue>0&&<div className="split offer" data-testid="cart-gift-value">قيمة الهدايا التقديرية <Money value={giftValue}/></div>}
               <div className="split">{area?.now?.fulfillment === "shipping" ? "أجرة الشحن" : "أجرة التوصيل"}
                 {fee == null ? <small>{unserved ? "المنطقة غير مخدّمة" : "حسب المنطقة"}</small> : fee ? <Money value={fee} /> : <b>مجاني</b>}
@@ -115,6 +137,7 @@ function Basket(props: CartSheetProps) {
           </p>
         </div>
       </div>}
+      {review && <CartReviewDialog props={props} short={review.short} last={review.last} close={() => setReview(undefined)}/>}
       {active && target && <Options props={props} line={active} product={target} close={() => setPicking(undefined)} apply={(plan) => {
         cart.dispatch(switchAction(plan));
         setSwitched({ plan, store });
@@ -133,10 +156,11 @@ function Basket(props: CartSheetProps) {
         {count > 0 && (checkout ? <div className="row nc-foot">
           <CartCost total={amount} feeKnown={fee != null} />
           {needArea ? <button className="primary wide" data-testid="cart-change-address" disabled={!openArea} onClick={openArea}>تغيير العنوان</button>
-            : <button className="primary wide" data-testid="cart-checkout" disabled={total <= 0} onClick={checkout}>
+            : <button className="primary wide" data-testid="cart-checkout" disabled={!summary.last.size} onClick={checkout}>
               {config.ordersOpen || signed ? submitLabel : "متابعة الطلب التجريبي"}
             </button>}
-        </div> : <div className="nc-trial" data-testid="cart-orders-closed">استقبال الطلبات غير مفتوح بعد. السلة محفوظة على هذا الجهاز.</div>)}
+        </div> : <div className="nc-trial" data-testid="cart-orders-closed">{store.store.code==="PREVIEW"
+          ? "سلّة تجريبية لهذه المعاينة فقط. لا تُرسل طلبات." : "استقبال الطلبات غير مفتوح بعد. السلة محفوظة على هذا الجهاز."}</div>)}
       </div>
     </div>}
   </div>;
@@ -197,23 +221,24 @@ function Empty({ props, catalog }: { props: CartSheetProps; catalog: Catalog }) 
   </>;
 }
 
-function Line({ line, index, props, catalog, summary, pick, remove }: {
+function Line({ line, index, props, catalog, summary, pick, remove, inspect }: {
   line: CartLine; index: number; props: CartSheetProps; catalog: Catalog; summary: Summary;
-  pick: () => void; remove: (row: HTMLElement | null) => void;
+  inspect: () => void; pick: () => void; remove: (row: HTMLElement | null) => void;
 }) {
   const { moves, cart, cards, openProduct, store, area, openArea } = props;
   const key = lineKey(line), id = line.product_id, product = summary.products.get(id);
   const entry = catalog.byId.get(id), parts = entry?.parts ?? nameParts(line.name), short = arDigits(parts.short);
   const blocked = summary.blocked.has(key), unavailable = cart.soldOut.includes(key), saved = cards?.isSaved.has(id);
   const open = () => openProduct(id, line.option_id ?? undefined);
-  const max = product ? maxQty(product) : 20, qty = line.qty;
+  const max = product ? orderLimit(product, line.option_id) : 20, qty = line.qty;
   const set = (next: number) => moves ? moves.set(key, next, id) : cart.dispatch({ type: "set", key, qty: next, max });
   const row = useLineMotion(qty, line.price * qty);
   const drop = () => remove(row.current);
   const shade = ["#f5f6ef", "#fbf3ef", "#eff6f6"][index % 3];
   const meta = parts.size || entry?.brand || entry?.type || product?.unit;
-  // Offers count all the product's variants, but are announced just once after the last orderable line.
-  const offers = product && summary.last.get(id)===key ? productOffers(store,product) : [];
+  // Each option qualifies independently, including the limits on gifted pieces.
+  const offers = product && !blocked && !unavailable
+    ? lineOffers(store, product, line.option_id, area?.now?.fulfillment === "shipping") : [];
   return <article ref={row} data-key={key} className="bagLine nc-line" data-testid={"cart-line-" + key}
     style={{ "--delay": Math.min(4, index) * 52 + "ms" } as React.CSSProperties}>
     <div className="nc-visual">
@@ -227,16 +252,18 @@ function Line({ line, index, props, catalog, summary, pick, remove }: {
         <button aria-label={"إزالة " + short} onClick={drop} data-testid={"cart-remove-" + key} className="ico nc-remove"><I name="remove" size={19} /></button>
       </div>
       <div className="nc-detail">
-        {line.option && (product && product.options.length > 1 && !blocked
+        {line.option && (product && product.options.length > 1
           ? <button className="nc-option" onClick={pick} aria-haspopup="dialog" data-testid={"cart-option-" + key}>
             {arDigits(line.option)}<I name="down" size={13} /></button>
           : <span>{arDigits(line.option)} · </span>)}
         {meta && <span>{arDigits(meta)}</span>}
-        {qty > 1 && !unavailable && <span data-testid={"cart-unit-" + key}>{meta && " · "}{money(line.price)} للقطعة</span>}
+        {!unavailable && !blocked && <span data-testid={"cart-unit-" + key}>{meta && " · "}{money(line.price)} للقطعة</span>}
         {parts.place && !blocked && <small className="nc-market">{parts.place}</small>}
       </div>
+      {product && (blocked || unavailable) && <button className="textlink" onClick={() => openAlternatives(store.store.code,id,line.option_id ?? undefined)}>البدائل والتوفّر</button>}
       {blocked ? <div className="nc-blocked" data-testid={"cart-blocked-" + key}>
-        <b>{product ? "لا يصل هذا المنتج إلى " + area?.chosen?.provinceName : "لم يعد هذا المنتج في المعرض"}</b>
+        <b>{!product ? "لم يعد هذا المنتج في المتجر" : max>0 && qty>max ? "طلبت "+piecesText(qty)+" · المتاح الآن "+piecesText(max) : "غير متاح لهذا العنوان حالياً"}</b>
+        {product && qty>max && <button className="textlink" data-testid={"cart-short-review-"+key} onClick={inspect}>مراجعة الكمية والمجموع</button>}
         <span>لم نُضِف سعره إلى المجموع.</span>
         {openArea && product && <button onClick={openArea} className="textlink">تغيير العنوان</button>}
         <button className="textlink" onClick={drop}>إزالة من السلة</button>
@@ -251,9 +278,9 @@ function Line({ line, index, props, catalog, summary, pick, remove }: {
           </div>
           <strong className="price" data-testid={"cart-sum-" + key}><Money value={line.price * qty} /></strong>
         </div>
-        {qty >= max && <small>هذا أقصى عدد في الطلب الواحد.</small>}
+        {qty >= max && <small>{store.stockArea ? "هذه أقصى كمية متاحة لهذا العنوان." : "هذا أقصى عدد في الطلب الواحد."}</small>}
         {!!offers.length&&product&&<span className="studioBenefits" role="status" data-testid={"cart-offer-"+key}>
-           {offers.map(o=><Benefit key={o.key} o={o} qty={summary.count.get(id)??0} p={product} cart/>)}
+           {offers.map(o=><Benefit key={o.key} o={o} qty={qty} p={product} cart/>)}
         </span>}
       </>}
     </div>
@@ -276,8 +303,11 @@ function Options({ props, line, product, apply, close }: {
   useDialogFocus(true, close, ref as unknown as React.RefObject<ViewNode | null>);
   const result = selected && selected !== line.option_id ? planSwitch(cart.cart, store, key, selected) : null;
   const plan = result && "plan" in result ? result.plan : null;
-  const delta = plan ? plan.to.qty * plan.to.price - (cart.soldOut.includes(key) ? 0 : line.qty * line.price)
-    - (cart.cart.lines.find((l) => lineKey(l) === lineKey(plan.to))?.price ?? 0) * plan.existingQty : 0;
+  const fee = props.area?.now?.fee ?? 0, ship = props.area?.now?.fulfillment === "shipping";
+  const estimate = (value: typeof cart.cart) => cartSummary(value, cart.soldOut, store, props.area?.chosen?.provinceName, fee, ship);
+  const current = plan && estimate(plan.before), after = plan && estimate(plan.after);
+  const conflicts = !!(after && plan && after.blocked.has(lineKey(plan.to)));
+  const delta = current && after ? after.total + (after.free ? 0 : fee) - current.total - (current.free ? 0 : fee) : 0;
   return <dialog ref={ref} aria-label={title} className="nc-variants" data-testid="cart-options" onCancel={close}
     onClick={(event) => {
       if (event.target !== event.currentTarget) return;
@@ -294,7 +324,7 @@ function Options({ props, line, product, apply, close }: {
       </button>)}</div>
     </div>
     <div role="status" className="nc-previewChange" data-testid="cart-switch-preview">
-      {plan ? <>
+      {conflicts ? <b>لا تكفي الكمية المتاحة للخيار والهدايا في السلة.</b> : plan ? <>
         <strong>{plan.to.option} · {piecesText(plan.to.qty)} · {money(plan.to.qty * plan.to.price)}</strong>
         {!!plan.existingQty && <span>سندمج الكميتين في سلّتك
           {" "}<bdi dir="ltr">{arDigits(plan.existingQty + " + " + plan.from.qty + " = " + plan.to.qty)}</bdi></span>}
@@ -304,8 +334,8 @@ function Options({ props, line, product, apply, close }: {
         : "هذا الخيار غير متاح حالياً"}</b> : <span>اختر ما يناسبك لمراجعة الكمية والسعر قبل التغيير.</span>}
     </div>
     <div className="dialogfoot">
-      <button className="primary wide" disabled={!plan} aria-disabled={!plan} data-testid="cart-switch-confirm"
-        onClick={() => plan && apply(plan)}>{plan?.existingQty ? "دمج الكميتين" : "تأكيد التغيير"}</button>
+      <button className="primary wide" disabled={!plan || conflicts} aria-disabled={!plan || conflicts} data-testid="cart-switch-confirm"
+        onClick={() => plan && !conflicts && apply(plan)}>{plan?.existingQty ? "دمج الكميتين" : "تأكيد التغيير"}</button>
     </div>
   </dialog>;
 }

@@ -95,14 +95,32 @@
   try { state = Object.assign(state, JSON.parse(localStorage.getItem(KEY) || "{}")); } catch (e) { /* A fresh one. */ }
   let keep = function () { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) { /* This visit only. */ } };
   let quotes = {}, codes = {}, tokens = {};
+  // Offline examples expose the same bounded, SKU-specific shape as the live RPC.
+  // They have no warehouse connection. Their availability belongs to this fixture.
+  function demoStock(b) {
+    if (!STORES[b.p_code] || !PLACES.provinces.some(p => p.areas.some(a => a.id === b.p_area && a.served)))
+      return { status: "no_coverage" };
+    const shop = store(b.p_code, true), limits = {};
+    for (const p of shop.products) for (const sku of p.options.length ? p.options : [p]) {
+      limits[sku.id] = p.available && sku.available ? Math.min(99, p.max_order_qty || 20) : 0;
+    }
+    return { status: "ok", area: b.p_area, revision: shop.store.revision, limits };
+  }
+  const liveOffer = f => !f.ends_at || Date.parse(f.ends_at) > Date.now();
   let priceOf = function (code, p, option) {
-    let o = option && p.options.filter(function (x) { return x.id === option; })[0], base = o ? o.price : p.price, off = code === FULL && OFFERS.filter(function (f) { return f.product_id === p.id; })[0];
+    let o = option && p.options.filter(function (x) { return x.id === option; })[0], base = o ? o.price : p.price, off = code === FULL && OFFERS.filter(function (f) { return f.product_id === p.id && liveOffer(f); })[0];
     const cut = off && off.kind === "discount" ? (off.discount_type === "amount" ? off.discount_value : Math.round(base * off.discount_value) / 100) : 0;
     return { now: base - cut, regular: base, off: cut ? off : null, option: o };
   };
   function quote(b) {
     let area = null; PLACES.provinces.forEach(function (p) { p.areas.forEach(function (a) { if (a.id === b.p_area) area = a; }); });
-    let gone = (b.p_items || []).filter(function (i) { let p = byId[i.product_id]; return !p || !p.available; });
+    const check = demoStock(b);
+    let gone = (b.p_items || []).filter(i => {
+      const p = byId[i.product_id];
+      return !p || !check.limits || !Number.isSafeInteger(i.qty) || i.qty < 1 ||
+        (p.options.length ? !p.options.some(o => o.id === i.option_id) : !!i.option_id) ||
+        i.qty > (check.limits[i.option_id || p.id] || 0);
+    });
     if (gone.length) return { status: "unavailable", lines: gone.map(function (i) { return { product_id: i.product_id, option_id: i.option_id || null }; }) };
     let lines = b.p_items.map(function (i) {
       let p = byId[i.product_id], x = priceOf(b.p_code, p, i.option_id), l = { qty: i.qty, free: false, name: p.name + (x.option ? " · " + x.option.value : ""), line_total: x.now * i.qty, product_id: p.id, unit_price: x.now };
@@ -111,18 +129,24 @@
       return l;
     });
     if (b.p_code === FULL) for (const deal of OFFERS) {
-      if (deal.kind === "discount" || (deal.ends_at && Date.parse(deal.ends_at) <= Date.now())) continue;
-      const paid = b.p_items.filter(i => i.product_id === deal.product_id).reduce((n,i) => n+i.qty, 0);
-      const qty = Math.floor(paid / deal.buy_qty), gift = byId[deal.gift_product_id || deal.product_id];
-      if (qty && gift?.available) lines.push({ qty, free: true, name: gift.name, product_id: gift.id, unit_price: 0, line_total: 0 });
+      if (deal.kind === "discount" || !liveOffer(deal)) continue;
+      const gift = byId[deal.gift_product_id || deal.product_id];
+      for (const paid of b.p_items.filter(i => i.product_id === deal.product_id)) {
+        const qty = Math.floor(paid.qty / deal.buy_qty) * (deal.gift_qty || 1);
+        if (!qty || !gift?.available) continue;
+        const option = deal.kind === "bundle" && gift.options.find(o => o.id === paid.option_id);
+        lines.push({ qty, free: true, name: gift.name + (option ? " · " + option.value : ""), product_id: gift.id,
+          ...(option ? { option_id: option.id } : {}), unit_price: 0, line_total: 0 });
+      }
     }
     let sum = lines.reduce(function (s, l) { return s + l.line_total; }, 0), door = b.p_options && b.p_options.delivery_mode === "door" ? PLACES.door_fee : 0;
-    let cut = b.p_code === FULL && sum >= THRESHOLD.min ? Math.round(sum * THRESHOLD.value / 100) : 0;
+    const counted = lines.reduce((total, line) => total + (line.free || OFFERS.some(f => f.product_id === line.product_id && liveOffer(f)) ? 0 : line.line_total), 0);
+    let cut = b.p_code === FULL && counted >= THRESHOLD.min ? Math.round(counted * THRESHOLD.value / 100) : 0;
     let out = { status: "ok", lines: lines, items_total: sum, discount: cut, total: sum - cut + area.fee + door, payment_method: "cash",
       delivery: { fee: area.fee + door, mode: door ? "door" : "street", area_fee: area.fee, door_fee: door, discount: 0, fulfillment: "delivery", officer_fee: 0, collection_fee: 0 },
       quote: { id: newId(), version: "demo", issued_at: now(), expires_at: new Date(Date.now() + 9e5).toISOString() },
       availability: lines.map(function (l) { return { qty: l.qty, name: l.name, state: "immediate", product_id: l.product_id }; }) };
-    if (cut) out.threshold = { title: THRESHOLD.title }; else if (b.p_code === FULL) out.offer_next = Object.assign({ counted: sum, missing: THRESHOLD.min - sum }, THRESHOLD);
+    if (cut) out.threshold = { title: THRESHOLD.title }; else if (b.p_code === FULL) out.offer_next = Object.assign({ counted, missing: THRESHOLD.min - counted }, THRESHOLD);
     quotes[out.quote.id] = { answer: out, code: b.p_code, items: b.p_items, area: area };
     return out;
   }
@@ -223,6 +247,7 @@
   let linked = function (code) { return state.link === code; };
 
   let RPC = {
+    customer_store_stock: demoStock,
     customer_store_light: function (b) { return !STORES[b.p_code] ? { status: "missing" } : b.p_known === "demo-" + b.p_code ? { status: "same", hash: b.p_known } : store(b.p_code, true); },
     customer_store: function (b) { return STORES[b.p_code] ? store(b.p_code, false) : { status: "missing" }; },
     customer_product: function (b) { return byId[b.p_product] ? { status: "open", product: seen(byId[b.p_product], true) } : { status: "missing" }; },

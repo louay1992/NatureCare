@@ -1,0 +1,119 @@
+/* NatureCare • Glass 5. The public store and the owner's draft share this stylesheet. */
+.v3[data-page],.nc-cartPanel {
+  --glass-paper:#fffffe;--glass-line:#dbe6dd;--glass-shadow:0 2px 4px #16392404,0 10px 26px -10px #112f251c;
+  background:radial-gradient(ellipse 98% 340px at 100% 0%,#e0efe1,transparent),radial-gradient(ellipse 75% 450px at 0 0,#fbf0dc99,transparent),linear-gradient(#f7f9f4,#f8faf6);
+  scroll-padding-block:84px calc(120px + env(safe-area-inset-bottom));
+}
+.v3[data-page] #screen {background:transparent}
+.v3[data-page] button,.nc-cartPanel button {touch-action:manipulation;transition:scale .23s var(--ease),box-shadow .26s,background-color .22s}
+.v3[data-page] button:active:not(:disabled):not(.ord-ticket .primary),.nc-cartPanel button:active:not(:disabled):not(.ord-ticket .primary){scale:.962}
+.v3[data-page] :focus-visible,.nc-cartPanel :focus-visible{outline:2px solid #916016;outline-offset:2px}
+.v3 .top .actions,.v3 .searchbox,.v3 .searchrow .place,.v3 .sticky .ico.light,.v3 .glass-more span {
+  background:radial-gradient(105px circle at var(--gx,17%) var(--gy,12%),#fff9,transparent),linear-gradient(142deg,#fffffff5,#ffffffa8 47%,#f8fffbe6);
+  border:1px solid #fff;box-shadow:inset 0 1px #fffd,0 5px 16px #1534200c,0 0 0 1px #3c68320c;
+  backdrop-filter:blur(18px) saturate(128%);-webkit-backdrop-filter:blur(18px) saturate(128%);
+}
+.v3 .top .actions{display:flex;flex-direction:row-reverse;border-radius:32px;padding-inline:2px;gap:0}
+.v3 .top .brand .word{font-size:1.44rem;color:#0f492f}
+.v3 .top .seller{font-size:.82rem;font-weight:700;line-height:1.3}
+.v3 .sticky{background:linear-gradient(#f7faf3ef 35%,#f7faf3ca 83%,transparent);box-shadow:none;backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px)}
+.v3 .searchrow .searchbox,.v3 .searchrow .place{min-height:44px;border-radius:28px;padding-inline:12px;gap:7px}
+.v3 .searchrow .searchbox input{font-size:.925rem;min-width:0}
+.v3 .searchrow .place{font-size:.83rem}
+.v3 .posters{margin:8px 0 13px}
+.v3 .poster{aspect-ratio:2.34;min-height:138px;border-radius:24px;box-shadow:0 7px 16px #1840231f;justify-content:flex-start}
+.v3 .poster .posterText{gap:6px;padding-inline:5% 0;width:62%}
+.v3 .poster .posterText small{color:inherit;font-size:clamp(10px,3.3cqw,14px)}
+.v3 .poster .posterText b{font-size:clamp(17px,6.85cqw,32px)}
+.v3 .poster .posterText>span{background:#fbfffb;color:#103c28;border-radius:40px;padding:9px 14px;min-height:40px;margin-top:3px;gap:7px;font-weight:700}
+.v3 .posters .posterDots {inset-inline:auto 12px;max-width:38%;justify-content:flex-end}
+.v3 .glass-categories .rail:not(.grid){gap:8px;padding-block:1px 4px}
+.v3 .glass-categories .rail .cat{width:clamp(56px,15vw,80px);gap:4px;font-size:.765rem;line-height:1.25}
+.v3 .glass-categories .rail .cat span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;width:100%;text-align:center;line-height:1.75}
+.v3 .glass-categories .rail .art{width:clamp(46px,13vw,70px);box-shadow:0 3px 9px #123e2712,inset 0 0 0 2px #fff;border:1px solid #dfdbc4;background:#edf5e8}
+.v3 .glass-categories .rail .art:has(svg){background:linear-gradient(140deg,#f9ebc9,#eff6dd);color:#125637}
+.glass-heading,.glass-tools,.glass-actions {display:flex;gap:8px;align-items:center}
+.v3 .glass-heading{margin:10px 0 6px;justify-content:space-between;flex-wrap:wrap}
+.v3 .glass-heading>button,.glass-tools>button,.v3 .glass-actions>button {display:flex;align-items:center;min-height:44px;gap:6px;text-align:start;justify-content:center;font-weight:700}
+.v3 .glass-heading .glass-all {font-size:1.08rem;flex:1;justify-content:start}
+.v3 .glass-heading .glass-compare,.glass-tools>button {
+  color:#105b39;background:linear-gradient(140deg,#fff,#edf6e9);border:1px solid #dbe6dd;border-radius:28px;padding:7px 13px;font-size:.88rem
+}
+.glass-tools{flex-wrap:wrap;margin:7px 0 11px}
+.glass-tools>button{flex:1 1 130px;line-height:1.4}
+.glass-tools>button:last-child{background:#104a34;color:#fff}
+.v3 .glass-actions {flex-direction:column;align-items:stretch;background:#fff;padding:8px 14px}
+.v3 .glass-actions>button{justify-content:start;gap:12px;padding-block:10px;border-bottom:1px solid #eff2ed}
+.v3 .grid {gap:12px 9px;align-items:stretch}
+.v3 article.card.glass-card {background:#fffffe;border:1px solid #193d230f;box-shadow:var(--glass-shadow);border-radius:21px;padding:5px;display:flex;flex-direction:column;min-width:0;isolation:isolate;overflow:visible}
+.v3 .glass-card .photo{background:radial-gradient(ellipse at 45% 34%,#fdfbf8,#eff4ef);border-radius:16px;aspect-ratio:1.22}
+.v3 .glass-card .photo img{inset:4% 6%;width:88%;height:92%;object-fit:contain;object-position:center;filter:drop-shadow(0 2px 4px #093b2010)}
+.v3 .glass-card .photoWrap{order:-3;position:relative}
+.v3 .glass-card .glass-photo-link{position:absolute;inset:0;width:100%;height:100%;border-radius:16px}
+.v3 .glass-card .glass-more{position:absolute;bottom:0;left:0;width:44px;height:44px;display:grid;place-items:center;z-index:2}
+.v3 .glass-more span{display:grid;place-items:center;width:30px;height:30px;color:#315c42;letter-spacing:1px;border-radius:50%;line-height:1}
+.v3 .glass-card .fav{width:44px;height:44px;top:-2px;left:-2px}
+.v3 .glass-card .ncDealBadge{border-radius:30px;padding:4px 8px;font-size:.72rem;min-height:24px;max-width:calc(100% - 43px);box-shadow:0 2px 8px #6537090a}
+.v3 .glass-card .ncDealBadge.gift{color:#74430a;background:#feebc0}
+.v3 .glass-card .productName{order:-2;display:block;font-size:.9rem;line-height:1.56;margin:6px 5px 0;overflow-wrap:anywhere;min-height:24px;white-space:normal}
+.v3 .glass-card .productName:after{border-radius:21px}
+.v3 .glass-card .meta{margin:0 5px 5px;height:auto;min-height:20px;font-size:.71rem;color:#46634f}
+.v3 .glass-card .meta bdi{font-weight:400;letter-spacing:normal}
+.v3 .glass-card .productfoot,.v3 .nc-shelf .glass-card .productfoot{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:3px 5px;padding:4px 5px;min-height:76px;grid-template-rows:auto minmax(19px,auto)}
+.v3 .glass-card .productfoot>.price{grid-column:1;grid-row:1;color:#074b2e;font-size:1rem;padding:0;max-width:100%;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+.v3 .glass-card .productfoot>.offerTerms{grid-column:1/-1;grid-row:2;margin:0;padding:0}
+.v3 .glass-card .productfoot .productButtons{grid-column:2;grid-row:1;width:auto;display:flex;justify-content:end}
+.v3 .glass-card .productfoot .productButtons button.add:not(.choose){width:44px;height:44px;border-radius:50%;font-size:0;gap:0;color:white;background:linear-gradient(130deg,#2c815a,#00502e 78%);box-shadow:0 5px 13px #03381829,inset 0 1px 2px #ffffff50}
+.v3 .glass-card .productfoot .productButtons .add:not(.choose) svg{width:21px;height:21px}
+.v3 .glass-card .productfoot.has .productButtons{grid-row:2;grid-column:1/-1;justify-content:stretch}
+.v3 .glass-card .productfoot.has .offerTerms{grid-row:3}
+.v3 .glass-card .productfoot.has .price{grid-column:1/-1}
+.v3 .glass-card .offerTerms .ncBenefit{font-size:.68rem;line-height:1.47}
+.glass-status{position:absolute;overflow:hidden;clip-path:inset(50%);width:1px;height:1px;white-space:nowrap}
+.v3 .detail .spec,.v3 .detail .gallery,.v3 .nc-group,.v3 .nc-member,.v3 .catbox,.nc-cartPanel .nc-bill,.nc-cartPanel .nc-where,.nc-cartPanel .nc-line{background:#fffffe;box-shadow:var(--glass-shadow);border:1px solid #193d230f;border-radius:21px;padding:14px}
+.v3 .detail .gallery{padding:0}
+.v3 #foot,.nc-cartPanel .nc-foot{background:linear-gradient(#fafbf700,#fafbf7fa 32%);border-radius:22px}
+.v3 #foot .money,.nc-cartPanel .nc-bill .money {font-variant-numeric:tabular-nums;background:#fff;color:#073e2a;border-radius:9px;padding-inline:3px}
+@media(max-width:450px){
+ .v3[data-page=home] .top{padding-block:7px 4px;min-height:56px}
+ .v3 .searchrow{padding-block:4px;gap:8px}
+ .v3 .glass-categories+.glass-heading,.v3 .glass-categories+section .glass-heading{margin-top:8px}
+}
+@media(max-width:356px){
+ .v3 .top .actions{padding-inline:0}
+ .v3 .top .brand .word{font-size:1.12rem}
+ .v3 .top .brand img{width:32px;height:32px}
+ .v3 .glass-heading .glass-compare{font-size:.78rem;padding:7px}
+ .v3 .glass-card .productfoot{padding-inline:1px;gap:3px}
+ .v3 .glass-card .productfoot>.price{font-size:.86rem}
+}
+@media(prefers-reduced-motion:no-preference){.v3[data-page] .glass-more,.v3 .glass-heading button,.v3 .glass-tools button{transition:scale .2s,box-shadow .2s}}
+@media(prefers-reduced-motion:reduce){.v3[data-page] button,.nc-cartPanel button{transition:none!important;scale:none!important}}
+@media(prefers-reduced-transparency:reduce){.v3 .searchbox,.v3 .searchrow .place,.v3 .sticky,.v3 .top .actions,#dock .surface,.v3 .glass-more span{background:#fcfffc!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important}}
+
+
+.v3 .glass-categories .rail .cat{width:clamp(61px,16vw,88px);min-height:0}
+.v3 .glass-categories .rail .cat span{font-size:.735rem}
+.v3 .glass-card .glass-benefit{display:flex;align-items:center;gap:6px;font-size:.68rem;line-height:1.5;color:#815111;text-align:start;padding:0;margin:0;overflow-wrap:anywhere}
+.v3 .glass-card .glass-benefit.earned{color:#00552d}
+.v3 .glass-benefit .glass-meter{display:flex;gap:3px;min-width:30px;flex:1;max-width:56px}
+.v3 .glass-meter i{height:4px;flex:1;background:linear-gradient(90deg,#bb8729,#cf9a2f) right center no-repeat #ede9df;border-radius:5px;transition:background-size .3s ease}
+.v3 .grid .glass-card .productfoot>.offerTerms{min-height:20px;display:flex;flex-direction:column;justify-content:flex-start;gap:3px}
+@supports(grid-template-rows:subgrid){
+ .v3 .grid:not(.rail) .glass-card{display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:subgrid;grid-row:span 5;row-gap:0}
+ .v3 .grid .glass-card>.photoWrap{grid-row:1;min-width:0}
+ .v3 .grid .glass-card>.productName{grid-row:2;align-self:start}
+ .v3 .grid .glass-card>.meta{grid-row:3}
+ .v3 .grid .glass-card>small{grid-row:4}
+ .v3 .grid .glass-card>.productfoot{grid-row:5;margin-top:0;align-self:start;min-width:0}
+}
+.v3 .glass-card .photoWrap .ncDealBadge,.v3 .glass-card .photoWrap .photo{pointer-events:none}
+.v3 .glass-card .photoWrap .glass-photo-link{z-index:1}
+.v3 .glass-card .photoWrap .fav{z-index:2}
+.v3 .glass-card .meta bdi:first-child{min-width:0}
+.v3 .glass-card .glass-photo-link:focus-visible{outline-offset:-3px}
+@media(max-width:370px){.v3 .glass-card .productfoot.has .productButtons .qty{padding-inline:0;gap:1px}}
+
+
+.v3 .gift-card5{display:flex;gap:12px;align-items:center;padding:16px;margin-block:10px;border-radius:20px;border:1px solid #d6c18a;background:#fffaf0;color:#17422e;overflow-wrap:anywhere}
+.v3 .gift-card5 p{margin:5px 0 0;white-space:pre-wrap}

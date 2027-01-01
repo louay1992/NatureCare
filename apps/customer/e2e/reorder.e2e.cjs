@@ -13,7 +13,7 @@ const { spawn } = require("node:child_process");
 const path = require("node:path");
 const fs = require("node:fs");
 const { chromium } = require("playwright");
-const { add } = require("./steps.cjs");
+const { add, firstAddress } = require("./steps.cjs");
 
 const ROOT = path.resolve(__dirname, "../../..");
 const PORT = Number(process.env.PORT || 8787);
@@ -331,6 +331,9 @@ test("a reorder whose answer was lost: asked about first, found once when it arr
   await page.goto(`${BASE}/s/${ready.stores.rana}/checkout`);
   await id(page, "checkout-recover").click();
   await id(page, "checkout-lost-restore").filter({ hasText: "أضف محتوى الطلب السابق إلى السلة" }).click();
+  // A recovered reorder can add its items, never silently carry its recipient
+  // into a new cart. Confirm the intended address before the fresh quote.
+  await firstAddress(page);
   await id(page, "checkout-confirm").filter({ hasText: "·" }).waitFor();
   assert.match(await id(page, "checkout-summary").innerText(), /كريم الورد/);
   assert.equal((await admin()).orders, orders + 1);

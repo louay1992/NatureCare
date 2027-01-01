@@ -68,7 +68,7 @@ export function Toolbar({ wallet, customers, hidden, setHidden, density, setDens
           {!tight && <Label bold>من رصيدي</Label>}
         </View>
       </Pressable>}
-      <Pressable accessibilityLabel="العملاء" accessibilityRole="button" style={({ pressed }) => [s.tool, pressed && tap]} onPress={customers}><UsersRound size={21} color={c.brand} /></Pressable>
+      <Pressable accessibilityLabel="زبائني" accessibilityRole="button" style={({ pressed }) => [s.tool, pressed && tap]} onPress={customers}><UsersRound size={21} color={c.brand} /></Pressable>
       {setHidden && <Pressable accessibilityRole="button" accessibilityLabel={hidden ? "إظهار المبالغ" : "إخفاء المبالغ"}
         style={({ pressed }) => [s.tool, pressed && tap]} onPress={() => { tick(); setHidden(!hidden); }}><Privacy size={20} color={c.brand} /></Pressable>}
       {refresh}

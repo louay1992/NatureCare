@@ -1,3 +1,4 @@
+import { ShelfTools, discovery } from "../glass/ShelfTools";
 import { forgetPhoto } from "../api";
 import React, { useEffect, useRef, useState } from "react";
 import { useToast } from "@naturecare/ui/src/Toast";
@@ -36,6 +37,7 @@ function Poster({ ad, primary }: { primary: boolean; ad: Banner & { preview?: st
         <span className="posterText">
           {ad.brand && <em dir="ltr">{ad.brand}</em>}
           <b>{ad.title}</b>
+          {ad.image==="centella" && ad.id==="centella" && ad.title==="عالم السنتيلا" && <small>عناية أقرب لبشرتك</small>}
           <span>
             {ad.button || "اكتشف الآن"}
             <I name="left" size={14} />
@@ -292,12 +294,15 @@ export function SetDetail(props: Props) {
 
 export function StudioHome(props: Props) {
   const { store, openList, openSections, marks } = props;
-  const { rail } = useTiles(store);
+  const { rail,full } = useTiles(store);
   const layout = store.studio!;
   const catalog = catalogOf(store.products);
   const all = () => openList({ sec: "all" });
   const names = new Map(layout.cats.map((c) => [c.id, c]));
   const tiles = rail.filter((c) => !names.get(c.id)?.hide);
+  const short = (name:string)=>({"العناية بالفم والأسنان":"الأسنان","الوقاية من الشمس":"الحماية","تنظيف البشرة وتقشيرها":"التنظيف","سيرومات البشرة":"السيرومات","كريمات الوجه ومحيط العين":"الكريمات","الشعر وفروة الرأس":"الشعر"} as Record<string,string>)[name]??name;
+  const first = layout.sections.find(b=>!b.hide && !["cats","ads","routines","collections"].includes(b.id) &&
+    sectionEntries(store,catalog,"b-"+b.id,marks.recent)?.entries.length);
   return (
     <>
       {layout.sections.map((b) => {
@@ -305,13 +310,16 @@ export function StudioHome(props: Props) {
         if (b.id === "ads") return <Posters key={b.id} {...props} />;
         if (b.id === "cats")
           return tiles.length ? (
-            <section key={b.id}>
-              <Title title={b.title} label="كل الأقسام" open={openSections ?? all} />
+            <section key={b.id} className="glass-categories" aria-label={b.title}>
+              {b.title!=="تسوّق حسب القسم" && <Title title={b.title} label="كل الأقسام" open={openSections ?? all} />}
               <div className={"rail " + b.style} data-testid="category-rail">
+                <button className="cat" onClick={openSections??all} data-testid="all-تسوّق حسب القسم"><Art tile={full[0]}/><span>كل الأقسام</span></button>
+                {full[1]?.id==="offers" && layout.sections.some(s=>s.id==="offers"&&!s.hide) &&
+                  <button className="cat" data-testid="cat-offers" onClick={()=>openList({sec:"offers"})}><Art tile={full[1]}/><span>العروض</span></button>}
                 {tiles.map((tile) => (
                   <button key={tile.id} className="cat" onClick={() => openList(tile.target)} data-testid={"cat-" + tile.id}>
                     <Art tile={tile} />
-                    <span>{names.get(tile.id)?.title ?? tile.name}</span>
+                    <span title={names.get(tile.id)?.title ?? tile.name}>{short(names.get(tile.id)?.title ?? tile.name)}</span>
                   </button>
                 ))}
               </div>
@@ -323,11 +331,13 @@ export function StudioHome(props: Props) {
         if (!entries.length) return null;
         return (
           <section key={b.id} className={b.style === "rail" ? "studioRail" : ""}>
-            <Title title={b.title} open={() => openList({ sec })} />
-            <Grid {...props} entries={entries.slice(0, b.style === "rail" ? 6 : 4)} />
+            {b===first ? <ShelfTools code={store.store.code} seller={store.store.display_name} title={b.title} all={()=>openList({sec})}/>
+              : <Title title={b.title} open={() => openList({ sec })} />}
+            <Grid {...props} entries={(b.id==="discovery"&&!b.products&&!b.category?discovery(entries):entries).slice(0, b.style === "rail" ? 6 : 4)} />
           </section>
         );
       })}
+      {!first&&<ShelfTools code={store.store.code} seller={store.store.display_name} title="اكتشف المنتجات" all={all}/>}
       <button className="subtle wide" onClick={all}>
         تصفّح جميع المنتجات <I name="left" />
       </button>

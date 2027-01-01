@@ -66,7 +66,7 @@ export function AccountScreen({ store, account, marks, area, openOrders, openSav
               note={chosen ? `${chosen.provinceName}، ${chosen.name}` : "اختر المحافظة والمنطقة"} />}
         {chat && <Row id="chat" icon="chat" title="محادثة المتجر" open={chat.open}
           note={chat.unread ? `ردود جديدة · ${arDigits(String(chat.unread))}` : "اسأل عن منتج أو عن التوصيل"} />}
-        <Row id="store" icon="store" title="فتح معرض آخر" open={otherStore} note="أدخل رمز المعرض" />
+        <Row id="store" icon="store" title="فتح متجر آخر" open={otherStore} note="أدخل رمز المتجر" />
       </section>
       {(!!install || !!me || notices.phase !== "off") && <section className="nc-group"><h2>التفضيلات</h2>
         <PushSettingsRow key={account.phase === "ready" ? account.user : "guest"} active={!!me} chat={!!chat} />

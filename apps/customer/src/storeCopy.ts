@@ -1,3 +1,4 @@
+import { publicNames } from "./storeStock.ts";
 // The store this device last read, kept for the next visit: opening her link shows it at once while the server is asked
 // whether anything changed. It is public data only (what customer_store answers a guest), one text per store as the server
 // sent it, and it is never the last word: its prices are display prices until the server answers, the cart is not put to
@@ -63,7 +64,7 @@ export async function readCopy(shelf: Shelf, code: string, now: number): Promise
     const read = JSON.parse(text) as OpenStore & { hash?: string };
     if (read.status !== "open" || read.store?.code !== code || !Array.isArray(read.products) || (read.hash ?? null) !== meta.hash) return null;
     const since = Date.parse(meta.at), age = now - since;
-    return { read, hash: meta.hash, at: meta.at, fresh: age >= 0 && age <= SHOW_MS && !lapsed(read, since, now) };
+    return { read: publicNames(read), hash: meta.hash, at: meta.at, fresh: age >= 0 && age <= SHOW_MS && !lapsed(read, since, now) };
   } catch { return null; }
 }
 

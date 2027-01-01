@@ -3,7 +3,7 @@ import { View } from "react-native";
 import { Button, Skeleton, Txt } from "../../design/kit";
 import { space } from "../../design/tokens";
 
-// «محادثات الزبائن» loads when she opens it, not with the storefront, which keeps the first web load within its budget
+// «محادثات زبائني» loads when she opens it, not with the storefront, which keeps the first web load within its budget
 // (scripts/build-marketer-web.cjs), the way AdsRootEntry does for «إعلاناتي».
 type ChatsProps = React.ComponentProps<typeof import("./ChatsScreen").ChatsScreen>;
 
@@ -18,10 +18,10 @@ export function ChatsEntry(props: ChatsProps) {
   }, [attempt]);
   if (module) return <module.ChatsScreen {...props} />;
   if (failed) return <View style={{ padding: space.lg, gap: space.md }} testID="customer-chats-load-failed">
-    <Txt accessibilityLiveRegion="polite">تعذّر فتح «محادثات الزبائن» الآن. تحقّقي من الاتصال ثم أعيدي المحاولة.</Txt>
+    <Txt accessibilityLiveRegion="polite">تعذّر فتح «محادثات زبائني» الآن. تحقّقي من الاتصال ثم أعيدي المحاولة.</Txt>
     <Button title="إعادة المحاولة" variant="secondary" onPress={() => { setFailed(false); setAttempt((n) => n + 1); }} />
   </View>;
-  return <View style={{ padding: space.lg, gap: space.md }} accessibilityLabel="جارٍ فتح «محادثات الزبائن»…" testID="customer-chats-opening">
+  return <View style={{ padding: space.lg, gap: space.md }} accessibilityLabel="جارٍ فتح «محادثات زبائني»…" testID="customer-chats-opening">
     <Skeleton height={140} /><Skeleton height={44} /><Skeleton height={180} />
   </View>;
 }

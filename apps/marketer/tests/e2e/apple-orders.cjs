@@ -394,7 +394,7 @@ const server = http.createServer((q, r) => {
     }
 
     // 5. The customers: contact buttons outside the row's button, their own line when narrow, a press that answers.
-    await tap(button("العملاء").first());
+    await tap(button("زبائني").first());
     const callButtons = page.getByRole("button", { name: /^اتصال بـ/ });
     await callButtons.first().waitFor({ timeout: 10000 });
     await page.waitForTimeout(600);

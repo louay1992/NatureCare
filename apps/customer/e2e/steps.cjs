@@ -16,12 +16,11 @@ exports.STORE_READ = "**/rest/v1/rpc/customer_store_{light,sync}";
 exports.firstAddress = async (page, checkClosed = false) => {
   const assert = require("node:assert/strict");
   const id = name => page.getByTestId(name);
-  await id("checkout-select-address").click();
-  await id("address-add").click();
+  await id("newAddress").waitFor();
   const where = await id("newAddress").innerText();
   assert.match(where, /المحافظة/);
   assert.doesNotMatch(where, /اختاري|ابحثي/);
-  assert.equal(await id("address-area").isDisabled(), true);
+  if (!await id("address-province").inputValue()) assert.equal(await id("address-area").isDisabled(), true);
   await id("address-province").selectOption({ label: "Damascus" });
   if (checkClosed) {
     const unavailable = id("address-area").locator("option").filter({hasText: "Kafarsouseh"});
@@ -32,6 +31,6 @@ exports.firstAddress = async (page, checkClosed = false) => {
   const detail = "المزة، شارع الجلاء، بناء 4";
   await id("address-detail").fill(detail);
   await id("address-save").click();
-  await id("address-confirm").click();
+  await id("checkout-address-detail").waitFor();
   assert.match(await id("checkout-address-detail").innerText(), new RegExp(detail));
 };

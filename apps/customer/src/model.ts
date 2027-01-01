@@ -10,16 +10,18 @@ import { arDigits, money } from "./format.ts";
 import type { SortKey } from "./route.ts";
 
 export type Media = { kind: string; url: string; alt?: string; thumb?: string | null; frames?: string[] };
-export type StoreOption = { id: string; value: string; swatch?: string | null; price: number; available: boolean; media: Media[] };
+export type StoreOption = { order_limit?: number; id: string; value: string; swatch?: string | null; price: number; available: boolean; media: Media[] };
 export type CompanyOffer = { id: string; title?: string; discount_type?: string; discount_value?: number; ends_at?: string | null };
 /** NatureCare's other offers on a product (20261217140000): a free piece, a gift, the next pieces at a lower price, free delivery. */
 export type StoreDeal = {
   id: string; kind: "bundle" | "gift" | "multibuy" | "delivery"; title: string; buy_qty?: number; get_qty?: number;
-  gift_name?: string; discount_value?: number; ends_at?: string | null;
+  gift_name?: string; gift_product_id?: string; discount_value?: number; ends_at?: string | null;
 };
 export type StoreProduct = {
   /** Explicit catalog flag. Older public store reads have no flag. */
   is_demo?: boolean;
+  /** Local view only. Published SKU purchase limit after area and gift verification. */
+  order_limit?: number;
   id: string; name: string; category_id?: string | null; unit?: string | null; media: Media[];
   summary?: string | null; description?: string | null; usage?: string | null; ingredients?: string | null;
   warnings?: string | null; tags: string[]; fresh?: boolean | null; popular_rank?: number | null; max_order_qty?: number | null;
@@ -44,7 +46,13 @@ export type StoreIdentity = {
   /** A conversation with this store's seller can be opened now (20261227102000). Absent: an older server, so no way in. */
   chat?: boolean;
 };
+/** Only the final public unit prices and the qualifying pieces for this purchase. */
+export type StockTerms = Partial<Record<"multibuy" | "bundle" | "gift",
+  { id: string; pieces: number; ordinary?: number; reduced?: number; gift?: string }>>;
 export type OpenStore = {
+  /** Valid only for the active parameters, never persisted in the guest cache. */
+  stockArea?: string;
+  stockTerms?: Record<string, StockTerms>;
   studio?: import("../../../packages/naturecare-ui/src/studio").Storefront;
   status: "open"; store: StoreIdentity; sections: ShowcaseSectionKey[]; pins: { id: string; note: string }[]; picks: string[];
   collections: { id: string; name: string; product_ids: string[]; cover?: string }[]; routines: StoreRoutine[]; category_order: string[];

@@ -6,7 +6,7 @@
 //   2. The search: typing narrows the list and the counts; the × empties it; no result offers to clear everything.
 //   3. The filters: the sheet opens from the button and from the summary's sort; its primary button shows the live count;
 //      applying shows the removable chips and the button's count; removing a chip or «مسح الكل» brings every order back.
-//   4. The shortcuts: «العملاء» and «طلباتي من رصيدي» open their screens, and Back returns to the same search and filters.
+//   4. The shortcuts: «زبائني» and «طلباتي من رصيدي» open their screens, and Back returns to the same search and filters.
 //   5. The keyboard: the focused search field stays on screen with the rail beneath it.
 //   6. The final round (owner, «نفذ من ١ ل ٧»): the toolbar tucks away on a deliberate scroll down and returns on a short
 //      scroll up (never with reduced motion); the presets «آخر 7 أيام» and «متابعة في المزة» apply in one tap; a chip's
@@ -108,7 +108,7 @@ async function runOrdersToolbarReview({ page, shot, out }) {
   assert.ok(Math.abs(filters.y + filters.height / 2 - (toolbar.y + toolbar.height / 2)) < 4, "the filters button shares the search field's row");
   assert.ok(filters.x + filters.width <= toolbar.x + 1, "RTL: the filters button sits at the search field's left");
   assert.ok(filters.x >= 0 && toolbar.x + toolbar.width <= viewport.width, "the toolbar stays inside the window");
-  for (const name of ["العملاء", "طلباتي من رصيدي"]) {
+  for (const name of ["زبائني", "طلباتي من رصيدي"]) {
     const box = await button(name).boundingBox();
     assert.ok(box.x >= 0 && box.x + box.width <= viewport.width + 0.5, `${name} stays inside the window`);
     assert.ok(box.height >= 44, `${name} keeps a 44-point target`);
@@ -314,11 +314,11 @@ async function runOrdersToolbarReview({ page, shot, out }) {
 
   // 4. The shortcuts keep the list as it was.
   await search.fill("ريم");
-  await button("العملاء").click();
-  await page.getByRole("heading", { name: "العملاء", exact: true }).waitFor();
+  await button("زبائني").click();
+  await page.getByRole("heading", { name: "زبائني", exact: true }).waitFor();
   await shot("orders-toolbar-07-customers");
   await button("رجوع").click();
-  assert.equal(await search.inputValue(), "ريم", "Back from «العملاء» keeps the search");
+  assert.equal(await search.inputValue(), "ريم", "Back from «زبائني» keeps the search");
   await button("طلباتي من رصيدي").click();
   await page.getByRole("heading", { name: "طلباتي الشخصية", exact: true }).waitFor();
   await button("رجوع").click();

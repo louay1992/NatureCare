@@ -84,6 +84,14 @@ test("sign in, order, «استلمنا طلبك» → the order, a change while 
   await id(page, "checkout-account").waitFor();
   await firstAddress(page);
   await id(page, "checkout-summary").waitFor();
+  // The recipient and the gift message share the existing order contact, never another address.
+  await id(page,"checkout-gift").check();
+  await id(page,"checkout-note").fill("يوم سعيد");
+  assert.match(await id(page,"checkout-gift-card").innerText(), /يوم سعيد/);
+  assert.equal(await id(page,"checkout-address-detail").count(), 1);
+  await id(page,"checkout-gift").uncheck();
+  assert.equal(await id(page,"checkout-note").inputValue(),"يوم سعيد");
+  await id(page,"checkout-note").fill("");
   // The return policy before she buys, under the total.
   assert.match(await id(page, "checkout-return-policy").innerText(), /لا تُعاد أجرة التوصيل[\s\S]*المجانية تُرجَع مع القطع التي استحقّتها/);
   await id(page, "checkout-confirm").click();

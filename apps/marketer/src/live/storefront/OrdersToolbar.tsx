@@ -1,7 +1,7 @@
-// «طلباتي»: the compact top section (owner's request, 6 December 2026: the search, the filters, «العملاء» and «طلباتي من
+// «طلباتي»: the compact top section (owner's request, 6 December 2026: the search, the filters, «زبائني» and «طلباتي من
 // رصيدي» took a third of the screen). Two pieces:
 //   - OrdersToolbar, fixed above the status rail: one row with the search field (its lens, the hint that fits, the ×) and
-//     two round buttons, the filters (with the count of filters on) and «العملاء». It mirrors the catalogue's toolbar.
+//     two round buttons, the filters (with the count of filters on) and «زبائني». It mirrors the catalogue's toolbar.
 //   - OrdersSummary, at the top of the list (it scrolls away with it): one line with the sort, which opens the sheet,
 //     and the way to «طلباتي من رصيدي». The count lives on the status chips; «آخر تحديث» closes the list (online).
 //   - RailFilters: the active filters as chips that remove themselves (FilterChips), inside the status rail right after
@@ -77,7 +77,7 @@ export function OrdersToolbar({ query, setQuery, active, choosing, applied, open
           brand={{ name: "filters", size: 20, color: active > 0 ? color.brand : color.ink, halo: active > 0 ? color.brandSoft : color.surface, active, open: choosing, applied }} />
         <CountBadge count={active} testID="orders-filter-count" style={styles.badge} />
       </View>
-      <IconButton icon={UsersRound} label="العملاء" onPress={openCustomers}
+      <IconButton icon={UsersRound} label="زبائني" onPress={openCustomers}
         brand={{ name: "customers", size: 20, color: color.ink, visit }} />
       {refresh}
     </View>

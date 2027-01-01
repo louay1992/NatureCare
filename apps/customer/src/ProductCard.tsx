@@ -29,7 +29,7 @@ const TEXT = 42 + 18;
 export const cardHeight = (width: number) => width + 8 + TEXT + 28 + 6 + ACT;
 
 export type CardActions = {
-  open: (id: string) => void; add: (id: string, from: unknown) => void; choose: (id: string) => void; set: (id: string, qty: number) => void;
+  open: (id: string, option?: string) => void; add: (id: string, from: unknown) => void; choose: (id: string) => void; set: (id: string, qty: number, from?: unknown) => void;
   /** Absent while the store has no conversations. */
   ask?: (id: string, option?: string) => void; save: (id: string, option?: string) => void;
 };

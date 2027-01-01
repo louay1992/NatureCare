@@ -1,3 +1,4 @@
+import { publicNames, publicProduct, type StockRead } from "./storeStock";
 // The guest read and her photos, over the server's REST interface with its public key: no session, no account.
 import { limitedFetch } from "@naturecare/ui/src/limited-fetch";
 import { config } from "./config";
@@ -54,7 +55,7 @@ export async function readStore(code: string, known: string | null, signal?: Abo
   try { value = JSON.parse(text); } catch { value = null; }
   if (!value || typeof value.status !== "string") throw new ReadError("server", "unexpected answer");
   if (value.status === "same") { if (known && value.hash === known) return { same: true }; throw new ReadError("server", "unexpected answer"); }
-  return { same: false, read: value as StoreRead, hash: value.hash ?? null, text };
+  return { same: false, read: publicNames(value as StoreRead), hash: value.hash ?? null, text };
 }
 
 /** One product with its words and every picture, for a store that was read light. */
@@ -62,7 +63,7 @@ export async function readProduct(code: string, id: string, signal?: AbortSignal
   const response = await post("/rest/v1/rpc/customer_product", { p_code: code, p_product: id }, signal);
   if (!response.ok) throw new ReadError("server", `${response.status}`);
   const value = JSON.parse(response.text) as { product?: StoreProduct } | null;
-  return value?.product ?? null;
+  return value?.product ? publicProduct(value.product) : null;
 }
 
 /** A delivery area as a guest reads it. `fee` null: the company has not set one, which is not free. */
@@ -75,6 +76,11 @@ export async function readStorePlaces(code: string, signal?: AbortSignal): Promi
   if (!response.ok) throw new ReadError("server", `${response.status}`);
   const value = JSON.parse(response.text);
   return Array.isArray(value?.provinces) ? value : null;
+}
+
+/** No caller-provided product lists, warehouse identifiers or stock amounts. */
+export async function readStoreStock(code: string, area: string, signal?: AbortSignal): Promise<StockRead> {
+  return call("/rest/v1/rpc/customer_store_stock", { p_code: code, p_area: area }, signal);
 }
 
 const BUCKET = "showcase-photos";

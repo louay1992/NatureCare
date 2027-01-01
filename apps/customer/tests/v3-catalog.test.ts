@@ -9,19 +9,15 @@ import { framesFor, frameIndex } from "../src/v3/variants.ts";
 const p = (id: string, name: string, extra?: Partial<StoreProduct>): StoreProduct =>
   ({ id, name, available: true, price: 250, tags: [], media: [], options: [], ...extra });
 
-test("distribution handles exclusions, mixed regional lists and the difference between Damascus and its countryside", () => {
-  const block = p("a", "صابون مبيض البشرة / غير متوفر دمشق حمص");
-  assert.equal(shipsTo(block, "دمشق"), false);
-  assert.equal(shipsTo(block, "حمص"), false);
-  assert.equal(shipsTo(block, "ريف دمشق"), true);
-  assert.equal(shipsTo(block, null), true);
-  const allow = p("b", "سيروم / الساحل , حماة , حمص. دير الزور");
-  for (const province of ["اللاذقية", "طرطوس", "دير الزور", "حماة", "حمص"]) assert.equal(shipsTo(allow, province), true);
-  assert.equal(shipsTo(allow, "حلب"), false);
-  assert.equal(shipsTo(p("c", "غسول / غير متوفر في حماة"), "حماة"), false);
-  assert.equal(shipsTo(p("d", "شامبو / غير متوفر حلبC"), "حلب"), false);
-  assert.equal(shipsTo(p("e", "كريم / ساحل دير فقط"), "دير الزور"), true);
-  assert.equal(shipsTo(p("f", "شامبو / لون أحمر"), "حلب"), true);
+test("delivery follows verified SKU availability, never an exclusion or regional list in a title", () => {
+  for (const note of ["غير متوفر دمشق حمص", "الساحل , حماة , حمص. دير الزور", "حماة ساحل دير", "غير متوفر حلبC", "دمشق فقط"]) {
+    const product = p("a", "معجون / " + note);
+    assert.deepEqual(nameParts(product.name), { short: "معجون", size: null, place: null });
+    assert.equal(shipsTo(product, "دمشق"), true);
+    assert.equal(shipsTo({ ...product, order_limit: 0 }, "دمشق"), false);
+    assert.equal(shipsTo({ ...product, order_limit: 3 }, "دمشق"), true);
+  }
+  assert.equal(nameParts("شامبو / لون أحمر").short, "شامبو / لون أحمر");
 });
 
 test("explicit catalog metadata overrides legacy demo placeholders, without deleting products in storage", () => {

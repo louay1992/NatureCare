@@ -1,4 +1,4 @@
-// «محادثات الزبائن»: the customers who wrote to her store, the last one first, with a search and the unread ones alone;
+// «محادثات زبائني»: the customers who wrote to her store, the last one first, with a search and the unread ones alone;
 // then one conversation, answered in words or with a card of a product she publishes. The list stays where it was under an
 // open conversation. Only the customer's name is here: her phone and orders are not part of the chat.
 import { ImageWindow, ViewportImage as Image } from "@naturecare/ui/src/ImageWindow";
@@ -92,7 +92,7 @@ function ChatList({ chats, onBack, open, toShowcase }: { chats: CustomerChats; o
   const waiting = shown === null && !failed;
   return (
     <View style={{ flex: 1 }}>
-      <Head title="محادثات الزبائن" detail={waitingText(chats.unread) || undefined} back={onBack} />
+      <Head title="محادثات زبائني" detail={waitingText(chats.unread) || undefined} back={onBack} />
       <ConnectionStrip note={chats.live === "paused" ? "لا يوجد اتصال. تصل الرسائل عند عودته." : null} />
       <FlatList data={rows} keyExtractor={(r) => r.id} testID="customer-chats-list" keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingBottom: space.xl + insets.bottom, flexGrow: 1 }}
         ListHeaderComponent={(inbox?.rooms.length || asking) ? <View style={{ padding: space.md, gap: space.sm }}>
@@ -105,7 +105,7 @@ function ChatList({ chats, onBack, open, toShowcase }: { chats: CustomerChats; o
         ListEmptyComponent={failed ? <View style={{ padding: space.md }}><Banner tone="warning" message="تعذّر تحميل المحادثات. تحقّقي من الاتصال." action={{ title: "إعادة المحاولة", onPress: () => { if (asking) setFound({ key: "" }); chats.again(); } }} /></View>
           : waiting ? <View style={{ padding: space.md, gap: space.md }} accessibilityLabel="جارٍ تحميل المحادثات" testID="customer-chats-loading"><Skeleton height={68} /><Skeleton height={68} /><Skeleton height={68} /></View>
           : asking ? <Empty icon={<MessageCircleMore size={30} color={palette.brand} />} title={unread && !query.trim() ? "قرأتِ كل الرسائل" : "لا توجد محادثة بهذا الاسم"} body={unread && !query.trim() ? "تظهر هنا كل محادثة فيها رسالة جديدة." : "جرّبي جزءاً من الاسم."} action={{ title: "عرض كل المحادثات", onPress: () => { setQuery(""); setUnread(false); } }} />
-          : <Empty icon={<MessageCircleMore size={30} color={palette.brand} />} title="لا توجد رسائل بعد" body="عندما تسألكِ زبونة عن منتج من معرضك، تظهر محادثتها هنا." action={{ title: "فتح معرض الزبائن", onPress: toShowcase }} />}
+          : <Empty icon={<MessageCircleMore size={30} color={palette.brand} />} title="لا توجد رسائل بعد" body="عندما تسألكِ زبونة عن منتج من معرضك، تظهر محادثتها هنا." action={{ title: "فتح متجري", onPress: toShowcase }} />}
         ListFooterComponent={!asking && inbox?.more ? <Button title="محادثات أقدم" variant="ghost" loading={paging} onPress={() => { setPaging(true); void chats.more().catch(() => {}).finally(() => setPaging(false)); }} /> : undefined}
         renderItem={({ item }) => <RoomRow room={item} open={() => { Keyboard.dismiss(); open(item); }} />} />
     </View>
@@ -216,7 +216,7 @@ function Products({ pick }: { pick: (product: ChatProduct) => void }) {
       ListHeaderComponent={<View style={{ padding: space.md }}><View><Field label="ابحثي في معرضك" hideLabel placeholder="ابحثي في معرضك" icon={Search} value={query} onChangeText={setQuery} testID="chat-products-search" /><SearchClear query={query} clear={() => setQuery("")} /></View></View>}
       ListEmptyComponent={<View style={{ padding: space.md, gap: space.sm }}>{failed ? <Banner tone="warning" message="تعذّر تحميل منتجات معرضك." action={{ title: "إعادة المحاولة", onPress: load }} />
         : !cards ? <><Skeleton height={72} /><Skeleton height={72} /><Skeleton height={72} /></>
-        : <Empty title={query.trim() ? "لا يوجد منتج بهذا الاسم في معرضك" : "لا توجد منتجات منشورة"} body={query.trim() ? "تظهر هنا المنتجات المنشورة في معرضك فقط." : "انشري منتجاتك في «معرض الزبائن» أولاً."} />}</View>}
+        : <Empty title={query.trim() ? "لا يوجد منتج بهذا الاسم في معرضك" : "لا توجد منتجات منشورة"} body={query.trim() ? "تظهر هنا المنتجات المنشورة في معرضك فقط." : "انشري منتجاتك في «متجري» أولاً."} />}</View>}
       renderItem={({ item: { product, options: choices, available } }) => <View style={{ paddingHorizontal: space.md, paddingBottom: space.sm }}>
         <ActionPressable accessibilityRole="button" testID={`chat-product-${product.product_id}`} accessibilityState={choices.length ? { expanded: options === product.product_id } : undefined}
           accessibilityLabel={[product.name, product.price != null ? `${product.from ? "من " : ""}${formatMoney(product.price)}` : null, available ? null : "نفد حالياً"].filter(Boolean).join("، ")}

@@ -88,21 +88,23 @@ const mainAddress = "شارع الثورة، بناء 3";
 /** A new order needs an explicit choice even when the previous address is the default.
  *  Each tab picks its own address. Reusing an exact match leaves the account's default intact. */
 async function confirmAddress(on, area, address) {
-  await id("address-add", on).waitFor();
+  await id("address-add", on).or(id("newAddress",on)).first().waitFor();
   const saved = on.locator("button.ad-head").filter({ hasText: area }).filter({ hasText: address });
   if (await saved.count()) {
     await saved.first().click();
   } else {
-    await id("address-add", on).click();
-    assert.ok(await id("address-area", on).isDisabled(), "the province comes first");
+    if(!await id("newAddress",on).isVisible())await id("address-add", on).click();
+    if(!await id("address-province",on).inputValue())assert.ok(await id("address-area", on).isDisabled(), "the province comes first");
     await id("address-province", on).selectOption({ label: "Damascus" });
     await id("address-area", on).selectOption({ label: area });
     await id("address-detail", on).fill(address);
     await id("address-save", on).click();
   }
-  await saved.first().waitFor();
+  await saved.first().or(id("checkout-address-detail",on)).first().waitFor();
+  if(await saved.count()){
   assert.equal(await saved.first().getAttribute("aria-pressed"), "true");
   await id("address-confirm", on).click();
+  }
   await id("checkout-address-detail", on).waitFor();
   assert.equal(await text("checkout-address-detail", on), address);
   assert.ok((await text("checkout-place", on)).includes(area));
@@ -110,8 +112,8 @@ async function confirmAddress(on, area, address) {
 async function reviewCart() {
   await id("cart-checkout").click();
   // When the account is still being restored, the address picker is entered from checkout.
-  await id("address-add").or(id("checkout-select-address")).first().waitFor();
-  if (!await id("address-add").isVisible()) await id("checkout-select-address").click();
+  await id("address-add").or(id("newAddress")).or(id("checkout-select-address")).first().waitFor();
+  if (!await id("newAddress").isVisible()&&!await id("address-add").isVisible()) await id("checkout-select-address").click();
   await confirmAddress(page, "Mazza", mainAddress);
 }
 /** Into the checkout as she does it, from the store, so Back leads there. */
@@ -126,6 +128,7 @@ async function toCheckout(code = ready.stores.rana) {
 }
 async function filled(on = page, area = "Mazza", address = mainAddress) {
   await id("checkout-select-address", on).waitFor();
+  if (await id("newAddress",on).isVisible()) await confirmAddress(on,area,address);
   if (!await id("checkout-address-detail", on).isVisible() || await text("checkout-address-detail", on) !== address) {
     await id("checkout-select-address", on).click();
     await confirmAddress(on, area, address);

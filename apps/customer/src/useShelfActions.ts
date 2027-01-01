@@ -3,12 +3,11 @@
 // one tap never draws every card again.
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useToast } from "@naturecare/ui/src/Toast";
-import { lineFor, lineKey, maxQty, type CartLine } from "./cart";
-import { useArea } from "./area";
-import { catalogOf, isCatalogProduct, shipsTo } from "./catalog";
+import { lineFor, lineKey, orderLimit, type CartLine } from "./cart";
+import { catalogOf, isCatalogProduct } from "./catalog";
 import { arDigits, productsTaken } from "./format";
 import type { OpenStore } from "./model";
-import { usePetal } from "./Petal";
+import { useFlightCart, usePetal } from "./Petal";
 import type { CardActions } from "./ProductCard";
 import type { CartApi } from "./useCart";
 
@@ -23,9 +22,9 @@ export type Undo = { text: string; back: () => void };
 export function useCartMoves(store: OpenStore | null, cart: CartApi, cartOpen = false) {
   const toast = useToast();
   const { fly } = usePetal();
-  const province = useArea(store?.store.code ?? "").chosen?.provinceName;
-  const latest = useRef({ store, province, cart: cart.cart, cartOpen });
-  useEffect(() => { latest.current = { store, province, cart: cart.cart, cartOpen }; });
+  useFlightCart(store?.store.code, cart.cart.lines);
+  const latest = useRef({ store, cart: cart.cart, cartOpen });
+  useEffect(() => { latest.current = { store, cart: cart.cart, cartOpen }; });
   const { dispatch } = cart;
   const [taken, setTaken] = useState<{ line: CartLine; at: number; name: string }[]>([]);
   const out = useRef(taken), clock = useRef<ReturnType<typeof setTimeout> | undefined>(undefined), card = useRef(0);
@@ -68,25 +67,31 @@ export function useCartMoves(store: OpenStore | null, cart: CartApi, cartOpen = 
         const { store: now } = latest.current, product = now?.products.find((p) => p.id === id);
         if (!product?.available || !isCatalogProduct(product)) return false;
         if (product.options.length && !product.options.some((o) => o.id === option && o.available)) return false;
-        if (!shipsTo(product, latest.current.province)) {
-          toast.show({ title: "هذا المنتج لا يصل إلى " + latest.current.province, meaning: "info" });
+        const max = orderLimit(product, option);
+        const have = latest.current.cart.lines.find(l => l.product_id === id && l.option_id === option)?.qty ?? 0;
+        if (!Number.isSafeInteger(qty) || qty < 1 || qty + have > max) {
+          toast.show({ title: "لا يمكن إضافة هذه الكمية. راجع الكمية المتاحة.", meaning: "info" });
           return false;
         }
         const line = now && product && lineFor(now, product, option, qty);
         if (!line) return false;
         // The petal first: the count on the bag must already be waiting for it.
-        fly(from);
-        dispatch({ type: "add", line, max: maxQty(product) });
+        fly(from, undefined, { key: lineKey(line), qty: have + qty, image: line.image });
+        dispatch({ type: "add", line, max });
         return true;
       },
-      set: (key: string, qty: number, id: string) => {
+      set: (key: string, qty: number, id: string, from?: unknown) => {
         if (qty < 1) { remove(key); return; }
         const product = latest.current.store?.products.find((p) => p.id === id);
-        if (product && !shipsTo(product, latest.current.province) && qty > (latest.current.cart.lines.find((l) => lineKey(l) === key)?.qty ?? 0)) {
-          toast.show({ title: "هذا المنتج لا يصل إلى " + latest.current.province, meaning: "info" });
+        const line = latest.current.cart.lines.find(l => lineKey(l) === key);
+        if (!product || !line) return;
+        const max = orderLimit(product, line.option_id);
+        if (qty > max && qty >= line.qty) {
+          toast.show({ title: "تجاوزت الكمية المتاحة لهذا الخيار", meaning: "info" });
           return;
         }
-        dispatch({ type: "set", key, qty, max: product ? maxQty(product) : 20 });
+        if (from && qty > line.qty) fly(from, undefined, {key,qty,image:line.image});
+        dispatch({ type: "set", key, qty, max: Math.max(max, qty) });
       },
     };
   }, [dispatch, toast, fly, hold, back]);
@@ -95,15 +100,15 @@ export function useCartMoves(store: OpenStore | null, cart: CartApi, cartOpen = 
 export type CartMoves = ReturnType<typeof useCartMoves>["moves"];
 
 export function useShelfActions({ moves, open, choose, ask, save }: {
-  moves: CartMoves; open: (id: string) => void; choose: (id: string) => void; ask?: (id: string, option?: string) => void; save: (id: string, option?: string) => void;
+  moves: CartMoves; open: (id: string, option?: string) => void; choose: (id: string) => void; ask?: (id: string, option?: string) => void; save: (id: string, option?: string) => void;
 }): CardActions {
   const now = useRef({ moves, open, choose, ask, save });
   useEffect(() => { now.current = { moves, open, choose, ask, save }; });
   const canAsk = !!ask;
   return useMemo(() => ({
-    open: (id) => now.current.open(id), choose: (id) => now.current.choose(id), save: (id, option) => now.current.save(id, option),
+    open: (id, option) => now.current.open(id, option), choose: (id) => now.current.choose(id), save: (id, option) => now.current.save(id, option),
     add: (id, from) => { now.current.moves.add(id, null, 1, from); },
-    set: (id, qty) => now.current.moves.set(lineKey({ product_id: id, option_id: null }), qty, id),
+    set: (id, qty, from) => now.current.moves.set(lineKey({ product_id: id, option_id: null }), qty, id, from),
     ...(canAsk ? { ask: (id: string, option?: string) => now.current.ask?.(id, option) } : {}),
   }), [canAsk]);
 }

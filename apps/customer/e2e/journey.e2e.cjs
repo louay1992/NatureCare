@@ -6,6 +6,7 @@ const assert = require("node:assert/strict");
 const path = require("node:path");
 const { spawn } = require("node:child_process");
 const { chromium } = require("playwright");
+const { firstAddress } = require("./steps.cjs");
 
 const PORT = 8787, BASE = `http://127.0.0.1:${PORT}`, OIL = "00000000-0000-4000-8000-000000000004";
 let server, stores, browser, page;
@@ -48,6 +49,7 @@ test("a product opens with its price; Back returns to the same results", async (
 test("«اسأل» on the card writes a question about that product, sends nothing, and Back is her results", async () => {
   let sent = 0;
   page.on("request", (r) => { if (/customer_chat_send/.test(r.url())) sent++; });
+  await id(`options-${OIL}`).click();
   await id(`ask-${OIL}`).click();
   await id("chat-field").waitFor();
   assert.match(await id("draft-product").innerText(), /الأرغان/);
@@ -130,6 +132,9 @@ test("the area she gave in the cart is already in the confirmation", async () =>
   await id("sign-in-code").locator("input").first().fill((await id("sign-in-demo").innerText()).replace(/[٠-٩]/g, (d) => "٠١٢٣٤٥٦٧٨٩".indexOf(d)).match(/\d{4,8}/)[0]);
   await id("sign-in-name").fill("زبونة الرحلة");
   await id("sign-in-name-done").click();
+  await id("newAddress").waitFor();
+  await id("address-area").locator("option:checked").filter({hasText:"Mazza"}).waitFor({state:"attached"});
+  await firstAddress(page);
   await id("checkout-place").waitFor();
   await page.getByText("Mazza").first().waitFor();
   await id("checkout-confirm").filter({ hasText: "·" }).waitFor();

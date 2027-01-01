@@ -196,7 +196,7 @@ export function ShowcaseShare({ store, identity, close, notify }: {
           </View>
           <View style={styles.body}>
             <Landing style={styles.qrFrame}>
-              <QrCode matrix={matrix} size={176} label={`رمز QR يفتح معرض ${identity.display_name}`} testID="showcase-share-qr" />
+              <QrCode matrix={matrix} size={176} label={`رمز QR يفتح متجر ${identity.display_name}`} testID="showcase-share-qr" />
             </Landing>
             <Txt kind="small" style={styles.dark}>بكاميرا الهاتف يفتح المتجر مباشرة</Txt>
             <View style={styles.codeBox}>
@@ -213,7 +213,7 @@ export function ShowcaseShare({ store, identity, close, notify }: {
       {!!status && <Banner tone="success" message={status} />}
       {!!error && <Banner tone="warning" message={error} action={settingsHint ? { title: "فتح الإعدادات", onPress: () => { void Linking.openSettings().catch(() => {}); } } : undefined} />}
       {card.failed && <Banner tone="warning" message="تعذّر تجهيز صورة البطاقة. أعيدي المحاولة." action={{ title: "إعادة المحاولة", onPress: () => { void card.ensure(); } }} />}
-      {save && <ImageSaveSheet file={save.file} label={`بطاقة معرض ${identity.display_name}`} reason={save.reason} onClose={() => setSave(null)} />}
+      {save && <ImageSaveSheet file={save.file} label={`بطاقة متجر ${identity.display_name}`} reason={save.reason} onClose={() => setSave(null)} />}
     </Sheet>
   );
 }

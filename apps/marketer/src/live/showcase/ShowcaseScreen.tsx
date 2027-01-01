@@ -38,6 +38,8 @@ import { ProductSheet } from "./ShowcaseProduct";
 import { useShowcasePhoto } from "./ShowcasePhotos";
 import { ShowcaseShare } from "./ShowcaseShare";
 import { lineFor, showcaseGallery, type ShowcaseMode } from "./showcaseGalleryModel";
+import { displayCatalog, publicPreviewKey, readCustomerThresholds, type CustomerThreshold } from "./customerDisplay";
+import { rpc } from "../api";
 import { customerPreview } from "./customerPreview";
 import { Studio } from "./Studio";
 import type { StudioProps } from "./studioModel";
@@ -83,7 +85,7 @@ function useOneToast() {
 /** A supervisor reading a member's showcase (20261216050000): her store as her customers see it, with nothing to change. */
 export type ShowcaseViewer = { name: string; load: () => Promise<ShowcaseState> };
 
-export function ShowcaseScreen({ catalog, profits, hideAmounts, offline, onBack, onPrice, place, onPlace, registerBack, viewer }: {
+export function ShowcaseScreen({ catalog: sourceCatalog, profits, hideAmounts, offline, onBack, onPrice, place, onPlace, registerBack, viewer }: {
   catalog: Catalog;
   profits: Record<string, number>;
   /** To the products gallery, the one place a price is set: a product's page, or the list of what needs a price. */
@@ -98,6 +100,7 @@ export function ShowcaseScreen({ catalog, profits, hideAmounts, offline, onBack,
   /** Read-only: a supervisor sees the member's showcase as her customers do; no edit mode, no publishing, no sharing. */
   viewer?: ShowcaseViewer;
 }) {
+  const catalog = useMemo(() => displayCatalog(sourceCatalog), [sourceCatalog]);
   const styles = useStyles();
   const colors = usePalette();
   const toast = useOneToast();
@@ -266,15 +269,32 @@ export function ShowcaseScreen({ catalog, profits, hideAmounts, offline, onBack,
   },[draft]);
   const direct = embeddedShop && !hideAmounts && !offline;
   const editing = mode === "edit" && !viewer;
-  const buildPreview = useCallback(() => customerPreview(catalog, state!, editing, ownPhoto, coverPhoto, images, focus),
-    [catalog, state, editing, ownPhoto, coverPhoto, images, focus]);
+  const publicKey = !offline && !hideAmounts && (direct || Platform.OS !== "web") ? publicPreviewKey(store) : null;
+  // A reconnect must obtain a fresh response even when the revision stayed unchanged.
+  const request = useMemo(() => publicKey ? { key: publicKey } : null, [publicKey]);
+  const [tiers, setTiers] = useState<{ request: { key: string }; data: CustomerThreshold[] }>();
+  useEffect(() => {
+    if (!request) return;
+    const controller = new AbortController();
+    // The customer's tiers differ from the ones available to the signed-in sales account.
+    // Never expose the store code, session or the rest of the public response to the frame.
+    void rpc<unknown>("customer_store_light", { p_code: request.key.split(":")[0] }, controller.signal)
+      .then(result => {
+        const data = readCustomerThresholds(result, request.key);
+        if (data && !controller.signal.aborted) setTiers({ request, data });
+      }).catch(() => { /* Without a confirmed store read the preview has no threshold claims. */ });
+    return () => controller.abort();
+  }, [request]);
+  const thresholds = request && tiers?.request === request ? tiers.data : undefined;
+  const buildPreview = useCallback(() => customerPreview(catalog, state!, editing, ownPhoto, coverPhoto, images, focus, thresholds),
+    [catalog, state, editing, ownPhoto, coverPhoto, images, focus, thresholds]);
 
   const heading = (
-    <View accessible accessibilityRole="header" accessibilityLabel={`معرض الزبائن، ${draft?.identity.display_name ?? ""}`}
+    <View accessible accessibilityRole="header" accessibilityLabel={`${viewer ? "متجر " + viewer.name : "متجري"}، ${draft?.identity.display_name ?? ""}`}
       style={[rtlRow, styles.heading]}>
       <View style={{ flexShrink: 1, alignItems: "center" }}>
-        <Txt kind="heading" tone="onHero" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>{draft?.identity.display_name || "معرض الزبائن"}</Txt>
-        <Txt kind="caption" numberOfLines={1} style={{ color: colors.heroMuted }}>{viewer ? `معرض ${viewer.name} · كما يراه زبائنها`
+        <Txt kind="heading" tone="onHero" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>{draft?.identity.display_name || "متجري"}</Txt>
+        <Txt kind="caption" numberOfLines={1} style={{ color: colors.heroMuted }}>{viewer ? `متجر ${viewer.name} · كما يراه زبائنها`
           : mode === "edit" ? "تحرير المتجر" : "كما يراه الزبون"}</Txt>
       </View>
     </View>
@@ -293,7 +313,7 @@ export function ShowcaseScreen({ catalog, profits, hideAmounts, offline, onBack,
         {band}
         <View style={styles.page}>
           {failure
-            ? <RegionProblem title="تعذّر فتح معرض الزبائن" message={failure} retry={() => { setFailure(""); void load(); }} testID="showcase-problem" />
+            ? <RegionProblem title="تعذّر فتح متجري" message={failure} retry={() => { setFailure(""); void load(); }} testID="showcase-problem" />
             : <View accessibilityLabel={viewer ? "يُحمَّل متجرها" : "يُحمَّل متجركِ"} style={{ gap: space.lg }}>
                 <View style={[styles.skeletonCover, { backgroundColor: colors.surfaceAlt }]} />
                 <SkeletonList count={3} />
@@ -367,7 +387,7 @@ export function ShowcaseScreen({ catalog, profits, hideAmounts, offline, onBack,
     <View style={[styles.hero, { paddingHorizontal: layout.gutter }]}>
       {!viewer && <Segmented label="طريقة عرض المتجر" value={mode} onChange={(m) => switchMode(m)} testID="showcase-mode"
         options={[{ key: "customer", label: "كما يراه الزبون", testID: "showcase-mode-customer" }, { key: "edit", label: "تحرير المتجر", testID: "showcase-mode-edit" }]} />}
-      {direct && <Button title="العودة إلى المعرض" onPress={() => setManage(false)} />}
+      {direct && <Button title="العودة إلى متجري" onPress={() => setManage(false)} />}
       {editing && !hideAmounts && !offline && !embeddedShop && <Studio {...studio}/>}
       {!embeddedShop && Platform.OS !== "web" && !hideAmounts && !offline && <CustomerWindow request={focus?.stamp} edit={editing} build={buildPreview}
         action={key => {
@@ -511,8 +531,8 @@ export function ShowcaseScreen({ catalog, profits, hideAmounts, offline, onBack,
 
       </>}
       {open?.k === "product" && view.lines.get(open.id) && (
-        <ProductSheet line={view.lines.get(open.id)!} card={cardOf(catalog, open.id)} draft={draft} editing={editing} money={desk.money}
-          link={published && !viewer ? productLink(store, open.id) : null} onClose={() => setOpen(null)} commit={commit} readOnly={!!viewer} say={say}
+        <ProductSheet line={view.lines.get(open.id)!} offer={view.own.get(open.id)} card={cardOf(catalog, open.id)} draft={draft} editing={editing} money={desk.money}
+          link={published && store.status === "active" && !viewer && view.lines.get(open.id)?.live ? productLink(store, open.id) : null} onClose={() => setOpen(null)} commit={commit} readOnly={!!viewer} say={say}
           onPrice={viewer ? undefined : () => desk.onPrice(open.id)} />
       )}
       {open?.k === "share" && published && <ShowcaseShare store={store} close={() => setOpen(null)}

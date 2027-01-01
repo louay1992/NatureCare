@@ -16,8 +16,8 @@ export const productsText = (n: number) => plural(n, "منتج واحد", "من�
 /** The same count after a verb: «أزلنا منتجين». */
 export const productsTaken = (n: number) => plural(n, "منتجاً", "منتجين", "منتجات", "منتجاً");
 
-/** «معرض سارة», also when she already wrote the word in her store's name. */
-export const storeTitle = (name: string) => (/^(ال)?(معرض|متجر)(\s|$)/.test(name.trim()) ? name.trim() : `معرض ${name.trim()}`);
+/** «متجر سارة», also when she already wrote the word in her store's name. */
+export const storeTitle = (name: string) => (/^(ال)?(معرض|متجر)(\s|$)/.test(name.trim()) ? name.trim() : `متجر ${name.trim()}`);
 
 /** The store's digits, and its percent sign («خصم 10%» → «خصم ١٠٪»). A number that is part of a Latin word keeps its own («SPF50+», «Q10», «B 12»), and its plus sign
  *  stays after it on a right-to-left line. */

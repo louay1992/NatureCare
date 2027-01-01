@@ -49,6 +49,11 @@ export function AreaSheet({ open, close, area }: { open: boolean; close: () => v
     } else { choose(null); setProvince(null); }
     setQuery(""); leave();
   };
+  const nextZone = draft && places?.provinces.find(p=>p.id===draft.province)?.areas.find(a=>a.id===draft.area);
+  const delta = !area.failed && nextZone?.served && nextZone.fee != null && area.now?.served && area.now.fee != null
+    ? nextZone.fee - area.now.fee : null;
+  const changeText = delta === null ? "" : delta === 0 ? " · الأجرة نفسها" :
+    " · " + (delta > 0 ? "زيادة " : "توفير ") + money(Math.abs(delta));
   const at = province ?? null;
   const rows = useMemo(() => {
     const q = fold(query).replace(/^ال/, "");
@@ -68,7 +73,7 @@ export function AreaSheet({ open, close, area }: { open: boolean; close: () => v
   return (
     <Sheet open={open} close={leave} tall title={inside && !rows ? inside.name : "منطقتك"} testID="area-sheet" footer={chosen ? (
       <ChangesBar count={count} numerals="arabic" onDiscard={drop} onUndo={drop}
-        changes={count ? [{ key: "area", label: "منطقتك", before: areaWords(chosen, places), after: areaWords(draft ?? null, places) }] : undefined}
+        changes={count ? [{ key: "area", label: "منطقتك", before: areaWords(chosen, places), after: areaWords(draft ?? null, places) + changeText }] : undefined}
         action={{ label: draft === null ? "ألغِ التحديد" : "اعتمد المنطقة", onPress: apply, testID: "area-apply" }}
         idle={<View style={[rtlRow, { justifyContent: "space-between", gap: 12 }]}>
         <T size={14} color={theme.inkSoft} style={{ flex: 1 }}>{chosen.provinceName}، {chosen.name}</T>

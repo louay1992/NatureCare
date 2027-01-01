@@ -12,7 +12,7 @@ const { spawn } = require("node:child_process");
 const path = require("node:path");
 const fs = require("node:fs");
 const { chromium } = require("playwright");
-const { add } = require("./steps.cjs");
+const { add, firstAddress } = require("./steps.cjs");
 
 const ROOT = path.resolve(__dirname, "../../..");
 const PORT = Number(process.env.PORT || 8787);
@@ -65,14 +65,8 @@ async function ready(phone, cart, { width = 360, height = 740 } = {}) {
   await id(page, "sign-in-name").fill("أحمد الاختبار");
   await id(page, "sign-in-name-done").click();
   await id(page, "sign-in").waitFor({ state: "detached" });
-  await place(page);
+  await firstAddress(page);
   return { context, page, errors };
-}
-async function place(page) {
-  await page.getByRole("button", { name: /المحافظة/ }).first().click();
-  await page.getByText("Damascus").last().click();
-  await page.getByText("Mazza").last().click();
-  await id(page, "checkout-address").fill("المزة، شارع الجلاء، بناء 4");
 }
 const total = async (page) => Number(latin(await id(page, "checkout-total").innerText()).match(/\d+(\.\d+)?/)[0]);
 
@@ -198,7 +192,7 @@ test("an order that never arrived, her cart edited since: both are shown, nothin
   await id(page, "checkout-lost-continue").click();
   await id(page, "checkout-summary").waitFor();
   await id(page, "checkout-confirm").filter({ hasText: "·" }).waitFor();
-  assert.equal(await id(page, "checkout-address").inputValue(), "المزة، شارع الجلاء، بناء 4", "her place and address are still there");
+  assert.equal(await id(page, "checkout-address-detail").innerText(), "المزة، شارع الجلاء، بناء 4", "her place and address are still there");
   assert.match(await id(page, "checkout-summary").innerText(), /زيت الأرغان/, "her edited cart");
   const now = await total(page);
   assert.ok(now > 142, "at the price of now: " + now);
@@ -335,13 +329,17 @@ test("a sold-out line of her cart is listed beside the lost order, whose content
   await id(page, "checkout-summary").waitFor();
   await loseSend(page, false);
   await addOil(page);
-  // The oil runs out: the store says so on its next reading.
-  await page.route("**/rpc/customer_store_{light,sync}", async (route) => {
-    // The whole store, whatever this device holds: what it says of the oil is not what it said before, nor its hash.
-    const response = await route.fetch({ postData: JSON.stringify({ ...route.request().postDataJSON(), p_known: null }) }), body = await response.json();
-    for (const product of body.products ?? []) if (product.id === OIL) product.available = false;
-    if (body.hash) body.hash = "0".repeat(32);
-    await route.fulfill({ response, json: body });
+  // Oil is still listed in the catalogue. The new destination-specific read is
+  // authoritative. A stale catalogue label must not bring it back into this order.
+  let verified = 0;
+  await page.route("**/rpc/customer_store_stock", async route => {
+    const response = await route.fetch();
+    const body = await response.json();
+    if (body.status === "ok" && Object.hasOwn(body.limits, OIL)) {
+      body.limits[OIL] = 0;
+      verified++;
+    }
+    await route.fulfill({response,json:body});
   });
   await page.goto(`${BASE}/s/${stores.sara}/p/${ROSE}`);
   await add(page);
@@ -349,6 +347,7 @@ test("a sold-out line of her cart is listed beside the lost order, whose content
   await page.goto(`${BASE}/s/${stores.sara}/checkout`);
   await id(page, "checkout-recover").click();
   await id(page, "checkout-lost-restore").waitFor();
+  assert.ok(verified > 0, "checked warehouse stock for this area");
   assert.match(await id(page, "checkout-lost-cart").innerText(), /بعد تعديلك[\s\S]*كريم الورد[\s\S]*زيت الأرغان[\s\S]*قطعة واحدة، نفد حالياً/);
   await shot(page, "360-never-arrived-sold-out");
   // The day's limit of closed attempts (the server's own test holds it): its reason, with no word of a connection.

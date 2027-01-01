@@ -1,26 +1,34 @@
-// The app's signature: when a product reaches her cart, one leaf of the company's logo leaves the button she pressed
-// and settles on the bag, and the count changes as it lands. It is the add's only motion (no bounce of the card, no toast
-// over it), and the cart itself has changed already: the petal shows it, it never carries it. Many quick adds send one
-// petal at a time; the count always lands on what the cart holds. Reduced motion: the count simply changes.
+// A product photo on web or the logo leaf on native flies to the bag. The cart changes before the
+// animation. Only the displayed count waits, and interrupted flights never pulse the bag.
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { AccessibilityInfo, Image, Platform } from "react-native";
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
 import { useReduceMotion } from "@naturecare/ui/src/theme";
 import { motion, type ViewNode } from "./identity";
+import { travel, type Arrival, type Journey } from "./cartArrival";
+import { lineKey, type CartLine } from "./cart";
 import { logoArt } from "./logoArt";
 
 type Point = { x: number; y: number };
 type Flight = Point & { key: number; to: Point };
 type Api = {
   /** From the pressed control (its node) to the bag on screen; `landed` runs as it settles, or at once with no flight. */
-  fly: (from: unknown, landed?: () => void) => void;
+  fly: (from: unknown, landed?: () => void, value?: Arrival) => void;
+  sync: (lines?: CartLine[]) => void;
   /** The bag a petal lands on: the last one mounted wins (the bottom bar's, or a product page's). */
   bag: (node: React.RefObject<ViewNode | null>) => () => void;
   /** False while a petal is on its way: the count beside the bag waits for it. */
   still: boolean;
 };
-const PetalContext = createContext<Api>({ fly: (_from, landed) => landed?.(), bag: () => () => undefined, still: true });
+const PetalContext = createContext<Api>({ fly: (_from, landed) => landed?.(), bag: () => () => undefined, sync: () => undefined, still: true });
 export const usePetal = () => useContext(PetalContext);
+
+/** Called from useCartMoves for both the live storefront and the merchant's local preview. */
+export function useFlightCart(code: string | undefined, lines: CartLine[]) {
+  const { sync } = usePetal();
+  useEffect(() => () => sync(), [code,sync]);
+  useEffect(() => sync(lines), [lines,sync]);
+}
 
 const centre = (node: unknown) => new Promise<Point | null>((resolve) => {
   if (Platform.OS === "web") {
@@ -47,7 +55,39 @@ export function PetalProvider({ children }: { children: ReactNode }) {
     setFlying(false);
     after.current.splice(0).forEach((fn) => fn());
   }, []);
-  const fly = useCallback((from: unknown, landed?: () => void) => {
+  const journey = useRef<Journey | undefined>(undefined);
+  const quantity = useRef(0);
+  const sync = useCallback((lines?: CartLine[]) => {
+    const task = journey.current;
+    if (!task) return;
+    if (!lines) { task.cancel(); return; }
+    if (!task.key) return;
+    const row = lines.find(line => lineKey(line) === task.key);
+    if (!row || row.qty < quantity.current) { task.cancel(); return; }
+    if (row.qty > quantity.current) task.update({key:task.key,qty:row.qty});
+    quantity.current = row.qty;
+  },[]);
+  useEffect(() => { if (reduced) sync(); },[reduced,sync]);
+  useEffect(() => () => sync(),[sync]);
+  const fly = useCallback((from: unknown, landed?: () => void, value?: Arrival) => {
+    if (Platform.OS === "web" && typeof document !== "undefined") {
+      const dest = bags.current[bags.current.length-1]?.current as unknown;
+      const prior = journey.current;
+      if (prior && !reduced && prior.destination === dest && value && prior.update(value)) {
+        if (landed) after.current.push(landed);
+        quantity.current = value.qty;
+        return;
+      }
+      prior?.cancel();
+      if (landed) after.current.push(landed);
+      if (!reduced && from instanceof Element && dest instanceof Element) {
+        quantity.current = value?.qty || 1;
+        journey.current = travel(from,dest,value,land,() => { journey.current = undefined; });
+        if (journey.current) { setFlying(true); return; }
+      }
+      land();
+      return;
+    }
     if (landed) after.current.push(landed);
     if (busy.current) return;
     const bag = bags.current[bags.current.length - 1]?.current;
@@ -60,7 +100,7 @@ export function PetalProvider({ children }: { children: ReactNode }) {
     bags.current.push(node);
     return () => { bags.current = bags.current.filter((n) => n !== node); };
   }, []);
-  const api = useMemo(() => ({ fly, bag, still: !flying }), [fly, bag, flying]);
+  const api = useMemo(() => ({ fly, bag, sync, still: !flying }), [fly, bag, sync, flying]);
   return (
     <PetalContext.Provider value={api}>
       {children}

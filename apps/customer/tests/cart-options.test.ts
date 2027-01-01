@@ -64,12 +64,15 @@ test("a conflicting address excludes every affected option and its delivery offe
   const { shop, rose, cart, red, pink } = basket();
   rose.name += " / غير متوفر دمشق حمص";
   rose.deals = [{ id: "free", kind: "delivery", title: "توصيل مجاني" }];
+  assert.equal(cartSummary(cart, [], shop, "دمشق").blocked.size, 0);
+  rose.order_limit = 0;
   const summary = cartSummary(cart, [], shop, "دمشق");
   assert.deepEqual(summary.blocked, new Set([lineKey(red), lineKey(pink)]));
   assert.equal(summary.total, cart.lines[1].price);
   assert.equal(summary.free, false);
   assert.equal(summary.count.has(ROSE), false);
   assert.equal(cart.lines.length, 3);
+  rose.order_limit = 3;
   const elsewhere = cartSummary(cart, [lineKey(pink)], shop, "حلب");
   assert.equal(elsewhere.blocked.size, 0);
   assert.equal(elsewhere.total, cart.lines[1].price + red.qty * red.price);

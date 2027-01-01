@@ -25,7 +25,7 @@ async function visit(browser,url,{login,width=Number(process.env.WIDTH||390),hei
   await page.getByRole('heading',{name:/^أهلاً/}).first().waitFor();await page.getByRole('button',{name:'لاحقاً',exact:true}).click({timeout:3000}).catch(()=>{});
  }
  const tab=name=>page.getByRole('tab',{name,exact:true}).filter({visible:true}).first().click();
- const store=async()=>{await tab('حسابي');await page.getByRole('button',{name:/معرض الزبائن/}).filter({visible:true}).first().click();await id('showcase-mode-edit').click();await id('showcase-offers').waitFor();};
+ const store=async()=>{await tab('حسابي');await page.getByRole('button',{name:'متجري',exact:true}).filter({visible:true}).first().click();await id('showcase-mode-edit').click();await id('showcase-offers').waitFor();};
  // Publishing ends on «كما يراه الزبون», with nothing left to publish.
  const published=async()=>{await id('showcase-publish').waitFor({state:'detached'});await id('store-edit').waitFor({state:'detached'});await id('showcase-review').waitFor({state:'detached'});};
  return {published,page,context,errors,id,like,text,shot,tab,store};

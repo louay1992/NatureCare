@@ -1,3 +1,4 @@
+import { cleanProductName } from "../../../packages/naturecare-ui/src/productName.ts";
 // The customer's cart, one per store, kept on her device (no account needed to fill it). Pure: the screens hand it the
 // store as the server sends it, and it says what changed since the customer last looked (a product withdrawn, an option
 // gone or sold out, a new price), so nothing in the cart is ever silently different from the store.
@@ -30,8 +31,20 @@ export const cartCount = (cart: Cart) => cart.lines.reduce((n, l) => n + l.qty, 
 export const cartTotal = (cart: Cart) => cart.lines.reduce((n, l) => n + l.qty * l.price, 0);
 
 /** The most pieces of a product one order takes: the catalogue's limit, or the store's default. */
-export const maxQty = (product: Pick<StoreProduct, "max_order_qty">) =>
+export const catalogLimit = (product: Pick<StoreProduct, "max_order_qty">) =>
   product.max_order_qty && product.max_order_qty > 0 ? Math.min(product.max_order_qty, 99) : DEFAULT_MAX_QTY;
+
+/** A selected area's paid limit is distinct from the seller's order limit.
+ * Keep the latter for stored carts, so a temporary local shortage never shrinks a saved line. */
+export function maxQty(product: Pick<StoreProduct, "max_order_qty" | "order_limit">) {
+  return Math.min(catalogLimit(product), product.order_limit ?? Infinity);
+}
+export function orderLimit(product: StoreProduct, optionId?: string | null) {
+  const option = optionId ? product.options.find(o => o.id === optionId) : null;
+  if (optionId && !option) return 0;
+  if (!(option ? option.available : product.available)) return 0;
+  return Math.min(maxQty(product), option?.order_limit ?? Infinity);
+}
 
 /** A cart read back from storage: anything that is not a cart of this store (an old version, another store, a broken
  *  value) starts an empty one instead of failing. */
@@ -44,7 +57,7 @@ export function storedCart(raw: string | null | undefined, code: string, now = D
     if (value?.v !== CART_VERSION || value.code !== code || !Array.isArray(value.lines)) return null;
     const whole = (l: CartLine | null | undefined): l is CartLine => !!l && typeof l.product_id === "string" && Number.isInteger(l.qty) && l.qty > 0
       && typeof l.price === "number" && typeof l.name === "string";
-    const lines = value.lines.filter(whole).slice(0, MAX_LINES);
+    const lines = value.lines.filter(whole).slice(0, MAX_LINES).map(l => ({ ...l, name: cleanProductName(l.name) }));
     const aside = Array.isArray(value.aside) ? value.aside.filter((l) => whole(l) && typeof l.since === "number").slice(0, MAX_LINES) : [];
     return { v: CART_VERSION, code, lines, updated_at: typeof value.updated_at === "number" ? value.updated_at : now, ...(aside.length ? { aside } : {}) };
   } catch {
@@ -66,17 +79,20 @@ export function cartReducer(cart: Cart, action: CartAction, now = Date.now()): C
   const touch = (lines: CartLine[]): Cart => ({ ...cart, lines, updated_at: now });
   switch (action.type) {
     case "add": {
+      if (action.max < 1 || !Number.isSafeInteger(action.line.qty)) return cart;
       const key = lineKey(action.line);
       const at = cart.lines.findIndex((l) => lineKey(l) === key);
       if (at < 0) {
         if (cart.lines.length >= MAX_LINES) return cart;
         return touch([...cart.lines, { ...action.line, qty: Math.min(Math.max(1, action.line.qty), action.max) }]);
       }
+      if (cart.lines[at].qty >= action.max) return cart;
       const lines = [...cart.lines];
       lines[at] = { ...lines[at], ...action.line, qty: Math.min(lines[at].qty + action.line.qty, action.max) };
       return touch(lines);
     }
     case "set": {
+      if (!Number.isSafeInteger(action.qty) || (action.qty > 0 && action.max < 1)) return cart;
       if (action.qty <= 0) return touch(cart.lines.filter((l) => lineKey(l) !== action.key));
       return touch(cart.lines.map((l) => (lineKey(l) === action.key ? { ...l, qty: Math.min(action.qty, action.max) } : l)));
     }
@@ -112,16 +128,16 @@ export function nextOfferEnd(cart: Cart, store: OpenStore, now = Date.now()): nu
 }
 
 /** A cart line for a product and one of its options, at what it costs now. */
-export function lineFor(store: OpenStore, product: StoreProduct, optionId: string | null, qty = 1): CartLine | null {
+export function lineFor(store: OpenStore, product: StoreProduct, optionId: string | null, qty = 1, now = Date.now()): CartLine | null {
   const option = optionId ? product.options.find((o) => o.id === optionId) : undefined;
   if (optionId && !option) return null;
-  const price = optionPrice(store, product, option);
+  const price = optionPrice(store, product, option, now);
   if (price == null) return null;
-  const line: CartLine = { product_id: product.id, option_id: option?.id ?? null, qty, price, name: product.name };
+  const line: CartLine = { product_id: product.id, option_id: option?.id ?? null, qty, price, name: cleanProductName(product.name) };
   const image = pictureOf(product, option);
   if (option) line.option = option.value;
   if (image) line.image = image;
-  const offer = offerOn(store, product, Date.now());
+  const offer = offerOn(store, product, now);
   if (offer) line.offer = offer;
   return line;
 }
@@ -173,7 +189,7 @@ export function reconcile(cart: Cart, store: OpenStore, now = Date.now()): { car
     if (was?.free && was.label !== offer?.label && !changes.some((c) => c.kind === "offer" && c.key.startsWith(line.product_id)))
       changes.push({ key, name: product.name, kind: "offer", from: was.label, ...(offer?.free ? { to: offer.label } : {}) });
     if (price !== line.price) { changes.push({ key, name: product.name, kind: "price", from: line.price, to: price, ...(was && !was.free && !offer && price > line.price ? { ended: true as const } : {}) }); next = { ...next, price }; }
-    const max = maxQty(product);
+    const max = catalogLimit(product);
     if (next.qty > max) { changes.push({ key, name: product.name, kind: "capped", to: max }); next = { ...next, qty: max }; }
     lines.push(next);
   }
@@ -213,7 +229,7 @@ export function addRoutine(cart: Cart, store: OpenStore, routine: StoreRoutine, 
     const line = lineFor(store, product, option?.id ?? null);
     if (!line) { skipped.push({ name: product.name, why: "غير متاح الآن" }); continue; }
     const before = next.lines.length;
-    next = cartReducer(next, { type: "add", line, max: maxQty(product) }, now);
+    next = cartReducer(next, { type: "add", line, max: orderLimit(product, line.option_id) }, now);
     if (next.lines.length === before) { skipped.push({ name: product.name, why: "السلة ممتلئة" }); continue; }
     added.push(product.name);
   }

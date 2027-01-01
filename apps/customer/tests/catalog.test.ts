@@ -8,11 +8,11 @@ import type { StoreProduct } from "../src/model.ts";
 const product = (id: string, name: string, price: number, tags: string[] = [], more: Partial<StoreProduct> = {}): StoreProduct =>
   ({ id, name, price, tags, media: [], options: [], available: true, category_id: "face", ...more });
 
-test("a name gives the card a short name, its size and its place, and claims nothing", () => {
+test("a name gives a short name and size without promoting obsolete distribution or claims", () => {
   // Names as the catalogue writes them.
-  assert.deepEqual(nameParts("زيت الشعر بخلاصة اللوز من فاتيكا / دمشق وريفها فقط"), { short: "زيت الشعر بخلاصة اللوز من فاتيكا", size: null, place: "دمشق وريفها فقط" });
-  assert.deepEqual(nameParts("سبراي زيت الزيتون مغذي وملمع 420مل / دمشق وريفها"), { short: "سبراي زيت الزيتون مغذي وملمع", size: "420 مل", place: "دمشق وريفها" });
-  assert.deepEqual(nameParts("اعشاب الاقلاع عن التدخين/ حمص حماة دمشق").place, "حمص حماة دمشق");
+  assert.deepEqual(nameParts("زيت الشعر بخلاصة اللوز من فاتيكا / دمشق وريفها فقط"), { short: "زيت الشعر بخلاصة اللوز من فاتيكا", size: null, place: null });
+  assert.deepEqual(nameParts("سبراي زيت الزيتون مغذي وملمع 420مل / دمشق وريفها"), { short: "سبراي زيت الزيتون مغذي وملمع", size: "420 مل", place: null });
+  assert.deepEqual(nameParts("اعشاب الاقلاع عن التدخين/ حمص حماة دمشق").place, null);
   assert.deepEqual(nameParts("غسول هارت ليف لتنظيف المسام العميق من Anua (🛡️ضمان الاصالة)", "Anua"), { short: "غسول هارت ليف لتنظيف المسام العميق", size: null, place: null });
   assert.deepEqual(nameParts("بخاخ واقي شمسي نيفيا ( NIVEA ) - off 50%", "NIVEA"), { short: "بخاخ واقي شمسي نيفيا", size: null, place: null });
   assert.equal(nameParts("بكج الحلزون التوفيري المتكامل من COSRX (4 قطع) 📌50% خصم").short.includes("50"), false);
@@ -62,13 +62,13 @@ test("a word typed wrong gets a suggestion that finds something, and nothing is 
   assert.equal(distance("سيروم", "تونر", 1), 2);
 });
 
-test("the filters: brand, type, price, what is on sale, and what the catalogue says does not reach her", () => {
+test("the filters: brand, type, price, what is on sale, and current stock regardless of old name notes", () => {
   const store = { products: list, offers: [] };
   const left = (f: Parameters<typeof filterEntries>[2], province?: string) => filterEntries(store, catalog.entries, f, province).map((e) => e.product.id);
   assert.deepEqual(left({ brand: "anua" }), ["2", "3", "4", "5"]);
   assert.deepEqual(left({ brand: "anua", avail: true, max: 1000 }), ["3", "5"]);
   assert.deepEqual(left({ type: "زيوت" }), ["6", "8"]);
-  assert.deepEqual(left({ cat: "hair", near: true }, "حلب"), ["7"]);
+  assert.deepEqual(left({ cat: "hair", near: true }, "حلب"), ["6", "7"]);
   assert.deepEqual(left({ cat: "hair", near: true }, "ريف دمشق"), ["6", "7"]);
   assert.equal(filterCount({ cat: "hair", brand: "anua", min: 5, max: 9 }), 2);
   assert.deepEqual(catalog.brands.map((b) => [b.name, b.count]), [["Anua", 4]], "one spelling, and only brands with two products or more");
@@ -77,13 +77,10 @@ test("the filters: brand, type, price, what is on sale, and what the catalogue s
   assert.ok(steps.length > 0 && steps.every((s, i) => i === 0 || s > steps[i - 1]));
 });
 
-test("a place the catalogue names covers the governorates it says", () => {
-  assert.equal(reaches(null, "حلب"), null, "it says nothing: nothing is claimed");
-  assert.equal(reaches("دمشق وريفها فقط", "دمشق"), true);
-  assert.equal(reaches("دمشق وريفها فقط", "ريف دمشق"), true);
-  assert.equal(reaches("دمشق وريفها فقط", "حلب"), false);
-  assert.equal(reaches("حماة فقط", "دمشق"), false);
-  assert.equal(reaches("ساحل فقط", "اللاذقية"), true);
+test("obsolete region names never constitute delivery evidence", () => {
+  for (const note of [null, "دمشق وريفها فقط", "غير متوفر حلب", "ساحل فقط"]) {
+    assert.equal(reaches(note, "دمشق"), null);
+  }
 });
 
 test("the store's digits leave a Latin word's own number alone", () => {

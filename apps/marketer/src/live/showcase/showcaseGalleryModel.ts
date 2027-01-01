@@ -3,6 +3,7 @@
 // on the cards, her picks and collections as rails above the grid, and her categories in her order. The app's own
 // catalogue, cart, favourites and remembered profit stay untouched. Her pinned products (at most four, each with a line of
 // hers under it on the card) are the first rail.
+import { displayLine, displayOffers } from "./customerDisplay.ts";
 import { formatMoney } from "../../design/format.ts";
 import { freeTerms, type FreeOffer } from "../../../../../packages/naturecare-ui/src/freeOffer.ts";
 import type { PublicOffer } from "../../../../../packages/naturecare-ui/src/offer.ts";
@@ -11,7 +12,7 @@ import type { Catalog, Collection, Product } from "../model";
 import type { PricingTile } from "../storefront/cards";
 import { railCollection, type HomeRail } from "../storefront/productsHome.ts";
 import {
-  hiddenOffersOf, holdingOffers, lineBadge, matchesFilter, offerTitle, orderedCategories, pinsOf, previewOffer, routinesOf, routineTotals,
+  hiddenOffersOf, lineBadge, matchesFilter, offerTitle, orderedCategories, pinsOf, previewOffer, routinesOf, routineTotals,
   visibleInDraft, NEEDS_PRICE, PINS_TITLE, SECTION_TITLES,
   type ShowcaseCompanyOffer, type ShowcaseDraft, type ShowcaseFilter, type ShowcaseLine, type ShowcaseOffer, type ShowcaseOfferCheck,
   type ShowcaseRoutine,
@@ -118,9 +119,19 @@ function quote(line: ShowcaseLine, mode: ShowcaseMode, hidden: boolean, regular:
 export function showcaseGallery(catalog: Catalog, lines: ShowcaseLine[], draft: ShowcaseDraft, mode: ShowcaseMode, filter: ShowcaseFilter,
   hidden: boolean, offers?: ShowcaseOffers) {
   const byId = new Map(lines.map((line) => [line.id, line]));
+  const visible = new Set<string>();
+  for (const card of catalog.products) {
+    const source = lineFor(byId, card);
+    if (source && visibleInDraft(source) && !card.is_demo) {
+      const display = displayLine(source, card);
+      if (!display) continue;
+      visible.add(source.id);
+      if (mode === "customer") byId.set(source.id, display.line);
+    }
+  }
   // Her offers that hold, by product; a NatureCare offer she hides leaves her customers' cards and the offers rail (only
   // what they see changes: the price NatureCare's offer gives stays).
-  const own = new Map(holdingOffers(draft, offers?.checks ?? []).map((o) => [o.product_id, o]));
+  const own = new Map(displayOffers(draft, offers?.checks ?? [], visible, Date.now()).map((o) => [o.product_id, o]));
   const everywhere = new Set((offers?.company ?? []).filter((o) => o.everywhere).map((o) => o.id));
   const muted = new Set(hiddenOffersOf(draft).filter((id) => !everywhere.has(id)));
   const idOf = (offer: unknown) => (offer && typeof offer === "object" ? String((offer as { id?: unknown }).id ?? "") : "");
@@ -134,7 +145,7 @@ export function showcaseGallery(catalog: Catalog, lines: ShowcaseLine[], draft: 
     ...(product.delivery_offer && muted.has(idOf(product.delivery_offer)) ? { delivery_offer: null } : {}),
   };
   const tiles = new Map<string, PricingTile>();
-  const shown = (line: ShowcaseLine) => (mode === "customer" ? visibleInDraft(line) : matchesFilter(line, filter));
+  const shown = (line: ShowcaseLine) => (mode === "customer" ? visible.has(line.id) : matchesFilter(line, filter));
   const notes = new Map(pinsOf(draft).map((pin) => [pin.id, pin.note]));
   const products: Product[] = [];
   for (const product of catalog.products) {
@@ -195,7 +206,7 @@ export function showcaseGallery(catalog: Catalog, lines: ShowcaseLine[], draft: 
         const product = byProduct.get(step.product_id);
         const line = byId.get(step.product_id) ?? (product ? lineFor(byId, product) : undefined);
         if (!product || !line) return [];
-        const visible = visibleInDraft(line);
+        const visible = mode === "customer" ? shown(line) : visibleInDraft(line);
         if (mode === "customer" && !visible) return [];
         return [{ product: mute(product), label: step.label, visible, ...stepPrice(line, product) }];
       });
@@ -213,7 +224,7 @@ export function showcaseGallery(catalog: Catalog, lines: ShowcaseLine[], draft: 
     else if (section === "offers" && mode === "customer") add("offers", OWN_OFFERS_TITLE, pick([...own.keys()]));
   }
   const base = { ...catalog, products, categories };
-  return { home: { ...base, collections: [] }, list: { ...base, collections }, tiles, rails, lines: byId, routines };
+  return { home: { ...base, collections: [] }, list: { ...base, collections }, tiles, rails, lines: byId, routines, own };
 }
 
 /** A category moved one place in her order; the order she sees (every category) is written whole. */

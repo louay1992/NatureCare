@@ -276,7 +276,7 @@ async function runAccountIconsReview({ page, shot, out, fixture }) {
     // The longest notifications detail (configured, not yet enabled).
     await pushReview({ configured: true, bound: false, permission: "granted" });
     await page.getByText("عند تغيّر حالة طلباتك، دون اسم الزبون أو رقمه", { exact: true }).waitFor();
-    const titles = ["الرصيد المتاح", "طلبات القبض", "NatureCare Plus", "ربح الطلبات الجارية", "العملاء", "الملف الشخصي", "إشعارات الطلبات",
+    const titles = ["الرصيد المتاح", "طلبات القبض", "NatureCare Plus", "ربح الطلبات الجارية", "الملف الشخصي", "متجري", "زبائني", "محادثات زبائني", "إشعارات الطلبات",
       "مظهر التطبيق", "تفضيلات العرض", "تخصيص بطاقات الرئيسية", "إخفاء المبالغ والأرباح", "تحديث بيانات الحساب والكتالوج", "تسجيل الخروج"];
     const measure = (list) => {
       const leafOf = (text) => [...document.querySelectorAll("div, span")].find((el) => el.childElementCount === 0 && el.textContent === text && el.offsetParent);
@@ -588,7 +588,7 @@ async function runAccountIconsReview({ page, shot, out, fixture }) {
     await page.waitForTimeout(260);
     return down;
   };
-  for (const [label, file] of [["الرصيد وكشف الحركات", "06-press-wallet"], ["العملاء", "06-press-customers"], ["مظهر التطبيق", "06-press-palette"], ["تسجيل الخروج", "06-press-logout"]])
+  for (const [label, file] of [["الرصيد وكشف الحركات", "06-press-wallet"], ["زبائني", "06-press-customers"], ["مظهر التطبيق", "06-press-palette"], ["تسجيل الخروج", "06-press-logout"]])
     await pressFrames(label, file);
   await scrollAccount(0);
   await page.waitForTimeout(300);
@@ -608,7 +608,7 @@ async function runAccountIconsReview({ page, shot, out, fixture }) {
   // The refresh icon where it is now (an error banner above the tabs moves the rows), and its red (the warning mark).
   const refreshRed = async () => redPixels(await page.screenshot({ clip: await iconBox(iconOf("refresh"), 8) }));
   assert.equal(await redPixels(refreshRest), 0, "no warning before any refresh");
-  // Scrolled to the end, «العملاء» stands at the top of the screen: the new customer's plus plays during this refresh,
+  // Scrolled to the end, «زبائني» stands at the top of the screen: the new customer's plus plays during this refresh,
   // as soon as her orders arrive (the wallet row is off screen: its pulse waits until she sees it). One strip holds
   // both icons at the same instants.
   const customersSeen = await onScreen("customers");
@@ -635,7 +635,7 @@ async function runAccountIconsReview({ page, shot, out, fixture }) {
     const plusFrames = await cropStrip(name("07b-customer-plus-during-refresh"), [...loadingFrames, ...successFrames], loadingBox, customersBox);
     const most = Math.max(...await Promise.all(plusFrames.map((frame) => difference(customersRest, frame))));
     report.customerPlus = { seenDuringRefresh: true, mostDifferenceFromRest: most };
-    assert.ok(most > 0.01, `the new customer gives the plus while «العملاء» is on screen (${(most * 100).toFixed(1)}% of the icon)`);
+    assert.ok(most > 0.01, `the new customer gives the plus while «زبائني» is on screen (${(most * 100).toFixed(1)}% of the icon)`);
   }
   await page.waitForTimeout(1200);
   const afterLoad = await page.screenshot({ clip: refreshBox });
@@ -708,12 +708,12 @@ async function runAccountIconsReview({ page, shot, out, fixture }) {
   const pulse = await strip(name("10-wallet-pulse"), await iconBox(iconOf("wallet"), 8), reduced ? 2 : 10, 60, { since: seenAgain });
   if (!reduced) assert.ok(await moving(pulse) > 0.002, "the balance that changed while the wallet row was off screen pulses when she sees it");
   const customersAt = Date.now();
-  await row("العملاء").scrollIntoViewIfNeeded();
+  await row("زبائني").scrollIntoViewIfNeeded();
   const again10 = await strip(name(customersSeen ? "10b-customers-seen-again-no-replay" : "10b-customer-plus"), await iconBox(iconOf("customers"), 8), reduced ? 4 : 12, 70, { since: customersAt });
   if (customersSeen) assert.ok(await moving(again10) < 0.001, "the plus played once (during the refresh); seeing the row again replays nothing");
-  else if (!reduced) assert.ok(await moving(again10) > 0.002, "the plus waited for «العملاء» to be seen");
+  else if (!reduced) assert.ok(await moving(again10) > 0.002, "the plus waited for «زبائني» to be seen");
   await page.waitForTimeout(1200);
-  mark(`a real balance change pulses the wallet when she sees it (amounts shown); a new customer gives the plus once, ${customersSeen ? "during the refresh while «العملاء» was on screen, never again" : "when «العملاء» is first seen"}`);
+  mark(`a real balance change pulses the wallet when she sees it (amounts shown); a new customer gives the plus once, ${customersSeen ? "during the refresh while «زبائني» was on screen, never again" : "when «زبائني» is first seen"}`);
 
   // 6) Hidden amounts: masked in the very frame the switch turns on, the eye moves after. Two proofs: the text of every
   // animation frame (sampled in the page), and pixels: for this step the viewport is made tall, so one screenshot holds

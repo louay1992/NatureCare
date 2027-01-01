@@ -109,7 +109,7 @@ exports.check = async (page, fixture, shot) => {
   assert.equal(fixture.state.draft.studio.sections[0].id,"cats");
   await page.getByRole("button", { name: "المنتجات والإعدادات" }).click();
   await tile("store-edit").waitFor();
-  await page.getByRole("button", { name: "العودة إلى المعرض" }).click();
+  await page.getByRole("button", { name: "العودة إلى متجري" }).click();
   await tile("showcase-mode-customer").click();
   await shop.getByTestId("tab-home").click();
   await shop.getByTestId("store-cover").waitFor();

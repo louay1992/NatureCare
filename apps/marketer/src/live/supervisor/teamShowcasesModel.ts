@@ -44,7 +44,7 @@ export function showcaseCard(row: TeamShowcaseRow): TeamShowcaseCard {
     : { label: "منشور", meaning: "done" };
   const parts: string[] = [];
   if (standing === "suspended") parts.push("لا يُعرض معرضها حتى تعود عضويتها");
-  else if (standing === "none") parts.push("لم تبدأ معرض الزبائن بعد");
+  else if (standing === "none") parts.push("لم تجهّز متجرها بعد");
   else {
     if (unpublished > 0) parts.push(`${products(unpublished)} بحاجة لتسعير`);
     if (changes > 0) parts.push(changesText(changes));
