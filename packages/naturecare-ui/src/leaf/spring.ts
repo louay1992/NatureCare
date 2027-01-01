@@ -31,6 +31,8 @@ export const SPRING = {
   digitQuick: [0.2, 1],
   /** A leaf of the flower that opens. */
   petal: [0.5, 0.72],
+  /** The leaf of an order that falls into the flower. */
+  fall: [0.54, 1],
   /** A bag that comes out of the flower he holds. */
   bag: [0.42, 0.78],
 } as const satisfies Record<string, readonly [number, number]>;

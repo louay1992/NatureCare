@@ -52,7 +52,7 @@ class Layers extends React.Component<Props & { still: boolean }, State> {
   }
 }
 
-function Turn({ now, leaving, move, turn, cut, road: { at, start }, gone, testID, inPlace }: Omit<State, "two"> & { gone: (turn: number) => void; testID?: string; inPlace: boolean }) {
+function Turn({ now, leaving, move, turn, cut, road: { at, start, began }, gone, testID, inPlace }: Omit<State, "two"> & { gone: (turn: number) => void; testID?: string; inPlace: boolean }) {
   const { width } = useWindowDimensions(), c = useLeaf(), moving = !!leaving, ms = inPlace ? MELT : MS;
   const spots = useRef(new Map<string, PaperSpot>()).current, [edge, setEdge] = useState<Edge | null>(null), last = useRef<Edge | null>(null), beside = moving && !inPlace && (move === "left" || move === "right"), from = leaving?.id;
   // Measured in the frame in which the new page is there and before it is seen: both papers stand where they belong, the value moves neither yet.
@@ -65,7 +65,19 @@ function Turn({ now, leaving, move, turn, cut, road: { at, start }, gone, testID
     const seen = before && cut < 1 ? before.from + (before.to - before.from) * cut : there;
     last.current = { turn, from: start < 1 ? (seen - here * start) / (1 - start) : here, to: here, rest: { [now.id]: here, [from]: there } };
     setEdge(last.current);
-  }, [turn, beside, now.id, from, cut, start, spots]);
+    // The part over the new paper finds its height a moment later (a word more, an amount that came): the edge goes where it belongs now,
+    // from where it is seen, and both papers stay one.
+    const spot = spots.get(now.id);
+    if (!spot) return;
+    const moved = spot.moved = () => {
+      const was = last.current, stands = spot.belongs?.() ?? null;
+      if (!was || stands === null || Math.abs(stands - was.to) < 1) return;
+      const done = Math.min(0.98, reached({ at, start, began }, MS)), sees = was.from + (was.to - was.from) * done;
+      last.current = { ...was, from: (sees - stands * done) / (1 - done), to: stands, rest: { ...was.rest, [now.id]: stands } };
+      setEdge(last.current);
+    };
+    return () => { if (spot.moved === moved) spot.moved = undefined; };
+  }, [turn, beside, now.id, from, cut, start, spots, at, began]);
   const spotOf = (id: string) => { const known = spots.get(id) ?? newPaperSpot(); spots.set(id, known); return known; };
   useLayoutEffect(() => {
     if (!moving) return;

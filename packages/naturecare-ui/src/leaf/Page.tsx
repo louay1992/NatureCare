@@ -284,10 +284,16 @@ export function LeafPage({ lead, action, after, children, tone = "", ground, tes
   const last = at.interpolate({ inputRange: [Math.max(0, most - 30), Math.max(1, most)], outputRange: [1, 0], extrapolate: "clamp" });
   const cover = at.interpolate({ inputRange: [Math.max(0, high - 12), Math.max(1, high)], outputRange: [0, 1], extrapolate: "clamp" });
   const glide = usePaperGlide({ turn, top, y, to: () => scroller.current?.scrollTo({ y: 0, animated: false }) });
+  useLayoutEffect(() => {
+    if (!spot) return;
+    const { lead: node } = glide, where = () => { const box = node.current?.getBoundingClientRect?.(), cut = spot.frame?.getBoundingClientRect?.(); return box?.width && cut ? Math.max(cut.y, box.y + box.height) : null; };
+    spot.belongs = where;
+    return () => { if (spot.belongs === where) spot.belongs = undefined; };
+  });
   const body = (
     <Animated.ScrollView ref={both as never} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" scrollEventThrottle={16} onScroll={events} contentOffset={kept.initial} onScrollBeginDrag={kept.onTouch}
       onLayout={(event: LayoutChangeEvent) => { setView(event.nativeEvent.layout.height); kept.onLayout(event.nativeEvent.layout.height); }} onContentSizeChange={(_: number, height: number) => { setFull(height); kept.onSize(height); }} contentContainerStyle={{ flexGrow: 1 }}>
-      <Animated.View ref={glide.lead as never} onLayout={(event) => { glide.high(event.nativeEvent.layout.height); setHigh(event.nativeEvent.layout.height); }}
+      <Animated.View ref={glide.lead as never} onLayout={(event) => { glide.high(event.nativeEvent.layout.height); setHigh(event.nativeEvent.layout.height); spot?.moved?.(); }}
         style={[{ paddingTop: 4, paddingHorizontal: side, paddingBottom: isBig(letters) ? 14 : 26, width: "100%", maxWidth: 760, alignSelf: "center", zIndex: 0, opacity: (!move?.rest && move?.words) || 1 }, web ? ({ position: "sticky", top: -over, transform: move?.aside ? [{ translateX: move.aside }] : undefined } as unknown as ViewStyle) : { transform: move?.aside ? [{ translateY: hold }, { translateX: move.aside }] : [{ translateY: hold }] }]}>
         <OnLeafProvider value>
           {lead}

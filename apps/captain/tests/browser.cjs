@@ -2237,9 +2237,18 @@ const prefSteps = require("./pref-steps.cjs");
       // While it is being written the page stays: back asks nothing of him and leads nowhere yet.
       await orderPage.getByRole("button", { name: "رجوع إلى القائمة", exact: true }).click();
       assert.equal(await hold.isVisible(), true);
+      // Its leaf falls into the flower of the day while the receipt rises, and nothing of the page it came from stays.
+      await page.emulateMedia({ reducedMotion: "no-preference" });
+      await page.waitForTimeout(400);
+      const falls = page.getByTestId("leaf-falls").waitFor({ timeout: 4000 });
       finishDelivery();
+      await falls;
       await page.getByTestId("delivery-done").waitFor({ timeout: 2500 });
-      await hold.waitFor({ state: "detached" });
+      await hold.waitFor({ state: "detached", timeout: 3000 });
+      await page.getByTestId("leaf-falls").waitFor({ state: "detached", timeout: 3000 });
+      assert.equal(await orderPage.count(), 0, "the page of the order has gone with its leaf");
+      assert.equal(await page.getByTestId("delivery-receipt").evaluate((el) => Math.round(el.getBoundingClientRect().y)), 0, "the receipt stands");
+      await page.emulateMedia({ reducedMotion: "reduce" });
     } finally {
       orderReadBarrier = null;
       finishOrderRead();
@@ -2684,7 +2693,21 @@ const prefSteps = require("./pref-steps.cjs");
     await area.waitFor();
     assert.match(norm(await area.getAttribute("aria-label")), /^المزة، /);
     await page.screenshot({ path: path.join(out, "ops-group-area.png") });
-    await area.click();
+    // Folded, its number walks from its line up to the name.
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    await page.waitForTimeout(400);
+    const walked = await area.evaluate(async (head) => {
+      head.click();
+      const far = [], until = performance.now() + 700;
+      while (performance.now() < until) {
+        await new Promise(requestAnimationFrame);
+        const leaf = [...head.querySelectorAll("*")].find((el) => el.children.length === 1 && /^\d+$/.test(el.textContent) && getComputedStyle(el).position !== "static" && el.getBoundingClientRect().height < 70 && /rgb/.test(getComputedStyle(el).boxShadow));
+        if (leaf) far.push(Math.round(leaf.getBoundingClientRect().y - head.getBoundingClientRect().y));
+      }
+      return far;
+    });
+    assert.ok(walked.length > 5 && walked[0] > 40 && walked.at(-1) < 30, `the number has to walk up: ${JSON.stringify(walked)}`);
+    await page.emulateMedia({ reducedMotion: "reduce" });
     await changedLine.waitFor({ state: "detached" });
     await area.click();
     await changedLine.waitFor();
@@ -2695,6 +2718,30 @@ const prefSteps = require("./pref-steps.cjs");
     await refresh();
     await page.getByTestId("fresh-orders").click();
     await secondLine.waitFor();
+    // One that goes leaves its room to the next, which glides into it, and the light under his finger is where he pressed.
+    const glideWas = orders, glideTop = Math.round((await secondLine.boundingBox()).y);
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    await page.waitForTimeout(400);
+    const glided = secondLine.evaluate(async (line) => {
+      const tops = [], until = performance.now() + 9000;
+      let still = 0;
+      while (performance.now() < until && still < 20) {
+        await new Promise(requestAnimationFrame);
+        const y = Math.round(line.getBoundingClientRect().y);
+        still = tops.length && y !== tops[0] && y === tops.at(-1) ? still + 1 : 0;
+        if (y !== tops.at(-1)) tops.push(y);
+      }
+      return tops;
+    });
+    orders = orders.filter((o) => o.id !== t.id);
+    await refresh();
+    const tops = await glided;
+    assert.ok(tops[0] === glideTop && tops.at(-1) < glideTop - 30 && tops.length > 6, "the next line glides into the room: " + tops);
+    orders = glideWas;
+    await refresh();
+    if (await page.getByTestId("fresh-orders").isVisible().catch(() => false)) await page.getByTestId("fresh-orders").click();
+    await changedLine.waitFor();
+    await page.emulateMedia({ reducedMotion: "reduce" });
     // How the list stands is chosen over the list itself, one way for each state, and holds at once.
     await page.getByTestId("orders-view").click();
     const view = page.getByTestId("orders-view-sheet");

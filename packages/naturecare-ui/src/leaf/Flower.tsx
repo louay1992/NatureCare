@@ -11,14 +11,14 @@ import { springOf } from "./spring";
 const rest = () => new Animated.Value(1);
 
 /** One lit leaf. It opens from the middle of the flower, along its own direction, and closes by fading. */
-function Petal({ index, size, open, delay }: { index: number; size: number; open: boolean; delay: number }) {
+function Petal({ index, size, open, delay, landed }: { index: number; size: number; open: boolean; delay: number; /** It is there already: it fell into its place. */ landed: boolean }) {
   const { leafArt } = useUITheme(), reduced = useReduceMotion();
   const one = leafArt?.petals[index];
   const shown = useRef(open), at = useRef(new Animated.Value(open ? 1 : 0)).current, seen = useRef(new Animated.Value(open ? 1 : 0)).current;
   useEffect(() => {
     if (shown.current === open) return;
     shown.current = open;
-    if (reduced) { at.setValue(open ? 1 : 0); seen.setValue(open ? 1 : 0); return; }
+    if (reduced || (open && landed)) { at.setValue(open ? 1 : 0); seen.setValue(open ? 1 : 0); return; }
     if (!open) {
       const run = Animated.timing(seen, { toValue: 0, duration: 200, delay, useNativeDriver: native, isInteraction: false });
       run.start(({ finished }) => { if (finished) at.setValue(0); });
@@ -31,7 +31,7 @@ function Petal({ index, size, open, delay }: { index: number; size: number; open
     ])]);
     run.start();
     return () => { run.stop(); seen.setValue(1); at.setValue(1); };
-  }, [open, delay, reduced, at, seen]);
+  }, [open, delay, reduced, landed, at, seen]);
   if (!one) return null;
   const [x, y, w, h] = one.box, left = x * size, top = y * size, wide = w * size, high = h * size;
   // Its transform turns round the middle of the flower: there and back from its own middle.
@@ -46,7 +46,7 @@ function Petal({ index, size, open, delay }: { index: number; size: number; open
   );
 }
 
-export function DayFlower({ lit, size, pale, style }: { lit: number; size: number; /** On the leaf itself the closed ones are pale; on paper they stand in the shade. */ pale?: boolean; style?: StyleProp<ViewStyle> }) {
+export function DayFlower({ lit, size, pale, landed, style }: { lit: number; size: number; /** The petal that has just fallen into its place, by its number. */ landed?: number; /** On the leaf itself the closed ones are pale; on paper they stand in the shade. */ pale?: boolean; style?: StyleProp<ViewStyle> }) {
   const { leafArt } = useUITheme(), c = useLeaf(), reduced = useReduceMotion(), nod = useRef(rest()).current;
   const [was, setWas] = useState({ from: lit, to: lit });
   if (was.to !== lit) setWas({ from: was.to, to: lit });
@@ -65,7 +65,7 @@ export function DayFlower({ lit, size, pale, style }: { lit: number; size: numbe
       {(!pale || lit < 24) && <Image source={pale ? leafArt.ghost : leafArt.closed} fadeDuration={0} style={{ position: "absolute", left: 0, top: 0, width: size, height: size }} />}
       {/* At night the closed leaves would sink into the bar. */}
       {c.dark && !pale && <Image source={leafArt.closed} fadeDuration={0} style={{ position: "absolute", left: 0, top: 0, width: size, height: size, opacity: 0.22, tintColor: "#FFFFFF" }} />}
-      {leafArt.petals.map((_, i) => (i < Math.max(lit, from) ? <Petal key={i} index={i} size={size} open={i < lit} delay={i >= from ? (i - from) * 55 : (from - 1 - i) * 30} /> : null))}
+      {leafArt.petals.map((_, i) => (i < Math.max(lit, from) ? <Petal key={i} index={i} size={size} open={i < lit} landed={i === landed} delay={i >= from ? (i - from) * 55 : (from - 1 - i) * 30} /> : null))}
     </Animated.View>
   );
 }

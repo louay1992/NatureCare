@@ -2,7 +2,7 @@
 // checks, what he takes, and the hand-over. The leaf at its top is the same for both, so turning from one to the other moves nothing he reads.
 import React, { useEffect, useRef, useState } from "react";
 import { View, type ScrollView } from "react-native";
-import { Bill, BillTotal, InPlace, isCustomerChannel, isTrustedCustomer, Keys, L, LeadKeys, LeadMoney, LeadRest, LeadSay, LeadWho, LeafButton, LeafPage, Note, OrderPlace, PageScroll, PageTool, PaperPage, Row, Rows, Section, StateWord, Strip, useDew, useLeaf } from "@naturecare/ui";
+import { Bill, BillTotal, InPlace, isCustomerChannel, isTrustedCustomer, Keys, L, LeadKeys, LeafFalls, LeadMoney, LeadRest, LeadSay, LeadWho, LeafButton, LeafPage, Note, OrderPlace, PageScroll, PageTool, PaperPage, Row, Rows, Section, StateWord, Strip, useDew, useLeaf } from "@naturecare/ui";
 import { countAr, PIECES } from "../domain/arabic";
 import { askOf, askWords } from "../domain/customerReply";
 import { billOf, changeBox, decisionWord, payName, replyWord } from "../domain/order-page";
@@ -26,11 +26,12 @@ import { OfferLine } from "./OfferLine";
 import { figures, Said } from "./OrderTag";
 import { Sheet } from "./Sheet";
 import { StopProvider, useStop, type Stop } from "./stop";
+import { useTick } from "./tick";
 
 type Inside = { kind: "picture"; at: number } | { kind: "history" } | { kind: "cash" } | { kind: "show" };
 
 export function OrderPage({ stop, closeRef }: { stop: Stop; closeRef: React.MutableRefObject<(() => void) | null> }) {
-  const { order: o, face, gate, known, go, sun } = stop, scroll = useRef<React.ElementRef<typeof ScrollView>>(null), [inside, open] = useState<Inside | null>(null), inner = useRef<(() => void) | null>(null), page = useRef<(() => void) | null>(null);
+  const { order: o, face, gate, known, go, sun } = stop, tick = useTick(), scroll = useRef<React.ElementRef<typeof ScrollView>>(null), [inside, open] = useState<Inside | null>(null), inner = useRef<(() => void) | null>(null), page = useRef<(() => void) | null>(null);
   const live = openStatuses.includes(o.status), done = o.status === "delivered", ship = isShipping(o), two = (live && !ship) || (done && !ship), customer = face === "customer" && two, shut = () => open(null);
   // The phone's own way back leaves the window over the page first, then the page.
   useEffect(() => {
@@ -50,11 +51,11 @@ export function OrderPage({ stop, closeRef }: { stop: Stop; closeRef: React.Muta
   return (
     <StopProvider value={stop}>
       <Sheet edge="leaf" listAnswers order={o.id} title={`الطلب ${o.order_no}`} testID="order-window" onClose={go.close} closeRef={page} closeDisabled={!!stop.sending}>
-        {done && customer
+        <LeafFalls id={done && customer ? "receipt" : "page"} open={live} order={o.id} number={String(o.order_no)} tone={leafTone(o, known, gate, "customer")} onLand={() => tick("success")}><StopProvider value={stop}>{done && customer
           ? <PaperPage testID="delivery-receipt" {...head} foot={<CustomerFoot onCash={() => {}} />}><PageScroll><DoneFace /></PageScroll></PaperPage>
           : <LeafPage ground turn={place} testID="order-page" {...head} scrollRef={scroll} tone={leafTone(o, known, gate, customer ? "customer" : "order")} lead={<OrderPlace id={o.id} page><StopLead customer={customer} onShowCustomer={() => open({ kind: "show" })} /></OrderPlace>} foot={<InPlace atFoot id={place}>{foot}</InPlace>}>
               <InPlace id={place}>{customer ? <CustomerFace onCash={() => open({ kind: "cash" })} /> : <OrderFace onPicture={(at) => open({ kind: "picture", at })} onHistory={() => open({ kind: "history" })} />}</InPlace>
-            </LeafPage>}
+            </LeafPage>}</StopProvider></LeafFalls>
       </Sheet>
       {inside?.kind === "picture" && <PictureSheet at={inside.at} onAt={(at) => open({ kind: "picture", at })} closeRef={inner} onClose={shut} />}
       {inside?.kind === "history" && <HistorySheet closeRef={inner} onClose={shut} />}

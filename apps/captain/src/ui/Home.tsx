@@ -2,7 +2,7 @@
 // to stands there, with what he takes; at the end what he still owes the administration. Everything that waits for him follows on the paper.
 import React from "react";
 import { View } from "react-native";
-import { Ground, L, LeadAct, LeadBranch, LeadMoney, LeadPlace, LeadSay, LeadTitle, LeadWho, LeafButton, LeafPage, Lit, OrderPlace, InPlace, Pinch, DayFlower, DewButton, PageTool, Rise, Row, Rows, Section, Strip, SumRow, useLeaf, useRise, type GroundTone, type NameParts, type PageRefresh } from "@naturecare/ui";
+import { Glide, GlideList, GlideMark, Ground, L, LeadAct, LeadBranch, LeadMoney, LeadPlace, LeadSay, LeadTitle, LeadWho, LeafButton, LeafPage, Lit, OrderPlace, InPlace, Pinch, DayFlower, DewButton, PageTool, Rise, Row, Rows, Section, Strip, SumRow, useLeaf, useRise, type GroundTone, type NameParts, type PageRefresh } from "@naturecare/ui";
 import { countAr, ORDERS, PIECES } from "../domain/arabic";
 import { emptyRound, roundTitle, type Phase } from "../domain/day";
 import type { Need } from "../domain/needs";
@@ -88,19 +88,20 @@ export function RoundBody({ round, dense, onAll }: { round: HomeRound; dense: bo
   const { route, known, names, area, look, on, money, replies } = round, lead = route.lead, near = lead && !dense ? sameBuilding(lead, route.list) : [], rest = route.list.filter((o) => o !== lead && !near.includes(o)), sum = roundSum(route.list, replies);
   if (!route.list.length) return null;
   const here = round.two && lead ? whereOf(lead, area(lead)).head : "";
-  const line = (order: Order, place: string) => <OrderTag key={order.id} now={order === lead} order={order} known={known(order)} money={money} name={names(order)} place={place} look={{ ...look, density: "compact", bare: true }} on={on} />;
+  const line = (order: Order, place: string) => <Glide key={order.id} id={order.id}><OrderTag now={order === lead} order={order} known={known(order)} money={money} name={names(order)} place={place} look={{ ...look, density: "compact", bare: true }} on={on} /></Glide>;
   if (dense) return <Ledger round={round} />;
   return (
-    <View>
+    <GlideList order={[...near, ...rest].map((o) => o.id)}><View>
+      <GlideMark />
       {!!here && <Section first title={here} end={[near.length ? countAr(near.length + 1, ORDERS) : "", area(lead!) === here ? "" : area(lead!)].filter(Boolean).join("، ")} />}
       {(!!here || near.length > 0) && <View testID="today-near">{(here ? [lead!, ...near] : near).map((o) => line(o, rowPlace(o, area(o), { inBuilding: true })))}</View>}
       {rest.length > 0 && <>
-        <Section title="بعدها" first={!near.length && !here} end={<LeafButton kind="text" size="small" label="رتّب المناطق" onPress={round.onAreas} testID="route-order-areas" />} />
+        <Glide id="after"><Section title="بعدها" first={!near.length && !here} end={<LeafButton kind="text" size="small" label="رتّب المناطق" onPress={round.onAreas} testID="route-order-areas" />} /></Glide>
         {rest.slice(0, MORE).map((o) => line(o, rowPlace(o, area(o), { short: false, withArea: true })))}
         {rest.length > MORE && <Row title={`و${countAr(rest.length - MORE, ORDERS)} بعدها`} icon="inbox" onPress={onAll} testID="today-all" />}
       </>}
-      <RoundSumRow sum={sum} hidden={look.hidden} onPress={() => round.onSum(route.list, "مجموع الجولة")} />
-    </View>
+      <Glide id="sum"><RoundSumRow sum={sum} hidden={look.hidden} onPress={() => round.onSum(route.list, "مجموع الجولة")} /></Glide>
+    </View></GlideList>
   );
 }
 export const outsideWord = (n: number) => countAr(n, { one: "طلب واحد خارج المجموع", two: "طلبان خارج المجموع", few: "طلبات خارج المجموع", many: "طلبًا خارج المجموع" });

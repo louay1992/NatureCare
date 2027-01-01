@@ -35,8 +35,10 @@ export { CashTask, Flow, Hands, MoneyLead, MoneyRow, MoneySteps, NoteLine, Optio
 export { LeadAct, LeadBags, LeadBranch, LeadKeys, LeadMoney, LeadPlace, LeadRest, LeadSay, LeadTitle, LeadWho, SumRow, useLeadSizes, type BagLook, type BranchLeaf } from "./Lead";
 export { InPlace } from "./InPlace";
 export { Pinch } from "./Pinch";
+export { LeafFalls, useLanding } from "./Falls";
 export { LeafDial } from "./Dial";
 export { AreaHead, FoldCell, useFolding, type FanLeaf, type Folding } from "./Area";
 export { WordMark } from "./WordMark";
 export { SameLayout } from "./SameLayout";
+export { Glide, GlideList, GlideMark } from "./Glide";
 export { drawPhoneBars, marksOnPaper, usePhoneBars, type Marks } from "./phoneBars";

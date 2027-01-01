@@ -15,7 +15,8 @@ export const usePageMove = () => useContext(Moving);
 
 type Node = React.ComponentRef<typeof View>;
 /** Where the white paper of a page begins: the paper, and the frame that cuts it while it is scrolled. */
-export type PaperSpot = { paper: Node | null; frame: Node | null; /** How far the page is scrolled. */ y?: number };
+export type PaperSpot = { paper: Node | null; frame: Node | null; /** How far the page is scrolled. */ y?: number;
+  /** Where the paper belongs by the part over it, wherever it is drawn now. */ belongs?: () => number | null; /** That part has another height than it had: who measured the paper asks again. */ moved?: () => void };
 const Spot = createContext<PaperSpot | null>(null);
 export const PaperSpotProvider = Spot.Provider;
 export const usePaperSpot = () => useContext(Spot);

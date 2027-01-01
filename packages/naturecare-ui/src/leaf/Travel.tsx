@@ -26,13 +26,15 @@ export function OrderPlace({ id, page = false, hero = false, children }: { id: s
 
 /** A piece of an order that goes with it. `px`: how large its letters are; `edge`: the side of its box where its words begin. */
 export function Goes({ part: name, px = 1, edge = "right", say, style, children }: { part: Part; px?: number; edge?: Edge; say?: string; style?: StyleProp<ViewStyle>; children: React.ReactNode }) {
-  const place = useContext(Shared), node = useRef<React.ComponentRef<typeof View>>(null), [flight, put] = useState<Flight | null>(null);
+  const place = useContext(Shared), node = useRef<React.ComponentRef<typeof View>>(null), [flight, put] = useState<Flight | null>(null), mine = useRef<Spot | null>(null);
   useLayoutEffect(() => {
     if (!place) return;
     const spot: Spot = { box: () => node.current?.getBoundingClientRect?.() ?? null, put, px, edge, say };
     place.spots.set(name, spot);
-    return () => { if (place.spots.get(name) === spot) place.spots.delete(name); };
+    mine.current = spot;
   });
+  // Forgotten only when it leaves: a neighbour may ask for it in the same moment in which it is drawn again.
+  useLayoutEffect(() => () => { if (place && mine.current && place.spots.get(name) === mine.current) place.spots.delete(name); }, [place, name]);
   if (!place) return style ? <View style={style}>{children}</View> : <>{children}</>;
   if (!place.page) return <View ref={node} collapsable={false} style={[style, flight && { opacity: 0 }]}>{children}</View>;
   const move: StyleProp<ViewStyle> = !flight ? null : "hidden" in flight ? { opacity: 0 } : "alone" in flight ? { opacity: flight.at.interpolate(along(0, 1, arriving)) as never, transform: [{ translateY: flight.at.interpolate(along(flight.dy, 0, grown)) as never }] } : {
@@ -40,6 +42,22 @@ export function Goes({ part: name, px = 1, edge = "right", say, style, children 
     transform: [{ translateX: flight.at.interpolate(along(flight.dx, 0, grown)) as never }, { translateY: flight.at.interpolate(along(flight.dy, 0, grown)) as never }, { scale: flight.at.interpolate(along(flight.k, 1, grown)) as never }],
   };
   return <Animated.View ref={node as never} style={[style, move]}>{children}</Animated.View>;
+}
+
+/** Where the large number of an order stands on its own page. */
+export function numberOn(id: string): { box: Box; px: number } | null {
+  const spot = [...(places.get(id) ?? [])].filter((place) => place.page).at(-1)?.spots.get("no"), box = spot?.box();
+  return spot && box?.width ? { box, px: spot.px } : null;
+}
+
+/** The small leaf of an order in a list: where it stands, and out of sight while another one goes its way for it. */
+export function leafOn(id: string): { box: Box; hide: (away: boolean) => void } | null {
+  for (const place of places.get(id) ?? []) {
+    if (place.page || place.hero) continue;
+    const spot = place.spots.get("leaf"), box = spot?.box();
+    if (box?.width) return { box, hide: (away) => place.spots.get("leaf")?.put(away ? { hidden: true } : null) };
+  }
+  return null;
 }
 
 export type Journey = { hero: boolean; from: Box; /** How far the name has to go: what stands beside it on the page goes with it. */ dy: number; opening: ReturnType<typeof openingMoves>; /** The pieces set out. */ setOut: (at: Animated.Value) => void; /** Each is where it belongs, whichever end that is. */ stop: () => void };
