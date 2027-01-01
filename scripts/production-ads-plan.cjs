@@ -419,6 +419,11 @@ function productionMigrationPlan(files) {
   const releases = laterConsoleFiles.slice();
   const next = releases.findIndex(file => file > referenceFiles[0]);
   releases.splice(next < 0 ? releases.length : next, 0, ...referenceFiles);
+  // The customer store read is a later rollout, never part of a historical
+  // production baseline. Keep it between the independent January releases.
+  const storeStock = '20270101135500_customer_store_stock.sql';
+  const afterStock = releases.findIndex(file => file > storeStock);
+  releases.splice(afterStock < 0 ? releases.length : afterStock, 0, storeStock);
   const throughAds = files.filter(file => !ownerAccessFiles.includes(file) && !consolePermissionFiles.includes(file) && !releases.includes(file)).sort();
   // Later Ads migrations build on the reviewed six, so a pre-Ads database can only receive them after the release.
   const laterAdsFiles = throughAds.filter(file => laterAdsMigrations.includes(file) || heldAdsMigrations.includes(file));

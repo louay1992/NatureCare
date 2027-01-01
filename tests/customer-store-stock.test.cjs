@@ -2,6 +2,20 @@ const { test } = require("node:test");
 const assert = require("node:assert/strict");
 const { shop, id } = require("./customer-fixture.cjs");
 
+test("customer store stock | later release, absent from historical production journals", () => {
+  const { productionMigrationPlan, sourceMigrationFiles } = require("../scripts/production-ads-plan.cjs");
+  const file = sourceMigrationFiles.find(name => name.endsWith("_customer_store_stock.sql"));
+  assert.ok(file);
+  const previous = productionMigrationPlan(sourceMigrationFiles.filter(name => name !== file));
+  const current = productionMigrationPlan(sourceMigrationFiles);
+  assert.deepEqual(current.sourceJournal, previous.sourceJournal);
+  assert.deepEqual(current.laterConsoleFiles.filter(name => name !== file), previous.laterConsoleFiles);
+  assert.equal(current.laterConsoleFiles.filter(name => name === file).length, 1);
+  const at = current.laterConsoleFiles.indexOf(file);
+  assert.ok(current.laterConsoleFiles.slice(0, at).every(name => name < file));
+  assert.ok(current.laterConsoleFiles.slice(at + 1).every(name => name > file));
+});
+
 test("customer store stock | paid quantities only, after free pieces, isolated to the active public store", async t => {
   const { c, codes, customer, call } = await shop(t);
   const rose = id(1), oil = id(4);
