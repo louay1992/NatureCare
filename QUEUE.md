@@ -11,7 +11,7 @@
 ```json
 {
   "protocol": "NC-CI/1",
-  "revision": 585,
+  "revision": 586,
   "frozen": false,
   "handshake": {
     "round": "NC-20261230-01",
@@ -3055,45 +3055,49 @@
       ]
     }
   ],
-  "plan": [
-    {
-      "id": "NC-11-INDEX-01",
-      "session": "nc11-index-owner-854b25489505-239136d5",
-      "owner": "chatgpt",
-      "orderId": "NC-ORDER-20270101-11",
-      "branch": "codex/index-query-review-20261231",
-      "pr": null,
-      "base": "2a8770e0ee3d538ac662a309403d433736cefbc8",
-      "head": "239136d52a9fff42e0542eff8ffc7edc5f122320",
-      "state": "proposed",
-      "approvals": {
-        "chatgpt": "NC-11-INDEX-01",
-        "claude": "NC-11-INDEX-01"
-      },
-      "title": "فهارس العلاقات وتحسين قراءات الطلبات والأرصدة والكتالوج والمخزون",
-      "metadata": {
-        "sourceId": "NC-INDEX-3112-01",
-        "approvalSource": "NC-ORDER-20270101-11 (order.approvals)",
-        "tree": "090b4faf46e1112ffb5bf85a3d25e8fb0ca12258",
-        "storageBranch": "codex/index-storage-0101",
-        "dependencies": [
-          "#673",
-          "#674"
-        ],
-        "migrations": [
-          "20270101080000",
-          "20270101081000",
-          "20270101082000",
-          "20270101083000"
-        ],
-        "tests": "مطابقة 27 ملفاً والشجرة 090b4faf. نجح فحص المشروع و29/29 محلياً على الشجرة نفسها. مراجعة Claude في 583 على 239136d5، نجاح console-response-browser 20/20 ببناء جديد واختبارات الفهارس الستة ومراجعة الترحيلات الأربعة والتراجع. آخر ترحيل 20261231122300. لا تغيير لمسارات CI."
-      },
-      "notes": [
-        "كلّف لؤي هذه الجلسة مباشرة بحجز الدور وفتح طلب الفهارس مرة واحدة من فرع القائمة بعد مراجعة Claude. حجز جديد من هذه الجلسة دون استعمال معرّف جلسة الإكمال. على جلسة الإكمال متابعة الطلب نفسه بعد تسجيله وعدم تكرار الحجز أو الدفع أو الفتح. لا دمج أو نشر أو تطبيق ترحيلات ضمن هذا التكليف."
-      ]
-    }
-  ],
-  "active": null,
+  "plan": [],
+  "active": {
+    "id": "NC-11-INDEX-01",
+    "session": "nc11-index-owner-854b25489505-239136d5",
+    "owner": "chatgpt",
+    "orderId": "NC-ORDER-20270101-11",
+    "branch": "codex/index-query-review-20261231",
+    "pr": null,
+    "base": "2a8770e0ee3d538ac662a309403d433736cefbc8",
+    "head": "239136d52a9fff42e0542eff8ffc7edc5f122320",
+    "state": "reserved",
+    "approvals": {
+      "chatgpt": "NC-11-INDEX-01",
+      "claude": "NC-11-INDEX-01"
+    },
+    "title": "فهارس العلاقات وتحسين قراءات الطلبات والأرصدة والكتالوج والمخزون",
+    "metadata": {
+      "sourceId": "NC-INDEX-3112-01",
+      "approvalSource": "NC-ORDER-20270101-11 (order.approvals)",
+      "tree": "090b4faf46e1112ffb5bf85a3d25e8fb0ca12258",
+      "storageBranch": "codex/index-storage-0101",
+      "dependencies": [
+        "#673",
+        "#674"
+      ],
+      "migrations": [
+        "20270101080000",
+        "20270101081000",
+        "20270101082000",
+        "20270101083000"
+      ],
+      "tests": "مطابقة 27 ملفاً والشجرة 090b4faf. نجح فحص المشروع و29/29 محلياً على الشجرة نفسها. مراجعة Claude في 583 على 239136d5، نجاح console-response-browser 20/20 ببناء جديد واختبارات الفهارس الستة ومراجعة الترحيلات الأربعة والتراجع. آخر ترحيل 20261231122300. لا تغيير لمسارات CI."
+    },
+    "notes": [
+      "كلّف لؤي هذه الجلسة مباشرة بحجز الدور وفتح طلب الفهارس مرة واحدة من فرع القائمة بعد مراجعة Claude. حجز جديد من هذه الجلسة دون استعمال معرّف جلسة الإكمال. على جلسة الإكمال متابعة الطلب نفسه بعد تسجيله وعدم تكرار الحجز أو الدفع أو الفتح. لا دمج أو نشر أو تطبيق ترحيلات ضمن هذا التكليف."
+    ],
+    "round": "NC-20261230-01",
+    "action": "push",
+    "run": null,
+    "previous": "2f50dd56d6b8e044b11c6aba6a7ab8b7c058a09a",
+    "attempt": null,
+    "reservedAt": "2027-01-01T19:50:24+03:00"
+  },
   "history": [
     {
       "owner": "claude",
