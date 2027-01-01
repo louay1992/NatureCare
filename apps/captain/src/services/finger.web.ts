@@ -22,11 +22,14 @@ const hand = (kind: string) => { const { dataset } = document.documentElement; i
 if (navigator.maxTouchPoints > 0) hand("finger");
 window.addEventListener("pointerdown", (event) => hand(event.pointerType === "mouse" ? "mouse" : "finger"), { capture: true, passive: true });
 
+/** A page that scrolled less than this ago is still gliding: a finger that comes down on it stops it, and presses nothing. */
+const GLIDE = 120;
+
 const elementOf = (target: EventTarget | null) => (target instanceof Element ? target : null);
 /** Where the browser's own long press is wanted: a field, and words he may copy. */
 const keeps = (at: Element) => !!at.closest("input,textarea,a[href]") || getComputedStyle(at).userSelect === "text";
 
-let finger: { at: Element; x: number; y: number; since: number } | null = null, touched = 0, pressed = 0, late: ReturnType<typeof setTimeout> | undefined;
+let finger: { at: Element; x: number; y: number; since: number } | null = null, touched = 0, pressed = 0, glided = 0, late: ReturnType<typeof setTimeout> | undefined;
 const lost = () => { finger = null; };
 
 window.addEventListener("touchstart", (event) => {
@@ -35,12 +38,13 @@ window.addEventListener("touchstart", (event) => {
   clearTimeout(late);
   pressed = 0;
   const at = elementOf(event.target), one = event.touches[0];
-  finger = at && one && event.touches.length === 1 ? { at, x: one.clientX, y: one.clientY, since: event.timeStamp } : null;
+  finger = at && one && event.touches.length === 1 && Date.now() - glided > GLIDE ? { at, x: one.clientX, y: one.clientY, since: event.timeStamp } : null;
 }, { capture: true, passive: true });
 window.addEventListener("touchmove", (event) => {
   const one = event.touches[0];
   if (finger && one && Math.hypot(one.clientX - finger.x, one.clientY - finger.y) > SLIP) lost();
 }, { capture: true, passive: true });
+window.addEventListener("scroll", () => { glided = Date.now(); lost(); }, { capture: true, passive: true });
 window.addEventListener("touchcancel", lost, { capture: true, passive: true });
 // The last to hear it, so that a line that has answered the finger itself (`Lit`) has already said so.
 window.addEventListener("touchend", (event) => {
