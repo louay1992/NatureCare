@@ -1600,25 +1600,47 @@ const prefSteps = require("./pref-steps.cjs");
     assert.equal(await pocket.count(), 1);
     await closeSheet();
     await pocket.waitFor({ state: "detached" });
+    // It opens under the finger, without waiting for it to leave, also when the thumb rolls on it; and what leaves presses nothing in the window.
+    for (const roll of [0, 16]) {
+      const box = await page.getByTestId("bar-flower").boundingBox(), x = box.x + box.width / 2, y = box.y + box.height / 2;
+      await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y }] });
+      if (roll) await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x, y: y - roll }] });
+      await pocket.waitFor({ timeout: 4000 });
+      await page.waitForTimeout(700);
+      await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+      await page.waitForTimeout(500);
+      assert.equal(await pocket.count(), 1, "the finger that left closed nothing and opened nothing more");
+      await closeSheet();
+      await pocket.waitFor({ state: "detached" });
+    }
+    // A short touch opens it as before.
+    const touched = await page.getByTestId("bar-flower").boundingBox();
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x: touched.x + touched.width / 2, y: touched.y + touched.height / 2 }] });
+    await page.waitForTimeout(80);
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+    await pocket.waitFor({ timeout: 4000 });
+    await closeSheet();
+    await pocket.waitFor({ state: "detached" });
     // A finger that slides away from it presses nothing.
     const heart = await page.getByTestId("bar-flower").boundingBox(), fx = heart.x + heart.width / 2, fy = heart.y + heart.height / 2;
     await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x: fx, y: fy }] });
-    await page.waitForTimeout(600);
+    await page.waitForTimeout(150);
     for (const up of [20, 60, 120]) await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x: fx, y: fy - up }] });
     await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
-    await page.waitForTimeout(400);
+    await page.waitForTimeout(600);
     assert.equal(await pocket.count(), 0, "a finger that slid away opened nothing");
     // Nor does a touch that the phone took away (a call, a gesture of the system).
     await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x: fx, y: fy }] });
-    await page.waitForTimeout(700);
+    await page.waitForTimeout(150);
     await cdp.send("Input.dispatchTouchEvent", { type: "touchCancel", touchPoints: [] });
-    await page.waitForTimeout(400);
+    await page.waitForTimeout(600);
     assert.equal(await pocket.count(), 0, "a touch that was taken away opened nothing");
     // Nor does a finger that stops a page while it glides. These touches are told by the page itself, so the browser sends no click of its own
     // after them, as Chrome on Android sends none after a long touch: what opens is opened by the app.
-    const told = (gliding) => page.getByTestId("bar-flower").evaluate(async (flower, gliding) => {
-      const box = flower.getBoundingClientRect(), at = { identifier: 1, target: flower, clientX: box.x + box.width / 2, clientY: box.y + box.height / 2 };
-      const tell = (type, touches) => flower.dispatchEvent(new TouchEvent(type, { bubbles: true, cancelable: true, composed: true, touches, targetTouches: touches, changedTouches: [new Touch(at)] }));
+    const place = page.getByTestId("tab-account"), there = () => place.getAttribute("aria-selected");
+    const told = (gliding) => place.evaluate(async (button, gliding) => {
+      const box = button.getBoundingClientRect(), at = { identifier: 1, target: button, clientX: box.x + box.width / 2, clientY: box.y + box.height / 2 };
+      const tell = (type, touches) => button.dispatchEvent(new TouchEvent(type, { bubbles: true, cancelable: true, composed: true, touches, targetTouches: touches, changedTouches: [new Touch(at)] }));
       if (gliding) document.querySelector("[data-testid=orders-page]").dispatchEvent(new Event("scroll"));
       tell("touchstart", [new Touch(at)]);
       await new Promise((done) => setTimeout(done, 700));
@@ -1626,12 +1648,11 @@ const prefSteps = require("./pref-steps.cjs");
       await new Promise((done) => setTimeout(done, 500));
     }, gliding);
     await told(true);
-    assert.equal(await pocket.count(), 0, "a finger that stopped a gliding page opened nothing");
+    assert.equal(await there(), "false", "a finger that stopped a gliding page pressed nothing");
     await told(false);
-    await pocket.waitFor({ timeout: 4000 });
-    assert.equal(await pocket.count(), 1, "the same finger on a page that rests opens it, once");
-    await closeSheet();
-    await pocket.waitFor({ state: "detached" });
+    assert.equal(await there(), "true", "the same finger on a page that rests presses what is under it");
+    await page.getByTestId("tab-orders").click();
+    await ordersPage.waitFor();
     await cdp.send("Emulation.setTouchEmulationEnabled", { enabled: false });
     await orderCard.click({ delay: 900 });
     await menu.waitFor();

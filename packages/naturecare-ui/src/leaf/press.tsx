@@ -7,7 +7,7 @@ import { native } from "../motion";
 import { landRun } from "../readableFade";
 import { useReduceMotion } from "../theme";
 import { alpha, useLeaf } from "./colors";
-import { makeTouch, type Spot } from "./held";
+import { makeRest, makeTouch, type Spot } from "./held";
 import { leaf, type LeafSize } from "./shape";
 
 const BACK = Easing.bezier(0.25, 1.25, 0.4, 1);
@@ -77,6 +77,26 @@ const spotOf = (event: Finger): Spot | null => {
   const n = event.nativeEvent as { touches?: { pageX: number; pageY: number }[]; changedTouches?: { pageX: number; pageY: number }[]; pageX: number; pageY: number }, at = n.touches?.[0] ?? n.changedTouches?.[0] ?? n;
   return Number.isFinite(at.pageX) && Number.isFinite(at.pageY) && (at.pageX || at.pageY) ? { x: at.pageX, y: at.pageY } : null;
 };
+
+/** A button that opens the same when it is touched and when a finger rests on it: then it opens under the finger, and the finger's leaving presses
+ *  nothing more. `onHeld` at that moment. */
+export function useRest(onPress: () => void, onHeld?: () => void): PressableProps {
+  const [rest] = useState(() => makeRest()), now = useRef({ onPress, onHeld });
+  useEffect(() => { now.current = { onPress, onHeld }; });
+  useEffect(() => () => rest.cancel(), [rest]);
+  return {
+    onPress: () => { if (rest.tap()) onPress(); },
+    onTouchStart: (event) => {
+      const at = spotOf(event);
+      if (!at || (event.nativeEvent.touches?.length ?? 1) > 1) return rest.cancel();
+      rest.down(at, () => { now.current.onHeld?.(); now.current.onPress(); });
+    },
+    onTouchMove: (event) => { const at = spotOf(event); if (at) rest.move(at); },
+    // On the web a touch is followed by a click, which would land on what has just opened.
+    onTouchEnd: (event) => { if (rest.up() && Platform.OS === "web" && event.cancelable) event.preventDefault(); },
+    onTouchCancel: () => { rest.up(); },
+  };
+}
 
 /** A line that opens something: its light. `past` is how far it reaches beyond the line's own box on each side. `onLongPress` runs when a finger
  *  that stood still has left, `onHeld` at the moment it has stayed long enough. */

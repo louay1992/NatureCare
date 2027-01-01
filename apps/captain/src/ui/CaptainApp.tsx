@@ -2426,7 +2426,8 @@ function AppContent() {
   } : null);
   const bar = {
     tabs: myTabs.map((id) => ({ key: id, label: tabCatalog[id].label, icon: tabCatalog[id].icon, count: badgeFor(id) || undefined, testID: "tab-" + id })), bar: (prefs.navStyle === "orb" || prefs.navStyle === "compact" ? prefs.navStyle : "classic") as BarStyle,
-    flower: { lit: litLeaves(count.delivered, count.all), ...count, cart: cart.length, onPress: () => setOverlay({ kind: "pocket" }) },
+    flower: { lit: litLeaves(count.delivered, count.all), ...count, cart: cart.length, onPress: () => setOverlay({ kind: "pocket" }),
+      onHeld: () => { if (prefs.haptics && Platform.OS !== "web") void Haptics.selectionAsync().catch(() => {}); } },
   };
   // The quiet note of a new tier stands over the foot of the page, and over a passing word that is there.
   const momentRoom = insets.bottom + (place ? NEWS_OVER_BAR : NEWS_OVER_EDGE) + (toast || away ? 74 : 0);

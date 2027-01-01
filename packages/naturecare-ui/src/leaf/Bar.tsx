@@ -12,7 +12,7 @@ import { DayFlower } from "./Flower";
 import { sizeWithin, widthOf } from "./figures";
 import { useRoom } from "./frame";
 import { Count } from "./Rows";
-import { useSqueeze } from "./press";
+import { useRest, useSqueeze } from "./press";
 import { leaf } from "./shape";
 import { springOf } from "./spring";
 import { L, LeafIcon, useLetters } from "./text";
@@ -33,7 +33,7 @@ export const BAR_ROOM = 92;
 
 export function LeafBar({ tabs, active, onChange, flower, inset = 0, kind = "classic", hidden, picking, testID = "bottom-bar" }: {
   tabs: BarTab[]; active?: string; onChange: (key: string) => void;
-  flower: { lit: number; label: string; name: string; onPress: () => void; count?: number; testID?: string };
+  flower: { lit: number; label: string; name: string; onPress: () => void; /** A finger that rests on it has opened it: a tick. */ onHeld?: () => void; count?: number; testID?: string };
   /** The phone's own edge under it. */ inset?: number; kind?: BarStyle;
   /** Under a page that lies over the places: it leaves downwards, and comes back up. */ hidden?: boolean;
   /** The bar where he arranges it: the slot he touched is gold, and waits for what he puts in it. */ picking?: boolean; testID?: string;
@@ -67,7 +67,7 @@ export function LeafBar({ tabs, active, onChange, flower, inset = 0, kind = "cla
     run.start();
     return () => run.stop();
   }, [hidden, reduced, away]);
-  const press = useSqueeze(false, 0.94), r = m.flower / 2;
+  const press = useSqueeze(false, 0.94), rest = useRest(flower.onPress, flower.onHeld), r = m.flower / 2;
   const circle = { x: 6 + (tabs.length - half) * slot + m.wide / 2, y: r - m.rise, r };
   const ground = orb ? c.navy : c.bar, quiet = orb ? "rgba(255,255,255,0.82)" : c.muted, chosen = picking ? c.onAccent : orb ? "#FFFFFF" : c.primary;
   const total = m.rise + m.height + 12 + inset;
@@ -98,7 +98,7 @@ export function LeafBar({ tabs, active, onChange, flower, inset = 0, kind = "cla
           })}
         </View>
         {wide > 0 && (
-          <Pressable testID={flower.testID ?? "bar-flower"} onPress={flower.onPress} onPressIn={press.onPressIn} onPressOut={press.onPressOut} accessibilityRole="button" accessibilityLabel={flower.name}
+          <Pressable {...rest} testID={flower.testID ?? "bar-flower"} onPressIn={press.onPressIn} onPressOut={press.onPressOut} accessibilityRole="button" accessibilityLabel={flower.name}
             style={{ position: "absolute", top: 0, left: circle.x - m.wide / 2, width: m.wide, height: m.rise + m.height - 6, alignItems: "center" }}>
             <Animated.View style={{ alignItems: "center", flex: 1, alignSelf: "stretch", justifyContent: "space-between", transform: [{ scale: press.scale }] }}>
               <DayFlower lit={flower.lit} size={m.flower} style={{ borderRadius: r }} />

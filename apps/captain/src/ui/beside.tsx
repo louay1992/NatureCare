@@ -5,8 +5,8 @@ import { View, useWindowDimensions } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { LeafRail, RAIL_ROOM, TWO_PAGES, gutter, splitAt, useLetters, type BarStyle, type BarTab, type Frame } from "@naturecare/ui";
 
-export type ShellFlower = { lit: number; delivered: number; all: number; cart: number; onPress: () => void };
-export const flowerOf = (f: ShellFlower, short: boolean) => ({ lit: f.lit, label: short ? "الكيس" : "من الكيس", name: `من الكيس: أي كيس في يدك؟ سُلّم ${f.delivered} من ${f.all}`, count: f.cart || undefined, onPress: f.onPress });
+export type ShellFlower = { lit: number; delivered: number; all: number; cart: number; onPress: () => void; onHeld?: () => void };
+export const flowerOf = (f: ShellFlower, short: boolean) => ({ lit: f.lit, label: short ? "الكيس" : "من الكيس", name: `من الكيس: أي كيس في يدك؟ سُلّم ${f.delivered} من ${f.all}`, count: f.cart || undefined, onPress: f.onPress, onHeld: f.onHeld });
 
 type Bar = { tabs: BarTab[]; active?: string; onTab: (key: string) => void; bar: BarStyle; flower: ShellFlower; insets: { top: number; bottom: number } };
 /** The bar of a wide screen. */

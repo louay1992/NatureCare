@@ -33,3 +33,23 @@ export function makeTouch(later: (run: () => void, ms: number) => () => void = c
     tap: () => !moved && !held && !stop,
   };
 }
+
+/** How long a finger rests on a button before what it holds opens under it, in milliseconds. */
+export const REST = 350;
+/** As far as a thumb rolls on a large button while it rests there, in points. */
+export const ROLL = 24;
+
+/** A button that stands still (the flower of the bar): what it holds opens under the resting finger, without waiting for it to leave. */
+export function makeRest(later: (run: () => void, ms: number) => () => void = clock) {
+  let from: Spot | null = null, opened = false, stop: (() => void) | null = null;
+  const cancel = () => { from = null; stop?.(); stop = null; };
+  return {
+    down(at: Spot, open: () => void) { cancel(); opened = false; from = at; stop = later(() => { stop = null; opened = true; open(); }, REST); },
+    move(at: Spot) { if (from && !opened && Math.hypot(at.x - from.x, at.y - from.y) > ROLL) cancel(); },
+    cancel,
+    /** True when it had opened under this finger, so that the finger's leaving presses nothing. What is pressed later is a press again. */
+    up() { const had = opened; cancel(); if (had) stop = later(() => { stop = null; opened = false; }, AFTER); return had; },
+    /** Whether a press that ends now is a tap. */
+    tap: () => !opened,
+  };
+}
