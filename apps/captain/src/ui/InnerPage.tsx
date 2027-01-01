@@ -2,10 +2,11 @@
 // and leaves again (a product, a count, a transfer); what is inside draws its own head (PaperPage, LeafPage). `Win`: a window from the foot.
 // Both stand in a Modal, so they lie over the bottom bar, and a passing word shows over them.
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
-import { Animated, KeyboardAvoidingView, Modal, Platform, Pressable, StyleSheet, View } from "react-native";
+import { Animated, Modal, Platform, Pressable, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { FeetProvider, PageFrameProvider, RAIL_ROOM, ToastLayer, landRun, makeFeet, marksOnPaper, usePhoneBars, type Frame } from "@naturecare/ui";
 import { settled } from "@naturecare/ui/src/leaf/spring";
+import { AboveKeyboard } from "./AboveKeyboard";
 import { useAnimatedValue } from "./animation";
 import { BarOver, StripOver, useAppWidth, usePageOver } from "./beside";
 import { useMotion, useTheme } from "./base";
@@ -59,9 +60,9 @@ export function InnerPage({ children, onClose, onBack, closeRef, label = "إغل
       <View style={StyleSheet.absoluteFill} accessibilityViewIsModal onAccessibilityEscape={back}>
         {list ? <Pressable onPress={back} accessibilityLabel={label} style={StyleSheet.absoluteFill} /> : <Animated.View style={[StyleSheet.absoluteFill, { backgroundColor: colors.scrim, opacity: a }]} />}
         <Animated.View testID={testID} style={[StyleSheet.absoluteFill, { overflow: "hidden", right: list ? list + insets.right : 0, paddingLeft: insets.left, paddingRight: list ? 0 : insets.right, backgroundColor: light ? colors.leaf : colors.bg }, list ? { opacity: a } : { opacity: a.interpolate({ inputRange: [0, 0.35, 1], outputRange: [0, 1, 1] }), transform: [{ translateX: a.interpolate({ inputRange: [0, 1], outputRange: [-Math.min(width, 460), 0] }) }] }]}>
-          <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : "height"} style={{ flex: 1 }}>
+          <AboveKeyboard style={{ flex: 1 }}>
             <PageFrameProvider value={frame}><FeetProvider value={feet}><InnerContext.Provider value={inner}>{children}</InnerContext.Provider></FeetProvider></PageFrameProvider>
-          </KeyboardAvoidingView>
+          </AboveKeyboard>
           <StripOver rail={rail} left={insets.left} testID="net-strip-inner" />
         </Animated.View>
         <BarOver leave={() => { if (inside.current?.() || asks.current?.()) return false; leave(); return true; }} />
