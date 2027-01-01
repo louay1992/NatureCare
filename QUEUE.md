@@ -11,7 +11,7 @@
 ```json
 {
   "protocol": "NC-CI/1",
-  "revision": 462,
+  "revision": 463,
   "frozen": false,
   "handshake": {
     "round": "NC-20261230-01",
@@ -2713,7 +2713,42 @@
       ]
     }
   ],
-  "plan": [],
+  "plan": [
+    {
+      "id": "NC-09-CACHE-01",
+      "session": "nc09-cache-37387be07065",
+      "owner": "chatgpt",
+      "orderId": "NC-ORDER-20270101-09",
+      "branch": "codex/cache-reference-20261231",
+      "pr": null,
+      "base": "eebba4b9f6b7b59e9573eb3eeeca2e7384a7a65e",
+      "head": "64f263e0833609338cab546963a60387d039168f",
+      "state": "proposed",
+      "approvals": {
+        "chatgpt": "NC-09-CACHE-01",
+        "claude": "NC-09-CACHE-01"
+      },
+      "title": "تحديث البيانات القديمة وتوحيد قراءات المراجع مع حماية صلاحيات الحساب والمرتجعات",
+      "metadata": {
+        "sourceId": "NC-CACHE-3112-01",
+        "approvalSource": "NC-ORDER-20270101-09 (order.approvals)",
+        "tree": "0e8b8725f723328e445d692363532f28892175b8",
+        "dependencies": [
+          "#661",
+          "#670",
+          "#671",
+          "#672"
+        ],
+        "migrations": [
+          "20261231122000",
+          "20261231122100",
+          "20261231122200",
+          "20261231122300"
+        ],
+        "tests": "مراجعة Claude في 462 للرأس 64f263e0. customer-foundation 16/16، الرنين والمخزون 24/24، الشحن ومراجعه 16/16، رحلة الشحن والتراجع 11/11، PostgreSQL 17.12 وPGlite، فحوص الأنواع وlint للملفات المتغيرة، 6 حالات HTTP محلية ورفض null. قياس محلي 55 بناءً إلى صفر للمتجر المطابق. 87 ملفاً مقابل main، دون CI. الدمج والترحيلات ونشر الخدمات عند Claude بعد نجاح الفحوص ووصول إذن المالك إليه وحده. لا APK أو OTA."
+      }
+    }
+  ],
   "active": null,
   "history": [
     {
