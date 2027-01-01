@@ -14,7 +14,7 @@ import { ago, HIDDEN, take, timeOf } from "../domain/stand";
 import { cashAnswer, waitsForNet } from "../domain/stop";
 import type { Order } from "../domain/types";
 import { ChangeNote, Pieces } from "./OrderPage";
-import { useStop } from "./stop";
+import { useStop, type Stop } from "./stop";
 import { useShamAccount } from "./useShamAccount";
 
 const STOP = { dispute: ["اعتراض الزبون", "لا تسلّم ولا تحصّل الآن. اتصل بالزبون واتفق معه، ثم سجّل كيف حُلّ."], unknown: ["قال إن الطلب لا يخصّه", "القرار للإدارة وحدها. لا تسلّم ولا تحصّل أي مبلغ."], review: ["الطلب قيد المراجعة", "تراجعه الإدارة. لا تسلّم ولا تحصّل قبل ردها."] } as const;
@@ -137,11 +137,13 @@ function Transfer({ first }: { first?: boolean }) {
 }
 
 /** The one act of the step, in reach of the thumb. */
+/** At his foot stands one button: another one that follows it takes over its body. */
+export const oneButton = ({ gate, readonly, hand, twin }: Stop) => !["done", "short", "odd", "lack"].includes(gate) && !(gate === "bag" && twin) && !(hand.memo && (gate === "off" || (readonly && waitsForNet(gate))));
 export function CustomerFoot({ onCash }: { onCash: () => void }) {
   const stop = useStop(), { gate, readonly, hand, sending } = stop;
   const id = sending ? "sending" : readonly && waitsForNet(gate) ? `net${hand.memo ? "-memo" : ""}` : gate;
   // The three that end in a delivery are one button that only changes its words, so a finger that is on its way to it finds it there.
-  return <InPlace id={["sending", "give"].includes(id) ? "give" : id} rise={8}><Foot onCash={onCash} /></InPlace>;
+  return <InPlace id={["sending", "give"].includes(id) ? "give" : id} rise={8} atFoot button={oneButton(stop)}><Foot onCash={onCash} /></InPlace>;
 }
 function Two({ title, text, children }: { title: string; text?: string; children: React.ReactNode }) {
   const c = useLeaf();

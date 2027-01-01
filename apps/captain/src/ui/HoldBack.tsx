@@ -9,7 +9,7 @@ import { fingerTrail } from "@naturecare/ui/src/sheetDrag";
 import { AT_REST, drawn, goesBack, heldAt, holdOf, type Hold, type How } from "../domain/holdBack";
 
 type Says = {
-  on: boolean; width: number; /** It grew out of a line: it gets smaller. Any other page moves aside. */ shrinks: boolean;
+  on: boolean; /** Nothing moves by itself: let go, it is where it belongs at once. */ still?: boolean; width: number; /** It grew out of a line: it gets smaller. Any other page moves aside. */ shrinks: boolean;
   /** Whether this height of the screen is the leaf of a page that stands at its beginning. */ onLeaf: (y: number) => boolean;
   /** He took hold of it, and it stands again after he let it go. */ onHold: (held: boolean) => void;
   /** He takes it back; false when something keeps him here. */ onBack: () => boolean;
@@ -28,6 +28,7 @@ function holding(says: Says) {
   const stand = () => {
     how = null;
     at = AT_REST;
+    if (says.still) { put(AT_REST); free(); return; }
     landing = SIDES.map((side) => landRun(Animated.spring(moved[side], { toValue: AT_REST[side], ...springOf("release"), useNativeDriver: native, isInteraction: false }),
       () => { moved[side].setValue(AT_REST[side]); if (side === "s") free(); }, standsAfter("release")));
   };
@@ -57,6 +58,8 @@ function holding(says: Says) {
         how = holdOf({ at: from.x, ...way(event), width: says.width, onLeaf: says.shrinks && says.onLeaf(from.y) });
         return !!how;
       },
+      // Something else keeps the touch: nothing is held.
+      onResponderReject: () => { how = null; },
       onResponderGrant: () => { stop(); trail.reset(); if (taken) return; taken = true; loosen(true); says.onHold(true); },
       onResponderMove: (event: GestureResponderEvent) => {
         if (!how) return;

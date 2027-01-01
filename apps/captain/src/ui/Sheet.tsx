@@ -5,7 +5,7 @@ import { Animated, Easing, Keyboard, PanResponder, Platform, Pressable, StyleShe
 import Reanimated, { LinearTransition } from "react-native-reanimated";
 import { LinearGradient } from "expo-linear-gradient";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { PageFrameProvider, PageMoveProvider, PaperSpotProvider, RAIL_ROOM, journeyOf, newPaperSpot, paperEdge, standingPaper, RoundButton, SHEET, alpha, landRun, marksOnPaper, springOf, useFoot, usePageFrame, usePhoneBars, type Journey } from "@naturecare/ui";
+import { PageFrameProvider, PageMoveProvider, PaperSpotProvider, RAIL_ROOM, WIDE, journeyOf, newPaperSpot, paperEdge, standingPaper, RoundButton, SHEET, alpha, landRun, marksOnPaper, springOf, useFoot, usePageFrame, usePhoneBars, type Journey } from "@naturecare/ui";
 import { claimsSheetDrag, fingerTrail, grabbedOffset, pullSpeed, sheetLeave, sheetLetGo, sheetPull } from "@naturecare/ui/src/sheetDrag";
 import { settled } from "@naturecare/ui/src/leaf/spring";
 import { AboveKeyboard } from "./AboveKeyboard";
@@ -29,6 +29,7 @@ const RISE = 420, LEAVE = 270, PAGE = 360, HOME = 330, MELT = 150;
 export const steppedBack = new Animated.Value(0);
 /** The same for a page that opens out of a line of it: it stands back while that one grows over it, and comes forward as it goes home. */
 export const openedOver = new Animated.Value(0);
+/** How large it is then. */ export const BEHIND = 0.95;
 let windows = 0, openings = 0;
 const watchers = new Set<() => void>();
 const say = () => watchers.forEach((watcher) => watcher());
@@ -90,9 +91,9 @@ export function Sheet({ title, detail, ownFrame = false, children, onClose, clos
   const [motion] = useState(() => moves && !(listAnswers && list > 0 && beside > 0)), a = useAnimatedValue(motion ? 0 : 1);
   // The page of an order: it waits unseen for the one frame in which it finds the line it opens from. Without one it comes in from the side.
   const grows = motion && edge === "leaf" && !!order && !list, [journey, setJourney] = useState<Journey | null | undefined>(grows ? undefined : null), travels = useRef<Journey | null>(null), [spot] = useState(newPaperSpot), [gap, setGap] = useState(0);
-  const taken = useRef<Held | null>(null);
+  const taken = useRef<Held | null>(null), stoodBack = useRef(false);
   const look = () => {
-    const hold = taken.current?.at() ?? AT_REST, from = journeyOf(order!, { width, height, top: insets.top + 56, bottom: height - insets.bottom - 96 }, (box) => unheld(box, hold)), edgeNow = paperEdge(spot), here = edgeNow === null ? null : (edgeNow - hold.y) / hold.s, there = standingPaper();
+    const hold = taken.current?.at() ?? AT_REST, s = stoodBack.current && width < WIDE ? BEHIND : 1, under = { s, x: (width / 2) * (1 - s), y: (height / 2) * (1 - s) }, from = journeyOf(order!, { width, height, top: insets.top + 56, bottom: height - insets.bottom - 96 }, (box) => unheld(box, hold), (box) => unheld(box, under)), edgeNow = paperEdge(spot), here = edgeNow === null ? null : (edgeNow - hold.y) / hold.s, stands = standingPaper(), there = stands === null ? null : (stands - under.y) / under.s;
     setGap(here !== null && there !== null ? Math.min(there, height) - here : 0);
     return from;
   };
@@ -197,6 +198,8 @@ export function Sheet({ title, detail, ownFrame = false, children, onClose, clos
     // Caught while it was still opening, it goes back the way it was coming; else it asks where its line is now.
     if (grows && !travels.current) begin(look(), false);
     else if (travels.current && !travels.current.hero) Animated.timing(openedOver, { toValue: 0, duration: ms, easing, useNativeDriver: native, isInteraction: false }).start();
+    // The page he goes back to comes forward with it, whichever way this one goes.
+    if (stoodBack.current && (!travels.current || travels.current.hero)) Animated.timing(openedOver, { toValue: 0, duration: ms, easing, useNativeDriver: native, isInteraction: false }).start();
     taken.current?.goHome(ms, easing);
     leaving.current = landRun(Animated.timing(a, { toValue: 0, duration: ms, easing, useNativeDriver: native, isInteraction: false }), onClose, ms);
   };
@@ -292,8 +295,9 @@ export function Sheet({ title, detail, ownFrame = false, children, onClose, clos
   const seen = a.interpolate({ inputRange: [0, 1], outputRange: [0, grows ? 0.55 : 1], extrapolate: "clamp" });
   return (
     <View style={StyleSheet.absoluteFill} pointerEvents="box-none" accessibilityViewIsModal={!(listAnswers && list > 0)} onAccessibilityEscape={close}>
+      {/* Unseen it stays tied to the way in all the same: a value that nothing draws for one moment stops where it is. */}
       {!(listAnswers && list > 0) && (
-        <Animated.View style={[StyleSheet.absoluteFill, { opacity: journey?.hero ? 0 : motion ? seen : 1 }]}>
+        <Animated.View style={[StyleSheet.absoluteFill, { opacity: journey?.hero ? a.interpolate({ inputRange: [0, 1], outputRange: [0, 0] }) : motion ? seen : 1 }]}>
           <Pressable onPress={close} disabled={closeDisabled} accessibilityLabel="إغلاق النافذة" style={[StyleSheet.absoluteFill, { backgroundColor: list ? undefined : colors.scrim }]} />
         </Animated.View>
       )}
@@ -312,8 +316,8 @@ export function Sheet({ title, detail, ownFrame = false, children, onClose, clos
         >
           {!floats && !page && <View pointerEvents="none" style={{ position: "absolute", left: 0, right: 0, bottom: -120, height: 121, backgroundColor: colors.bg }} />}
           {/* The two windows are always there, so that nothing in the page begins anew when it has arrived. */}
-          <Hold page={page} on={motion && !list} shrinks={grows} width={width} held={taken} onLeaf={(y) => (spot.y ?? 0) <= 1 && y < (paperEdge(spot) ?? 0)}
-            onHold={(now) => { if (now) { openings++; openedOver.setValue(1); } else { openings--; openedOver.setValue(0); } say(); }} onBack={() => { close(); return closing.current; }}>
+          <Hold page={page} on={!list} still={!motion} shrinks={edge === "leaf" && !!order && !list} width={width} held={taken} onLeaf={(y) => (spot.y ?? 0) <= 1 && y < (paperEdge(spot) ?? 0)}
+            onHold={(now) => { stoodBack.current = now && motion; if (now) openings++; else openings--; openedOver.stopAnimation(); openedOver.setValue(now && motion ? 1 : 0); say(); }} onBack={() => { close(); return closing.current; }}>
           <Opening cut={page && edge === "leaf" && order ? cut : null}>
           <Reanimated.View
             ref={panel as never}

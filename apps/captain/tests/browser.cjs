@@ -1133,6 +1133,31 @@ const prefSteps = require("./pref-steps.cjs");
     await browserBack();
     await page.getByTestId("dashboard-screen").waitFor();
     await page.getByTestId("account-screen").waitFor({ state: "detached" });
+    // The same where nothing stood before the app in its tab (its icon, a link that opens a tab): a Back on the first page leads nowhere, and
+    // the next ones still close the page that stands over another. The app's own moves and a reload keep the browser's own step under it.
+    const [alone] = await Promise.all([context.waitForEvent("page"), page.evaluate(() => { window.open(location.origin + "/"); })]);
+    await alone.getByTestId("dashboard-screen").waitFor();
+    await alone.getByTestId("tab-home").click();
+    await alone.waitForTimeout(300);
+    await alone.evaluate(() => history.back());
+    await alone.waitForTimeout(600);
+    await alone.getByTestId("tab-account").click();
+    for (const way of ["first", "second"]) {
+      await alone.getByTestId("open-hub").click();
+      await alone.getByTestId("hub-screen").waitFor();
+      await alone.waitForTimeout(200);
+      assert.ok(await alone.evaluate(() => !!history.state?.nc), `the step under the app is known after a move: ${way}`);
+      await alone.evaluate(() => history.back());
+      assert.ok(await alone.getByTestId("hub-screen").waitFor({ state: "detached", timeout: 4000 }).then(() => true, () => false), `Back closes the page over his account: ${way}`);
+      if (await alone.getByTestId("hub-screen").count()) await alone.getByRole("button", { name: "رجوع إلى حسابي", exact: true }).click();
+      await alone.getByTestId("open-hub").waitFor();
+    }
+    const steps = await alone.evaluate(() => history.length);
+    await alone.reload();
+    await alone.getByTestId("bottom-bar").waitFor();
+    await alone.waitForTimeout(300);
+    assert.equal(await alone.evaluate(() => history.length), steps, "a reload adds no step");
+    await alone.close();
     await page.getByTestId("tab-orders").click();
     await page.getByTestId("tab-stock").click();
     await page.getByTestId("tab-account").click();
@@ -1731,22 +1756,75 @@ const prefSteps = require("./pref-steps.cjs");
       assert.ok((await takeBack(from, dx, dy)) < 0.9);
       await orderPage.waitFor({ state: "detached", timeout: 3000 });
     }
+    // Let go far enough, the page under it comes forward with it, and the leaf lands on the line it came from.
+    await orderCard.click();
+    await orderPage.waitFor();
+    await page.waitForTimeout(700);
+    const comesForward = () => page.evaluate(async (id) => {
+      const frames = [], until = performance.now() + 2600, behind = () => { for (let el = document.querySelector('[data-testid="captain-screen-motion"]'); el; el = el.parentElement) { const s = new DOMMatrixReadOnly(getComputedStyle(el).transform).a; if (s !== 1) return s; } return 1; };
+      while (performance.now() < until) {
+        await new Promise(requestAnimationFrame);
+        const outer = document.querySelector('[data-testid="order-opening"]'), inner = outer?.firstElementChild, row = document.querySelector(`[data-testid="${id}"]`);
+        let stub = row && [...row.querySelectorAll("*")].find((el) => !el.children.length && /^\d+$/.test(el.textContent.trim()));
+        while (stub && stub !== row && getComputedStyle(stub).backgroundColor === "rgba(0, 0, 0, 0)") stub = stub.parentElement;
+        const line = stub?.getBoundingClientRect();
+        const a = outer?.getBoundingClientRect(), b = inner?.getBoundingClientRect(), cut = !!outer && getComputedStyle(outer).overflowX === "hidden";
+        frames.push({ behind: +behind().toFixed(4), leaf: cut && line ? [Math.round(Math.min(a.right, b.right) - line.right), Math.round(Math.max(a.top, b.top) - line.top)] : null });
+      }
+      return frames;
+    }, card);
+    const noJump = (frames, of) => { const all = frames.map((f) => f.behind), from = all.slice(all.lastIndexOf(0.95)); assert.ok(all.includes(0.95) && from.every((v, i) => !i || v - from[i - 1] < 0.03), `the page under it comes forward without a jump, ${of}: ${JSON.stringify([...new Set(all)])}`); };
+    const landing = comesForward();
+    await takeBack({ x: 200, y: 150 }, 0, 300);
+    const landed = await landing, leaves = landed.map((f) => f.leaf).filter(Boolean);
+    await orderPage.waitFor({ state: "detached", timeout: 3000 });
+    noJump(landed, "from the list");
+    assert.ok(leaves.length > 3 && leaves.at(-1).every((off) => Math.abs(off) <= 4), "and its leaf lands on the line: " + JSON.stringify(leaves.slice(-4)));
     // The other face of the order: the paper glides to its new place, it does not jump there.
     await orderCard.click();
     await orderPage.waitFor();
     await page.waitForTimeout(700);
     const glides = (name) => orderPage.evaluate(async (root, id) => {
       root.querySelector(`[data-testid="${id}"]`).click();
-      const tops = [], until = performance.now() + 900;
-      while (performance.now() < until) { await new Promise(requestAnimationFrame); tops.push(Math.round(root.querySelector('[data-testid="page-paper"]').getBoundingClientRect().y)); }
-      return tops;
+      const tops = [], solid = [], until = performance.now() + 900;
+      // How strong the button at the foot is where two lie over each other: what one leaves out, the other covers.
+      const strong = () => { let open = 1; for (const button of root.querySelectorAll('[data-testid="order-act"],[data-testid="door-primary"]')) { let own = 1; for (let el = button; el && el !== root; el = el.parentElement) own *= +getComputedStyle(el).opacity; open *= 1 - own; } return +(1 - open).toFixed(2); };
+      while (performance.now() < until) { await new Promise(requestAnimationFrame); tops.push(Math.round(root.querySelector('[data-testid="page-paper"]').getBoundingClientRect().y)); solid.push(strong()); }
+      return { tops, solid };
     }, name);
     for (const face of ["face-customer", "face-order"]) {
-      const tops = await glides(face), way = tops.at(-1) - tops[0], steps = new Set(tops);
+      const { tops, solid } = await glides(face), way = tops.at(-1) - tops[0], steps = new Set(tops);
       assert.ok(Math.abs(way) < 8 || steps.size > 5, `${face}: the paper has to glide: ${JSON.stringify(tops)}`);
+      assert.ok(solid.every((v) => v > 0.9), `${face}: the button at the foot keeps its body while its words change: ${JSON.stringify(solid.slice(0, 30))}`);
     }
     await page.goBack();
     await orderPage.waitFor({ state: "detached", timeout: 3000 });
+    // Out of «الزبون الآن» too: its large number goes its way into the page, and back.
+    await page.getByTestId("tab-home").click();
+    const nowLine = page.getByTestId("today-next").locator('[data-testid^="order-"]').first();
+    await nowLine.waitFor();
+    await page.waitForTimeout(700);
+    const travels = (back) => page.evaluate(async (back) => {
+      const tops = [], until = performance.now() + 900;
+      if (back) history.back(); else document.querySelector('[data-testid="today-next"] [data-testid^="order-"]').click();
+      while (performance.now() < until) { await new Promise(requestAnimationFrame); const el = document.querySelector('[data-testid="order-lead"]'); const no = el && [...el.querySelectorAll("*")].find((x) => !x.children.length && /^\d+$/.test(x.textContent.trim())); if (no) tops.push(Math.round(no.getBoundingClientRect().y)); }
+      return tops;
+    }, back);
+    for (const back of [false, true]) {
+      const tops = await travels(back);
+      assert.ok(new Set(tops).size > 5, `the number of the customer he is at travels${back ? " back" : ""}: ${JSON.stringify(tops.slice(0, 12))}`);
+    }
+    await orderPage.waitFor({ state: "detached", timeout: 3000 });
+    await nowLine.click();
+    await orderPage.waitFor();
+    await page.waitForTimeout(700);
+    const goesHome = comesForward();
+    await takeBack({ x: 200, y: 150 }, 0, 300);
+    noJump(await goesHome, "from the customer he is at");
+    await orderPage.waitFor({ state: "detached", timeout: 3000 });
+    await page.getByTestId("tab-orders").click();
+    await ordersPage.waitFor();
+    await page.waitForTimeout(500);
     // Two fingers drawn together gather the list into a statement; drawn apart they open it again.
     const pinch = async (wide, narrow) => {
       const two = (d) => [{ x: 195 - d / 2, y: 470 - d, id: 1 }, { x: 195 + d / 2, y: 470 + d, id: 2 }];
@@ -1761,6 +1839,17 @@ const prefSteps = require("./pref-steps.cjs");
     assert.equal(await orderPage.count(), 0, "they press nothing");
     assert.ok(Math.abs((await pinch(50, 150)) - roomy) < 2, "two fingers apart open it again");
     await page.emulateMedia({ reducedMotion: "reduce" });
+    // Without motion the finger leads all the same: what he pulls follows it, and is where it belongs at once when he lets go.
+    for (const [from, dx, dy] of [[{ x: 200, y: 150 }, 0, 300], [{ x: 384, y: 420 }, -260, 0]]) {
+      await orderCard.click();
+      await orderPage.waitFor();
+      await page.waitForTimeout(300);
+      assert.ok((await takeBack(from, dx / 8, dy / 8)) < 1);
+      await page.waitForTimeout(100);
+      assert.equal(await page.getByTestId("held-page").evaluate((el) => getComputedStyle(el).transform), "none");
+      await takeBack(from, dx, dy);
+      await orderPage.waitFor({ state: "detached", timeout: 3000 });
+    }
     await cdp.send("Emulation.setTouchEmulationEnabled", { enabled: false });
     await orderCard.click({ delay: 900 });
     await menu.waitFor();

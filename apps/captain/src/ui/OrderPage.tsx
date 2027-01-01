@@ -17,7 +17,7 @@ import { actOf, ago, changeLine, etaWord, HIDDEN, take, timeOf } from "../domain
 import { leafTone, mayShow, moneySay } from "../domain/stop";
 import type { Item } from "../domain/types";
 import { whereOf } from "../domain/where";
-import { CustomerFace, CustomerFoot, DoneFace, StopNote, UnsureNote } from "./AtCustomer";
+import { CustomerFace, CustomerFoot, oneButton, DoneFace, StopNote, UnsureNote } from "./AtCustomer";
 import { CallDue } from "./CallReturn";
 import { CustomerScreen } from "./CustomerScreen";
 import { CashPad, HistorySheet, PictureSheet } from "./OrderPageWindows";
@@ -53,7 +53,7 @@ export function OrderPage({ stop, closeRef }: { stop: Stop; closeRef: React.Muta
       <Sheet edge="leaf" listAnswers order={o.id} title={`الطلب ${o.order_no}`} testID="order-window" onClose={go.close} closeRef={page} closeDisabled={!!stop.sending}>
         <LeafFalls id={done && customer ? "receipt" : "page"} open={live} order={o.id} number={String(o.order_no)} tone={leafTone(o, known, gate, "customer")} onLand={() => tick("success")}><StopProvider value={stop}>{done && customer
           ? <PaperPage testID="delivery-receipt" {...head} foot={<CustomerFoot onCash={() => {}} />}><PageScroll><DoneFace /></PageScroll></PaperPage>
-          : <LeafPage ground turn={place} testID="order-page" {...head} scrollRef={scroll} tone={leafTone(o, known, gate, customer ? "customer" : "order")} lead={<OrderPlace id={o.id} page><StopLead customer={customer} onShowCustomer={() => open({ kind: "show" })} /></OrderPlace>} foot={<InPlace atFoot id={place}>{foot}</InPlace>}>
+          : <LeafPage ground turn={place} testID="order-page" {...head} scrollRef={scroll} tone={leafTone(o, known, gate, customer ? "customer" : "order")} lead={<OrderPlace id={o.id} page><StopLead customer={customer} onShowCustomer={() => open({ kind: "show" })} /></OrderPlace>} foot={<InPlace atFoot button={customer ? oneButton(stop) : !!actOf(o, known)} id={place}>{foot}</InPlace>}>
               <InPlace id={place}>{customer ? <CustomerFace onCash={() => open({ kind: "cash" })} /> : <OrderFace onPicture={(at) => open({ kind: "picture", at })} onHistory={() => open({ kind: "history" })} />}</InPlace>
             </LeafPage>}</StopProvider></LeafFalls>
       </Sheet>

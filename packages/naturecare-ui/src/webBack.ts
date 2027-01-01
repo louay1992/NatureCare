@@ -36,6 +36,7 @@ export type BackReport = { at: number; visual: boolean };
 
 const GUARD = "guard";
 const BASE = "base";
+const TOUCHES = ["pointerup", "keydown", "click", "touchend"];
 /** A report is only read while the handlers of that Back run; this bounds it if a handler throws. */
 const REPORT_FOR = 1500;
 
@@ -80,7 +81,13 @@ export function createWebBack(win: WebBackWindow) {
   function stopWaiting() {
     if (!waiting) return;
     waiting = false;
-    for (const type of ["pointerup", "keydown", "click", "touchend"]) win.removeEventListener(type, onActivation as never, true);
+    for (const type of TOUCHES) win.removeEventListener(type, onActivation as never, true);
+  }
+  /** Back led nowhere (nothing was open in this tab before, or the installed app): the page is still here, and a touch on it says so. */
+  function onStayed() {
+    for (const type of TOUCHES) win.removeEventListener(type, onStayed as never, true);
+    leaving = false;
+    schedule();
   }
   function sync() {
     if (dropping || leaving) return;
@@ -93,7 +100,7 @@ export function createWebBack(win: WebBackWindow) {
       if (!activated() && !entries.some((entry) => entry.active && entry.early)) {
         if (!waiting) {
           waiting = true;
-          for (const type of ["pointerup", "keydown", "click", "touchend"]) win.addEventListener(type, onActivation as never, true);
+          for (const type of TOUCHES) win.addEventListener(type, onActivation as never, true);
         }
         return;
       }
@@ -153,6 +160,7 @@ export function createWebBack(win: WebBackWindow) {
     if (handled) { schedule(); return; }
     // Nothing was open after all: Back goes on out of the app, as she asked.
     leaving = true;
+    for (const type of TOUCHES) win.addEventListener(type, onStayed as never, true);
     win.history.back();
   }
 
@@ -184,8 +192,14 @@ export function createWebBack(win: WebBackWindow) {
       url = next;
       try { win.history.replaceState(win.history.state, "", next); } catch { /* the address stays */ }
     },
-    /** The app under it only ever rewrites its one entry: no other listener of the page moves it when Back comes. Said at load, before any is there. */
-    keepAlone() { alone = true; },
+    /** The app under it only ever rewrites its one entry: no other listener of the page moves it when Back comes. Said at load, before any is there.
+     *  What the router writes over the entry keeps the app's own mark, or a reload would add a second guard. */
+    keepAlone() {
+      if (alone) return;
+      alone = true;
+      const plain = win.history.replaceState.bind(win.history);
+      win.history.replaceState = (state: unknown, title: string, to?: string | URL | null) => plain("nc" in stateOf(state) ? state : { ...stateOf(state), nc: guard ? GUARD : BASE }, title, to);
+    },
     /** How the Back being handled came (read by a handler while it runs; null at any other time). */
     lastBack(now = Date.now()): BackReport | null {
       return report && now - report.at < REPORT_FOR ? report : null;
@@ -193,6 +207,7 @@ export function createWebBack(win: WebBackWindow) {
     dispose() {
       disposed = true;
       stopWaiting();
+      for (const type of TOUCHES) win.removeEventListener(type, onStayed as never, true);
       win.removeEventListener("popstate", onPopState as never);
     },
   };

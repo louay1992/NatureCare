@@ -62,17 +62,17 @@ export function leafOn(id: string): { box: Box; hide: (away: boolean) => void } 
 
 export type Journey = { hero: boolean; from: Box; /** How far the name has to go: what stands beside it on the page goes with it. */ dy: number; opening: ReturnType<typeof openingMoves>; /** The pieces set out. */ setOut: (at: Animated.Value) => void; /** Each is where it belongs, whichever end that is. */ stop: () => void };
 /** The way between the page of an order and the place it stands in on the page under it: none when it is not to be seen there. `real`: where a part
- *  of the page stands when no finger holds the page. */
-export function journeyOf(id: string, room: { width: number; height: number; top: number; bottom: number }, real: (box: Box) => Box = (box) => box): Journey | null {
-  const all = [...(places.get(id) ?? [])], page = all.filter((place) => place.page).at(-1);
+ *  of the page stands when no finger holds the page. `under`: where a part of the page under it stands when nothing lies over that one. */
+export function journeyOf(id: string, room: { width: number; height: number; top: number; bottom: number }, real: (box: Box) => Box = (box) => box, under: (box: Box) => Box = (box) => box): Journey | null {
+  const all = [...(places.get(id) ?? [])], stands = (spot?: Spot) => { const box = spot?.box(); return box ? under(box) : null; }, page = all.filter((place) => place.page).at(-1);
   if (!page) return null;
-  const seen = all.filter((place) => !place.page).map((place) => ({ place, box: place.spots.get(place.hero ? "no" : "leaf")?.box() ?? null })).filter(({ box }) => inView(box, room));
+  const seen = all.filter((place) => !place.page).map((place) => ({ place, box: stands(place.spots.get(place.hero ? "no" : "leaf")) })).filter(({ box }) => inView(box, room));
   const source = seen.find(({ place }) => place.hero) ?? seen[0];
   if (!source?.box) return null;
   const { place, box } = source, parts: Part[] = ["no", "name", "amount"];
   // The amount of a line would cross its name on the way: it comes with the rest. Scrolled away on the page, a piece does not come from under its head: it only goes out.
   const flights = parts.map((name) => {
-    const to = page.spots.get(name), from = place.spots.get(name), a = from?.box(), seenAt = to?.box(), b = seenAt && real(seenAt);
+    const to = page.spots.get(name), from = place.spots.get(name), a = stands(from), seenAt = to?.box(), b = seenAt && real(seenAt);
     if (!to) return null;
     if (!from || !a || !b || !a.width || !b.width || b.y < 40 || (name === "amount" && (!place.hero || !sameFigures(from.say, to.say)))) return { to, from: undefined, a, b };
     return { to, from, a, b };

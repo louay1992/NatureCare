@@ -8,6 +8,7 @@ import { useReduceMotion } from "../theme";
 import { dragSurface } from "../webTouch";
 import { Waiting } from "./Button";
 import { glow, useLeaf } from "./colors";
+import { useWords } from "./InPlace";
 import { leaf } from "./shape";
 import { L, LeafIcon } from "./text";
 
@@ -33,7 +34,7 @@ export function HoldButton({ label, note, busyLabel, seconds = 3, icon = "checkc
     return () => { app.remove(); drop(0); };
   }, [drop]);
   const done = () => { if (locked) return; hold.current.on = hold.current.ready = false; fill.stopAnimation(); fill.setValue(1); onHaptic?.("done"); onDone(); };
-  const reach = Math.max(1, Math.hypot(Math.max(from.x, box.w - from.x), Math.max(from.y, box.h - from.y)));
+  const words = useWords() ?? 1, reach = Math.max(1, Math.hypot(Math.max(from.x, box.w - from.x), Math.max(from.y, box.h - from.y)));
   const says = note ?? (busy ? "انتظر ردّ الخادم" : seconds === 2 ? "اضغط مطوّلاً ثانيتين، ثم ارفع إصبعك" : `اضغط مطوّلاً ${seconds} ثوانٍ، ثم ارفع إصبعك`);
   return (
     <Pressable testID={testID} accessibilityRole="button" accessibilityLabel={label + " بالضغط المطوّل"} accessibilityHint={says} accessibilityState={{ disabled: locked, busy }} accessibilityActions={[{ name: "activate", label }]}
@@ -60,13 +61,13 @@ export function HoldButton({ label, note, busyLabel, seconds = 3, icon = "checkc
         // In a browser a thumb that drifts a little in three seconds would begin to scroll the page, and the press would be lost.
         !locked && dragSurface]}>
       <Animated.View pointerEvents="none" style={{ position: "absolute", left: from.x - reach, top: from.y - reach, width: reach * 2, height: reach * 2, borderRadius: reach, backgroundColor: onLeaf && !danger ? "rgba(10,74,36,0.16)" : "rgba(255,255,255,0.24)", transform: [{ scale: fill.interpolate({ inputRange: [0, 1], outputRange: [0.001, 1] }) }] }} />
-      <View style={[rtlRow, { gap: 10, justifyContent: "center" }]}>
+      <Animated.View testID="button-words" style={[rtlRow, { gap: 10, justifyContent: "center", opacity: words as never }]}>
         {busy ? <Waiting color={ink} /> : !!icon && <LeafIcon name={icon} size={24} color={ink} />}
         <View style={{ flexShrink: 1, minWidth: 0 }}>
           <L selectable={false} center weight={700} size={17} color={ink}>{busy ? busyLabel ?? label : label}</L>
           <L selectable={false} center size={13} color={ink} style={{ opacity: 0.94 }}>{says}</L>
         </View>
-      </View>
+      </Animated.View>
     </Pressable>
   );
 }

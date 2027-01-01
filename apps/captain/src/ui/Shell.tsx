@@ -6,7 +6,7 @@ import { Animated, View } from "react-native";
 import type { EdgeInsets } from "react-native-safe-area-context";
 import { BAR_ROOM, L, LeafBar, LeafGround, PageStack, RAIL_ROOM, WIDE, splitAt, useLetters, type BarStyle, type BarTab, type Frame, type GroundTone, type Kept } from "@naturecare/ui";
 import { SideBar, StripOver, flowerOf, useAppWidth, useStripRoom, type ShellFlower } from "./beside";
-import { openedOver, steppedBack, useWindowOver } from "./Sheet";
+import { BEHIND, openedOver, steppedBack, useWindowOver } from "./Sheet";
 import { useTheme } from "./base";
 
 /** The page that lies beside the list on an open phone. `opened`: he opened it, and there is a way back from it; else it is the one that belongs there. */
@@ -28,7 +28,7 @@ export function Shell({ id, place, kind, order, tabs, active, onTab, onSlide, ba
   const opened = !!beside?.opened, stood = beside?.kept, other = useMemo<Frame>(() => ({ top, bottom: insets.bottom, root: false, bar: false, width: width - list, across: width, back: opened ? back : undefined, backLabel, kept: stood }), [top, insets.bottom, width, list, opened, back, backLabel, stood]);
   // A window that rises from the foot sends the page one step back: a little smaller, a little lower, its corners round. On a wide screen it
   // floats in the middle, and the page stays where it is.
-  const scale = Animated.multiply(steppedBack.interpolate({ inputRange: [0, 1], outputRange: [1, wide ? 1 : 0.948] }), openedOver.interpolate({ inputRange: [0, 1], outputRange: [1, wide ? 1 : 0.95] })), sink = steppedBack.interpolate({ inputRange: [0, 1], outputRange: [0, wide ? 0 : 14] });
+  const scale = Animated.multiply(steppedBack.interpolate({ inputRange: [0, 1], outputRange: [1, wide ? 1 : 0.948] }), openedOver.interpolate({ inputRange: [0, 1], outputRange: [1, wide ? 1 : BEHIND] })), sink = steppedBack.interpolate({ inputRange: [0, 1], outputRange: [0, wide ? 0 : 14] });
   return (
     <View style={{ flex: 1, backgroundColor: colors.deep }}>
       {/* Not flattened away: on Android the blur target clips each child to its own box, and the flower stands out of the bar. */}

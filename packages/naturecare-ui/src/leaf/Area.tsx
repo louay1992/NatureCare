@@ -17,14 +17,14 @@ import { leafOn } from "./Travel";
 export type FanLeaf = { /** Its order: its number in the line walks up to the name. */ id?: string; no: string | number; tone: NumberTone };
 type Way = { dx: number; dy: number; k: number } | null;
 /** The numbers of a folded area, the first customer first. `folding`: the area is folding now, from 1 to 0, and they come up from their lines. */
-function Fan({ leaves, folding }: { leaves: FanLeaf[]; folding?: Animated.Value | null }) {
-  const nodes = useRef(new Map<string | number, React.ComponentRef<typeof View>>()).current, [ways, setWays] = useState<Map<string | number, Way> | null>(null), ids = useRef<string[]>([]);
-  useLayoutEffect(() => { ids.current = leaves.flatMap((leaf) => leaf.id ?? []); });
+function Fan({ leaves, folding, opens }: { leaves: FanLeaf[]; folding?: Animated.Value | null; /** It unfolds: the lines are not in their places yet, so the numbers go out where they stand. */ opens?: boolean }) {
+  const nodes = useRef(new Map<string | number, React.ComponentRef<typeof View>>()).current, [ways, setWays] = useState<Map<string | number, Way> | null>(null), ids = useRef<string[]>([]), opening = useRef(opens);
+  useLayoutEffect(() => { ids.current = leaves.flatMap((leaf) => leaf.id ?? []); opening.current = opens; });
   useLayoutEffect(() => {
     if (!folding) { setWays(null); return; }
     const found = new Map<string | number, Way>(), away: (() => void)[] = [];
     for (const [key, node] of nodes) {
-      const line = typeof key === "string" && ids.current.includes(key) ? leafOn(key) : null, box = node.getBoundingClientRect?.();
+      const line = !opening.current && typeof key === "string" && ids.current.includes(key) ? leafOn(key) : null, box = node.getBoundingClientRect?.();
       if (!line || !box?.width) { found.set(key, null); continue; }
       found.set(key, { dx: line.box.x + line.box.width / 2 - box.x - box.width / 2, dy: line.box.y + line.box.height / 2 - box.y - box.height / 2, k: line.box.width / box.width });
       line.hide(true);
@@ -69,7 +69,7 @@ export function AreaHead({ name, note, amount, open = true, folds = true, fan, f
         <L size={14} color={c.muted}>{note}</L>
         {!open && !!amount && slim && <L size={16} weight={600} color={c.muted}>{amount}</L>}
       </View>
-      {!open && !!fan?.length && <Fan leaves={fan} folding={folding} />}
+      {(!open || (!!folding && !slim)) && !!fan?.length && <Fan leaves={fan} folding={folding} opens={open} />}
       {!!amount && (open || !slim) && <L size={16} weight={600} color={c.muted} style={{ fontVariant: ["tabular-nums"] }}>{amount}</L>}
       {folds && <Animated.View style={{ width: 28, height: 28, marginLeft: -4, alignItems: "center", justifyContent: "center", transform: [{ rotate: turn.interpolate({ inputRange: [0, 1], outputRange: ["0deg", "180deg"] }) }] }}><LeafIcon name="chev" size={20} color={c.field} /></Animated.View>}
     </>
