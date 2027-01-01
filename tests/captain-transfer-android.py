@@ -200,6 +200,34 @@ def enter(label, value, move=None):
     hide_keyboard()
 
 
+def amount(label, value, move=None):
+    """Writes an amount figure by figure, and sees after each one that the field still has the focus and holds exactly what was written so far.
+    Nothing is touched or written a second time: a field that loses the focus while the keyboard opens is the fault this is here to find."""
+    assert re.fullmatch(r'[0-9]+', value)
+    tap(label, editable=True, move=move)
+    holds(label)
+    for end in range(1, len(value) + 1):
+        type_text(value[end - 1])
+        holds(label, value[:end])
+    hide_keyboard()
+
+
+def holds(label, text=None):
+    """Only a picture taken now counts: the last one is removed first, so that a dump that failed cannot answer with what was true before."""
+    deadline, seen = time.monotonic() + 15 * PATIENCE, None
+    while time.monotonic() < deadline:
+        adb('shell', 'rm -f /sdcard/captain-transfer-ui.xml', check=False)
+        nodes = list(dump())
+        field = next((node for node in nodes if label in names(node) and node.get('class') == 'android.widget.EditText'), None)
+        if field is not None:
+            focus = next((' '.join(names(node)) or node.get('class') for node in nodes if node.get('focused') == 'true'), 'nothing')
+            seen = f"{field.get('text')!r} with the focus on {focus}"
+            if field.get('focused') == 'true' and text in (None, field.get('text')):
+                return
+        time.sleep(0.5)
+    raise AssertionError(f'{label} should have the focus and hold {text!r}: {seen}')
+
+
 def state(expected):
     for _ in range(int(12 * PATIENCE)):
         values = sql(f"""select i.received || ':' || i.remaining || ':' || i.damaged || ':' || i.missing || ':' ||
@@ -541,7 +569,7 @@ tap('transfer-row-' + TRANSFER)
 find('transfer-receive')
 find('QA-SHIP-100', exact=False)
 tap('receive-edit-' + PRODUCT)
-enter('receive-later-' + PRODUCT, '35', move='down')
+amount('receive-later-' + PRODUCT, '35', move='down')
 tap('receive-line-save')
 tap('receive-review')
 find('transfer-review')
@@ -555,8 +583,8 @@ tap('receive-match-' + PRODUCT)
 # What he has matched leaves the list of what is left; he opens it again under the good ones.
 tap('سليم، 1')
 tap('receive-edit-' + PRODUCT)
-enter('receive-damaged-' + PRODUCT, '2', move='down')
-enter('receive-missing-' + PRODUCT, '2', move='down')
+amount('receive-damaged-' + PRODUCT, '2', move='down')
+amount('receive-missing-' + PRODUCT, '2', move='down')
 tap('receive-line-save')
 tap('receive-review')
 find('31')
