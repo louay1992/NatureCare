@@ -1,3 +1,5 @@
+import type { Entry } from "../management/types";
+import { SalesMetrics } from "../management/Entry";
 import {RewardRing} from "../../design/interaction/RewardRing";
 import {rewardProgress} from "../../design/interaction/values";
 import React, { useEffect, useMemo, useReducer, useRef, useState } from "react";
@@ -119,9 +121,11 @@ function SettingsGroup({ title, children }: { title?: string; children: React.Re
   );
 }
 
-export function AccountScreen({ teamAccess, owner = "", active = true, openLevel, openRewards, profile, orders, hideAmounts, amountsLocked = false, setHideAmounts, onRefresh, onLogout, busy, version, openSettings, openCustomers, openShowcase, openChats, chatsUnread = 0, openWallet, openTelecom, openPersonalShop, openPickups, openProgramme, customize, appearance, revised, storefront, openStorefrontSettings, overview, saveCard, secured = false, appliedTheme, leaving }: {
+export function AccountScreen({ appTools, salesAccess, teamAccess, owner = "", active = true, openLevel, openRewards, profile, orders, hideAmounts, amountsLocked = false, setHideAmounts, onRefresh, onLogout, busy, version, openSettings, openCustomers, openShowcase, openChats, chatsUnread = 0, openWallet, openTelecom, openPersonalShop, openPickups, openProgramme, customize, appearance, revised, storefront, openStorefrontSettings, overview, saveCard, secured = false, appliedTheme, leaving }: {
   /** The signed-in account: the living rank remembers what she has already seen per account. */
   owner?: string;
+  appTools?: React.ReactNode;
+  salesAccess?: Entry;
   /** «حسابي» is on screen (a real visit when it turns true); the tab stays mounted while hidden. */
   active?: boolean;
   /** «مستواي» in NatureCare Plus (in «مكافآتي»), from «رتبتي». */
@@ -145,6 +149,7 @@ export function AccountScreen({ teamAccess, owner = "", active = true, openLevel
 }) {
   // Room for the floating NatureCare Plus mark at rest, so it never covers the first or last row (plus/portal).
   const inset = usePortalInset();
+  const jasmine = useJasmine();
   const color = usePalette();
   const styles = useStyles();
   // «متحرّك وتفاعلي»: the rows enter once per real visit when first seen, in one wave (rows.tsx). Classic: nothing.
@@ -198,7 +203,7 @@ export function AccountScreen({ teamAccess, owner = "", active = true, openLevel
   const showRing=!!target && !!rewardProgress(earned,target.points,!!target.available_now&&!hideAmounts&&!amountsLocked);
   const nativeRoom=showRing && Platform.OS!=="web"?{paddingLeft:80}:undefined;
   const hide = (n: number) => (hideAmounts || amountsLocked ? "••••" : formatMoney(n));
-  const shortcutsFirst = storefront.accountLayout === "shortcuts";
+  const shortcutsFirst = !salesAccess && storefront.accountLayout === "shortcuts";
   const earnings = (
     <SettingsGroup title="أرباحي">
       <SettingsRow icon={Wallet} brand={{ name: "wallet", balance: wallet?.balance, hidden: hideAmounts || amountsLocked }} title="الرصيد المتاح" label="الرصيد وكشف الحركات" value={shortcutsFirst || storefront.accountCard.style === "minimal" || !storefront.accountCard.balance ? wallet ? hide(wallet.balance) : undefined : undefined}
@@ -219,8 +224,23 @@ export function AccountScreen({ teamAccess, owner = "", active = true, openLevel
       onScroll={animatedIcons ? stage.tick : undefined} onLayout={animatedIcons ? stage.tick : undefined} onContentSizeChange={animatedIcons ? stage.tick : undefined}>
       {shortcutsFirst && <>{earnings}<SettingsGroup>{customers}{showcase}{chats}</SettingsGroup></>}
       <ProfileCard profile={profile} photo={photo} overview={overview} options={storefront.accountCard} rank={rankView}
+        salesMetrics={salesAccess && storefront.accountCard.balance && storefront.accountCard.style !== "minimal" ?
+          <SalesMetrics entry={salesAccess} masked={hideAmounts || amountsLocked} balance={wallet?.balance} points={overview.programme?.available}
+            loading={overview.loading} openPoints={storefront.accountCard.points?(openRewards ?? openProgramme):undefined} pickups={openPickups}/> : undefined}
         hidden={hideAmounts} locked={amountsLocked} expected={expected} wallet={openWallet} points={openRewards ?? openProgramme}
         customize={() => setCardOpen(true)} toggleHidden={setHideAmounts && (() => setHideAmounts(!hideAmounts))} />
+      {salesAccess && <View style={[styles.salesBar,{backgroundColor:color.surface,borderColor:color.line}]}>
+        <Pressable accessibilityRole="button" onPress={()=>void salesAccess.open(salesAccess.manager?"insights":"inbox")} style={({pressed})=>[styles.salesLink, pressed && {opacity:.68,transform:[{scale:.972}]}]}>
+          {jasmine?<JasmineIcon name={salesAccess.manager?"wallet":"chat"} size={23}/>:salesAccess.manager?<Wallet size={19} color={color.brand}/>:<MessageCircleMore size={19} color={color.brand}/>}
+          <Txt kind="small" tone="brand" style={{fontFamily:font.bold}}>{salesAccess.manager?"أرباحي من الفرق":"محادثات الإدارة"}</Txt>
+          <ChevronLeft size={14} color={color.brand} aria-hidden/>
+        </Pressable>
+        <View style={{backgroundColor:color.line,height:18,width:1}}/>
+        <Pressable accessibilityRole="button" onPress={()=>void salesAccess.open(salesAccess.manager?"invite":"teams")} style={({pressed})=>[styles.salesLink, pressed && {opacity:.68,transform:[{scale:.972}]}]}>
+          <Txt kind="small" tone="brand" style={{fontFamily:font.bold}}>{salesAccess.manager?"رمز الإحالة":"أداء فريقي"}</Txt>
+          <ChevronLeft size={14} color={color.brand} aria-hidden/>
+        </Pressable>
+      </View>}
       {overview.programme?.preferences?.account_target && target && <Card>
         {showRing && <RewardRing have={earned} want={target.points}/>}
         <Txt kind="caption" style={nativeRoom} tone="brand">مكافأتي القادمة</Txt>
@@ -232,6 +252,10 @@ export function AccountScreen({ teamAccess, owner = "", active = true, openLevel
       </Card>}
       {(overview.walletError || overview.pointsError) && <Banner tone="warning" message="تعذّر تحديث بعض الأرصدة؛ قد تكون القيم المعروضة من آخر تحديث." action={{ title: "إعادة المحاولة", onPress: onRefresh }} />}
       {!shortcutsFirst && earnings}
+      {salesAccess?.manager && <SettingsGroup title="إدارة المبيعات">
+        <SettingsRow title="فرقي" icon={Users} onPress={()=>void salesAccess.open("teams")}/>
+        <SettingsRow title="محادثات الإدارة" icon={MessageCircleMore} onPress={()=>void salesAccess.open("inbox")}/>
+      </SettingsGroup>}
       <DeputySpaceSection active={active} hidden={hideAmounts || amountsLocked} refreshKey={overview} />
       <SettingsGroup title="الحساب">
         {teamAccess && <SettingsRow icon={Users} title="فتح فريقي" onPress={teamAccess.open} />}
@@ -242,6 +266,7 @@ export function AccountScreen({ teamAccess, owner = "", active = true, openLevel
         {!shortcutsFirst && showcase}
         {!shortcutsFirst && chats}
       </SettingsGroup>
+      {appTools}
       <Notifications />
       {openPersonalShop && <SettingsGroup title="التسوّق من رصيدي"><SettingsRow icon={Wallet} brand={{ name: "wallet" }} item="wallet-personal" title="طلب لنفسي" detail="المنتجات والتوصيل من رصيدك، دون ربحك" onPress={openPersonalShop} /></SettingsGroup>}
       <SettingsGroup title="التفضيلات">
@@ -298,6 +323,8 @@ function CardSettings({ current, save, close, preview }: {
 }
 
 const useStyles = themedStyles((color) => StyleSheet.create({
+  salesBar:{ ...rtlRow,borderWidth:1,borderRadius:18,minHeight:52,alignItems:"center" },
+  salesLink:{ ...rtlRow,flex:1,justifyContent:"center",alignItems:"center",minHeight:48,gap:4,flexWrap:"wrap",padding:3 },
   choices: { ...rtlRow, flexWrap: "wrap", gap: space.sm },
   page: { padding: space.md, gap: space.lg, paddingBottom: space.xl },
   profileRow: { ...rtlRow, gap: space.md },

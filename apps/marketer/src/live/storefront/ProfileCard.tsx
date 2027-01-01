@@ -27,7 +27,8 @@ import type { Rank } from "../rank/rank";
 /** Her living rank on the identity card: the rank, or why it is not there yet. */
 export type RankView = { rank: Rank | null; loading: boolean; failed: boolean };
 
-export function ProfileCard({ profile, photo, overview, options, hidden, locked, expected, wallet, points, customize, toggleHidden, preview = false, rank }: {
+export function ProfileCard({ salesMetrics, profile, photo, overview, options, hidden, locked, expected, wallet, points, customize, toggleHidden, preview = false, rank }: {
+  salesMetrics?: React.ReactNode;
   profile: Profile; photo?: string; overview: Overview; options: AccountCardOptions; hidden: boolean; locked: boolean; expected: number;
   preview?: boolean; wallet: () => void; points: () => void; customize?: () => void; toggleHidden?: () => void;
   /** The living rank under her name. The card's own preview shows it at rest. */
@@ -120,7 +121,7 @@ export function ProfileCard({ profile, photo, overview, options, hidden, locked,
         <View style={[styles.lens,{width:39,height:39}]}><JasmineIcon name="sliders" size={25} /></View>
       </Pressable> : <IconButton icon={SlidersHorizontal} dark label="تخصيص بطاقتي" onPress={customize} />)}
     </View>
-    {detailed && (!jasmine || options.balance || options.points) && <View style={options.style === "wallet" ? styles.walletMetrics : undefined}>{metrics}</View>}
+    {salesMetrics ?? (detailed && (!jasmine || options.balance || options.points) && <View style={options.style === "wallet" ? styles.walletMetrics : undefined}>{metrics}</View>)}
     {(toggleHidden || (detailed && (options.held || options.expected))) && <View style={styles.footer}>
       <View style={styles.details}>
       {detailed && options.held && <View style={styles.label}>{jasmine ? <JasmineIcon name="wallet" size={18} /> : <Wallet color={color.heroMuted} size={14} aria-hidden />}<Txt kind="caption" tone="onHero">محجوز للقبض {money(overview.wallet?.held)}</Txt></View>}

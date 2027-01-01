@@ -1,3 +1,4 @@
+import { useSalesWorkspace } from "./management/Entry";
 import { JasmineIcon } from "../design/JasmineIcon";
 import { useJasmine , ThemeProvider, usePalette, themedStyles } from "../design/Theme";
 import { flight as teamFlight } from "./storefront/teamFlight";
@@ -261,7 +262,9 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
   }, [reload]);
   const closeTeamBack = useCallback(() => closeTeam({ back: true }), [closeTeam]);
   if (!teamSpace && teamRequested) setTeamRequested(false);
-  async function enterTeam(destination?: TeamRoute | TeamShortcut) {
+  async function enterTeam(destination?: TeamRoute | TeamShortcut, personal = false) {
+    if (!personal && !destination && management.entry?.manager && !inTeam && !busy && !plusFlightNow.current)
+      return management.entry.open("teams");
     if (!teamSpace || openingTeam.current || inTeam || busy || plusFlightNow.current) return false;
     openingTeam.current = true;
     try {
@@ -933,6 +936,13 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
     // The word under the flower opens Plus as the flower does, with its flight.
     const from = portalHost.current?.restRect();
     if (from) openFromPortal(from, null, null); else push({ k: "programme" });
+  });
+  const management = useSalesWorkspace({
+    owner, profile, enabled: !!teamSpace, hidden: prefsRead !== prefKey || prefs.hideAmounts,
+    hide: prefsRead === prefKey ? (v) => savePrefs({ ...prefs, hideAmounts:v }) : undefined,
+    locked: protection.locks.wallet, requirePayout: protection.locks.payout, preference: prefs.storefront.pickup,
+    onChange: touchLanes, catalog, services: () => { void openWallet().catch(()=>{}); },
+    personal: () => { void enterTeam(undefined, true); },
   });
   const openTeamFromHome = useStableCallback(() => void enterTeam());
   /** A full refresh (pull to refresh, «إعادة المحاولة», after a change she made) reads the whole workspace and moves
@@ -1723,6 +1733,7 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
   };
   return (
     <CollectionContext.Provider value={collection}><AdviceProvider catalog={catalog}><OfferTime.Provider value={offerTime}><FeedbackProvider enabled={prefs.storefront.haptics}><SoundProvider level={prefs.storefront.sound} style={prefs.storefront.soundStyle}><ActionPressScope value={top?.k === "monthly"}><OrderStatusSounds orders={orders} />
+      {management.view}
       {supervisorSale && teamSpace && <FollowOrder owner={owner} walletLock={protection.locks.wallet} hidden={prefsRead !== prefKey || prefs.hideAmounts}
         onOpened={notice => { void readNotice(notice).then(() => refreshActivity()).catch(() => {}); }}
         onBell={() => {
@@ -1798,7 +1809,7 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
               {/* The wordmark never shows cut: below 300 px (a zoomed page) the mark and the caption carry the name. */}
               <View style={[styles.flex, { minWidth: 0 }]} accessible={tinyHeader && !teamSpace} accessibilityRole={tinyHeader ? "header" : undefined} accessibilityLabel={tinyHeader && !teamSpace ? "NatureCare، المسوّقة" : undefined}>
                 {!tinyHeader && <Txt kind="heading" accessibilityRole="header" maxFontSizeMultiplier={1.2} style={[styles.brandName, viewportWidth < 380 && { fontSize: 17 }]} numberOfLines={1}>NatureCare</Txt>}
-                <Txt kind="caption" tone="soft" {...(web ? { numberOfLines: 1, maxFontSizeMultiplier: 1.2 } : {})} style={styles.noLetterWrap}>{teamSpace || profile.role === "supervisor" ? "مشرفة الفريق" : "المسوّقة"}</Txt>
+                <Txt kind="caption" tone="soft" {...(web ? { numberOfLines: 1, maxFontSizeMultiplier: 1.2 } : {})} style={styles.noLetterWrap}>{management.entry?.manager ? profile.sales_title==="general"?"مديرة مبيعات عامة":"مديرة مبيعات فريق" : teamSpace || profile.role === "supervisor" ? "مشرفة الفريق" : "المسوّقة"}</Txt>
               </View>
             </HeaderFade>
           ) : top?.k === "programme" ? (
@@ -1926,9 +1937,9 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
           {orderBrowser()}
         </TabPane>
         <TabPane shown={tab === "account" && !top} enter={paneEnter} delay={paneDelay}>
-          {!top && tab === "account" && <UpdateNotice settings />}
-          {!top && tab === "account" && <InstallEntry settings />}
-          <AccountScreen openTelecom={telecom} owner={owner} teamAccess={accessReady ? {
+          {!management.entry&&!top && tab === "account" && <UpdateNotice settings />}
+          {!management.entry&&!top && tab === "account" && <InstallEntry settings />}
+          <AccountScreen salesAccess={management.entry} appTools={management.entry&&!top&&tab==="account"?<><UpdateNotice settings /><InstallEntry settings /></>:null} openTelecom={telecom} owner={owner} teamAccess={accessReady ? {
               name: teamModes[teamAccess.mode], configure: () => setAccessOpen(true), open: () => void enterTeam(),
             } : undefined} active={tab === "account" && !top} openLevel={() => push({ k: "programme", focus: { tab: "rewards", section: "level", at: Date.now() } })} overview={overview} saveCard={async (accountCard) => { const next = { ...prefs, storefront: { ...prefs.storefront, accountCard } }; await persistPreferences(next); setPrefs(next); }} profile={profile} orders={orders}
             hideAmounts={prefsRead !== prefKey || prefs.hideAmounts} amountsLocked={protection.locks.wallet}
@@ -1941,7 +1952,7 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
             secured={protection.locks.app || protection.locks.wallet || protection.locks.payout} appliedTheme={appearance.theme} leaving={leaving}
             openSettings={(view) => push(view ? { k: "settings", view } : { k: "settings" })} openCustomers={() => push({ k: "customers" })} openShowcase={() => push({ k: "showcase" })}
             openChats={chats.phase === "ready" || chats.phase === "failed" ? () => push({ k: "chats" }) : undefined} chatsUnread={chats.unread}
-            openPersonalShop={personalShop && !personalMarketer ? () => push({ k: "personalShop" }) : undefined} openWallet={() => void openWallet().catch(() => {})} openPickups={() => void run(async () => { await openWallet("pickups"); })} openProgramme={() => push({ k: "programme" })} openRewards={() => push({ k: "programme", focus: { tab: "rewards", section: "store", at: Date.now() } })} customize={openPersonal} appearance={() => setAppearanceOpen(true)}
+            openPersonalShop={personalShop && !personalMarketer ? () => push({ k: "personalShop" }) : undefined} openWallet={() => management.entry ? void management.entry.open("statement") : void openWallet().catch(() => {})} openPickups={() => void run(async () => { await openWallet("pickups"); })} openProgramme={() => push({ k: "programme" })} openRewards={() => push({ k: "programme", focus: { tab: "rewards", section: "store", at: Date.now() } })} customize={openPersonal} appearance={() => setAppearanceOpen(true)}
             openStorefrontSettings={() => setStorefrontOpen(true)} storefront={prefs.storefront} revised={lanes.walletAt} />
         </TabPane>
         {top && top.k !== "activity" && (

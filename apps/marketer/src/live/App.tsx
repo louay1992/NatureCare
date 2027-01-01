@@ -1,3 +1,4 @@
+import { SalesLeaderHome } from "./management/LeaderHome";
 import { destination } from "./AccountDownloadPolicy";
 import { AccountDownload, finishDownload, requestedDownload } from "./AccountDownload";
 import { PersonalShop } from "./screens/PersonalShop";
@@ -1088,7 +1089,7 @@ function Home() {
     return <ThemeProvider value={gateAppearance}><SupervisorWaiting session={snapshot.profile.supervision}
       refresh={() => void reload({ keepSnapshot: true }).catch(() => {})} busy={refreshing} logout={leaveGate} error={error} /></ThemeProvider>;
   if (!supervisorView && session && snapshot && ["supervisor","manager","deputy"].includes(snapshot.profile.role) && locks)
-    return <ThemeProvider value={gateAppearance}><View style={{flex:1}}><LeaderShop key={session.user.id} owner={session.user.id} canRequestAds={roleConfirmed(confirmedRole, session.user.id, "supervisor")} catalog={snapshot.catalog}
+    return <ThemeProvider value={gateAppearance}><View style={{flex:1}}><LeaderShop salesProfile={sharedSalesWeb && snapshot.profile.sales_title ? snapshot.profile : undefined} key={session.user.id} owner={session.user.id} canRequestAds={roleConfirmed(confirmedRole, session.user.id, "supervisor")} catalog={snapshot.catalog}
       onAdsChanged={() => { void reload({ keepSnapshot: true, background: true, light: true }).catch(() => undefined); }} walletLock={locks.wallet} requireVerification={locks.payout}
       preserveMetaOnBackground={locks.app || locks.wallet} logout={leaveGate} /></View></ThemeProvider>;
   if (session && (snapshot?.profile.membership === "approved" || (snapshot && ["supervisor","manager","deputy"].includes(snapshot.profile.role))) && locks)
@@ -1216,10 +1217,10 @@ function TopInset({ color }: { color: string }) {
  *  Everyone else sees the shop, or its notice. «استثماري» sits above either, once the server opens the section for her.
  *  `hidden`: the supervisor app's own «إخفاء المبالغ», which wins over the preference kept here; `seller`: she also
  *  sells in her name (the supervisor app), so her goals say so. */
-function LeaderShop({ owner, canRequestAds, catalog, onAdsChanged, walletLock, requireVerification, preserveMetaOnBackground, logout, hidden, seller }: {
+function LeaderShop({ salesProfile, owner, canRequestAds, catalog, onAdsChanged, walletLock, requireVerification, preserveMetaOnBackground, logout, hidden, seller }: {
   owner: string; canRequestAds: boolean; catalog: Catalog; onAdsChanged: () => void;
   walletLock: boolean; requireVerification: boolean; preserveMetaOnBackground: boolean; logout: () => void;
-  hidden?: boolean; seller?: boolean;
+  hidden?: boolean; seller?: boolean; salesProfile?: Profile;
 }) {
   const palette = usePalette();
   const [access, setAccess] = useState<{ open?: boolean; error?: string }>({});
@@ -1324,6 +1325,13 @@ function LeaderShop({ owner, canRequestAds, catalog, onAdsChanged, walletLock, r
   const masked = leaderMasked(hidden ?? hideAmounts, walletLock);
   const body = (
     <>
+      {salesProfile && <SalesLeaderHome owner={owner} profile={salesProfile} catalog={catalog} locked={walletLock} requirePayout={requireVerification} onChange={onAdsChanged}
+        hidden={investLayout === null || (hidden ?? hideAmounts)} hide={value => {
+          setHideAmounts(value);
+          const key = "prefs." + owner;
+          layoutWrites.current = layoutWrites.current.then(()=>vault.get<Record<string,unknown>>(key))
+            .then(p=>vault.set(key,{...p,hideAmounts:value})).catch(()=>{});
+        }}/>}
       {canRequestAds && <View style={{ paddingHorizontal: space.lg, paddingTop: space.sm }}><AdsEntry owner={owner} open={openAds} turn={attempt} /></View>}
       {(destinations.length > 0 || access.open !== undefined) && <LeaderInvestEntry owner={owner} hidden={masked} onOpen={openInvest} />}
       <View style={{ flex: 1 }}>
