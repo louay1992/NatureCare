@@ -103,7 +103,9 @@ test('04:00 comes while the page is open: the day turns by itself',async t=>{
 
 test('desktop: his account opens beside the list, and what is received of him is said in his row, where it stands',async t=>{
  const page=await go(t,'evening'),{group,row,open:way,sheet,held,receive,press,ready}=parts(page);await ready();
- const top=async loc=>Math.round((await loc.boundingBox()).y),column=async k=>Math.round((await group(k).boundingBox()).x);
+ // The place in the page, not on the screen: while the last window is still seen to go, the press waits for it and Playwright
+ // scrolls the page to find the button (on a slow machine «receive» came back 166 px lower, the whole scroll of the page).
+ const top=loc=>loc.evaluate(el=>Math.round(el.getBoundingClientRect().y+scrollY)),column=async k=>Math.round((await group(k).boundingBox()).x);
  assert.ok(await column('payments')>await column('cash'),'what waits stands first, and the cash beside it');assert.equal(await page.locator('.nav-item[href$="#home"]').getAttribute('aria-current'),'page');
  await way('cash',5).click();await sheet.locator('[data-captain-account]').waitFor();assert.equal(await sheet.evaluate(el=>el.matches('.docked')),true);
  assert.notEqual(await row('cash',5).getAttribute('data-current'),null);assert.equal(await row('cash',2).getAttribute('data-current'),null);
