@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api, NetworkError } from "../services/api";
 import { collectPages, sortStock, type StockOrder } from "../domain/stockTools";
-import { localStockPage, narrowRows, type StockFilters, type StockPage, type StockRow } from "../domain/stock";
+import { expectedPage, localStockPage, STOCK_PAGE, type StockFilters, type StockPage, type StockRow } from "../domain/stock";
 import type { Snapshot } from "../domain/types";
 
 const message = (e: unknown) => (e instanceof Error && e.message ? e.message : "تعذّر الاتصال بالخادم");
@@ -11,18 +11,18 @@ const message = (e: unknown) => (e instanceof Error && e.message ? e.message : "
 export type StockShape = "list" | "group" | "tiles";
 // What the captain last chose survives a trip to another tab (design reference §6: filters are kept). The server
 // check is remembered too, so an older server is asked once per account and app run.
-const memory: { owner: string; category: string | null; shape: StockShape; order: StockOrder; tight: boolean | null; collapsed: string[]; seen: string[]; server: boolean | null } =
-  { owner: "", category: null, shape: "list", order: "priority", tight: null, collapsed: [], seen: [], server: null };
+const memory: { owner: string; category: string | null; shape: StockShape; order: StockOrder; tight: boolean | null; collapsed: string[]; seen: string[]; server: boolean | null; /** What the server told last, for the page that opens again. */ loaded?: Loaded; known: ReadonlyMap<string, StockRow> } =
+  { owner: "", category: null, shape: "list", order: "priority", tight: null, collapsed: [], seen: [], server: null, known: new Map() };
 /** What is remembered of this account; another one starts anew. */
 export function stockMemory(owner: string) {
-  if (memory.owner !== owner) Object.assign(memory, { owner, category: null, shape: "list", order: "priority", tight: null, collapsed: [], seen: [], server: null });
+  if (memory.owner !== owner) Object.assign(memory, { owner, category: null, shape: "list", order: "priority", tight: null, collapsed: [], seen: [], server: null, loaded: undefined, known: new Map() });
   return memory;
 }
 
 export const keepStock = (part: Partial<typeof memory>) => { Object.assign(memory, part); };
 
 type Source = "probe" | "server" | "local";
-/** `key`: the filters the rows were read for; until a new filter's page arrives the rows are narrowed to it. */
+/** `key`: the filters the rows were read for; until a new filter's page arrives the phone answers for it (expectedPage). */
 type Loaded = { page: StockPage; rows: StockRow[]; key: string };
 
 /**
@@ -32,7 +32,13 @@ type Loaded = { page: StockPage; rows: StockRow[]; key: string };
 export function useStock(data: Snapshot, readonly: boolean, filters: StockFilters, shown: number, sort:StockOrder) {
   const low = Number(data.settings.low_stock || 3);
   const [source, setSource] = useState<Source>(readonly || memory.server === false ? "local" : "probe");
-  const [loaded, setLoaded] = useState<Loaded>();
+  const [loaded, keepLoaded] = useState<Loaded | undefined>(() => stockMemory(data.owner).loaded), [known, setKnown] = useState(() => stockMemory(data.owner).known);
+  const setLoaded = useCallback((next: Loaded | undefined) => {
+    keepLoaded(next);
+    const rows = new Map(next ? [...memory.known, ...next.rows.map((row) => [row.product_id, row] as const)] : []);
+    setKnown(rows);
+    keepStock({ loaded: next, known: rows });
+  }, []);
   const [busy, setBusy] = useState<"" | "first" | "more">("");
   // Counts the pages read from the server: what an action answered holds until the next one arrives.
   const [pages, setPages] = useState(0);
@@ -70,7 +76,7 @@ export function useStock(data: Snapshot, readonly: boolean, filters: StockFilter
           setLoaded({page, rows, key});
         } else {
           depth.current.through = offset + page.rows.length;
-          setLoaded((old) => ({ page, rows: offset && old?.key === key ? [...old.rows, ...page.rows] : page.rows, key }));
+          const old = memory.loaded; setLoaded({ page, rows: offset && old?.key === key ? [...old.rows, ...page.rows] : page.rows, key });
         }
         memory.server = true;
         setSource("server");
@@ -106,6 +112,9 @@ export function useStock(data: Snapshot, readonly: boolean, filters: StockFilter
   useEffect(() => {
     if (stamp.current === data.stock) return;
     stamp.current = data.stock;
+    // A new snapshot is the newer word on every product until the server tells of it again.
+    setKnown(new Map());
+    keepStock({ known: new Map() });
     if (!readonly && memory.server !== false) queueMicrotask(() => void fetchPage(0));
   }, [data.stock, readonly, fetchPage]);
   // Offline is the saved list whatever the server said before.
@@ -113,6 +122,10 @@ export function useStock(data: Snapshot, readonly: boolean, filters: StockFilter
   const local = useMemo(() => (effective === "local" ? localStockPage(data.stock, low, filters, 0, sort==="priority"?shown:data.stock.length) : undefined),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [effective, data.stock, low, key, shown]);
+  // A filter that the server has not answered yet is answered by the phone, and so is the first look at the page.
+  const waits = effective !== "local" && loaded?.key !== key, expected = useMemo(() => (waits ? expectedPage(data.stock, known, loaded?.page.categories ?? [], low, filters, sort === "priority" ? STOCK_PAGE : data.stock.length) : undefined),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [waits, data.stock, known, low, key]);
   const retry = () => { memory.server = null; setFallback(""); setSource("probe"); void fetchPage(0); };
   // After opening or assembling boxes: page one again, so every row shows the server's numbers.
   const reload = () => { if (effective === "server") void fetchPage(0); };
@@ -123,10 +136,11 @@ export function useStock(data: Snapshot, readonly: boolean, filters: StockFilter
       loadMore: () => {}, retry, reload, stamp: pages, hasMore: local.total > shown,
     };
   }
+  const empty = !loaded && !data.stock.length;
   return {
-    source: effective, page: loaded?.page, rows: !loaded ? [] : loaded.key === key ? (sort==="priority"?loaded.rows:loaded.rows.slice(0,shown)) : narrowRows(loaded.rows, filters),
+    source: effective, page: expected ? (empty ? undefined : expected) : loaded?.page, rows: expected ? sortStock(expected.rows, sort).slice(0, STOCK_PAGE) : !loaded ? [] : sort==="priority"?loaded.rows:loaded.rows.slice(0,shown),
     low: loaded?.page.low ?? low, levels: true,
-    matching: loaded?.key===key,loading: !loaded, refreshing: !!loaded && (busy === "first" || loaded.key !== key), more: busy === "more", error, fallback, readonly,
+    matching: loaded?.key===key,loading: empty, refreshing: !empty && (busy === "first" || loaded?.key !== key), more: busy === "more", error, fallback, readonly,
     loadMore: () => { if (!busy && loaded) void fetchPage(loaded.rows.length); },
     retry, reload, stamp: pages, hasMore: !!loaded && loaded.page.total > (sort==="priority"?loaded.rows.length:shown),
   };

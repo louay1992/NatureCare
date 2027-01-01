@@ -10,6 +10,7 @@ import { countAr, ORDERS } from "../domain/arabic";
 import { money as pounds, openStatuses } from "../domain/model";
 import { actOf, amountOf, linesOf, rowTone, take, type Act, type Known, type Line } from "../domain/stand";
 import type { Order } from "../domain/types";
+import { alike } from "../domain/alike";
 
 export type Density = "comfortable" | "compact" | "dense";
 export type TagActions = {
@@ -37,7 +38,8 @@ export function Said({ line }: { line: Line }) {
   return at < 0 ? <>{line.text}</> : <>{line.text.slice(0, at)}<Text style={{ textDecorationLine: "line-through" }}>{line.was}</Text>{line.text.slice(at + line.was!.length)}</>;
 }
 
-export function OrderTag({ order, known, money, name, place, now, look, on, swipes = true, quiet, gone, testID, children }: {
+/** Drawn again only when it would show something else: a list answers a touch without drawing each of its orders. */
+export const OrderTag = React.memo(function OrderTag({ order, known, money, name, place, now, look, on, swipes = true, quiet, gone, testID, children }: {
   order: Order; known: Known; money: (n: number) => string; name: NameParts | string; place: string;
   /** The customer he is on his way to. */ now?: boolean; look: TagLook; on: TagActions; swipes?: boolean;
   /** Only what stands under the name is left out. */ quiet?: boolean; /** It has just left this list; its line stands until he goes on. */ gone?: boolean; testID?: string; children?: React.ReactNode;
@@ -75,4 +77,4 @@ export function OrderTag({ order, known, money, name, place, now, look, on, swip
       {row}
     </SwipeActions></OrderPlace>
   );
-}
+}, (was, now) => alike(was, now));

@@ -65,10 +65,10 @@ export function Cut({ must, more, before, size = 15, ...props }: Omit<React.Comp
 
 /** Beside a long word an icon keeps its size (a browser would press it). */
 const KEPT = { flexShrink: 0 };
-/** An icon of the app's own set, by its name. */
-export function LeafIcon({ name, size = 22, color, stroke = 1.9 }: { name: string; size?: number; color?: string; stroke?: number }) {
+/** An icon of the app's own set, by its name. Its drawing is read once, not at every touch of the page it stands on. */
+export const LeafIcon = React.memo(function LeafIcon({ name, size = 22, color, stroke = 1.9 }: { name: string; size?: number; color?: string; stroke?: number }) {
   const { icons } = useUITheme(), colors = useLeaf();
   const paths = icons?.[name] ?? icons?.box ?? "";
   return <SvgXml width={size} height={size} style={KEPT}
     xml={`<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="${color ?? colors.primary}" stroke-width="${stroke}" stroke-linecap="round" stroke-linejoin="round">${paths}</svg>`} />;
-}
+});

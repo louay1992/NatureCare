@@ -134,12 +134,18 @@ export function KindChip({ name, onPress }: { name?: string | null; onPress: () 
 /** Chips on one line that runs through the page's margin, from its right edge. */
 export function ChipLine({ children, label, radios, testID }: { children: React.ReactNode; label?: string; radios?: boolean; testID?: string }) {
   const side = useGutter(), view = useRef(0), full = useRef(0), line = useRef<React.ElementRef<typeof ScrollView>>(null);
+  const places = useRef(new Map<number, { x: number; width: number }>()), parts = React.Children.toArray(children), on = parts.findIndex((part) => React.isValidElement<{ on?: boolean }>(part) && !!part.props.on);
+  // The one he chooses comes to the middle of the line, so that the next ones on both sides are in reach.
+  useEffect(() => {
+    const place = places.current.get(on), room = full.current - view.current;
+    if (place && view.current && room > 0) line.current?.scrollTo({ x: Math.max(0, Math.min(room, place.x + place.width / 2 - view.current / 2)), animated: true });
+  }, [on]);
   const start = () => { if (view.current && full.current > view.current) line.current?.scrollTo({ x: full.current - view.current, animated: false }); };
   return (
     <ScrollView ref={line} testID={testID} horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" accessibilityRole={radios ? "radiogroup" : undefined} accessibilityLabel={label}
       onLayout={(event) => { const first = !view.current; view.current = event.nativeEvent.layout.width; if (first) start(); }} onContentSizeChange={(width) => { const first = !full.current; full.current = width; if (first) start(); }}
       style={{ marginHorizontal: -side, flexGrow: 0 }} contentContainerStyle={{ flexGrow: 1, flexDirection: "row-reverse", gap: 8, paddingHorizontal: side }}>
-      {children}
+      {parts.map((part, n) => <View key={React.isValidElement(part) ? part.key : n} onLayout={(event) => { const { x, width } = event.nativeEvent.layout; places.current.set(n, { x, width }); }}>{part}</View>)}
     </ScrollView>
   );
 }

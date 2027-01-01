@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-localStockPage, productRow, narrowRows, movementReference, movementTitle, normalizeBarcode, shortOf, signedQty, validBarcode, validStockPage
+localStockPage, productRow, expectedPage, movementReference, movementTitle, normalizeBarcode, shortOf, signedQty, validBarcode, validStockPage
 } from "../src/domain/stock.ts";
 import type { Stock } from "../src/domain/types.ts";
 
@@ -82,11 +82,22 @@ test("movements read in the captain's words with the paper behind them", () => {
   assert.equal(signedQty(-3), "−3");
 });
 
-test("rows already shown are narrowed to a new filter at once", () => {
-  const rows = localStockPage(stock, 3).rows;
-  assert.deepEqual(narrowRows(rows, { state: "low" }).map((r) => r.name), ["زيت الأرغان"]);
-  assert.deepEqual(narrowRows(rows, { category: "الزيوت", search: "اللوز" }).map((r) => r.name), ["زيت اللوز"]);
-  assert.deepEqual(narrowRows(rows, { grouped: true }).map((r) => r.category), ["الزيوت", "الزيوت", "العناية", null]);
+test("a filter shows its products at once, as the server is about to answer", () => {
+  const all = localStockPage(stock, 3).rows, categories = [{ id: "c-oil", name: "الزيوت", total: 2 }, { id: "c-care", name: "العناية", total: 1 }, { id: null, name: null, total: 1 }];
+  // The phone saw only what ran low so far; the server told it the category by its id.
+  const known = new Map(all.filter((r) => r.state === "low").map((r) => [r.product_id, { ...r, category_id: r.category === "الزيوت" ? "c-oil" : r.category_id, pack: null }]));
+  const names = (f: Parameters<typeof expectedPage>[4]) => expectedPage(stock, known, categories, 3, f).rows.map((r) => r.name);
+  assert.deepEqual(names({}), all.map((r) => r.name), "every product, in the same order");
+  assert.deepEqual(names({ state: "low" }), ["زيت الأرغان"]);
+  assert.deepEqual(names({ category: "c-oil" }).sort(), all.filter((r) => r.category === "الزيوت").map((r) => r.name).sort(), "also of what the server has not listed yet");
+  const grouped = expectedPage(stock, known, categories, 3, { grouped: true });
+  assert.deepEqual(grouped.groups?.map((g) => g.id), ["c-oil", "c-care", null], "its kinds are the server's");
+  assert.ok(validStockPage(grouped));
+  assert.equal(expectedPage(stock, known, categories, 3, { state: "out" }).counts.all, 4, "the chips keep their counts");
+});
+test("a product the saved stock does not know yet stands in the list once the server has told of it", () => {
+  const row = { ...localStockPage(stock, 3).rows[0], product_id: "new", name: "جديد" };
+  assert.ok(expectedPage(stock, new Map([["new", row]]), [], 3).rows.some((r) => r.product_id === "new"));
 });
 
 test("what he ran out of and what is about to end are named in the order of his stock", () => {

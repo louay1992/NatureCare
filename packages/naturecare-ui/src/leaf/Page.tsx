@@ -137,6 +137,28 @@ export function PageFoot({ children, style, testID }: { children: React.ReactNod
   );
 }
 
+type Stood = { on: boolean; /** What the buttons were when they left. */ last: React.ReactNode; moving: boolean };
+/** Buttons that come to a page that stands already rise from under its edge, and sink back behind it. */
+class FootPlace extends React.Component<{ foot?: React.ReactNode; still: boolean; stands: (on: boolean) => void }, Stood> {
+  state: Stood = { on: !!this.props.foot, last: this.props.foot, moving: false };
+  static getDerivedStateFromProps({ foot, still }: { foot?: React.ReactNode; still: boolean }, was: Stood): Partial<Stood> { return { on: !!foot, last: foot || was.last, moving: was.on === !!foot ? was.moving : !still }; }
+  stands = () => this.setState({ moving: false });
+  componentDidUpdate(_: unknown, was: Stood) { const { on, moving } = this.state; if (was.on !== on || was.moving !== moving) this.props.stands(on && !moving); }
+  render() { const { on, last, moving } = this.state; return on || moving ? <FootRise on={on} moving={moving} stands={this.stands}>{last}</FootRise> : null; }
+}
+const Footing = ({ foot, stands }: { foot?: React.ReactNode; /** Whether the page ends at its buttons, and not behind the bar. */ stands: (on: boolean) => void }) => <FootPlace foot={foot} stands={stands} still={useReduceMotion()} />;
+function FootRise({ on, moving, stands, children }: { on: boolean; moving: boolean; stands: () => void; children: React.ReactNode }) {
+  const [at] = useState(() => new Animated.Value(moving ? 1 : 0)), [high, setHigh] = useState(0), box = useRef<React.ComponentRef<typeof View>>(null);
+  useLayoutEffect(() => {
+    if (!moving) { at.setValue(0); return; }
+    const tall = box.current?.getBoundingClientRect?.().height;
+    if (tall) setHigh(tall);
+    return landRun(Animated.spring(at, { toValue: on ? 0 : 1, ...springOf("fold"), useNativeDriver: native, isInteraction: false }), stands, standsAfter("fold"));
+  }, [moving, on, at, stands]);
+  // While it moves it lies over the page, which has its whole height until the buttons stand.
+  return <Animated.View ref={box as never} pointerEvents={on ? "auto" : "none"} aria-hidden={!on || undefined} style={moving ? { position: "absolute", left: 0, right: 0, bottom: 0, zIndex: 1, transform: [{ translateY: at.interpolate({ inputRange: [0, 1], outputRange: [0, high + 26] }) }] } : undefined}><PageFoot>{children}</PageFoot></Animated.View>;
+}
+
 const Ends = createContext<ReturnType<typeof usePageEnds> | null>(null);
 /** The room a list leaves at its foot: the bar and the phone's edge, or only a breath over the page's own buttons. */
 export function usePageRoom() {
@@ -187,7 +209,7 @@ export function PageList({ refresh, children }: { refresh?: PageRefresh; childre
 
 /** A list or a form under a head. `strip`: the parts of the page, on the leaf with it. `fixed`: what stands over the list and does not move. */
 export function PaperPage({ strip, fixed, foot, children, testID, refresh, ...head }: HeadProps & { strip?: React.ReactNode; fixed?: React.ReactNode; foot?: React.ReactNode; refresh?: PageRefresh; children: React.ReactNode }) {
-  const c = useLeaf(), frame = usePageFrame(), side = useGutter(), ends = usePageEnds(), move = usePageMove(), spot = usePaperSpot(), { under } = ends, atTop = useCallback(() => !under, [under]);
+  const c = useLeaf(), frame = usePageFrame(), side = useGutter(), ends = usePageEnds(), move = usePageMove(), spot = usePaperSpot(), [footed, setFooted] = useState(!!foot), { under } = ends, atTop = useCallback(() => !under, [under]);
   useShellTone("");
   usePhoneBars(frame.root ? "light" : marksOnPaper(c.dark), marksOnPaper(c.dark));
   const list = refresh ? <PullDown {...refresh} atTop={atTop}>{children}</PullDown> : children;
@@ -204,9 +226,9 @@ export function PaperPage({ strip, fixed, foot, children, testID, refresh, ...he
         <View style={{ flex: 1, minHeight: 0, overflow: "hidden" }}>
           {list}
           <Under shown={ends.under} color={c.bg} radius={frame.root && !fixed ? 12 : undefined} />
-          {frame.bar && !foot && <BarMelt color={c.bg} inset={frame.bottom} gone={ends.end} />}
+          {frame.bar && !footed && <BarMelt color={c.bg} inset={frame.bottom} gone={ends.end} />}
         </View>
-        {foot && <PageFoot>{foot}</PageFoot>}
+        <Footing foot={foot} stands={setFooted} />
       </Foot.Provider>
     </Ends.Provider>
   );
@@ -260,6 +282,7 @@ export function LeafPage({ lead, action, after, children, tone = "", ground, tes
   const c = useLeaf(), frame = usePageFrame(), { width } = useRoom(), side = gutter(width), letters = useLetters();
   const at = useRef(new Animated.Value(0)).current;
   const [view, setView] = useState(0), [high, setHigh] = useState(0), [full, setFull] = useState(0), [press, setPress] = useState({ y: 0, h: 0 });
+  const [footed, setFooted] = useState(!!foot);
   const dock = foot ? 0 : frame.bar ? BAR_ROOM + frame.bottom : frame.bottom, colour = groundOf(c, tone);
   // How far the lead goes before it stands still: until its foot is in view over the bar.
   const over = Math.max(0, high - (view - dock - (frame.bar ? 30 : 24))), most = Math.max(0, full - view);
@@ -329,7 +352,7 @@ export function LeafPage({ lead, action, after, children, tone = "", ground, tes
           <Animated.View pointerEvents="none" style={{ position: "absolute", top: 0, left: 0, right: 0, height: 20, opacity: cover }}>
             <LinearGradient colors={[c.bg, c.bg, alpha(c.bg, 0)]} locations={[0, 0.14, 1]} style={{ flex: 1, borderTopLeftRadius: 12, borderTopRightRadius: 12 }} />
           </Animated.View>
-          {frame.bar && !foot && view > 0 && (
+          {frame.bar && !footed && view > 0 && (
             <Animated.View pointerEvents="none" style={{ position: "absolute", left: 0, right: 0, bottom: 0, height: zone, opacity: last, overflow: "hidden" }}>
               {edge > 0 && <><LinearGradient colors={[alpha(colour, 0), alpha(colour, 0), colour]} locations={[0, 0.65, 1]} style={{ height: 40 }} /><View style={{ flex: 1, backgroundColor: colour }} /></>}
               {/* The paper's own melt, cut where the paper begins: its frame goes down with the edge, and what is in it stays. */}
@@ -341,7 +364,7 @@ export function LeafPage({ lead, action, after, children, tone = "", ground, tes
             </Animated.View>
           )}
         </View>
-        {foot && <PageFoot>{foot}</PageFoot>}
+        <Footing foot={foot} stands={setFooted} />
       </View>
     </GroundToneProvider>
   );

@@ -4,7 +4,7 @@
 // saved snapshot (useStock). Numbers belong to each product: totals over the whole stock would add unlike things.
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { FlatList, Platform, View } from "react-native";
-import { Chip, GoodsDivide, GoodsRow, L, LeafButton, LeafIcon, Lit, Note, PageScroll, PageTool, PaperPage, SearchField, useLeaf } from "@naturecare/ui";
+import { Chip, Glide, GlideList, GlideMark, GoodsDivide, GoodsRow, L, LeafButton, LeafIcon, Lit, Note, PageScroll, PageTool, PaperPage, SearchField, useLeaf } from "@naturecare/ui";
 import type { Wanted } from "../domain/peers";
 import { api, NetworkError } from "../services/api";
 import { savedCount, useAuditEnabled } from "../services/quickCount";
@@ -14,6 +14,7 @@ import { packPairs, pairRow, type PackState } from "../domain/packs";
 import { categoryKey, localStockPage, STOCK_PAGE, type StockFilter, type StockFilters, type StockPage, type StockRow } from "../domain/stock";
 import type { StockOrder } from "../domain/stockTools";
 import type { Snapshot } from "../domain/types";
+import { alike } from "../domain/alike";
 import { BarcodeScanner, type ScanOutcome } from "./BarcodeScanner";
 import { askedStock, ChipLine, GoodsSkeleton, KindChip, KindTiles, KindsWindow, NO_KIND, NotMore, PageRows, StockStrip, pictureOf, rememberPictures, useDrawn, useTick, type StockTab, Part } from "./goodsParts";
 import type { Refresh } from "./motion";
@@ -31,6 +32,17 @@ type Line =
   | { key: string; kind: "row"; row: StockRow; said?: boolean; loose?: number }
   | { key: string; kind: "divide"; title: string; end?: string }
   | { key: string; kind: "group"; id: string; title: string; total: number; attention: number; open: boolean };
+
+/** One product of the list; drawn again only when it says something else. */
+const StockLine = React.memo(function StockLine({ row, said, loose, tight, noted, onLook }: { row: StockRow; said?: boolean; loose?: number; tight: boolean; noted: boolean; onLook: (row: StockRow) => void }) {
+  const tone = goodsTone(row);
+  return (
+    <GoodsRow tight={tight} title={row.name} label={`${row.name}، متاح ${row.available}`} onPress={() => onLook(row)}
+      hint={[row.on_hand !== row.available ? `من ${row.on_hand}` : "", ...goodsBits(row, { said }).map((x) => x.text)].filter(Boolean).join("، ") || undefined}
+      block={{ image: pictureOf(row), figure: row.available, note: row.on_hand !== row.available ? `من ${row.on_hand}` : undefined, tone: tone === "low" ? "ok" : tone, noted }}
+      bits={[...goodsBits(row, { said }), !!loose && `و${countAr(loose, SACHETS_OPEN)}`]} />
+  );
+}, (was, now) => alike(was, now));
 
 export function StockScreen({ data, tab, incoming, onTab, work, refresh, readonly = false, initialFilter = "all", onRestock, onSupply, onSell, onGive, onAsk }: {
   data: Snapshot;
@@ -129,31 +141,27 @@ export function StockScreen({ data, tab, incoming, onTab, work, refresh, readonl
   }, [page?.groups, tiles, finding, filter, stock.rows, stock.low, stock.hasMore, packs, filters.grouped, collapsed, order]);
   const noted = stock.rows.some((x) => x.on_hand !== x.available);
   const loadMore = () => { if (stock.source === "local" || order !== "priority") setShown(shown + STOCK_PAGE); else stock.loadMore(); };
-  const drawRow = useCallback((row: StockRow, { said, loose }: { said?: boolean; loose?: number } = {}) => {
-    const tone = goodsTone(row);
-    return (
-      <GoodsRow tight={tight} title={row.name} label={`${row.name}، متاح ${row.available}`} onPress={() => look(row)}
-        hint={[row.on_hand !== row.available ? `من ${row.on_hand}` : "", ...goodsBits(row, { said }).map((x) => x.text)].filter(Boolean).join("، ") || undefined}
-        block={{ image: pictureOf(row), figure: row.available, note: row.on_hand !== row.available ? `من ${row.on_hand}` : undefined, tone: tone === "low" ? "ok" : tone, noted }}
-        bits={[...goodsBits(row, { said }), !!loose && `و${countAr(loose, SACHETS_OPEN)}`]} />
-    );
-  }, [tight, look, noted]);
+  const drawRow = useCallback((row: StockRow, { said, loose }: { said?: boolean; loose?: number } = {}) => <StockLine row={row} said={said} loose={loose} tight={tight} noted={noted} onLook={look} />, [tight, look, noted]);
   const draw = useCallback(({ item: x }: { item: Line }) => {
+    const line = () => {
     if (x.kind === "divide") return <GoodsDivide title={x.title} end={x.end} />;
     if (x.kind === "group") return <GroupHead line={x} onToggle={() => { const next = collapsed.includes(x.id) ? collapsed.filter((id) => id !== x.id) : [...collapsed, x.id]; keepStock({ collapsed: next }); setCollapsed(next); }} />;
     return drawRow(x.row, x);
+    };
+    return <Glide id={x.key}>{line()}</Glide>;
   }, [drawRow, collapsed]);
 
   const scopes = counts && (window === "count" || window === "work") ? countScopes(data, { source: stock.source, low: stock.low, order, categories, whole, tally: chosen || finding ? undefined : tally,
     shown: chosen || filter !== "all" ? { filters, total, title: [kind?.name, filter === "all" ? "" : CHIPS.find((x) => x.key === filter)!.label].filter(Boolean).join("، ") } : undefined }) : [];
-  const nothing = !stock.loading && !stock.refreshing && !stock.rows.length && !tiles;
+  const nothing = !stock.loading && !stock.rows.length && !tiles;
   const before = finding && !needle ? memory.seen.map((id) => stock.rows.find((x) => x.product_id === id) ?? localStockPage(data.stock.filter((x) => x.product_id === id), stock.low).rows[0]).filter(Boolean) : [];
   const head = (
     <View>
+      <GlideMark />
       {stock.source === "local" && !readonly && !!stock.fallback && <View style={{ paddingBottom: 10 }}><Note testID="stock-source-notice" tone="warn" icon="info" title="تعذّر الوصول إلى الخادم؛ تعرض آخر جرد محفوظ." action={<LeafButton size="small" kind="second" icon="refresh" label="أعد المحاولة" name="إعادة المحاولة" onPress={stock.retry} />} /></View>}
       {!!stock.error && !stock.rows.length && <Empty icon="unavailable" title="تعذّر تحميل مخزونك" detail={stock.error}><LeafButton label="أعد المحاولة" name="إعادة المحاولة" icon="refresh" size="medium" onPress={stock.retry} /></Empty>}
-      {stock.loading || (stock.refreshing && !stock.rows.length && !tiles) ? <GoodsSkeleton testID="stock-loading" tight={tight} />
-        : tiles ? <View testID="stock-categories" style={{ paddingTop: 4, opacity: stock.refreshing ? 0.55 : 1 }}>
+      {stock.loading ? <GoodsSkeleton testID="stock-loading" tight={tight} />
+        : tiles ? <View testID="stock-categories" style={{ paddingTop: 4 }}>
           {(filter === "all" ? categories : page?.groups ?? []).length ? <KindTiles items={filter === "all" ? categories : page?.groups ?? []} onPick={(key) => choose(key)} /> : <NothingHere filter={filter} onClear={clear} />}
         </View>
           : nothing && !stock.error ? (finding
@@ -177,7 +185,7 @@ export function StockScreen({ data, tab, incoming, onTab, work, refresh, readonl
         strip={finding ? undefined : <StockStrip value={tab} incoming={incoming} onChange={onTab} />}
         fixed={finding || !page || !whole ? undefined : (
           <ChipLine label="تصفية المخزون" testID="stock-filters">
-            {!!categories.length && <KindChip name={kind ? kind.name || NO_KIND : null} onPress={() => show("kinds")} />}
+            {!!categories.length && <KindChip name={kind ? kind.name || NO_KIND : null} onPress={() => { if (stock.source !== "probe") show("kinds"); }} />}
             {CHIPS.filter((x) => tally[x.key] > 0 || filter === x.key).map((x) => <Chip key={x.key} label={x.label} name={`${x.label} ${tally[x.key]}`} count={tally[x.key]} on={filter === x.key} onPress={() => pick(() => setFilter(filter === x.key ? "all" : x.key))} />)}
           </ChipLine>
         )}>
@@ -187,15 +195,15 @@ export function StockScreen({ data, tab, incoming, onTab, work, refresh, readonl
             {before.length > 0 && <Part title="فتحتها أخيراً">{before.map((row) => <View key={row.product_id}>{drawRow(row)}</View>)}</Part>}
           </PageScroll>
         ) : (
-          <PageRows<Line> listRef={list} testID="stock-list" data={stock.loading ? [] : lines} keyExtractor={(x) => x.key} renderItem={draw} initialNumToRender={10} windowSize={7} maxToRenderPerBatch={8}
-            removeClippedSubviews={Platform.OS === "android"} style={{ opacity: stock.refreshing && !tiles ? 0.55 : 1 }}
+          <GlideList order={lines.map((x) => x.key)} scope={`${shape}|${finding}`}><PageRows<Line> listRef={list} testID="stock-list" data={stock.loading ? [] : lines} keyExtractor={(x) => x.key} renderItem={draw} initialNumToRender={10} windowSize={7} maxToRenderPerBatch={8}
+            removeClippedSubviews={Platform.OS === "android"}
             ListHeaderComponent={head ?? undefined}
             ListFooterComponent={!tiles && stock.rows.length ? (
               <View style={{ paddingTop: 6, alignItems: stock.more ? "stretch" : "center" }}>
                 {stock.more ? <GoodsSkeleton count={2} tight={tight} label="جارٍ تحميل المزيد" /> : stock.error ? <NotMore why={stock.error} onRetry={loadMore} />
                   : stock.hasMore ? <LeafButton kind="text" label={`اعرض ${countAr(Math.min(STOCK_PAGE, total - stock.rows.length), KINDS_OF)} أخرى`} name={`عرض المزيد (${total - stock.rows.length})`} onPress={loadMore} /> : null}
               </View>
-            ) : undefined} />
+            ) : undefined} /></GlideList>
         )}
       </PaperPage>
       {window === "work" && <WorkWindow work={work} counting={counts ? { saved: scopes.map((x) => savedCount(x.scope)).find(Boolean) } : undefined} packs={pairs.length > 0}
