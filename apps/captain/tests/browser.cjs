@@ -1641,6 +1641,20 @@ const prefSteps = require("./pref-steps.cjs");
     await touch("touchEnd");
     await page.waitForTimeout(600);
     assert.equal(await pocket.count() + await fan.count(), 0, "a finger that slid away opened nothing");
+    // A finger that slides along the bar takes its light with it: the place under it is lit on the way, and he is in the one where he lets go.
+    const places = page.getByTestId("bottom-bar").getByRole("tab"), chosenTab = () => page.locator('[data-testid="bottom-bar"] [role="tab"][aria-selected="true"]').getAttribute("data-testid");
+    const fromTab = await chosenTab(), middle = async (tab) => { const box = await page.getByTestId(tab).boundingBox(); return { x: box.x + box.width / 2, y: box.y + box.height / 2 }; };
+    const names = await places.evaluateAll((all) => all.map((el) => el.getAttribute("data-testid"))), toTab = names.find((name) => name !== fromTab);
+    for (const [goal, lost] of [[toTab, true], [toTab, false], [fromTab, false]]) {
+      const a = await middle(await chosenTab()), b = await middle(goal), was = await chosenTab();
+      await touch("touchStart", a);
+      for (let i = 1; i <= 8; i++) await touch("touchMove", { x: a.x + ((b.x - a.x) * i) / 8, y: a.y });
+      await page.waitForTimeout(150);
+      assert.equal(await chosenTab(), was, "nothing is chosen while the finger is still on the bar");
+      await touch(lost ? "touchCancel" : "touchEnd");
+      await page.waitForFunction((tab) => document.querySelector(`[data-testid="${tab}"]`)?.getAttribute("aria-selected") === "true", lost ? was : goal);
+    }
+    assert.equal(await pocket.count() + await fan.count(), 0, "sliding over the flower opens nothing of its own");
     // Nor does a finger that stops a page while it glides. These touches are told by the page itself, so the browser sends no click of its own
     // after them, as Chrome on Android sends none after a long touch: what opens is opened by the app.
     const place = page.getByTestId("tab-account"), there = () => place.getAttribute("aria-selected");
