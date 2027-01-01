@@ -120,14 +120,14 @@ export function phone({ platform = "android", reduced = false, stands = {} }: { 
     return React.createElement(hostOf("FlatList") as never, rest as never, part(ListHeaderComponent) as never, ...(data ?? []).map((item, index) =>
       React.createElement(React.Fragment, { key: keyExtractor?.(item, index) ?? index }, renderItem?.({ item, index, separators: {} }) as never)), (data?.length ? null : part(ListEmptyComponent)) as never, part(ListFooterComponent) as never);
   };
-  const none = { remove() {} };
+  const none = { remove() {} }, keys = new Map<(event: unknown) => void, string>();
   const native: Record<string, unknown> = {
     Platform: { OS: platform, Version: 35, select: (o: Record<string, unknown>) => o[platform] ?? o.native ?? o.default }, Easing, Modal, FlatList: list, SectionList: list,
     Animated: new Proxy({ ...engine, createAnimatedComponent: (C: unknown) => C }, { get: (all, key: string) => key in all ? all[key as keyof typeof all] : key === "FlatList" ? list : /^[A-Z]/.test(key) ? hostOf(key) : undefined }),
     StyleSheet: { create: <T,>(s: T) => s, flatten, hairlineWidth: 1, absoluteFill: {}, absoluteFillObject: {}, compose: (a: unknown, b: unknown) => [a, b] },
     Dimensions: { get: () => ({ width: 360, height: 760, scale: 2, fontScale: 1 }), addEventListener: () => none }, useWindowDimensions: () => ({ width: 360, height: 760, scale: 2, fontScale: 1 }), PixelRatio: { get: () => 2, getFontScale: () => 1, roundToNearestPixel: (n: number) => n },
     AccessibilityInfo: { isReduceMotionEnabled: async () => reduced, isScreenReaderEnabled: async () => false, addEventListener: () => none, announceForAccessibility() {}, setAccessibilityFocus() {}, sendAccessibilityEvent() {} },
-    AppState: { currentState: "active", addEventListener: () => none }, BackHandler: { addEventListener: () => none }, Keyboard: { addListener: () => none, dismiss() {}, isVisible: () => false, metrics: () => undefined },
+    AppState: { currentState: "active", addEventListener: () => none }, BackHandler: { addEventListener: () => none }, Keyboard: { addListener: (name: string, heard: (event: unknown) => void) => { keys.set(heard, name); return { remove() { keys.delete(heard); } }; }, dismiss() {}, isVisible: () => false, metrics: () => undefined },
     LayoutAnimation: { configureNext() {}, create: () => ({}), Types: {}, Properties: {}, Presets: {} }, Vibration: { vibrate() {} }, Linking: { openURL: async () => {}, addEventListener: () => none }, Alert: { alert() {} }, Share: { share: async () => ({}) },
     PanResponder: { create: () => ({ panHandlers: {} }) }, InteractionManager: { runAfterInteractions: (f?: () => void) => { f?.(); return { cancel() {} }; } }, useColorScheme: () => "light", Appearance: { getColorScheme: () => "light", addChangeListener: () => none }, I18nManager: { isRTL: false },
     useAnimatedValue: (n: number) => React.useState(() => new (engine.Value as new (n: number) => unknown)(n))[0], findNodeHandle: () => 1, NativeModules: {}, UIManager: {}, processColor: (c: unknown) => c,
@@ -227,6 +227,8 @@ export function phone({ platform = "android", reduced = false, stands = {} }: { 
       // An event that the native side follows still tells those who listen for it.
       type Heard = (...sent: unknown[]) => void;
       act(() => all.forEach((i) => { const heard = i.rn!.props[event] as Heard | { __getHandler(): Heard }; (typeof heard === "function" ? heard : heard.__getHandler())(...sent); })); },
+    /** The phone's keyboard came, at this height of the screen, or left. */
+    keyboard(top: number | null) { act(() => keys.forEach((name, heard) => { if (name === (top === null ? "keyboardDidHide" : "keyboardDidShow")) heard(top === null ? null : { duration: 0, easing: "keyboard", endCoordinates: { screenX: 0, screenY: top, width: 360, height: 760 - top } }); })); },
     /** Tells every piece that asks for its size that it has one. */
     layout(height: number) { this.fire("onLayout", { nativeEvent: { layout: { x: 0, y: 0, width: 300, height } } }); },
     press(text: string) { const hit = find1((i) => !!i.rn?.props.onPress && (i.textContent.includes(text) || i.rn.props.testID === text || i.rn.props.accessibilityLabel === text), body) ?? find1((i) => !!i.rn?.props.onPress && (i.textContent.includes(text) || i.rn.props.testID === text || i.rn.props.accessibilityLabel === text), over);

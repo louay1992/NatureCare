@@ -11,13 +11,14 @@
 // Typing the number under the lines is always one press away, and is the only way on the web build and without a camera.
 // NatureCare identity and RTL by hand; reduced motion keeps every state without the line, the lock and the swaps.
 import React, { useCallback, useContext, useEffect, useRef, useState } from "react";
-import { AccessibilityInfo, Animated, AppState, Keyboard, KeyboardAvoidingView, Linking, Modal, Platform, Pressable, StyleSheet, View, TextInput } from "react-native";
+import { AccessibilityInfo, Animated, AppState, Keyboard, Linking, Modal, Platform, Pressable, StyleSheet, View, TextInput } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import * as Haptics from "expo-haptics";
 import { alpha, duration, ease, Field, isBig, L, landRun, leaf, LeafButton, LeafIcon, marksOnPaper, NatureCareUIProvider, useLeaf, useLetters, usePhoneBars, useUITheme, evenShare } from "@naturecare/ui";
 import { settled } from "@naturecare/ui/src/leaf/spring";
 import { BarcodeCamera, cameraSupported, useCameraAccess, type CameraAccess, type CodeBox } from "./BarcodeCamera";
 import { UiContext, useMotion } from "./base";
+import { AboveKeyboard } from "./AboveKeyboard";
 import { useAnimatedValue } from "./animation";
 import { leafOf, palettes } from "./palettes";
 import { countAr } from "../domain/goods";
@@ -343,7 +344,7 @@ function Camera({ title = "مسح باركود", hint, onCode, onClose }: Scanne
   return (
     <Modal visible transparent onRequestClose={close}>
       <Animated.View testID="barcode-scanner" accessibilityViewIsModal onAccessibilityEscape={close} style={[StyleSheet.absoluteFill, { backgroundColor: c.bg, opacity: a.interpolate({ inputRange: [0, 0.4, 1], outputRange: [0, 1, 1] }), transform: [{ translateY: a.interpolate({ inputRange: [0, 1], outputRange: [90, 0] }) }] }]}>
-        <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : "height"} style={{ flex: 1, paddingTop: insets.top, paddingBottom: insets.bottom + 14, width: "100%", maxWidth: 520, alignSelf: "center" }}>
+        <AboveKeyboard style={{ flex: 1, paddingTop: insets.top, paddingBottom: insets.bottom + 14, width: "100%", maxWidth: 520, alignSelf: "center" }}>
           <View style={{ flexDirection: "row-reverse", alignItems: "center", gap: 12, minHeight: 64, paddingHorizontal: 12 }}>
             <Pressable accessibilityRole="button" accessibilityLabel="إغلاق" onPress={close} style={({ pressed }) => [round, { backgroundColor: pressed ? c.pressed : c.tint }]}><LeafIcon name="x" size={21} color={c.text} /></Pressable>
             <L accessibilityRole="header" size={20} weight={700} numberOfLines={2} style={{ flex: 1, lineHeight: undefined }}>{title}</L>
@@ -370,7 +371,7 @@ function Camera({ title = "مسح باركود", hint, onCode, onClose }: Scanne
               {added > 0 && <LeafButton testID="barcode-added-count" kind="text" size="small" icon="check" label={`أنهيت، ${countAr(added, TIMES)}`} onPress={close} />}
             </View>
           </View>
-        </KeyboardAvoidingView>
+        </AboveKeyboard>
       </Animated.View>
     </Modal>
   );
