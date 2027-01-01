@@ -1,7 +1,7 @@
 /* Preview screenshots of «بانتظار التوفّر» on the captain's side, on the web export, local fixtures only: never a real
  * account. The answers have the shape of supabase/migrations/20261213100000_product_availability.sql
  * (`captain_wait_supply()` → groups of items with route direct_main / direct_peer / shipping and the waiting orders).
- * The walk: home «طلبات بحاجة للمتابعة» → the orders' strips → one order's routes (call, «إسناد الطلب له» opening the
+ * The walk: the round's row «قائمة الاستلام» → the orders' strips → one order's routes (call, «أسند الطلب إلى …» opening the
  * existing hand-over with that captain chosen) → the details → «قائمة الاستلام» from the stock tab → an invoice settles
  * one order: after the refresh its card reads «تم تأكيد توفّر المنتجات».
  * Usage: npm run export:web && node tests/wait-supply-shots.cjs [out-dir] [variant ...]
@@ -11,6 +11,7 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs/promises");
 const path = require("node:path");
 const http = require("node:http");
+const { dressPrefs } = require("./pref-steps.cjs");
 
 const variants = {
   320: { width: 320, height: 640, theme: "cedar" },
@@ -135,64 +136,58 @@ function holds(settled) {
       await page.getByTestId("login-phone").fill("0991234567"); await page.getByTestId("login-password").fill("fixture-password"); await page.getByTestId("login-submit").click();
       await page.getByTestId("dashboard-screen").waitFor({ timeout: 20000 });
       if (v.theme !== "cedar" || v.font) {
-        await page.getByTestId("tab-account").click();
-        await page.getByTestId("account-preferences").click();
-        await page.getByTestId("pref-sections").waitFor();
-        if (v.theme !== "cedar") await page.getByTestId("theme-" + v.theme).click();
-        if (v.font) await page.getByRole("radio", { name: "حجم النص كبير", exact: true }).click();
-        await page.getByTestId("changes-bar").getByRole("button", { name: "مراجعة التغييرات", exact: true }).click();
-        await page.getByTestId("prefs-review-apply").click();
-        await page.getByTestId("prefs-review").waitFor({ state: "detached" });
-        await page.getByRole("button", { name: /^رجوع إلى / }).first().click();
-        await page.getByTestId("pref-sections").waitFor({ state: "detached" });
+        await dressPrefs(page, v);
         await page.getByTestId("tab-home").click();
       }
 
-      // 1. Home: «طلبات بحاجة للمتابعة» with the waiting orders and what to fetch.
-      const entry = page.getByTestId("home-wait-follow");
+      // 1. The round, under «ينتظرك»: the waiting orders and what to fetch.
+      await page.getByTestId("phase-round").click();
+      const entry = page.getByTestId("need-waiting");
       await entry.waitFor({ timeout: 20000 });
-      assert.match((await entry.textContent()) || "", /3 طلبات بانتظار التوفّر · منتجان للاستلام/);
+      assert.match((await entry.textContent()) || "", /3 طلبات بانتظار التوفّر.*منتجان تستلمها/);
       await shot("01-home-entry"); await fits("home");
 
-      // 2. The orders: each waiting card names its products' routes instead of the plain hold strip.
+      // 2. The orders: a waiting one says under its customer where its products come from.
       await page.getByTestId("tab-orders").click();
-      await page.getByRole("button", { name: "حالة جديد", exact: true }).click();
-      const strip1 = page.getByTestId("wait-" + O1);
-      await strip1.waitFor({ timeout: 20000 });
-      assert.equal(await page.getByTestId("hold-" + O1).count(), 0, "the wait strip replaces the hold strip");
-      await page.getByTestId("wait-" + O2).getByText("بمناقلة شحن: كريم الترطيب العميق ×2", { exact: true }).waitFor();
-      await shot("02-orders-strips"); await fits("orders");
+      await page.getByTestId("filter-assigned").click();
+      const row = (id) => page.getByTestId("order-" + id), says = async (id) => (await row(id).textContent()) || "";
+      await row(O1).waitFor({ timeout: 20000 });
+      assert.match(await says(O1), /بانتظار التوفّر: من الرئيسي: شامبو الأعشاب الطبيعي ×1، من الكابتن سامر: زيت الأرغان المغربي النقي ×1/);
+      assert.match(await says(O2), /بمناقلة شحن: كريم الترطيب العميق ×2/);
+      await shot("02-orders-rows"); await fits("orders");
 
-      // 3. One order's routes: collect from the main warehouse; take from captain سامر (call, hand the order to him).
-      await strip1.click();
+      // 3. One order: its page says it waits, and opens its products' ways.
+      await row(O1).click();
+      const sources = page.getByTestId("order-sources");
+      await sources.waitFor();
+      await shot("03-order-note"); await fits("order");
+      await sources.click();
       const panel = page.getByTestId("sheet-panel");
+      await panel.getByText("ما الذي ينقص؟", { exact: true }).waitFor();
       await panel.getByTestId("wait-panel").waitFor();
-      await panel.getByText("استلم شامبو الأعشاب الطبيعي من المستودع الرئيسي", { exact: true }).waitFor();
-      await panel.getByText("خذ زيت الأرغان المغربي النقي من الكابتن سامر الحلبي", { exact: true }).waitFor();
+      await panel.getByLabel("استلم شامبو الأعشاب الطبيعي من المستودع الرئيسي، 1", { exact: true }).waitFor();
+      await panel.getByLabel("خذ زيت الأرغان المغربي النقي من الكابتن سامر الحلبي، 1", { exact: true }).waitFor();
       await panel.getByTestId("wait-call-p-argan").waitFor();
-      await shot("03-order-routes"); await fits("routes");
+      await shot("04-order-routes"); await fits("routes");
+
+      // 4. Captain سامر has the product: the order may go to him.
       const box = await panel.getByTestId("wait-assign-p-argan").boundingBox();
       assert.ok(box && box.height >= 47.5, "48dp action, got " + box?.height);
       await panel.getByTestId("wait-assign-p-argan").click();
-      await page.getByText("إسناد الطلب لكابتن آخر", { exact: true }).waitFor();
       await page.getByText("سامر الحلبي", { exact: true }).first().waitFor();
-      await shot("04-handoff-preselected"); await fits("handoff");
+      await shot("05-handoff-preselected"); await fits("handoff");
       await closeSheet();
-
-      // 4. The details carry the same panel.
-      await page.getByTestId("order-card-" + O1).or(page.getByText("ريم سعيد", { exact: true }).first()).first().click();
-      await page.getByText("تفاصيل الطلب", { exact: true }).first().waitFor();
-      await page.getByTestId("sheet-panel").getByTestId("wait-panel").scrollIntoViewIfNeeded();
-      await shot("05-details-panel"); await fits("details");
-      await closeSheet();
+      await page.getByRole("button", { name: "رجوع إلى القائمة", exact: true }).click();
+      await row(O1).waitFor();
 
       // 5. «قائمة الاستلام» from the stock tab: main warehouse, captain سامر, and the shipped part, with the orders.
       await page.getByTestId("tab-stock").click();
+      await page.getByTestId("stock-work").click();
       await page.getByTestId("stock-pickup").click();
       const list = page.getByTestId("pickup-list");
       await list.waitFor();
-      await list.getByTestId("pickup-main").getByText("#1301", { exact: true }).waitFor();
-      await list.getByTestId("pickup-main").getByText("#1303", { exact: true }).waitFor();
+      await list.getByTestId("pickup-main").getByText("للطلب 1301", { exact: true }).waitFor();
+      await list.getByTestId("pickup-main").getByText("للطلب 1303", { exact: true }).waitFor();
       await list.getByTestId("pickup-peer-c2").waitFor();
       await list.getByTestId("pickup-shipping").waitFor();
       await shot("06-pickup-list"); await fits("pickup");
@@ -206,12 +201,14 @@ function holds(settled) {
       await page.getByTestId("tab-orders").click();
       await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
       for (let i = 0; i < 80 && calls.filter((c) => c === "captain_wait_supply").length === before; i++) await page.waitForTimeout(25);
-      const ready = page.getByTestId("wait-ready-" + O3);
+      const arrived = "وصلت منتجاته إلى مستودعك", ready = row(O3).getByText(arrived);
       await ready.waitFor({ timeout: 10000 });
       await ready.scrollIntoViewIfNeeded();
       if (!v.reduced) await shot("07-ready-moving", 120);
       await shot("07b-ready"); await fits("ready");
-      await ready.click();
+      // He opened it and came back: the line has done its work.
+      await row(O3).click();
+      await page.getByRole("button", { name: "رجوع إلى القائمة", exact: true }).click();
       await ready.waitFor({ state: "detached" });
       if (errors.length) failures.push(`${name}: page errors: ${errors.join(" | ")}`);
     } catch (e) {

@@ -14,3 +14,13 @@ test('the same question a second time is answered from the kept answer, without 
  assert.equal(paid,2,'another question is another answer');
  assert.ok([...kept.keys()].every(key=>/^[0-9a-f]{64}$/.test(key)),'only a fingerprint of the question is kept, never its words');
 });
+
+test('model inputs, product facts and the interpretation revision isolate choices',async()=>{
+ const keys=[];
+ const read=async(name,args)=>{keys.push(args.p_key);return {choice:'match'};};
+ for(const size of [10,10,20])await remembered('inspect',{size},read,()=>assert.fail('hit'));
+ assert.equal(keys[0],keys[1]);
+ assert.notEqual(keys[0],keys[2]);
+ const old=require('node:crypto').createHash('sha256').update(JSON.stringify(['inspect',{size:10}])).digest('hex');
+ assert.notEqual(keys[0],old);
+});

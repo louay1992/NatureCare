@@ -61,7 +61,7 @@ def wait_login(timeout=180):
     until = time.monotonic() + timeout
     while time.monotonic() < until:
         labels = [node.get(k, '') for node in dump().iter('node') for k in ('text', 'content-desc')]
-        if all(any(expected in label for label in labels) for expected in ('تسجيل الدخول', embedded_id[:8], target['version'])):
+        if all(any(expected in label for label in labels) for expected in ('ادخل إلى حسابي' if 'captain' in pkg else 'تسجيل الدخول', embedded_id[:8], target['version'])):
             return
         time.sleep(2)
     raise AssertionError('The exact embedded preview did not render its login screen')

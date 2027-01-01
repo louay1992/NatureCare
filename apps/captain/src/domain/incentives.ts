@@ -18,6 +18,8 @@ export interface IncentiveCycle {
 export type ItemClass = "delivered" | "cancel_counted" | "late" | "on_time" | "excluded" | "needs_review";
 export type ItemSection = "act" | "today" | "waiting";
 export type OrdersGroup = "affecting" | ItemClass;
+/** What he does with one order of the list: each opens the same window its own page does. */
+export type IncentiveAction = "call" | "whatsapp" | "remind" | "postpone" | "decision" | "details";
 
 export interface IncentiveSummary {
   cycle_id: string;
@@ -110,26 +112,6 @@ export interface IncentiveCelebration {
   ends_at: string;
 }
 
-/** Each tier's own colour, letter and words: the colour is never the only sign (the name and the letter go with it). */
-export const tierLook: Record<TierKey, { label: string; letter: string; color: string; deep: string }> = {
-  bronze: { label: "برونزية", letter: "ب", color: "#B87333", deep: "#7A4A1F" },
-  silver: { label: "فضية", letter: "ف", color: "#9AA4AE", deep: "#5E6872" },
-  gold: { label: "ذهبية", letter: "ذ", color: "#D4A72C", deep: "#8C6A12" },
-  platinum: { label: "بلاتينية", letter: "ل", color: "#6FA8B8", deep: "#2F6675" },
-};
-
-const states: Record<IncentiveState, { label: string; tone: "info" | "warning" | "success" | "neutral"; text: string }> = {
-  inactive: { label: "غير مفعّلة", tone: "neutral", text: "تبدأ دورة الحوافز حين تفعّلها الإدارة لحسابك، وتمتد شهراً من لحظة التفعيل." },
-  open: { label: "تقدير الدورة الجارية", tone: "info", text: "الأرقام تتحدث مع كل تسليم ومتابعة، وتثبت بعد نهاية الدورة ومراجعة الإدارة." },
-  ready: { label: "بانتظار المراجعة", tone: "neutral", text: "انتهت الدورة وتنتظر الأرقام مراجعة الإدارة." },
-  review: { label: "قيد المراجعة", tone: "warning", text: "تراجع الإدارة كشف الدورة قبل اعتماده." },
-  approved: { label: "معتمد", tone: "success", text: "اعتمدت الإدارة الحافز وسُجّل قيداً مستقلاً في رصيدك، ويُصرف بخصمه من عهدتك." },
-  paid: { label: "مدفوع", tone: "success", text: "صُرف الحافز كاملاً بخصمه من عهدتك." },
-};
-export function incentiveState(state: string) {
-  return states[state as IncentiveState] ?? { label: "حالة أخرى", tone: "neutral" as const, text: "" };
-}
-
 const classes: Record<ItemClass, { label: string; short: string }> = {
   delivered: { label: "مسلَّم", short: "مسلَّمة" },
   cancel_counted: { label: "إلغاء مؤثر", short: "إلغاءات مؤثرة" },
@@ -139,13 +121,6 @@ const classes: Record<ItemClass, { label: string; short: string }> = {
   needs_review: { label: "يحتاج تصنيفاً", short: "تحتاج تصنيفاً" },
 };
 export const classLabel = (c: string) => classes[c as ItemClass]?.label ?? c;
-export const groupTitle = (g: OrdersGroup) => (g === "affecting" ? "الطلبات المؤثرة" : "طلبات " + (classes[g]?.short ?? g));
-
-export const sectionTitles: Record<ItemSection, { title: string; hint: string }> = {
-  act: { title: "تحتاج إجراءك", hint: "الأكثر تأخراً أولاً" },
-  today: { title: "تستحق اليوم", hint: "مواعيد ومتابعات مجدولة لليوم" },
-  waiting: { title: "بانتظار الإدارة", hint: "لا إجراء مطلوب منك الآن" },
-};
 
 const monthNames = ["كانون الثاني", "شباط", "آذار", "نيسان", "أيار", "حزيران", "تموز", "آب", "أيلول", "تشرين الأول", "تشرين الثاني", "كانون الأول"];
 /** The day and month of a moment in Damascus time (UTC+3 all year), as «13 كانون الأول». */
@@ -215,16 +190,17 @@ export function count(n: number, plural: string, single: string) {
 
 /** The celebration's words: a tier's own title, the new value per order, and the difference on a later climb. */
 export function celebrationText(c: IncentiveCelebration, hidden = false) {
-  const look = tierLook[c.tier.key];
   const gain = !c.first && c.previous_per_order !== null ? c.per_order - Number(c.previous_per_order) : null;
   return {
     eyebrow: c.first ? "أول باقة في هذه الدورة" : "ارتقيت إلى باقة أعلى",
-    title: "مبروك يا كابتن! وصلت للباقة " + c.tier.name,
-    body: "نسبة تسليمك " + percent(c.ratio_display) + " (" + c.delivered + " من " + c.denominator + ")، وحافزك " +
-      amount(c.per_order, c.currency, hidden) + " لكل طلب" + (gain && gain > 0 ? "، بزيادة " + amount(gain, c.currency, hidden) : "") +
-      (Number(c.bonus) > 0 ? "، ومعها " + amount(c.bonus, c.currency, hidden) + " حافزاً إضافياً مرة واحدة إن بقيت فيها حتى نهاية الدورة" : "") + ".",
-    note: "المتوقع للدورة " + amount(c.expected, c.currency, hidden) + " حتى نهايتها في " + dayName(c.ends_at) + "، تقدير حتى مراجعة الإدارة.",
-    label: "مبروك، وصلت للباقة " + c.tier.name + " " + look.label,
+    title: "بلغت الباقة " + c.tier.name,
+    body: "نسبة تسليمك " + percent(c.ratio_display) + " (" + c.delivered + " من " + c.denominator + ")، و" +
+      (hidden ? (gain && gain > 0 ? "ارتفع حافزك عن كل طلب" : "لك حافز عن كل طلب")
+        : "حافزك " + amount(c.per_order, c.currency) + " لكل طلب" + (gain && gain > 0 ? "، بزيادة " + amount(gain, c.currency) : "")) +
+      (Number(c.bonus) > 0 ? "، ومعه " + (hidden ? "" : amount(c.bonus, c.currency) + " ") + (hidden ? "حافز إضافي مرة واحدة" : "حافزاً إضافياً مرة واحدة") + " إن بقيت فيها حتى نهاية الدورة" : "") + ".",
+    // Hidden amounts are not written as a row of dots in a sentence: it says that they are hidden.
+    note: hidden ? "المبالغ مخفية. تراها في صفحة حوافزك." : "المتوقع للدورة " + amount(c.expected, c.currency) + " حتى نهايتها في " + dayName(c.ends_at) + "، تقدير حتى مراجعة الإدارة.",
+    label: "بلغت الباقة " + c.tier.name,
   };
 }
 
@@ -240,9 +216,6 @@ export function calmMoment(c: {
     !["preferences", "round", "sale", "payment-requests", "shipping-accounts", "invest-deposits"].includes(c.screen);
 }
 
-/** A celebration this device already acknowledged is not asked again before the server hears about it. */
-export const celebrationKey = (owner: string, cycle: string, tier: string) => `incentive:${owner}:${cycle}:${tier}`;
-
 /** The order's last recorded step in words («لم يرد» and the rest come from the order statuses). */
 export function lastResult(item: Pick<IncentiveItem, "last_status" | "last_note">, labels: Record<string, { label: string }>) {
   if (!item.last_status && !item.last_note) return "";
@@ -250,8 +223,9 @@ export function lastResult(item: Pick<IncentiveItem, "last_status" | "last_note"
   return [status, item.last_note].filter(Boolean).join(" · ");
 }
 
-/** Which actions a card offers: an order he can still work gets the follow-up actions; a counted cancellation or a
- *  closed cycle offers a review request (once, while none is open); anything else only opens the order. */
+/** Which actions a card offers: an order he can still work gets the follow-up actions; one that counts against him (a
+ *  cancellation, a late order, or any of a closed cycle) offers a review request (once, while none is open); anything
+ *  else only opens the order. */
 export function itemActions(item: IncentiveItem, open: boolean): ("call" | "whatsapp" | "remind" | "postpone" | "decision" | "objection" | "details")[] {
   const objection = item.objection === "open" ? [] : (["objection"] as const);
   if (!open || item.class === "cancel_counted") {
@@ -259,5 +233,6 @@ export function itemActions(item: IncentiveItem, open: boolean): ("call" | "what
   }
   if (item.section === "waiting") return ["details", "call"];
   if (!item.section) return ["details"];
-  return ["call", "whatsapp", "remind", "postpone", "decision", "details"];
+  // One that counts against him may be asked about while its cycle still runs.
+  return ["call", "whatsapp", "remind", "postpone", "decision", "details", ...(item.class === "late" || item.class === "needs_review" ? objection : [])];
 }

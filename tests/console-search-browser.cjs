@@ -177,6 +177,7 @@ const searched=(rpc,answer)=>({setup:([rpc,answer])=>{
  window.finds=[];
  const typed=a=>a.p_filters?.search??a.p_search??'';
  window.replies={[rpc]:a=>finds.includes(typed(a))||!typed(a)?answer:{...answer,rows:[],total:0},
+  admin_shipping_overview:()=>({companies:[],officers:[]}),
   admin_products:()=>[],admin_inventory_warehouses:()=>[{id:uuid(3),name:'مستودع المزة',province:'دمشق',captains:'سامي',main:true,products:1,low:0}]};
  window.sent=()=>calls.filter(c=>c[0]===rpc).map(c=>typed(c[1]));
 },arg:[rpc,answer]});

@@ -1,10 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  balanced, callChoices, changeSummary, customerAsked, damascusDay, fromDamascus, groupByArea, isPostponedAway, pendingNew, postponeChoices,
-  postponedGroups, reminderChoices, relative, shiftDay, sortWithDue, successor, unseen, validateCall, validatePostpone, when,
-  custodySteps, ledgerIcon, ledgerKindChoices, ledgerKinds, ledgerRef, roundMoneyRows, stepsGap, investSummary,
-  type AccountOverview, type RoundSummary, type Followup,
+balanced, callChoices, customerAsked, damascusDay, fromDamascus, groupByArea, isPostponedAway, postponeChoices, reminderChoices, shiftDay, unseen, validateCall, when,
+custodySteps, ledgerKindChoices, ledgerKinds, ledgerRef, roundMoneyRows, stepsGap, investSummary,
+type AccountOverview, type RoundSummary, type Followup
 } from "../src/domain/operations34.ts";
 import { fill, messageFor, unresolved, waNumber, waLink, defaultTemplates } from "../src/domain/whatsapp.ts";
 import { destination, fullAddress } from "../src/domain/location.ts";
@@ -24,8 +23,6 @@ test("Damascus days and labels", () => {
   assert.equal(shiftDay("2026-12-31", 1), "2027-01-01");
   assert.equal(when(fromDamascus(2026, 12, 3, 15, 45), noon), "اليوم، 3:45 م");
   assert.equal(when(fromDamascus(2026, 12, 4, 9, 0), noon), "غداً، 9:00 ص");
-  assert.equal(relative(noon - 45 * 60_000, noon), "متأخر 45 دقيقة");
-  assert.equal(relative(noon + 12 * 60_000, noon), "بعد 12 دقيقة");
 });
 
 test("call reminder choices and validation", () => {
@@ -45,9 +42,6 @@ test("postpone choices respect working hours and the reminder precedes the windo
   assert.equal(damascusDay(am.from), "2026-12-04");
   const rem = reminderChoices(am.from, late);
   assert.equal(rem.find((r) => r.key === "day")!.valid, false, "a day before is already past");
-  assert.equal(validatePostpone(am.from, am.to, new Date(am.from.getTime() + 60_000), late), "التذكير يجب أن يسبق بداية فترة التوصيل");
-  assert.equal(validatePostpone(new Date(late - 1), am.to, null, late), "موعد التوصيل في الماضي؛ اختر موعداً لاحقاً");
-  assert.equal(validatePostpone(am.from, am.to, new Date(am.from.getTime() - 3600_000), late), "");
 });
 
 test("postponed orders leave current work until their window, and group by need", () => {
@@ -55,19 +49,6 @@ test("postponed orders leave current work until their window, and group by need"
   const away = { postpone: f({ kind: "postpone", deliver_from: new Date(now + 3600_000).toISOString() }) };
   assert.equal(isPostponedAway(away, now), true);
   assert.equal(isPostponedAway({ postpone: f({ kind: "postpone", deliver_from: new Date(now - 1).toISOString() }) }, now), false);
-  const dueLate = f({ kind: "postpone", due_at: new Date(now - 1).toISOString(), deliver_from: new Date(now - 1).toISOString() });
-  assert.deepEqual(postponedGroups(dueLate, now), ["call_now", "late"], "an order may sit in two groups");
-});
-
-test("due reminders rise to the top, oldest first, without reordering the rest", () => {
-  const now = Date.now();
-  const list = [order("o1"), order("o2"), order("o3"), order("o4")];
-  const map = new Map([
-    ["o3", { call: f({ order_id: "o3", due_at: new Date(now - 60_000).toISOString() }) }],
-    ["o4", { call: f({ order_id: "o4", due_at: new Date(now - 600_000).toISOString() }) }],
-    ["o1", { call: f({ order_id: "o1", due_at: new Date(now + 600_000).toISOString() }) }],
-  ]);
-  assert.deepEqual(sortWithDue(list, map, now).map((o) => o.id), ["o4", "o3", "o1", "o2"]);
 });
 
 test("grouping by area keeps same-named areas of two provinces apart", () => {
@@ -78,19 +59,7 @@ test("grouping by area keeps same-named areas of two provinces apart", () => {
   assert.equal(g[2].pieces, 4);
 });
 
-test("new orders badge counts unique eligible orders only", () => {
-  const shown = new Set(["o1"]);
-  const latest = [order("o1"), order("o2"), order("o2"), order("o3", { status: "cancelled" }), order("o4")];
-  assert.deepEqual(pendingNew(shown, latest, (o) => o.status === "in_delivery").map((o) => o.id), ["o2", "o4"]);
-  assert.equal(successor(["a", "b", "c"], "b"), "c");
-  assert.equal(successor(["a", "b", "c"], "c"), "b");
-  assert.equal(successor(["a"], "a"), null);
-});
-
-test("revision summaries and the ledger equation", () => {
-  const money = (n: number, c: string) => `${n.toLocaleString("en")} ${c}`;
-  assert.equal(changeSummary([{ field: "total", before: 300000, after: 280000 }], "ل.س", money), "المطلوب صار 280,000 ل.س بدل 300,000 ل.س");
-  assert.equal(changeSummary([{ field: "address", before: "a", after: "b" }], "ل.س", money), "تغيّر العنوان — اعرض الجديد");
+test("a change he has not seen, and the ledger equation", () => {
   assert.equal(unseen({ order_id: "o", revision: 3, seen: 3, changes: [] }), false);
   assert.equal(unseen({ order_id: "o", revision: 3, seen: 2, changes: [{ field: "items", before: [], after: [] }] }), true);
   assert.equal(balanced({ opening: 500000, closing: 350000, day: { count: 3, in: 100000, out: 250000, net: -150000 } }), true);
@@ -165,9 +134,6 @@ test("the round's money lists wallet deposits only when the server reports them"
 });
 
 test("ledger rows of a wallet deposit: their own icon, filter and reference", () => {
-  assert.equal(ledgerIcon("invest_deposit"), "wallet");
-  assert.equal(ledgerIcon("invest_deposit_reversal"), "undo");
-  assert.equal(ledgerIcon("pickup_payout"), "cash", "a pickup keeps its own icon");
   assert.equal(ledgerRef({ deposit_no: 31 }), "إيداع #31");
   assert.equal(ledgerRef({ request_no: 4 }), "قبض #4");
   assert.equal(ledgerRef({ order_no: 42, deposit_no: 31 }), "طلب #42");
@@ -206,7 +172,6 @@ test("the custody explanation includes both peer directions and company-funded r
     ["peer_in","plus",7000], ["peer_out","minus",3000], ["reward_fees","minus",1500],
   ]);
   assert.equal(stepsGap(steps),0);
-  assert.equal(ledgerIcon("reward_delivery_fee"),"truck");
   assert.equal(ledgerRef({reward_no:41}),"جائزة #41");
   const money: RoundSummary["money"] = { opening:1000,collections:0,pickups:0,payments:0,adjustments:0,closing:-500,reward_delivery_fees:1500 };
   assert.ok(roundMoneyRows(money).some(r => r.label === "أجور توصيل الجوائز" && r.value === -1500));

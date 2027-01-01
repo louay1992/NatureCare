@@ -2,13 +2,17 @@ import type { Order } from "./types";
 export interface PreparedLine {
   quantity: number;
   product: string;
+  /** Whose bag it is in and what it is called: an order that loses the piece can still say to take it out. Absent on older saves. */
+  order?: string;
+  name?: string;
 }
 export type Prepared = Record<string, PreparedLine>;
-// Leaving the delivery list ends the old preparation. A later return needs
+// A bag may be packed before he sets out; leaving the round ends it. A later return needs
 // a fresh check; an old check must never silently prepare a new delivery.
 export function reconcilePrepared(orders: Order[], saved: Prepared): Prepared {
-  const next: Prepared = {};
-  for (const order of orders.filter((o) => o.status === "in_delivery")) {
+  const next: Prepared = {}, mine = new Set<string>();
+  for (const order of orders.filter((o) => o.status === "in_delivery" || o.status === "assigned")) {
+    mine.add(order.id);
     for (const item of order.order_items) {
       const old = saved[item.id],
         product = item.product_id || "name:" + item.products.name;
@@ -17,12 +21,14 @@ export function reconcilePrepared(orders: Order[], saved: Prepared): Prepared {
         Number.isFinite(old.quantity) &&
         old.quantity > 0
       )
-        next[item.id] = {
+        next[item.id] = old.order === order.id ? old : {
           product,
           quantity: Math.min(old.quantity, Math.max(0, Number(item.qty) || 0)),
         };
     }
   }
+  // Packed for an order that is still his, and no longer in it: the piece stands in the bag until he takes it out.
+  for (const [id, line] of Object.entries(saved)) if (!next[id] && line.order && mine.has(line.order) && line.quantity > 0) next[id] = line;
   return next;
 }
 export interface PickingRow {

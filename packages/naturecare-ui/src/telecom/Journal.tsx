@@ -34,7 +34,7 @@ const date = (time: string) =>
     month: "long",
     year: "numeric",
   });
-function state(r: Transfer, c: boolean) {
+export function transferState(r: Transfer, c: boolean) {
   const verify = r.status === "wait" && r.issue === "verification",
     s = r.status;
   const title = verify ? "قيد التحقق" : statuses[s].title;
@@ -79,27 +79,10 @@ function useActive() {
   return active;
 }
 const size = 30;
-export function Journal({
-  filter,
-  change,
-  open,
-  hidden,
-  c,
-  rpc,
-  changed,
-  attempt,
-}: {
-  attempt: number;
-  filter: Filter;
-  change: (f: Filter) => void;
-  open: (x: Transfer) => void;
-  hidden: boolean;
-  c: boolean;
-  rpc: RPC;
-  changed: () => void;
-}) {
-  const t = useUITheme(),
-    active = useActive();
+type JournalProps = { attempt: number; filter: Filter; change: (f: Filter) => void; c: boolean; rpc: RPC; changed: () => void };
+/** One page of the journal, read again while an operation in it still waits. */
+export function useJournal({ filter, change, c, rpc, changed, attempt }: JournalProps) {
+  const active = useActive();
   const [page, set] = useState<Transfer[]>(),
     [failed, fail] = useState(false);
   const old = useRef<Transfer[]>([]),
@@ -136,6 +119,17 @@ export function Journal({
     };
   }, [active, rpc, c, cursor, attempt, changed]);
   const results = page?.slice(0, size).filter((x) => matches(x, status, query));
+  return {
+    page, results, failed, cursor,
+    newer: cursor ? () => move(before.slice(0, -1)) : undefined,
+    older: page && page.length > size ? () => move([...before, page[size - 1].transfer_no]) : undefined,
+  };
+}
+export function Journal({ open, hidden, ...props }: JournalProps & { open: (x: Transfer) => void; hidden: boolean }) {
+  const t = useUITheme(),
+    { filter, change, c } = props,
+    { query, status, before } = filter,
+    { page, results, failed, cursor, newer, older } = useJournal(props);
   return (
     <>
       <View
@@ -146,7 +140,7 @@ export function Journal({
             borderWidth: 1,
             borderRadius: 15,
             borderColor: t.fieldLine ?? t.inkSoft,
-            backgroundColor: t.surface,
+            backgroundColor: t.window ?? t.surface,
           },
         ]}
       >
@@ -192,7 +186,7 @@ export function Journal({
         <Label center>{!page?.length && !cursor ? "لا توجد عمليات بعد." : "لا توجد عمليات مطابقة في هذه الصفحة."}</Label>
       )}
       {results?.map((r, i) => {
-        const info = state(r, c),
+        const info = transferState(r, c),
           day = date(r.created_at);
         return (
           <React.Fragment key={r.request_id}>
@@ -210,7 +204,7 @@ export function Journal({
                 backgroundColor: t.surface,
                 borderRadius: 16,
                 borderWidth: 1,
-                borderColor: t.line,
+                borderColor: t.frame ?? t.line,
                 opacity: pressed ? 0.7 : 1,
               })}
             >
@@ -251,39 +245,17 @@ export function Journal({
         );
       })}
       <View style={wrap}>
-        {!!cursor && <Action title="الأحدث" kind="secondary" press={() => move(before.slice(0, -1))} />}
-        {page && page.length > size && (
-          <Action title="الأقدم" kind="secondary" press={() => move([...before, page[size - 1].transfer_no])} />
-        )}
+        {newer && <Action title="الأحدث" kind="secondary" press={newer} />}
+        {older && <Action title="الأقدم" kind="secondary" press={older} />}
       </View>
     </>
   );
 }
-export function Receipt({
-  original,
-  hidden,
-  c,
-  rpc,
-  changed,
-  outcome,
-  history,
-  statement,
-  reset,
-}: {
-  original: Transfer;
-  hidden: boolean;
-  c: boolean;
-  rpc: RPC;
-  changed: () => void;
-  outcome: (s: Status) => void;
-  history: () => void;
-  statement: () => void;
-  reset: () => void;
-}) {
-  const t = useUITheme(),
-    active = useActive(),
+type ReceiptProps = { original: Transfer; c: boolean; rpc: RPC; changed: () => void; outcome: (s: Status) => void };
+/** One operation as the server knows it now: followed until its result comes, and asked about by hand. */
+export function useReceipt({ original, c, rpc, changed, outcome }: ReceiptProps) {
+  const active = useActive(),
     [r, set] = useState(original),
-    [expanded, expand] = useState(false),
     [error, fail] = useState(false),
     [attempt, retry] = useState(0);
   const previous = useRef(original.status),
@@ -323,13 +295,26 @@ export function Receipt({
       clearTimeout(timer);
     };
   }, [active, attempt, changed, outcome, c, rpc, original.request_id]);
-  const info = state(r, c),
+  const update = () => {
+    if (Date.now() - last.current < 800) return;
+    last.current = Date.now();
+    manual.current = r.status === "wait";
+    retry((n) => n + 1);
+  };
+  return { r, error, update };
+}
+export function Receipt({ hidden, history, statement, reset, ...props }: ReceiptProps & { hidden: boolean; history: () => void; statement: () => void; reset: () => void }) {
+  const t = useUITheme(),
+    { c } = props,
+    { r, error, update } = useReceipt(props),
+    [expanded, expand] = useState(false);
+  const info = transferState(r, c),
     value = (n: number) => (hidden ? "••••" : money(n)),
     hide = hidden ? "••••" : null;
   return (
     <>
       <View
-        style={{ padding: 16, borderRadius: 23, borderWidth: 1, borderColor: t.line, backgroundColor: t.surface, gap: 13 }}
+        style={{ padding: 16, borderRadius: 23, borderWidth: 1, borderColor: t.frame ?? t.line, backgroundColor: t.surface, gap: 13 }}
       >
         <View style={between}>
           <Label size={13} color={t.inkSoft}>
@@ -421,12 +406,7 @@ export function Receipt({
           kind="secondary"
           icon="refresh"
           title="تحديث الحالة"
-          press={() => {
-            if (Date.now() - last.current < 800) return;
-            last.current = Date.now();
-            manual.current = r.status === "wait";
-            retry((n) => n + 1);
-          }}
+          press={update}
         />
       )}
       {r.status === "reject" && <Action title="مراجعة نوع الخدمة" press={reset} />}

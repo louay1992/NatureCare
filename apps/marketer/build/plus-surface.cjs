@@ -6,6 +6,8 @@ module.exports = function generatePlusSources(root) {
   require("./goal-prize.cjs")(root);
   const dir = path.join(root, ".expo");
   fs.mkdirSync(dir, {recursive:true});
+  // Package the Android updater's isolated local document, also on a clean Metro start.
+  require("./update-surface.cjs")(root, dir);
   // Use the exact installed Arabic fonts and shared artwork on the canvas,
   // even in an offline native WebView with file access disabled.
   const data = (file, type) => "data:" + type + ";base64," +

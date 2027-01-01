@@ -1,34 +1,34 @@
-// «طلبات الشحن»: the shipping officer's own screen (docs/design/captain-shipping-ui.ar.md, plan v2 wave C).
-// Journey: arrive (cards in the owner's sections, the urgent ones open) -> search / pull to refresh (orders and the server's
-// due dates) -> open or fold a section -> act on a card, or from a section: «ذكّر الزبائن» steps through the customers one
-// by one (WhatsApp opens with the editable message, nothing is ever sent by itself) and «تابع الشركة» lists the parcels
-// whose return is due. «جرد الشحن» opens the inventory at the companies. Loading, empty, no-results, error and offline
-// have their own designed states. Motion: staggered first entrance, sections open and close by height, counters roll,
-// the chevron turns; reduced motion shows every final state at once.
+// «شحن»: the shipping officer's own part of the orders place (approved design, 30 December 2026). Three parts: what waits for him, what walks
+// alone at the companies, and what has ended. What waits is ordered as he works: calls from where he is, then one visit to each company with
+// everything he does there, then the parcels he keeps until their payment arrives. The rules are in ../domain/shipping-desk.
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Animated, BackHandler, Linking, Platform, Pressable, ScrollView, TextInput, View } from "react-native";
-import { ease } from "@naturecare/ui";
-import { Pull, Stagger, type Refresh } from "./motion";
-import { Button, Icon, RollingNumber, Sheet, Text, toneColors, useMotion, useTheme } from "./primitives";
-import { useAnimatedValue } from "./animation";
-import { Collapsible, DirectionalSwap } from "./ShippingSwitcher";
-import { ListLoading } from "./Loading";
-import { NatureLogoLoader, ShippingGlyph } from "./ShippingMotion";
-import { ShippingStock } from "./ShippingStock";
-import { api } from "../services/api";
-import {
-  companyStages, dueMapOf, groupShippingOrders, isShipping, renderTemplate, defaultPickupReminderTemplate, sectionOfStage, trackingLink, whatsappNoticeLink,
-  type GroupedShippingSection, type ShippingCompany, type ShippingDue, type ShippingDueMap, type ShippingSectionKey,
-} from "../domain/shipping";
-import { shippingSearchMatches } from "../domain/shipping-match";
-import { applySectionFilter, sectionAreaGroups, sectionFilterOptions, type FilterContext, type FilterOption, type SectionFilter } from "../domain/shipping-filters";
+import { Linking, View } from "react-native";
+import { L, LeafButton, LeafIcon, Note, PageFrameProvider, PageScroll, PageTool, PaperPage, RoundButton, Row, Section, SearchField, Strip, TitlePair, useLeaf, usePageFrame, type Frame } from "@naturecare/ui";
+import { SwipeActions } from "@naturecare/ui/src/SwipeActions";
+import { countAr, ORDERS, PIECES } from "../domain/arabic";
+import type { CarrierOrder, CarrierOverview } from "../domain/carrier-accounts";
+import { duesOf } from "../domain/carrier-desk";
+import { money as pounds, openStatuses, phone as dialable, whatsapp } from "../domain/model";
+import { canHandOff } from "../domain/operations";
 import type { AreaName } from "../domain/operations34";
+import {
+  companyStages, dueMapOf, groupShippingOrders, isShipping, renderTemplate, defaultPickupReminderTemplate, shippingAmounts, shippingOps, trackingLink, whatsappNoticeLink,
+  type ShippingCompany, type ShippingDueMap,
+} from "../domain/shipping";
+import { areaOf, deskOf, deskOptions, needOf, nextStep, owedWords, PARCELS, rowWords, visitWords, type DeskContext, type DeskFilter, type DoneKey, type Dues, type StepAct } from "../domain/shipping-desk";
+import { shippingSearchMatches } from "../domain/shipping-match";
 import type { Order } from "../domain/types";
-import { buzz } from "./ShippingKit";
+import { api } from "../services/api";
+import type { Refresh } from "./motion";
+import { Empty, UiContext } from "./primitives";
+import { useSay } from "./ShippingAccountParts";
+import { ParcelRow, ParcelsLoading } from "./ShippingParts";
+import { PaymentPage } from "./ShippingPayments";
+import type { OrdersMode } from "./ShippingSwitcher";
+import { iconOfStep, ParcelMenu, RemindFlow, ShippingLens, type CardDensity } from "./ShippingWindows";
+import { useTick } from "./tick";
 
-const native = Platform.OS !== "web";
-const FINISHED: ShippingSectionKey[] = ["delivered", "returned", "reassigned"];
-const PAGE = 30;
+const PAGE = 30, FEW = 4;
 const message = (e: unknown) => (e instanceof Error && e.message ? e.message : "تعذّر الاتصال بالخادم");
 
 // ---- data hooks (CaptainApp owns them: the switcher, the cards and the shipping sheet all read them) ----
@@ -56,17 +56,8 @@ export function useShippingDue(enabled: boolean, key: string): ShippingDueState 
   return { ...data, refresh: load };
 }
 
-/** The shipping companies of the officer (names and tracking links), by id. Quiet on failure: cards just omit them. */
-export function useShippingCompanies(enabled: boolean): Record<string, ShippingCompany> {
-  const [rows, setRows] = useState<Record<string, ShippingCompany>>({});
-  useEffect(() => {
-    if (!enabled) return;
-    let live = true;
-    api.shippingCompanies().then((list) => { if (live) setRows(Object.fromEntries((list || []).map((c) => [c.id, c]))); }).catch(() => {});
-    return () => { live = false; };
-  }, [enabled]);
-  return rows;
-}
+// The list, count and return review now use the same assignment and lifetime.
+export { useShippingReferences as useShippingCompanies } from "../services/useShippingReferences";
 
 /** How many shipping orders need the officer now: due for pickup, due for return, or a failed attempt. */
 export function shippingUrgent(orders: Order[], due: ShippingDueMap): number {
@@ -74,262 +65,45 @@ export function shippingUrgent(orders: Order[], due: ShippingDueMap): number {
   return g.counts.return_due + g.counts.pickup_due + g.counts.failed;
 }
 
-/** What the screen hands to every card (the same OrderCard as the delivery list, with the shipping props). */
-export type ShippingCardExtra = {
-  shippingDue: ShippingDue | null;
-  shippingCompany: { name: string; tracking_url_template: string | null } | null;
-  shippingVisible: boolean;
-  shippingMatch: boolean;
-  shippingReminded: boolean;
-  onReassign: (o: Order) => void;
-  onRemind?: (o: Order) => void;
-};
-
-// ---- small parts ----
-
-function Chevron({ open }: { open: boolean }) {
-  const { colors } = useTheme();
-  const motion = useMotion();
-  const v = useAnimatedValue(open ? 1 : 0);
+/** What his accounts with the companies say of these parcels (../domain/carrier-desk). Extra words of the list only: without an answer it
+ *  says nothing. `ended`: he looks at parcels that were received, so those paid and unpaid are asked for too. */
+function useDues(enabled: boolean, ended: boolean, now: number, key: unknown): Dues | undefined {
+  const [overview, setOverview] = useState<CarrierOverview | null>(null), [rows, setRows] = useState<Partial<Record<"flagged" | "due" | "received", CarrierOrder[]>>>({});
+  const troubles = overview?.totals.flagged?.count ?? 0;
+  const read = useCallback((states: ("flagged" | "due" | "received")[]) => {
+    let live = true;
+    for (const state of states) void api.carrierOrders({ state }).then((page) => { if (live) setRows((was) => ({ ...was, [state]: page.rows })); }).catch(() => {});
+    return () => { live = false; };
+  }, []);
   useEffect(() => {
-    if (motion) Animated.timing(v, { toValue: open ? 1 : 0, duration: 200, easing: ease.out, useNativeDriver: native }).start();
-    else v.setValue(open ? 1 : 0);
-  }, [open, motion, v]);
-  return (
-    <Animated.View style={{ transform: [{ rotate: v.interpolate({ inputRange: [0, 1], outputRange: ["90deg", "-90deg"] }) }] }}>
-      <Icon name="chev" size={14} color={colors.muted} />
-    </Animated.View>
-  );
+    if (!enabled) return;
+    let live = true;
+    void api.carrierOverview().then((x) => { if (live) setOverview(x); }).catch(() => {});
+    return () => { live = false; };
+  }, [enabled, key]);
+  useEffect(() => (enabled && troubles ? read(["flagged"]) : undefined), [enabled, troubles, read, key]);
+  useEffect(() => (enabled && ended ? read(["due", "received"]) : undefined), [enabled, ended, read, key]);
+  return useMemo(() => (overview ? duesOf(overview, [...(troubles ? rows.flagged ?? [] : []), ...(rows.due ?? []), ...(rows.received ?? [])], now) : undefined), [overview, rows, troubles, now]);
 }
 
-function Notice({ tone, icon, text, action, onAction, testID }: { tone: "warning" | "danger" | "info"; icon: string; text: string; action?: string; onAction?: () => void; testID?: string }) {
-  const { colors, s } = useTheme();
-  const t = toneColors(colors, tone);
-  return (
-    <View testID={testID} accessibilityRole="alert" style={[s.row, { gap: 10, minHeight: 48, paddingHorizontal: 12, paddingVertical: 8, borderRadius: 14, backgroundColor: t.fill }]}>
-      <Icon name={icon} size={18} color={t.ink} />
-      <Text style={{ flex: 1, fontSize: 13, lineHeight: 21, color: t.ink }}>{text}</Text>
-      {action && onAction ? (
-        <Pressable accessibilityRole="button" accessibilityLabel={action} onPress={onAction} hitSlop={8} style={{ minHeight: 44, justifyContent: "center", paddingHorizontal: 6 }}>
-          <Text style={{ fontWeight: "700", fontSize: 13, color: t.ink }}>{action}</Text>
-        </Pressable>
-      ) : null}
-    </View>
-  );
-}
-
-/** The strip under a section's header: the section's own action. */
-function ActionStrip({ icon, label, hint, tone, onPress, testID }: { icon: string; label: string; hint?: string; tone: "warning" | "danger"; onPress: () => void; testID: string }) {
-  const { colors, s } = useTheme();
-  const t = toneColors(colors, tone);
-  return (
-    <Pressable testID={testID} accessibilityRole="button" accessibilityLabel={label + (hint ? "، " + hint : "")} onPress={onPress}
-      style={({ pressed }) => [s.row, { gap: 10, minHeight: 48, paddingHorizontal: 14, borderRadius: 14, backgroundColor: pressed ? t.fill : colors.card, borderWidth: 1.5, borderColor: t.ink }]}>
-      <Icon name={icon} size={18} color={t.ink} />
-      <Text style={{ flex: 1, fontWeight: "700", color: t.ink }}>{label}</Text>
-      {hint ? <Text style={{ fontSize: 12, lineHeight: 20, color: colors.muted }}>{hint}</Text> : null}
-      <Icon name="chev" size={14} color={t.ink} />
-    </Pressable>
-  );
-}
-
-/** One row of choices inside a section (a state's own filters, its areas, its companies): «الكل» then each choice with its count.
- *  The chosen chip fills; a long row wraps. Shown only when it offers two choices or more. */
-function FilterRow({ label, options, value, onChange, testID }: { label: string; options: FilterOption[]; value?: string; onChange: (v?: string) => void; testID: string }) {
-  const { colors, s } = useTheme();
-  if (!options.length) return null;
-  const chip = (key: string | undefined, text: string, count?: number) => {
-    const on = value === key || (!key && !value);
-    return (
-      <Pressable key={key ?? "all"} testID={testID + "-" + (key ?? "all")} accessibilityRole="button" accessibilityState={{ selected: on }}
-        accessibilityLabel={count == null ? `${label}: الكل` : `${label}: ${text}، ${count}`} hitSlop={{ top: 6, bottom: 6 }}
-        onPress={() => { if (!on) buzz("select"); onChange(on ? undefined : key); }}
-        style={({ pressed }) => [s.row, { gap: 6, minHeight: 36, paddingHorizontal: 12, borderRadius: 18, borderWidth: on ? 2 : 1,
-          borderColor: on ? colors.primary : colors.border, backgroundColor: on ? colors.soft : pressed ? colors.soft : colors.card }]}>
-        <Text style={{ fontSize: 13, fontWeight: "700", color: on ? colors.primary : colors.text }} numberOfLines={1}>{text}</Text>
-        {count != null ? <Text style={{ fontSize: 12, fontWeight: "700", color: colors.muted, fontVariant: ["tabular-nums"] }}>{count}</Text> : null}
-      </Pressable>
-    );
-  };
-  return (
-    // Wrapped, not scrolled sideways: every choice and «الكل» stay in view in a right-to-left row.
-    <View testID={testID} accessibilityLabel={label} style={[s.row, { gap: 6, flexWrap: "wrap", paddingVertical: 2 }]}>
-      {chip(undefined, "الكل")}
-      {options.map((o) => chip(o.key, o.label, o.count))}
-    </View>
-  );
-}
-
-/** The heading of one area inside a section (province · area and how many). Always shown, also for a single area or a
- *  filtered view: a province can mix delivery and shipping areas, so the officer always sees where each parcel goes. */
-function AreaHeading({ label, count }: { label: string; count: number }) {
-  const { colors, s } = useTheme();
-  return (
-    <View accessibilityRole="header" style={[s.row, { gap: 6, paddingTop: 6, paddingHorizontal: 4 }]}>
-      <Icon name="pin" size={14} color={colors.muted} />
-      <Text style={{ flex: 1, fontSize: 13, fontWeight: "700", color: colors.muted }} numberOfLines={1}>{label}</Text>
-      <Text style={{ fontSize: 12, fontWeight: "700", color: colors.muted, fontVariant: ["tabular-nums"] }}>{count}</Text>
-    </View>
-  );
-}
-
-function SectionHeader({ sec, open, onToggle, strong }: { sec: GroupedShippingSection; open: boolean; onToggle: () => void; strong: boolean }) {
-  const { colors, s } = useTheme();
-  const t = toneColors(colors, sec.tone);
-  return (
-    <Pressable
-      testID={"section-" + sec.key}
-      accessibilityRole="button"
-      accessibilityState={{ expanded: open }}
-      accessibilityLabel={`${sec.title}: ${sec.count} طلب، ${sec.hint}`}
-      accessibilityHint={open ? "اضغط للطي" : "اضغط للفتح"}
-      onPress={onToggle}
-      style={({ pressed }) => [s.row, { minHeight: 52, paddingHorizontal: 12, borderRadius: 16, gap: 10, overflow: "hidden",
-        backgroundColor: pressed ? colors.soft : strong ? t.fill : colors.card, borderWidth: 1, borderColor: strong ? t.ink : colors.border }]}
-    >
-      <View style={{ width: 4, alignSelf: "stretch", marginVertical: 9, borderRadius: 2, backgroundColor: t.ink }} />
-      <View style={{ flex: 1, paddingVertical: 7 }}>
-        <Text numberOfLines={2} style={{ fontWeight: "700", fontSize: 15, lineHeight: 23, color: strong ? t.ink : colors.text }}>{sec.title}</Text>
-        {sec.hint ? <Text numberOfLines={2} style={{ fontSize: 12, lineHeight: 18, color: colors.muted }}>{sec.hint}</Text> : null}
-      </View>
-      <View style={{ minWidth: 30, borderRadius: 15, paddingHorizontal: 8, backgroundColor: strong ? t.ink : t.fill }}>
-        <RollingNumber value={sec.count} format={(n) => String(n)} style={{ fontWeight: "700", fontSize: 14, lineHeight: 28, textAlign: "center", color: strong ? "#fff" : t.ink }} />
-      </View>
-      <Chevron open={open} />
-    </Pressable>
-  );
-}
-
-// ---- «ذكّر الزبائن»: one customer at a time ----
-
-function RemindFlow({ queue, reminded, textFor, linkFor, daysFor, companyFor, onMark, onClose, onError }: {
-  queue: Order[]; reminded: Set<string>; textFor: (o: Order) => string; linkFor: (o: Order) => string | null; daysFor: (o: Order) => number | null;
-  companyFor: (o: Order) => string; onMark: (o: Order) => void; onClose: () => void; onError: (m: string) => void;
-}) {
-  const { colors, s } = useTheme();
-  const motion = useMotion();
-  const [index, setIndex] = useState(() => Math.max(0, queue.findIndex((o) => !reminded.has(o.id))));
-  const [sent, setSent] = useState<string[]>([]);
-  const finished = index >= queue.length;
-  const o = queue[index];
-  const progress = useAnimatedValue(0);
-  const ratio = queue.length ? Math.min(1, index / queue.length) : 1;
-  useEffect(() => {
-    if (motion) Animated.timing(progress, { toValue: ratio, duration: 300, easing: ease.out, useNativeDriver: false }).start();
-    else progress.setValue(ratio);
-  }, [ratio, motion, progress]);
-  const next = () => setIndex((i) => Math.min(queue.length, i + 1));
-  const open = () => {
-    const url = o && linkFor(o);
-    if (!o || !url) { onError("لا رقم واتساب صالح لهذا الزبون"); return; }
-    void Linking.openURL(url).then(() => { onMark(o); setSent((l) => [...l, o.id]); next(); }).catch(() => onError("تعذّر فتح واتساب"));
-  };
-  const days = o ? daysFor(o) : null;
-  return (
-    <Sheet title="ذكّر الزبائن بالاستلام" onClose={onClose}>
-      <View style={{ gap: 14 }} testID="remind-flow">
-        <View accessible accessibilityRole="progressbar" accessibilityLabel={finished ? "انتهت التذكيرات" : `الزبون ${index + 1} من ${queue.length}`} style={{ gap: 6 }}>
-          <View style={{ height: 6, borderRadius: 3, backgroundColor: colors.soft, overflow: "hidden", flexDirection: "row-reverse" }}>
-            <Animated.View style={{ height: 6, borderRadius: 3, backgroundColor: colors.accent, width: progress.interpolate({ inputRange: [0, 1], outputRange: ["0%", "100%"] }) }} />
-          </View>
-          <Text style={[s.muted, { fontSize: 12 }]}>{finished ? "انتهت القائمة" : `الزبون ${index + 1} من ${queue.length}`}</Text>
-        </View>
-        {finished || !o ? (
-          <DirectionalSwap index={queue.length}>
-            <View style={{ alignItems: "center", gap: 12, paddingVertical: 18 }}>
-              <NatureLogoLoader variant="done" size={72} label="تم" />
-              <Text style={{ fontWeight: "700", fontSize: 18 }}>{sent.length ? `فُتح واتساب لـ ${sent.length} من الزبائن` : "لم يُرسَل أي تذكير"}</Text>
-              <Text style={[s.muted, { textAlign: "center" }]}>كل رسالة خرجت بضغطتك أنت؛ التطبيق لا يرسل شيئاً وحده. تظهر «ذُكّر اليوم» على بطاقة كل زبون.</Text>
-              <View style={{ alignSelf: "stretch" }}><Button label="تم" onPress={onClose} /></View>
-            </View>
-          </DirectionalSwap>
-        ) : (
-          <DirectionalSwap index={index}>
-            <View key={o.id} style={{ gap: 12 }}>
-              <View style={{ gap: 2 }}>
-                <Text style={{ fontWeight: "700", fontSize: 20, lineHeight: 30 }}>{o.customer_name}</Text>
-                <Text style={[s.muted, { fontVariant: ["tabular-nums"], writingDirection: "ltr", textAlign: "right" }]}>{o.customer_phone || "لا رقم للزبون"}</Text>
-                <Text style={s.muted}>
-                  #{o.order_no} · {companyFor(o) || "شركة الشحن"}{o.waybill_no ? " · بوليصة " + o.waybill_no : ""}{days != null ? ` · منذ ${days} يوماً` : ""}
-                </Text>
-              </View>
-              <View style={{ gap: 4, padding: 12, borderRadius: 14, backgroundColor: colors.soft }}>
-                <Text style={[s.muted, { fontSize: 12 }]}>الرسالة التي ستفتح في واتساب</Text>
-                <Text testID="remind-preview" style={{ fontSize: 15, lineHeight: 25 }}>{textFor(o)}</Text>
-              </View>
-              {reminded.has(o.id) || sent.includes(o.id) ? <Text style={{ color: colors.green, fontWeight: "700", fontSize: 13 }}>ذُكّر هذا الزبون اليوم</Text> : null}
-              <Button testID="remind-open" label="افتح واتساب" icon="wa" disabled={!o.customer_phone} onPress={open} />
-              <View style={[s.row, { gap: 8 }]}>
-                <View style={{ flex: 1 }}><Button label="تخطّي" outline onPress={next} /></View>
-                <View style={{ flex: 1 }}><Button label="إغلاق" outline onPress={onClose} /></View>
-              </View>
-            </View>
-          </DirectionalSwap>
-        )}
-      </View>
-    </Sheet>
-  );
-}
-
-// ---- «تابع الشركة»: parcels whose return is due ----
-
-function FollowCompany({ rows, companyFor, trackFor, daysFor, onOpen, onClose, onError }: {
-  rows: Order[]; companyFor: (o: Order) => string; trackFor: (o: Order) => string | null; daysFor: (o: Order) => number | null;
-  onOpen: (o: Order) => void; onClose: () => void; onError: (m: string) => void;
-}) {
-  const { colors, s } = useTheme();
-  return (
-    <Sheet title="تابع الشركة" onClose={onClose}>
-      <View style={{ gap: 12 }} testID="follow-company">
-        <Text style={s.muted}>هذه الشحنات حان موعد استردادها. تابع الشركة ببوليصتها حتى تعيدها، وعندما تصلك سجّل «رجعت الشحنة إليّ».</Text>
-        {rows.length === 0 ? <Text style={{ fontWeight: "700" }}>لا شحنات حان موعد استردادها.</Text> : rows.map((o) => {
-          const url = trackFor(o), days = daysFor(o);
-          return (
-            <View key={o.id} style={{ gap: 8, padding: 12, borderRadius: 16, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.card }}>
-              <View style={[s.row, { gap: 8 }]}>
-                <Text style={{ flex: 1, fontWeight: "700" }} numberOfLines={1}>#{o.order_no} · {o.customer_name}</Text>
-                {days != null ? <Text style={{ color: colors.red, fontWeight: "700", fontSize: 13 }}>{days} يوماً</Text> : null}
-              </View>
-              <Text style={s.muted} numberOfLines={2}>{companyFor(o) || "شركة الشحن"}{o.waybill_no ? " · بوليصة " + o.waybill_no : ""}</Text>
-              <View style={[s.row, { gap: 8 }]}>
-                <View style={{ flex: 1 }}>
-                  <Button label="تتبّع الشحنة" icon="pin" outline disabled={!url} onPress={() => { if (url) void Linking.openURL(url).catch(() => onError("تعذّر فتح رابط التتبّع")); }} />
-                </View>
-                <View style={{ flex: 1 }}><Button label="رجعت إليّ" icon="undo" onPress={() => onOpen(o)} /></View>
-              </View>
-              {!url ? <Text style={[s.muted, { fontSize: 12 }]}>لا رابط تتبّع لهذه الشركة أو لا بوليصة؛ اتصل بالشركة مباشرة.</Text> : null}
-            </View>
-          );
-        })}
-      </View>
-    </Sheet>
-  );
-}
-
-// ---- the screen ----
-
+export type ShippingTab = "yours" | "away" | "done";
 export type ShippingListMemory = {
   owner: string | undefined;
-  query: string;
-  toggled: Partial<Record<ShippingSectionKey, boolean>>;
-  limits: Partial<Record<ShippingSectionKey, number>>;
-  filters: Partial<Record<ShippingSectionKey, SectionFilter>>;
+  query: string; searching: boolean; tab: ShippingTab; filter: DeskFilter;
+  /** How many of a part he asked to see. */ limits: Record<string, number>;
   offset: number;
 };
+const doneTitles: Record<DoneKey, string> = { delivered: "استلمها الزبائن", returned: "رجعت إلى مخزونك", reassigned: "أُعطيت لزبون آخر", cancelled: "ألغاها الزبون" };
+const row = { flexDirection: "row-reverse", alignItems: "center" } as const;
 
 export function ShippingSection({
-  orders, due, companies, country, template, reminded, matches, readonly, refresh, renderCard, onRemind, onReassign, onOpenShipping, onOpenOrder, onError,
-  currency, areas = [], provinces = [], initialList, onRememberList,
+  orders, due, companies, country, captain, business, template, reminded, matches, readonly, refresh, currency, hidden, areas = [], provinces = [], density, onDensity,
+  deliveryDot, onMode, onRemind, onReassign, onOpenShipping, onStock, onDetails, onHandoff, onDecision, onPayment, onAccounts, onSettings, onDeliverySearch, onError, onNotice, initialList, onRememberList,
 }: {
   orders: Order[];
-  initialList: ShippingListMemory;
-  onRememberList: (patch: Partial<Omit<ShippingListMemory, "owner">>) => void;
-  /** Area and province names (captain_operations), for the area headings and the area filter inside each state. */
-  areas?: AreaName[];
-  provinces?: { id: string; name: string }[];
   due: ShippingDueState;
   companies: Record<string, ShippingCompany>;
-  country: string;
+  country: string; captain: string; business: string;
   /** The officer's pickup-reminder template from his preferences ("" = the default text). */
   template: string;
   /** Ids already reminded today. */
@@ -338,256 +112,218 @@ export function ShippingSection({
   readonly: boolean;
   refresh: Refresh;
   currency: string;
-  renderCard: (o: Order, extra: ShippingCardExtra) => React.ReactNode;
-  /** Called after WhatsApp was opened for an order (the caller marks it reminded for today). */
+  /** He hides amounts. */ hidden: boolean;
+  /** Area and province names (captain_operations). */
+  areas?: AreaName[];
+  provinces?: { id: string; name: string }[];
+  density: CardDensity; onDensity: (key: CardDensity) => void;
+  /** Something waits for him on the other side of the pair «توصيل | شحن». */ deliveryDot: boolean;
+  onMode: (mode: OrdersMode) => void;
+  /** Called when he says that he sent the reminder (the caller marks it for today). */
   onRemind: (o: Order) => void;
   onReassign: (o: Order) => void;
-  /** Opens the shipping sheet of an order (e.g. «رجعت إليّ»). */
-  onOpenShipping: (o: Order) => void;
-  /** Opens the order details by id (from the inventory's drill-down). */
-  onOpenOrder: (id: string) => void;
-  onError: (m: string) => void;
+  /** Opens the shipment of an order. `act`: what he pressed, so that its window stands open at once. */
+  onOpenShipping: (o: Order, act?: StepAct) => void;
+  /** His pieces at the companies. */ onStock: () => void;
+  onDetails: (o: Order) => void;
+  onHandoff?: (o: Order) => void; onDecision?: (o: Order) => void; onPayment?: (o: Order) => void;
+  /** His account with the companies, or with one of them. */ onAccounts: (company?: string) => void; onSettings: () => void;
+  /** The same search among the delivery orders. */
+  onDeliverySearch: (query: string) => void;
+  onError: (m: string) => void; onNotice: (m: string) => void;
+  initialList: ShippingListMemory;
+  onRememberList: (patch: Partial<Omit<ShippingListMemory, "owner">>) => void;
 }) {
-  const { colors, s } = useTheme();
-  const [initialOffset] = useState(() => ({ x: 0, y: initialList.offset }));
-  const [query, setQuery] = useState(initialList.query);
-  const [toggled, setToggled] = useState(initialList.toggled);
-  const [limits, setLimits] = useState(initialList.limits);
-  const [view, setView] = useState<"list" | "stock">("list");
-  const [sheet, setSheet] = useState<null | { kind: "remind"; queue: Order[] } | { kind: "follow" }>(null);
-  const [filters, setFilters] = useState(initialList.filters);
-  React.useLayoutEffect(() => {
-    onRememberList({ query, toggled, limits, filters });
-  }, [onRememberList, query, toggled, limits, filters]);
-  // «اليوم» and «آخر 7 أيام» count from when the screen opened (a lazy initializer, so render stays pure).
+  const tick = useTick(), c = useLeaf(), frame = usePageFrame(), { prefs } = React.useContext(UiContext);
+  const [first] = useState(initialList);
+  const [query, setQuery] = useState(first.query), [searching, setSearching] = useState(first.searching), [tab, setTab] = useState(first.tab), [filter, setFilter] = useState(first.filter), [limits, setLimits] = useState(first.limits);
+  const [sheet, setSheet] = useState<null | { kind: "lens" } | { kind: "menu"; order: Order } | { kind: "remind"; queue: Order[] } | { kind: "paid"; id: string }>(null), say = useSay(currency, hidden);
+  React.useLayoutEffect(() => { onRememberList({ query, searching, tab, filter, limits }); }, [onRememberList, query, searching, tab, filter, limits]);
+  // Each part of the list, and the search, is left and found where it stood.
+  const places = useRef<Record<string, number>>({ [first.searching ? "search" : first.tab]: first.offset }), place = searching ? "search" : tab;
+  const listFrame = useMemo<Frame>(() => ({ ...frame, kept: { read: () => places.current[place] ?? 0, keep: (y) => { places.current[place] = y; onRememberList({ offset: y }); } } }), [frame, place, onRememberList]);
+  // Today and the days before count from when the screen opened (a lazy initializer, so render stays pure).
   const [now] = useState(Date.now);
-  const q = query.trim();
-  const mine = useMemo(() => orders.filter(isShipping), [orders]);
-  const nameOf = useCallback((o: Order) => (o.shipping_company_id ? companies[o.shipping_company_id]?.name ?? "" : ""), [companies]);
-  const trackOf = useCallback((o: Order) => trackingLink(o.shipping_company_id ? companies[o.shipping_company_id]?.tracking_url ?? null : null, o.waybill_no), [companies]);
-  const visible = useMemo(() => (q ? mine.filter((o) => shippingSearchMatches(o, q, nameOf(o))) : mine), [mine, q, nameOf]);
-  const grouped = useMemo(() => groupShippingOrders(visible, due.map), [visible, due.map]);
-  const sections = grouped.sections.filter((x) => x.count > 0);
-  const hasCompany = mine.some((o) => o.shipping_stage && companyStages.includes(o.shipping_stage));
+
+  const q = searching ? query.trim() : "";
+  const mine = useMemo(() => orders.filter((o) => isShipping(o) && o.shipping_stage), [orders]);
+  const names = useMemo(() => Object.fromEntries(Object.entries(companies).map(([id, x]) => [id, x.name])), [companies]);
+  const dues = useDues(!readonly, tab === "done" || searching, now, due.map), byId = useMemo(() => new Map(mine.map((o) => [o.id, o])), [mine]);
+  const ctx = useMemo<DeskContext>(() => ({ due: due.map, reminded, matches, areas, provinces, now, companies: names, dues, orders: byId }), [due.map, reminded, matches, areas, provinces, names, now, dues, byId]);
+  const desk = useMemo(() => deskOf(mine, ctx, filter), [mine, ctx, filter]);
+  const options = useMemo(() => deskOptions(mine, ctx, filter.province), [mine, ctx, filter.province]);
+  const nameOf = useCallback((o: Order) => names[o.shipping_company_id ?? ""] ?? "", [names]);
+  const found = useMemo(() => (q ? mine.filter((o) => { const at = areaOf(o, { areas, provinces }); return shippingSearchMatches(o, q, nameOf(o), [at.province, at.area].join(" ")); }) : []), [mine, q, nameOf, areas, provinces]);
+  const elsewhere = useMemo(() => (q && !found.length ? orders.filter((o) => !isShipping(o) && shippingSearchMatches(o, q)).length : 0), [orders, q, found.length]);
+  const amount = useCallback((n: number) => (hidden ? "••••" : pounds(n, currency)), [hidden, currency]);
+  const dense = density === "dense";
+
+  const hasCompany = mine.some((o) => companyStages.includes(o.shipping_stage!));
   const waitingDue = !readonly && hasCompany && (due.state === "idle" || due.state === "loading") && Object.keys(due.map).length === 0;
-  const urgent = useMemo(() => {
-    const all = groupShippingOrders(mine, due.map).counts;
-    return all.return_due + all.pickup_due + all.failed;
-  }, [mine, due.map]);
-  const active = mine.filter((o) => o.shipping_stage && !FINISHED.includes(sectionKeyOf(o))).length;
+  const pull = useMemo(() => ({ refreshing: refresh.refreshing, onRefresh: () => { refresh.onRefresh(); void due.refresh(); } }), [refresh, due]);
 
-  const daysOf = useCallback((o: Order) => due.map[o.id]?.days ?? null, [due.map]);
-  const textFor = useCallback((o: Order) => renderTemplate(template.trim() ? template : defaultPickupReminderTemplate, { name: o.customer_name, company: nameOf(o), waybill: o.waybill_no, days: daysOf(o) ?? "" }), [template, nameOf, daysOf]);
-  const linkFor = useCallback((o: Order) => whatsappNoticeLink(o, null, {
-    company: nameOf(o) || null, trackingTemplate: o.shipping_company_id ? companies[o.shipping_company_id]?.tracking_url ?? null : null,
-    country: country || undefined, purpose: "pickup_reminder", template, days: daysOf(o) ?? undefined,
-  }), [nameOf, companies, country, template, daysOf]);
-  const remindOne = useCallback((o: Order) => {
-    const url = linkFor(o);
-    if (!url) { onError("لا رقم واتساب صالح لهذا الزبون"); return; }
-    void Linking.openURL(url).then(() => onRemind(o)).catch(() => onError("تعذّر فتح واتساب"));
-  }, [linkFor, onRemind, onError]);
+  // ---- what he does with one parcel ----
+  const trackOf = (o: Order) => trackingLink(companies[o.shipping_company_id ?? ""]?.tracking_url, o.waybill_no);
+  const linkFor = (o: Order) => whatsappNoticeLink(o, null, { company: nameOf(o) || null, trackingTemplate: companies[o.shipping_company_id ?? ""]?.tracking_url ?? null, country: country || undefined, purpose: "pickup_reminder", template, days: due.map[o.id]?.days });
+  // He reads exactly what WhatsApp opens with.
+  const textFor = (o: Order) => { const url = linkFor(o), text = url?.split("?text=")[1]; return text ? decodeURIComponent(text) : renderTemplate(template.trim() ? template : defaultPickupReminderTemplate, { name: o.customer_name, company: nameOf(o), waybill: o.waybill_no, days: due.map[o.id]?.days ?? "" }); };
+  const link = (url: string) => void Linking.openURL(url).catch(() => onError("تعذّر فتح الرابط"));
+  const dialOf = (o: Order) => dialable(o.customer_phone || "", country || "963");
+  const call = (o: Order) => { const to = dialOf(o); if (to) link("tel:" + to); else onError("لا رقم صالح لهذا الزبون"); };
+  const remind = (queue: Order[]) => (readonly ? onError("التذكير يحتاج اتصالاً") : setSheet({ kind: "remind", queue }));
+  const act = (o: Order, step: StepAct): unknown => {
+    if (step === "call") return call(o);
+    if (step === "remind") return remind([o]);
+    if (step === "payment" && onPayment) return onPayment(o);
+    if (step === "account") return onAccounts(o.shipping_company_id ?? undefined);
+    if (step === "paid") { const paid = dues?.paid.get(o.id); return paid && setSheet({ kind: "paid", id: paid.id }); }
+    if (step === "given") { const to = byId.get(o.reassigned_to ?? ""); return to && onOpenShipping(to); }
+    onOpenShipping(o, step);
+  };
+  const reassignable = (o: Order) => matches.has(o.id) && shippingOps(o).includes("reassign") && !readonly;
 
-  // The Android back button leaves the inventory first.
-  useEffect(() => {
-    if (view !== "stock") return;
-    const sub = BackHandler.addEventListener("hardwareBackPress", () => { setView("list"); return true; });
-    return () => sub.remove();
-  }, [view]);
-
-  const pullRefresh = useMemo<Refresh>(() => ({ refreshing: refresh.refreshing, onRefresh: () => { refresh.onRefresh(); void due.refresh(); } }), [refresh, due]);
-  const filterCtx = useMemo<FilterContext>(() => ({
-    due: due.map, reminded, matches, areas, provinces, now,
-    companies: Object.fromEntries(Object.entries(companies).map(([id, c]) => [id, c.name])),
-  }), [due.map, reminded, matches, areas, provinces, companies, now]);
-  const setFilter = (key: ShippingSectionKey, patch: SectionFilter) => setFilters((f) => ({ ...f, [key]: { ...f[key], ...patch } }));
-  const isOpen = (sec: GroupedShippingSection) => (q ? true : toggled[sec.key] ?? !FINISHED.includes(sec.key));
-  let cardIndex = 0;
-
-  const pickupQueue = grouped.sections.find((x) => x.key === "pickup_due")?.orders ?? [];
-  const returnRows = grouped.sections.find((x) => x.key === "return_due")?.orders ?? [];
-  const todo = pickupQueue.filter((o) => !reminded.has(o.id) && o.customer_phone).length;
-
-  const body = (
-    <ScrollView
-      testID="shipping-list"
-      contentOffset={initialOffset}
-      scrollEventThrottle={64}
-      onScroll={(event) => onRememberList({ offset: event.nativeEvent.contentOffset.y })}
-      keyboardShouldPersistTaps="handled"
-      keyboardDismissMode="on-drag"
-      contentContainerStyle={[s.content, { gap: 0 }]}
-    >
-      <View style={{ gap: 12, marginBottom: 10 }}>
-        <View style={[s.row, { justifyContent: "space-between", gap: 10 }]}>
-          <View style={{ flex: 1 }}>
-            <Text accessibilityRole="header" style={{ fontWeight: "700", fontSize: 17, lineHeight: 26 }}>
-              {mine.length ? `${active} شحنة نشطة` : "طلبات الشحن"}
-            </Text>
-            {mine.length ? (
-              <Text style={[s.muted, { fontSize: 13 }, urgent > 0 && {color:colors.warning, fontWeight:"700"}]} accessibilityLiveRegion="polite">
-                {urgent ? `${urgent} تحتاج متابعة الآن` : "لا شيء يحتاج متابعة عاجلة"}
-              </Text>
-            ) : null}
-          </View>
-          <Pressable
-            testID="open-shipping-stock"
-            accessibilityRole="button"
-            accessibilityLabel="جرد الشحن: القطع عند شركات الشحن"
-            onPress={() => setView("stock")}
-            style={({ pressed }) => [s.chip, { backgroundColor: pressed ? colors.soft : colors.card, minHeight: 48, paddingHorizontal: 16, gap: 8 }]}
-          >
-            <Icon name="box" size={18} color={colors.primary} />
-            <Text style={{ fontWeight: "700", fontSize: 14, color: colors.primary }}>جرد الشحن</Text>
-          </Pressable>
-        </View>
-        {mine.length > 0 && (
-          <View style={[s.row, s.input, { backgroundColor: colors.card, paddingVertical: 4, minHeight: 52 }]}>
-            <Icon name="search" color={colors.muted} />
-            <TextInput
-              testID="shipping-search"
-              accessibilityLabel="بحث في طلبات الشحن"
-              placeholder="اسم، هاتف، رقم طلب أو بوليصة"
-              placeholderTextColor={colors.muted}
-              value={query}
-              onChangeText={setQuery}
-              style={{ flex: 1, textAlign: "right", minWidth: 0, fontSize: 15, color: colors.text, minHeight: 44 }}
-            />
-            {query ? (
-              <Pressable accessibilityRole="button" accessibilityLabel="مسح البحث" onPress={() => setQuery("")} style={s.iconButton}>
-                <Icon name="x" size={18} />
-              </Pressable>
-            ) : null}
-          </View>
-        )}
-        {readonly ? <Notice tone="info" icon="lock" text="وضع القراءة دون اتصال: تُعرض آخر بيانات محفوظة، ومواعيد الاستلام والجرد تحتاج اتصالاً." testID="shipping-offline" /> : null}
-        {!readonly && due.state === "error" ? (
-          <Notice tone="warning" icon="hourglass" text={"تعذّر جلب مواعيد الاستلام؛ تُعرض الشحنات بمراحلها فقط. " + due.error} action="إعادة المحاولة" onAction={() => void due.refresh()} testID="shipping-due-error" />
-        ) : null}
-      </View>
-
-      {mine.length === 0 ? (
-        <View testID="shipping-empty" style={[s.card, { alignItems: "center", gap: 12, paddingVertical: 34 }]}>
-          <View style={{ backgroundColor: colors.soft, padding: 18, borderRadius: 44 }}><ShippingGlyph name="parcel" size={40} color={colors.primary} /></View>
-          <Text style={{ fontWeight: "700", fontSize: 17 }}>لا طلبات شحن بعد</Text>
-          <Text style={[s.muted, { textAlign: "center" }]}>عندما تُسند إليك طلبات تُشحن عبر شركة، تظهر هنا بأقسامها: التأكيد مع الزبون، التسليم للشركة، موعد الاستلام والاسترداد.</Text>
-          <Pressable accessibilityRole="button" onPress={() => setView("stock")} style={{ minHeight: 44, justifyContent: "center" }}>
-            <Text style={{ color: colors.primary, fontWeight: "700" }}>افتح جرد الشحن</Text>
-          </Pressable>
-        </View>
-      ) : waitingDue ? (
-        <View style={{ gap: 10 }}>
-          <View style={[s.row, { gap: 8 }]}>
-            <NatureLogoLoader variant="fetch" size={22} label="جارٍ جلب مواعيد الاستلام" />
-            <Text style={s.muted}>جارٍ ترتيب الشحنات حسب مواعيدها…</Text>
-          </View>
-          <ListLoading label="جارٍ تحميل طلبات الشحن" count={3} lines={2} testID="shipping-loading" />
-        </View>
-      ) : sections.length === 0 ? (
-        <View testID="shipping-no-results" style={[s.card, { alignItems: "center", gap: 10, paddingVertical: 30 }]}>
-          <Icon name="search" size={32} color={colors.muted} />
-          <Text style={{ fontWeight: "700" }}>لا نتائج مطابقة</Text>
-          <Text style={[s.muted, { textAlign: "center" }]}>جرّب اسماً آخر أو رقم الموبايل أو رقم الطلب أو البوليصة.</Text>
-          <Button label="مسح البحث" outline onPress={() => setQuery("")} />
-        </View>
-      ) : (
-        sections.map((sec, si) => {
-          const open = isOpen(sec);
-          const limit = limits[sec.key] ?? PAGE;
-          // Inside each state: its own filters, then the orders under one heading per area (province, then area).
-          const choice = filters[sec.key] ?? {};
-          const options = sectionFilterOptions(sec.key, sec.orders, filterCtx);
-          const filtered = applySectionFilter(sec.key, sec.orders, choice, filterCtx);
-          const shown = filtered.slice(0, limit);
-          const areaGroups = sectionAreaGroups(shown, filterCtx);
-          const strong = sec.count > 0 && (sec.key === "return_due" || sec.key === "pickup_due" || sec.key === "failed");
-          const start = cardIndex;
-          if (open) cardIndex += shown.length;
-          return (
-            <View key={sec.key} style={{ marginTop: si ? 12 : 0, gap: 8 }}>
-              <SectionHeader sec={sec} open={open} strong={strong} onToggle={() => setToggled((t) => ({ ...t, [sec.key]: !open }))} />
-              <Collapsible open={open}>
-                <View style={{ gap: 8 }}>
-                  {!q && sec.key === "pickup_due" ? (
-                    <ActionStrip testID="remind-customers" tone="warning" icon="wa" label="ذكّر الزبائن"
-                      hint={todo ? `${todo} من ${pickupQueue.length} ينتظرون` : "تمت تذكيرات اليوم"}
-                      onPress={() => (readonly ? onError("التذكير يحتاج اتصالاً") : setSheet({ kind: "remind", queue: pickupQueue.filter((o) => o.customer_phone) }))} />
-                  ) : null}
-                  {!q && sec.key === "return_due" ? (
-                    <ActionStrip testID="follow-company-action" tone="danger" icon="pin" label="تابع الشركة" hint="تتبّع واستلام المرتجع"
-                      onPress={() => setSheet({ kind: "follow" })} />
-                  ) : null}
-                  <FilterRow testID={"filter-" + sec.key + "-chip"} label="تصفية حسب الحالة" options={options.chips} value={choice.chip} onChange={(chip) => setFilter(sec.key, { chip })} />
-                  <FilterRow testID={"filter-" + sec.key + "-area"} label="تصفية حسب المنطقة" options={options.areas} value={choice.area} onChange={(area) => setFilter(sec.key, { area })} />
-                  <FilterRow testID={"filter-" + sec.key + "-company"} label="تصفية حسب الشركة" options={options.companies} value={choice.company} onChange={(company) => setFilter(sec.key, { company })} />
-                  {filtered.length === 0 ? (
-                    <View style={[s.row, { gap: 8, paddingVertical: 10, paddingHorizontal: 4 }]}>
-                      <Text style={[s.muted, { flex: 1 }]}>لا طلبات بهذا الاختيار.</Text>
-                      <Button label="عرض الكل" outline onPress={() => setFilters((f) => ({ ...f, [sec.key]: {} }))} />
-                    </View>
-                  ) : null}
-                  {areaGroups.map((g) => (
-                    <React.Fragment key={g.key}>
-                      <AreaHeading label={g.label} count={g.orders.length} />
-                      {g.orders.map((o) => {
-                        const i = shown.indexOf(o);
-                        return (
-                          <Stagger key={o.id} index={start + i} group="shipping-list">
-                            {renderCard(o, {
-                              shippingDue: due.map[o.id] ?? null,
-                              shippingCompany: o.shipping_company_id && companies[o.shipping_company_id]
-                                ? { name: companies[o.shipping_company_id].name, tracking_url_template: companies[o.shipping_company_id].tracking_url } : null,
-                              shippingVisible: open && start + i < 6,
-                              // The match chip only where it changes a decision: the new confirmed order, or a parcel at risk of a return.
-                              shippingMatch: matches.has(o.id) && (o.shipping_stage === "awaiting_handoff" || o.shipping_stage === "delivery_failed"
-                                || due.map[o.id]?.state === "return"),
-                              shippingReminded: reminded.has(o.id),
-                              onReassign,
-                              onRemind: sec.key === "pickup_due" && o.customer_phone ? remindOne : undefined,
-                            })}
-                          </Stagger>
-                        );
-                      })}
-                    </React.Fragment>
-                  ))}
-                  {filtered.length > limit ? (
-                    <Button label={`عرض المزيد (${filtered.length - limit})`} outline onPress={() => setLimits((l) => ({ ...l, [sec.key]: limit + PAGE }))} />
-                  ) : null}
-                </View>
-              </Collapsible>
-            </View>
-          );
-        })
-      )}
-    </ScrollView>
-  );
-
-  // The list and the inventory swap in one stage, so going in enters from the left and coming back from the right.
-  if (view === "stock") {
-    return (
-      <DirectionalSwap index={1} flex>
-        <ShippingStock currency={currency} readonly={readonly} onBack={() => setView("list")} onOpenOrder={onOpenOrder} />
-      </DirectionalSwap>
+  /** `under`: he reads it under the name of its company. `plain`: only to know which parcel is meant. */
+  const parcel = (o: Order, { plain = false, under = false }: { plain?: boolean; under?: boolean } = {}) => {
+    const all = rowWords(o, ctx, amount), words = plain && all.why ? { ...all, say: all.why, why: null } : all, where = areaOf(o, ctx), company = nameOf(o), done = words.stub === "done", roomy = density === "comfortable" && !plain, phone = !done && !!dialOf(o);
+    const matched = !plain && matches.has(o.id) && !readonly && (o.shipping_stage === "awaiting_handoff" || o.shipping_stage === "delivery_failed" || due.map[o.id]?.state === "return");
+    const step = roomy ? nextStep(o, ctx) : null, menu = () => setSheet({ kind: "menu", order: o }), town = !!(where.province || where.area);
+    const line = (
+      <ParcelRow no={o.order_no} name={o.customer_name} words={words} dense={dense && !plain} testID={(plain ? "remind-order-" : "order-") + o.id}
+        place={[where.province || where.area || company, [where.province ? where.area : "", under ? countAr(piecesOf(o), PIECES) : town ? company : ""].filter(Boolean).join("، ")]}
+        items={roomy ? (o.order_items ?? []).map((i) => `${i.products?.name ?? "منتج"} ×${i.qty}`).join("، ") : undefined}
+        label={[`طلب الشحن ${o.order_no}`, o.customer_name, where.province, where.area, company, words.say.text, words.why?.text].filter(Boolean).join("، ")}
+        onPress={() => onOpenShipping(o)} onHeld={tick} onLongPress={plain ? undefined : menu} onCall={!plain && phone ? () => call(o) : undefined} onMore={plain ? undefined : menu}
+        acts={roomy ? <>
+          {step && !(readonly && !["call", "account", "given"].includes(step.act)) ? <LeafButton kind="second" size="small" icon={iconOfStep(step.act)} label={step.label} lines={2} onPress={() => act(o, step.act)} style={{ flex: 1 }} testID={"parcel-step-" + o.id} /> : <View style={{ flex: 1 }} />}
+          {phone && <RoundButton icon="phone" label={`اتصل بـ${o.customer_name}`} onPress={() => call(o)} box />}
+          <RoundButton icon="more" label={`إجراءات الطلب ${o.order_no}`} onPress={menu} quiet />
+        </> : undefined}
+        onMatch={matched && shippingOps(o).includes("reassign") ? () => onReassign(o) : undefined} match={o.shipping_stage === "awaiting_handoff" ? "له طرد مطابق عند الشركة" : "طلب آخر يريد المنتجات نفسها"} matchID={"shipping-match-" + o.id} />
     );
-  }
-  return (
-    <DirectionalSwap index={0} flex>
-    <View style={{ flex: 1 }}>
-      <Pull refresh={pullRefresh}>{body}</Pull>
-      {sheet?.kind === "remind" ? (
-        <RemindFlow queue={sheet.queue} reminded={reminded} textFor={textFor} linkFor={linkFor} daysFor={daysOf} companyFor={nameOf}
-          onMark={onRemind} onClose={() => setSheet(null)} onError={onError} />
-      ) : null}
-      {sheet?.kind === "follow" ? (
-        <FollowCompany rows={returnRows} companyFor={nameOf} trackFor={trackOf} daysFor={daysOf}
-          onOpen={(o) => { setSheet(null); onOpenShipping(o); }} onClose={() => setSheet(null)} onError={onError} />
-      ) : null}
+    if (plain || done) return <View key={o.id}>{line}</View>;
+    return (
+      <SwipeActions key={o.id} testID={"swipe-" + o.id} radius={16} enabled={prefs.swipeOrder} haptics={prefs.haptics} quick={prefs.swipeFast} guardEdges={16}
+        back={dialOf(o) ? { label: "اتصال", icon: <LeafIcon name="phone" color="#FFFFFF" />, color: c.action, onAction: () => call(o) } : undefined}
+        forward={!readonly && shippingOps(o).length ? { label: "ما حدث", icon: <LeafIcon name="flag" color="#FFFFFF" />, color: c.deep, onAction: () => onOpenShipping(o, "events") } : undefined}>
+        <View style={{ backgroundColor: c.bg }}>{line}</View>
+      </SwipeActions>
+    );
+  };
+  const some = (key: string, list: Order[], { start = PAGE, under = false }: { start?: number; under?: boolean } = {}) => {
+    const limit = limits[key] ?? start, rest = list.length - limit;
+    return <>{list.slice(0, limit).map((o) => parcel(o, { under }))}{rest > 0 && <LeafButton kind="second" size="small" style={{ marginTop: 8 }} label={`اعرض ${rest > PAGE ? PAGE : rest} أخرى`} onPress={() => setLimits((l) => ({ ...l, [key]: limit + PAGE }))} testID={"shipping-more-" + key} />}</>;
+  };
+
+  // ---- the three parts ----
+  const pickups = desk.calls.filter((o) => needOf(o, ctx) === "remind" && o.customer_phone), noted = !readonly && due.state === "error";
+  const unpaid = dues ? Object.values(dues.companies).reduce((n, x) => n + x.count, 0) : 0, pieces = mine.reduce((n, o) => n + (companyStages.includes(o.shipping_stage!) ? piecesOf(o) : 0), 0);
+  const filtered = !!(filter.company || filter.province || filter.area || filter.state), shown = tab === "yours" ? desk.calls.length + desk.waiting.length + desk.visits.length : tab === "away" ? desk.away.length + desk.stopped.length : desk.done.length;
+  const chosen = [filter.company && names[filter.company], filter.area ? areas.find((a) => a.id === filter.area)?.name : filter.province, filter.state && options.states.find((s) => s.key === filter.state)?.label].filter(Boolean).join("، ");
+  const nothing = (icon: string, title: string, detail: string, button?: { label: string; onPress: () => void }) => (
+    <Empty icon={icon} title={title} detail={detail}>{button && <LeafButton kind="second" size="small" label={button.label} onPress={button.onPress} />}</Empty>
+  );
+  // Without a connection the app says so itself, over every place of the bar.
+  const notes = noted && (
+    <Note testID="shipping-due-error" alert tone="warn" icon="unavailable" title="لم تصل مواعيد الاستلام والاسترداد" style={{ marginBottom: 14 }}
+      action={<LeafButton kind="second" size="small" icon="refresh" label="أعد جلب المواعيد" ground={c.paper} onPress={() => void due.refresh()} />}>{"الترتيب أدناه حسب آخر مرحلة سجّلتها، وقد يفوتك موعد. " + due.error}</Note>
+  );
+  const only = filtered && (
+    <View style={[row, { gap: 8, minHeight: 48 }]}>
+      <L size={14} color={c.muted} style={{ flex: 1 }}>{chosen ? <>تعرض <L size={14} weight={700}>{chosen}</L> فقط</> : "التصفية لا توافق أي طرد الآن"}</L>
+      <LeafButton kind="text" size="small" label="اعرض الكل" onPress={() => setFilter({ sort: filter.sort })} testID="shipping-filter-clear" />
     </View>
-    </DirectionalSwap>
+  );
+  const top = !noted && !filtered;
+  const yours = (
+    <>
+      {desk.calls.length > 0 && <>
+        <Section title="اتصل من مكانك" first={top} testID="section-calls" end={pickups.length > 1 ? <LeafButton kind="text" size="small" icon="bell" label="ذكّرهم بالتتابع" onPress={() => remind(pickups)} testID="remind-customers" style={{ marginVertical: -2 }} /> : undefined} />
+        {some("calls", desk.calls)}
+      </>}
+      {desk.visits.map((v, i) => {
+        const owes = dues?.companies[v.company], says = owes?.count ? owedWords(owes, amount) : null;
+        return (
+          <View key={v.company || "none"} testID={"section-visit-" + (v.company || "none")} style={{ marginTop: i || desk.calls.length || !top ? 24 : 0 }}>
+            <L color={c.muted}>{names[v.company] ?? "شركة الشحن"}</L>
+            <L size={17} accessibilityRole="header" style={{ marginBottom: 6 }}><L size={17} weight={700} color={c.primary}>في زيارة واحدة: </L>{visitWords(v.orders, ctx, owes?.count)}</L>
+            {some("visit-" + v.company, v.orders, { under: true })}
+            {says && <Row icon="payout" title={says.title} note={says.say} onPress={() => onAccounts(v.company)} testID={"shipping-owed-" + v.company} style={{ marginTop: 12 }} />}
+          </View>
+        );
+      })}
+      {desk.waiting.length > 0 && <View testID="section-waiting"><Section title={desk.waiting.length === 1 ? "أبقِه معك حتى يصل الدفع" : "أبقِها معك حتى يصل الدفع"} first={top && !desk.calls.length && !desk.visits.length} />{some("waiting", desk.waiting)}</View>}
+    </>
+  );
+  const stock = <Row icon="boxes" title={pieces ? countAr(pieces, { ...PIECES, one: "قطعة واحدة" }) + " لك عند الشركات" : "لا قطع عند الشركات"} note="كل صنف، وعند أي شركة، ولأي طلب" onPress={onStock} testID="shipping-stock-row" style={{ marginTop: 24 }} />;
+  const away = (
+    <>
+      {desk.away.length > 0 && <L size={15} color={c.muted} style={top ? undefined : { marginTop: 10 }}>تمشي وحدها. لا شيء عليك فيها حتى يحين موعدها.</L>}
+      {desk.away.map((g) => <View key={g.company || "none"} testID={"section-away-" + (g.company || "none")}><Section title={names[g.company] ?? "شركة الشحن"} end={<L size={14} color={c.muted}>{countAr(g.orders.length, PARCELS)}</L>} />{some("away-" + g.company, g.orders, { under: true })}</View>)}
+      {desk.stopped.length > 0 && <View testID="section-stopped"><Section title="متوقفة مع الشركة" first={top && !desk.away.length} />{some("stopped", desk.stopped)}</View>}
+    </>
+  );
+  const done = desk.done.map((g, i) => (
+    <View key={g.key} testID={"section-" + g.key}>
+      <Section title={doneTitles[g.key]} first={top && !i} end={<L color={c.muted}>{String(g.orders.length)}</L>} />
+      {g.key === "delivered" && unpaid > 0 && <Row icon="payout" title={"لم تقبض ثمن " + countAr(unpaid, { ...ORDERS, one: "طلب واحد", two: "طلبين" })} note="افتح الحساب وسجّل ما قبضته" onPress={() => onAccounts()} testID="shipping-unpaid" style={{ marginBottom: 6 }} />}
+      {some("done-" + g.key, g.orders, { start: FEW })}
+    </View>
+  ));
+  const coming = "عندما يُسند إليك طلب لمحافظة تغطيها شركة شحن يظهر هنا", there = mine.filter((o) => companyStages.includes(o.shipping_stage!)).length;
+  const list = mine.length === 0 ? (
+    <Empty testID="shipping-empty" icon="truck" title="لا طلبات شحن بعد" detail={coming + ": تأكيد الزبون، ثم تسليم الشركة، ثم موعد الاستلام."}>
+      <LeafButton kind="text" size="small" label="قطعك عند الشركات" onPress={onStock} />
+    </Empty>
+  ) : waitingDue ? (
+    <><L color={c.muted}>نرتّب الشحنات حسب مواعيدها</L><ParcelsLoading label="جارٍ تحميل طلبات الشحن" testID="shipping-loading" /></>
+  ) : shown === 0 && filtered ? <>{only}{nothing("sliders", "لا طرود بهذه التصفية هنا", "غيّر التصفية، أو انظر في القسمين الآخرين.")}</> : (
+    <>
+      {only}
+      {tab === "yours" ? (shown ? yours : there ? nothing("checkc", "لا شيء عليك في الشحن الآن", countAr(there, PARCELS) + " عند الشركات، ونذكّرك عند موعد " + (there === 1 ? "استلامه." : "كل منها."), { label: "اعرض ما عند الشركات", onPress: () => setTab("away") }) : nothing("checkc", "لا شيء عليك في الشحن الآن", coming + "."))
+        : tab === "away" ? <>{shown ? away : nothing("truck", "لا طرود تنتظر عند الشركات", there ? "كل ما عند الشركات يحتاج عملاً منك، وتجده في «عليك»." : "ما تسلّمه للشركات يظهر هنا حتى يستلمه الزبون.")}{stock}</>
+          : shown ? done : nothing("receipt", "لا طلبات منتهية", "ما استلمه الزبائن وما رجع إليك يُحفظ هنا.")}
+    </>
+  );
+  const results = !q ? <L color={c.muted}>يبحث في كل الشحنات: الاسم، الهاتف، رقم الطلب، البوليصة، المحافظة، الشركة.</L> : found.length ? (
+    <><L size={14} color={c.muted} accessibilityLiveRegion="polite">{countAr(found.length, { one: "نتيجة واحدة", two: "نتيجتان", few: "نتائج", many: "نتيجة" })} في كل الشحنات</L>{some("search", found)}</>
+  ) : (
+    <Empty testID="shipping-no-results" icon="search" title="لا نتائج في الشحن" detail={elsewhere ? `يوجد ${countAr(elsewhere, ORDERS)} بهذا البحث في «توصيل».` : "جرّب اسماً آخر أو رقم الهاتف أو البوليصة."}>
+      {elsewhere ? <LeafButton kind="second" size="small" label="اعرضها في التوصيل" onPress={() => onDeliverySearch(query)} /> : <LeafButton kind="second" size="small" label="امسح البحث" onPress={() => setQuery("")} />}
+    </Empty>
+  );
+
+  const stopSearch = () => { setSearching(false); setQuery(""); };
+  const menuOrder = sheet?.kind === "menu" ? mine.find((o) => o.id === sheet.order.id) ?? sheet.order : null;
+  const menuStep = menuOrder && nextStep(menuOrder, ctx);
+  return (
+    <PageFrameProvider value={listFrame}>
+      <PaperPage key={place} testID="shipping-screen" refresh={pull}
+        back={searching ? stopSearch : undefined} backLabel="رجوع إلى الشحن"
+        middle={searching ? <SearchField testID="shipping-search" label="بحث في طلبات الشحن" placeholder="اسم، هاتف، رقم طلب أو بوليصة" value={query} onChange={setQuery} autoFocus={!first.searching} />
+          : <TitlePair label="نوع الطلبات" value="shipping" onChange={onMode} items={[{ key: "delivery", label: "توصيل", dot: deliveryDot, testID: "mode-delivery" }, { key: "shipping", label: "شحن", testID: "mode-shipping" }]} />}
+        tools={searching ? undefined : [
+          <PageTool key="search" icon="search" label="بحث في طلبات الشحن" onPress={() => setSearching(true)} testID="shipping-search-open" />,
+          <PageTool key="lens" icon="sliders" label="العرض والتصفية" onPress={() => setSheet({ kind: "lens" })} on={filtered} testID="shipping-lens-open" />,
+        ]}
+        strip={searching ? undefined : <Strip onLeaf label="أقسام الشحن" value={tab} onChange={setTab}
+          items={[{ key: "yours", label: "عليك", count: desk.counts.yours || undefined, testID: "shipping-tab-yours" }, { key: "away", label: "عند الشركات", count: desk.counts.away || undefined, testID: "shipping-tab-away" }, { key: "done", label: "انتهت", testID: "shipping-tab-done" }]} />}>
+        <PageScroll testID="shipping-list" keyboardDismissMode="on-drag"><View style={{ paddingTop: 8 }}>{notes}{searching ? results : list}</View></PageScroll>
+      </PaperPage>
+      {sheet?.kind === "lens" && <ShippingLens options={options} filter={filter} onFilter={setFilter} density={density} onDensity={onDensity} onClose={() => setSheet(null)}
+        onStock={() => { setSheet(null); onStock(); }} onAccounts={() => onAccounts()} onSettings={onSettings} />}
+      {menuOrder && <ParcelMenu order={menuOrder} step={menuStep || null} phone={menuOrder.customer_phone ?? ""} trackUrl={trackOf(menuOrder)} address={menuOrder.customer_address ?? ""} readonly={readonly}
+        waUrl={dialOf(menuOrder) ? whatsapp(menuOrder, captain, business, currency, country || "963") : null}
+        amount={hidden || shippingAmounts(menuOrder).prepaid ? null : String(shippingAmounts(menuOrder).total)}
+        onStep={(step) => act(menuOrder, step)} onCall={() => call(menuOrder)} onEvents={!readonly && shippingOps(menuOrder).length ? () => onOpenShipping(menuOrder, "events") : undefined}
+        onRemind={due.map[menuOrder.id]?.state === "pickup" && menuOrder.customer_phone && !readonly && menuStep?.act !== "remind" ? () => remind([menuOrder]) : undefined}
+        onReassign={reassignable(menuOrder) ? () => onReassign(menuOrder) : undefined} onDetails={() => onDetails(menuOrder)}
+        onHandoff={onHandoff && !readonly && canHandOff(menuOrder) ? () => onHandoff(menuOrder) : undefined}
+        onDecision={onDecision && !readonly && openStatuses.includes(menuOrder.status) ? () => onDecision(menuOrder) : undefined}
+        onLink={link} onError={onError} onClose={() => setSheet(null)} />}
+      {sheet?.kind === "paid" && <PaymentPage id={sheet.id} money={say} readonly={readonly} onBusy={() => {}} onWait={() => onNotice("انتظر لحظة حتى يصل ردّ الخادم على الدفعة")} onClose={(unsure) => { setSheet(null); if (unsure) void due.refresh(); }}
+        onVoided={(p) => { onNotice(`أُلغيت الدفعة ${p.payment_no}. طلباتها «لم تُقبض» من جديد`); void due.refresh(); }} />}
+      {sheet?.kind === "remind" && <RemindFlow queue={sheet.queue} row={(o) => parcel(o, { plain: true })} textFor={textFor} linkFor={linkFor} onMark={onRemind} onCall={call} onClose={() => setSheet(null)} onError={onError} />}
+    </PageFrameProvider>
   );
 }
-
-/** A shipping order's resting section by stage (the finished groups). */
-function sectionKeyOf(o: Order): ShippingSectionKey {
-  return o.shipping_stage ? sectionOfStage(o.shipping_stage) : "confirm";
-}
+const piecesOf = (o: Order) => (o.order_items ?? []).reduce((n, i) => n + (Number(i.qty) || 0), 0);

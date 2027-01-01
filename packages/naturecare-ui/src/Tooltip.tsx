@@ -2,7 +2,8 @@
 // target, pointing at it; it pops in from the target (the arrow's tip) and fades after a moment. It stays on screen at
 // narrow widths and flips below the target near the top edge. The child keeps its own press behaviour.
 import React, { cloneElement, isValidElement, useCallback, useEffect, useRef, useState, type ReactElement } from "react";
-import { Animated, Modal, Pressable, Text, View, useWindowDimensions, type LayoutRectangle } from "react-native";
+import { Animated, Modal, Pressable, View, useWindowDimensions, type LayoutRectangle } from "react-native";
+import { Text } from "./internal";
 import { landRun } from "./readableFade";
 import { useLayerBack } from "./layerBack";
 import { duration, ease, native } from "./motion";

@@ -348,7 +348,8 @@ function StoreRoute({ route, go, back, step, from, top }: {
   const [fromCart, startCheckout] = useState(false);
   const signed = Platform.OS === "web" && account.state.phase === "ready" ? account.state : null;
   const linked = signed?.session.relation === "linked";
-  const area = useArea(code, placing || !!bookMode || (listed && cartOpen));
+  const area = useArea(code, placing || bookMode ? "areas" : (listed || linked) && cartOpen ? "cart"
+    : listed && route.kind === "product" ? "product" : false, linked ? signed.user : null);
   const book = useBook(signed?.user ?? null, code, linked, area);
   const address = book.selected;
   const canPick = !!signed && linked;
@@ -436,8 +437,8 @@ function StoreRoute({ route, go, back, step, from, top }: {
   const kind = kindOf(step, from, route), restore = returns(step, from, route);
   // The store's state is a screen of its own: the skeleton gives way to the store (or a state panel) by a cross-fade,
   // never a slide, since data arriving is not a move.
-  // A checkout, and a product newer than the copy, wait for the server's answer.
-  const waits = !!kept && (route.kind === "checkout" || (route.kind === "product" && !shown?.products.some((p) => p.id === route.id)));
+  // Wait for confirmation before reconciling the cart or opening account and checkout. An offline cart remains editable.
+  const waits = !!kept && ((cartOpen && !kept.failed) || route.kind === "account" || route.kind === "checkout" || (route.kind === "product" && !shown?.products.some((p) => p.id === route.id)));
   const phase = waits ? (kept.failed ? "failed" : "loading") : state.phase === "ready" ? (state.read.status === "open" ? "open" : state.read.status) : state.phase;
   const screen = route.kind === "product" ? `p:${route.id}` : route.kind;
   let body: React.ReactNode;
@@ -459,7 +460,7 @@ function StoreRoute({ route, go, back, step, from, top }: {
         <View style={{ flex: 1, display: Platform.OS === "web" && cartOpen ? "none" : "flex" }}>
         <ScreenSwap screenKey={screen} kind={kind} initial={false}>
           {route.kind === "product"
-            ? <ProductScreen option={route.option} store={read} id={route.id} back={backToStore} openCart={openCart} cart={cart} moves={moves} marks={marks} area={area} openArea={openArea}
+            ? <ProductScreen refreshStore={kept ? undefined : retry} option={route.option} store={read} id={route.id} back={backToStore} openCart={openCart} cart={cart} moves={moves} marks={marks} area={area} openArea={openArea}
                 openProduct={openProduct} openList={openList} ask={canChat ? askAbout : undefined} restore={restore} />
             : route.kind === "sections"
             ? <SectionsScreen cart={cart} area={area} openCart={openCart} openArea={openArea} store={read} open={openList} restore={restore} page={top} />

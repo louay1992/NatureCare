@@ -120,6 +120,12 @@ class RingPageTest {
     press("نعم، أقبله"); pass(600); assertEquals(mapOf("nc_ring_open" to "افتح الهاتف وابدأ", "nc_ring_later" to "لاحقاً"), named())
   }
 
+  @Test fun `the keys of a keyboard light what they stand on, and never a rectangle around it`() {
+    arrives(); opens()
+    assertTrue(leaf.isFocusable)
+    for (view in listOf<View>(leaf) + all().filterIsInstance<Button>()) assertFalse("${name(view)}", view.defaultFocusHighlightEnabled)
+  }
+
   @Test fun `a locked phone shows the page and it says no more than it may`() {
     arrives(); opens()
     assertEquals(listOf("طلب سريع في المزة", "معك 4 طلبات في المنطقة نفسها", "بضعف أجرتك المعتادة"), words().take(3))

@@ -102,6 +102,7 @@ export function uploadNotice(elapsed: number): "none" | "slow" | "stalled" {
 export const uploadFailureMessage = (e: unknown) => {
   const m = e instanceof Error ? e.message : "";
   if (m === "STALLED") return "الاتصال بطيء ولم يكتمل الرفع. أعد المحاولة بالصورة نفسها، لن تتكرر.";
+  if (/^[\x00-\x7F]+$/.test(m)) return "انقطع الاتصال قبل أن تصل. محفوظة هنا، ولن تتكرر إن أعدت رفعها.";
   return m || "تعذّر رفع الصورة. أعد المحاولة بالصورة نفسها.";
 };
 

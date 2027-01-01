@@ -256,8 +256,13 @@ const DETAIL_ID = "push-row-detail-text";
 
 /** «الإشعارات»: the whole row is the switch; under it, what to do when it cannot simply turn on. */
 export function PushSettingsRow({ active, chat = false, invite = false }: { active: boolean; chat?: boolean; /** Only while they are not on. */ invite?: boolean }) {
+  if (!active) return null;
+  return <ActivePushRow chat={chat} invite={invite} />;
+}
+
+function ActivePushRow({ chat, invite }: { chat: boolean; invite: boolean }) {
   const toast = useToast();
-  const push = usePush(active);
+  const push = usePush();
   const theme = useUITheme();
   const { view, enable, disable, setChat } = push;
   const [open, setOpen] = useState(false);
@@ -269,7 +274,7 @@ export function PushSettingsRow({ active, chat = false, invite = false }: { acti
     if (invite && asked.current && view.phase === "on") toast.show({ title: "فعّلنا الإشعارات على هذا الجهاز", message: "توقفها متى شئت من «حسابي».", meaning: "done" });
     asked.current = false;
   }, [view.phase, invite, toast]);
-  if (!active || view.phase === "hidden") return null;
+  if (view.phase === "hidden") return null;
   if (invite && !["off", "asking", "failed", "denied", "install"].includes(view.phase)) return null;
   const on = view.phase === "on" || (view.phase === "stopping" && !view.saved);
   const busy = view.phase === "asking" || view.phase === "stopping" || view.phase === "checking";

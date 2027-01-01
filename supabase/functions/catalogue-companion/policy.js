@@ -79,8 +79,11 @@ export async function consult(mode,input,account,invoke){
  *  20261224020000_ai_answer_cache.sql). The key is a fingerprint, so the words of a question are never stored, and a product
  *  whose facts change is a new question. An answer that settles nothing is not kept, so asking again can do better. No answer
  *  is lost when the kept ones cannot be read or written: it is asked again. */
+// Bump when interpretation changes independently of the schema/instructions in input.
+// The DB also binds each retained answer to the current model.
+const classificationRevision = 1;
 export async function remembered(mode,input,account,ask){
- const digest=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify([mode,input])));
+ const digest=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify([classificationRevision,mode,input,choices[mode],mode==="inspect"?reports:null])));
  const p_key=Array.from(new Uint8Array(digest),b=>b.toString(16).padStart(2,'0')).join('');
  const kept=await account('ai_answer_read',{p_key}).catch(()=>null);
  if(kept)return kept;

@@ -4,7 +4,8 @@
 // for their names (a narrow screen, large text: steps.ts), the track folds into «الخطوة ٢ من ٤», the current step's name
 // and a segmented bar whose current segment fills in; going back is then the step's own «رجوع».
 import React, { useEffect, useRef, useState } from "react";
-import { Animated, Pressable, Text, View, useWindowDimensions } from "react-native";
+import { Animated, Pressable, View, useWindowDimensions } from "react-native";
+import { Text } from "./internal";
 import { arabicDigits, stepCaption, stepCompact } from "./steps";
 import { StateGlyph } from "./StateGlyph";
 import { duration, ease, native } from "./motion";

@@ -4,7 +4,7 @@ import { createWebBack, type WebBackWindow } from "../src/live/web/history.ts";
 
 // A browser tab's session history, as far as the app can touch it: entries, the current one, pushState/replaceState,
 // back() as an asynchronous traversal that fires popstate, user activation and the input events that give it.
-function fakeBrowser(start = "https://web.nature-care.net/", { activated = true, initialState = null as unknown } = {}) {
+function fakeBrowser(start = "https://web.nature-care.net/", { activated = true, initialState = null as unknown, /** Nothing was open in this tab before it. */ first = false } = {}) {
   type Entry = { url: string; state: unknown };
   const before: Entry = { url: "https://elsewhere.example/", state: null };
   const entries: Entry[] = [before, { url: start, state: initialState }];
@@ -34,7 +34,7 @@ function fakeBrowser(start = "https://web.nature-care.net/", { activated = true,
   };
   function go(delta: number, extra: Record<string, unknown> = {}) {
     const next = index + delta;
-    if (next < 0 || next >= entries.length) return;
+    if (next < (first ? 1 : 0) || next >= entries.length) return;
     index = next;
     if (index === 0) { left = true; return; }
     fire("popstate", { state: entries[index].state, ...extra });
@@ -283,4 +283,33 @@ test("the page's other popstate listeners read the address the browser landed on
   await settle();
   assert.deepEqual(read, ["https://web.nature-care.net/?club=goals&celebrate=4"]);
   assert.equal(browser.url, "https://web.nature-care.net/?s=account/programme", "then the screen's own address is back");
+});
+
+test("Back with nowhere to go (a tab of its own, the installed app): still here, the next page he opens closes with Back again", async () => {
+  const browser = fakeBrowser("https://web.nature-care.net/", { first: true });
+  const back = createWebBack(browser.win);
+  let page = "home";
+  back.register({ active: true, run: () => { if (page === "home") return false; page = "home"; return true; } });
+  await settle();
+  browser.back(); await settle();
+  assert.equal(browser.left, false, "nothing was before it");
+  browser.tap(); page = "account";
+  await settle();
+  browser.back(); await settle();
+  assert.equal(page, "home", "Back closes the page he opened after it");
+});
+
+test("a router that rewrites the entry leaves the guard known: after a reload Back is not one step longer", async () => {
+  const browser = fakeBrowser();
+  const back = createWebBack(browser.win);
+  back.keepAlone();
+  back.register({ active: true, run: () => {} });
+  await settle();
+  back.setUrl("/account");
+  browser.win.history.replaceState({ id: "router" }, "", "/account");
+  assert.deepEqual(browser.win.history.state, { id: "router", nc: "guard" });
+  const again = createWebBack(browser.win);
+  again.register({ active: true, run: () => {} });
+  await settle();
+  assert.equal(browser.depth, 2, "no second guard");
 });

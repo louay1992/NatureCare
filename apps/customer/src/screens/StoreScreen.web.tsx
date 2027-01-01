@@ -1,4 +1,5 @@
 import { StudioHome, SetDetail, SetList } from "../v3/StudioHome";
+import { forgetPhoto } from "../api";
 import React, { useMemo, useRef, useState } from "react";
 import { View } from "react-native";
 import { CollectionCover, ShowcaseRoutine } from "@naturecare/ui/src/Showcase";
@@ -67,7 +68,7 @@ function Brand({ previewAvatar, previewCover, store, openSaved, chat, otherStore
   return <div className="top" data-testid="store-cover">
     <button className="brand" aria-label={name + " ومعلومات التوصيل"} onClick={() => setOpen(true)} style={{ minWidth: 0 }}>
       <img src={photo || "/v3/logo0.webp"} width={44} height={44} alt="" style={photo ? { borderRadius: "50%", objectFit:"cover" } : undefined}
-        onError={e => { if (!e.currentTarget.src.endsWith("/v3/logo0.webp")) e.currentTarget.src = "/v3/logo0.webp"; }} />
+        onError={e => { void forgetPhoto(photo); if (!e.currentTarget.src.endsWith("/v3/logo0.webp")) e.currentTarget.src = "/v3/logo0.webp"; }} />
       <span style={{ minWidth: 0 }}><bdi className="word" dir="ltr">NatureCare</bdi><span className="seller"><span style={{ whiteSpace: "nowrap", textOverflow: "ellipsis", overflow: "hidden" }}>{name}</span><I name="down" size={14} /></span></span>
     </button>
     <div className="actions">
@@ -78,9 +79,9 @@ function Brand({ previewAvatar, previewCover, store, openSaved, chat, otherStore
     </div>
     <Sheet title={name} open={open} close={() => setOpen(false)} testID="store-info">
       <div className="v3" dir="rtl"><div className="stack">
-        {coverPhoto ? <img src={coverPhoto} alt="" style={{ width: "100%", height: 128, objectFit: "cover", borderRadius: 18 }} />
+        {coverPhoto ? <img src={coverPhoto} onError={() => void forgetPhoto(coverPhoto)} alt="" style={{ width: "100%", height: 128, objectFit: "cover", borderRadius: 18 }} />
           : <div aria-hidden="true" style={{ height: 8, borderRadius: 8, background: `linear-gradient(100deg,${tone.from},${tone.to})` }} />}
-        <div className="row"><img alt="" width={54} height={54} src={photo || "/v3/logo0.webp"} /><div>{seller.welcome || name}<p className="small">{hours}</p></div></div>
+        <div className="row"><img alt="" width={54} height={54} src={photo || "/v3/logo0.webp"} onError={() => void forgetPhoto(photo)} /><div>{seller.welcome || name}<p className="small">{hours}</p></div></div>
         {seller.bio && <p>{seller.bio}</p>}
         {openArea && <button className="areaLine" onClick={() => { setOpen(false); openArea(); }}><I name="pin" /><span className="grow">{area.chosen?.name ?? "عنوان التوصيل"}</span><I name="left" /></button>}
         {otherStore && <button className="subtle wide" onClick={() => { setOpen(false); otherStore(); }}>فتح معرض آخر</button>}
@@ -102,10 +103,10 @@ function Hero({ store, openList, actions }: StoreScreenProps) {
   return <div className="hero">
     <div ref={rail} className="slides" aria-label="مختارات العناية" onScroll={(e) => setAlt(Math.abs(e.currentTarget.scrollLeft) > e.currentTarget.clientWidth / 2)}>
       {centella && <button className="slide" onClick={() => openList({ q: "سنتيلا" })}>
-        <img src="/v3/centella.webp" alt="" fetchPriority="high" /><span className="copy"><em dir="ltr">SKIN1004</em><strong>عالم السنتيلا</strong><span className="link">اكتشف المجموعة</span></span>
+        <img src="/v3/centella.webp" alt="" loading="eager" fetchPriority="high" decoding="async" /><span className="copy"><em dir="ltr">SKIN1004</em><strong>عالم السنتيلا</strong><span className="link">اكتشف المجموعة</span></span>
       </button>}
       {oil && <button className="slide oil" onClick={() => actions.open(oil.product.id)}>
-        <img src="/v3/oil.webp" alt="" loading="lazy" /><span className="copy"><em dir="ltr">NatureCare</em><strong>زيت السعد</strong><span className="link">اكتشف المنتج</span></span>
+        <img src="/v3/oil.webp" alt="" loading={centella ? "lazy" : "eager"} fetchPriority={centella ? "auto" : "high"} decoding="async" /><span className="copy"><em dir="ltr">NatureCare</em><strong>زيت السعد</strong><span className="link">اكتشف المنتج</span></span>
       </button>}
     </div>
     {centella && oil && <button aria-label="تغيير الغلاف" className={"heroDots" + (alt ? " alt" : "")} style={{ pointerEvents: "auto" }}

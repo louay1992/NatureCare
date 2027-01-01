@@ -35,6 +35,8 @@ SERVICE = os.environ['SERVICE_KEY']
 PACKAGE = 'net.naturecare.delivery.captain.preview'
 PASSWORD = 'CaptainIncentiveFixture208'
 PHONE = '0990000208'
+# A phone without the processor's help needs more time for every answer.
+PATIENCE = float(os.environ.get('ACCEPTANCE_PATIENCE', '1'))
 ADMIN = 'captain-incentive-administration@example.test'
 CAPTAIN = f'{PHONE}@captain.local'
 WAREHOUSE, CAPTAIN_ID = str(uuid4()), str(uuid4())
@@ -186,11 +188,13 @@ def names(node):
 
 def scroll(direction):
     start, end = (815, 1630) if direction == 'up' else (1630, 815)
-    shell(f'input swipe 540 {start} 540 {end} 420')
+    # On a slow device a quick swipe arrives as one touch without its way, and opens the line it began on.
+    shell(f'input swipe 540 {start} 540 {end} {int(420 * PATIENCE)}')
 
 
-def find(label, editable=False, move=None, exact=True, timeout=45):
-    deadline = time.monotonic() + timeout
+def find(label, editable=False, move=None, exact=True, timeout=45, above=None):
+    """`above`: a row lower than this lies under the bar that floats over the foot of the page, so the page moves on first."""
+    deadline = time.monotonic() + timeout * PATIENCE
     moves = 0
     while time.monotonic() < deadline:
         for node in dump():
@@ -202,11 +206,12 @@ def find(label, editable=False, move=None, exact=True, timeout=45):
                 continue
             if any(label == n if exact else label in n for n in names(node)):
                 position = center(node)
-                if position:
+                if position and not (above and position[1] > above):
                     return position
-        if move and moves < 6:
+        if move and moves < 12:
             scroll(move)
             moves += 1
+            deadline = max(deadline, time.monotonic() + 15 * PATIENCE)
         time.sleep(0.5)
     raise AssertionError(f'Missing Android control: {label}')
 
@@ -224,7 +229,9 @@ def tap(label, **kwargs):
 def enter(label, value):
     tap(label, editable=True)
     assert re.fullmatch(r'[A-Za-z0-9]+', value)
-    shell(f'input text {value}')
+    # Android drops the letters a slow phone has not taken ten seconds later: a few at a time.
+    for at in range(0, len(value), 4):
+        shell(f'input text {value[at:at + 4]}')
     keyboard = shell('dumpsys input_method')
     if any(flag in keyboard for flag in ('mInputShown=true', 'mIsInputViewShown=true', 'isInputViewShown=true', 'mImeWindowVis=3')):
         shell('input keyevent KEYCODE_BACK')
@@ -293,25 +300,20 @@ def celebrations():
 
 
 def no_celebration(seconds=16):
-    """The window must not come back: watched for a while at a calm moment on the day screen."""
+    """The note must not come back: watched for a while at a calm moment on the day screen."""
     deadline = time.monotonic() + seconds
     while time.monotonic() < deadline:
-        assert not visible('مبروك يا كابتن'), 'the celebration came back'
+        assert not visible('بلغت الباقة', exact=False), 'the celebration came back'
         time.sleep(1.5)
 
 
 def tap_incentives(timeout=12):
-    """The account card has a subtitle, so Android groups both lines into one label."""
-    try:
-        tap('quick-incentives', timeout=timeout)
-    except AssertionError:
-        # Older layouts can place this shortcut behind the More button.
-        tap('quick-actions-more', move='down', timeout=timeout)
-        tap('حوافز التوصيل', move='down', timeout=timeout)
+    """The row stands among «خدمات وحوافز», below the first screen of the account."""
+    tap('quick-incentives', move='down', timeout=timeout, above=1850)
 
 
 def open_incentives(marker='incentive-hero'):
-    tap('حسابي', timeout=60)
+    tap('tab-account', timeout=60)
     tap_incentives()
     find(marker, timeout=45)
     time.sleep(1.2)
@@ -323,24 +325,24 @@ adb('install', '-r', sys.argv[1], timeout=240)
 adb('shell', 'pm', 'grant', PACKAGE, 'android.permission.POST_NOTIFICATIONS', check=False)
 recorder.start('00-not-activated')
 shell(f'am start -W -n {PACKAGE}/.MainActivity')
-enter('رقم الموبايل', PHONE)
-enter('كلمة المرور', PASSWORD)
-tap('تسجيل الدخول')
-find('اليوم', timeout=90)
+enter('login-phone', PHONE)
+enter('login-password', PASSWORD)
+tap('login-submit')
+find('dashboard-screen', timeout=90)
 open_incentives('incentive-inactive')
-find('حوافز التوصيل لم تبدأ بعد', exact=False)
-find('تبدأ بتفعيل الإدارة', exact=False, move='down')
+find('لم تبدأ حوافزك بعد', exact=False)
+find('تبدأ عندما تفعّلها الإدارة', exact=False)
 time.sleep(1)
 snapshot('00-not-activated')
-note('Android: before activation «حوافز التوصيل» read «غير مفعّلة» with how the incentive works.')
-tap('incentives-back', move='up')
+note('Android: before activation «حوافز التوصيل» said that it has not started, with how the incentive works.')
+tap('رجوع إلى حسابي', move='up')
 
 recorder.start('01-bronze-first-open')
 activate()
 relaunch()
-find('وصلت للباقة البرونزية', exact=False, timeout=90)
+find('بلغت الباقة البرونزية', exact=False, timeout=90)
 # «إخفاء المبالغ» is on for this captain: the bonus is named, its figure masked.
-find('حافزاً إضافياً مرة واحدة', exact=False, timeout=20)
+find('حافز إضافي مرة واحدة', exact=False, timeout=20)
 time.sleep(2.5)
 snapshot('01-bronze-celebration')
 assert re.fullmatch(r'bronze:[0-9:]+:-', celebrations()), celebrations()
@@ -350,7 +352,7 @@ time.sleep(1.5)
 
 recorder.start('02-reopen-no-repeat')
 relaunch()
-find('اليوم', timeout=60)
+find('dashboard-screen', timeout=60)
 no_celebration()
 snapshot('02-reopened-no-repeat')
 note('Android: after a cold restart the bronze celebration did not come back.')
@@ -367,8 +369,10 @@ find('incentive-orders-screen', timeout=30)
 find('تحتاج إجراءك', exact=False, timeout=30)
 time.sleep(1)
 snapshot('04-affecting-orders')
-tap('ذكّرني أتصل للطلب', exact=False)
-find('ذكّرني أتصل', timeout=20)
+# What else he can do about an order is one press away, in a window of its own.
+tap('خيارات أخرى للطلب', exact=False)
+tap('ذكّرني أتصل', exact=False, timeout=20)
+find('ذكّرني أن أتصل', timeout=20)
 time.sleep(1.2)
 snapshot('05-remind-sheet')
 tap('إغلاق')
@@ -384,20 +388,20 @@ deliver(1)
 s = summary()
 assert (s['delivered'], s['denominator'], s['tier']['key'], s['per_order'], s['bonus'], s['expected']) == (18, 20, 'gold', 2000, 40000, 76000), s
 shell(f'am start -W -n {PACKAGE}/.MainActivity')
-find('وصلت للباقة الذهبية', exact=False, timeout=60)
+find('بلغت الباقة الذهبية', exact=False, timeout=60)
 time.sleep(2.5)
 snapshot('06-gold-celebration')
 marks = celebrations()
 assert re.fullmatch(r'bronze:[0-9:]+:-,silver:[0-9:]+:gold,gold:[0-9:]+:-', marks), f'silver is closed with gold, never shown on its own: {marks}'
 note('Android: two deliveries in the background lifted 80% → 90%; only the gold celebration opened, silver was closed with it.')
-tap('شوف حافزك ومتابعاتك')
+tap('اعرض حوافزك')
 find('الباقة الذهبية', exact=False, timeout=30)
 time.sleep(1.2)
 snapshot('07-incentives-gold')
 
 recorder.start('05-reopen-gold-no-repeat')
 relaunch()
-find('اليوم', timeout=60)
+find('dashboard-screen', timeout=60)
 no_celebration()
 snapshot('08-reopened-gold-no-repeat')
 note('Android: after another cold restart no celebration came back.')
@@ -426,13 +430,13 @@ assert sql(f"select count(*)||':'||sum(amount) from naturecare_private.captain_i
 assert sql(f"select coalesce(balance,0) from public.captain_balances where captain_id='{CAPTAIN_ID}'") == balance_before, 'custody untouched'
 note('Server: cycle 1 approved → one separate accrual of 76,000 (18 × 2,000 + 40,000 once); custody unchanged.')
 open_incentives()
-tap('incentive-cycle-1', timeout=30)
+tap('incentive-history-1', move='down', timeout=30)
 find('incentive-statement', move='down', timeout=40)
 find('اعتمدته الإدارة', exact=False, move='down')
-find('حافز إضافي', exact=False, move='down')
+find('حافز الباقة، مرة واحدة', exact=False, move='down')
 time.sleep(1)
 snapshot('09-statement-approved')
-assert not visible('مدفوع', exact=True)
+assert not visible('صار لك', exact=True)
 # The console pays it with one order: the whole amount is deducted from his custody.
 final = call('/rest/v1/rpc/admin_incentive_settle', {'p_id': str(uuid4()), 'p_statement': statement['id'], 'p_note': None},
              admin)
@@ -440,14 +444,16 @@ assert final['status'] == 'paid' and final['remaining'] == 0, final
 balance_after = sql(f"select coalesce(balance,0) from public.captain_balances where captain_id='{CAPTAIN_ID}'")
 assert float(balance_after) == float(balance_before) - 76000, (balance_before, balance_after)
 note('Server: one console order paid the 76,000 by deducting it from his custody; the balance he owes fell by 76,000.')
-tap('incentives-back', move='up')
+# The statement is a page of its own: one step to his incentives, one more to the account.
+tap('رجوع إلى حوافز التوصيل', move='up')
+tap('رجوع إلى حسابي', move='up')
 tap_incentives(timeout=30)
-tap('incentive-cycle-1', timeout=30)
-find('مدفوع', exact=True, move='down', timeout=40)
+tap('incentive-history-1', move='down', timeout=30)
+find('صار لك', exact=True, timeout=40)
 find('خُصم من عهدتك', exact=False, move='down', timeout=20)
 time.sleep(1.5)
 snapshot('10-paid-from-custody')
-note('Android: «مدفوع» showed with «خُصم من عهدتك» once the whole 76,000 was deducted from custody.')
+note('Android: «صار لك» showed with «خُصم من عهدتك» once the whole 76,000 was deducted from custody.')
 
 recorder.start('07-saved-order')
 # «طلب أنقذته» (owner's option a): the customer did not answer, the captain followed up and agreed a time, then delivered.
@@ -469,7 +475,7 @@ snapshot('11-saved-order')
 note('Android: «أنقذت طلباً اليوم» opened at the first calm moment, with no extra amount.')
 tap('saved-order-continue')
 relaunch()
-find('اليوم', timeout=60)
+find('dashboard-screen', timeout=60)
 deadline = time.monotonic() + 16
 while time.monotonic() < deadline:
     assert not visible('أنقذت طلباً اليوم', exact=False), 'the saved-order moment came back'

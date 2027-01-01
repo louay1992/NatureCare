@@ -1,4 +1,5 @@
 import type { Order, ShippingStage } from "./types";
+import { countAr, type CountForms } from "./arabic.ts";
 import { money, phone } from "./model.ts";
 
 /** A shipping order is delivered and paid for by a shipping company; the captain only hands it over and follows it. */
@@ -293,13 +294,17 @@ export function groupShippingOrders(orders: Order[], dueMap: ShippingDueMap = {}
   return { sections, counts, total: sections.reduce((n, x) => n + x.count, 0) };
 }
 
+const DAY: CountForms = { one: "يوم", two: "يومين", few: "أيام", many: "يوماً" };
 /** Editable pickup-reminder message; placeholders {name} {company} {waybill} {days}. Stored in the captain's preferences. */
 export const defaultPickupReminderTemplate =
   "السلام عليكم {name}، شحنتك وصلت إلى شركة الشحن {company} (بوليصة {waybill}) منذ {days} أيام وتنتظر استلامك. نرجو استلامها في أقرب وقت.";
 
-/** Fills {name} {company} {waybill} {days} in a template; unknown placeholders are left as typed, missing values become empty. */
+/** Fills {name} {company} {waybill} {days} in a template; unknown placeholders are left as typed, missing values become empty. The word after the
+ *  days follows their number («{days} أيام» gives «يومين» and «15 يوماً»). */
 export function renderTemplate(template: string, vars: Partial<Record<"name" | "company" | "waybill" | "days", string | number | null | undefined>>): string {
-  return template.replace(/\{(name|company|waybill|days)\}/g, (_, k: "name" | "company" | "waybill" | "days") => String(vars[k] ?? ""));
+  const days = Number(vars.days ?? NaN);
+  const counted = Number.isInteger(days) && days > 0 ? template.replace(/\{days\} (?:أيام|يوماً|يومًا|يوم)(?![\u0621-\u0652])/g, () => countAr(days, DAY)) : template;
+  return counted.replace(/\{(name|company|waybill|days)\}/g, (_, k: "name" | "company" | "waybill" | "days") => String(vars[k] ?? ""));
 }
 
 /** A wa.me link to the customer's phone. Purpose "notice" (default): shipping details; purpose "pickup_reminder": the editable template (opts.template, default `defaultPickupReminderTemplate`) with opts.days.
@@ -350,10 +355,6 @@ export function collectionLine(o: Pick<Order, "collection_fee" | "payment_method
   return { amount: Number(o.collection_fee), note: "على قيمة المنتجات وأجرة الشحن معاً" };
 }
 
-/** A shipping order's methods in the officer's words, each with its lit note on the collection fee. */
-export const shippingMethodTitles: Record<"cash" | "shamcash_cod" | "shamcash_prepaid", string> = {
-  cash: "نقداً لشركة الشحن", shamcash_cod: "شام كاش عند الاستلام", shamcash_prepaid: "شام كاش مسبقاً",
-};
 export const shippingMethodGlow = {
   cash: { text: "تُضاف رسوم تحصيل للطلب", tone: "gold" as const },
   shamcash_prepaid: { text: "لا تُحسب رسوم تحصيل للطلب", tone: "success" as const },

@@ -43,9 +43,9 @@ test("a mark needs its kind and what happened, in 300 letters at most", () => {
 });
 
 test("the «معلّمة» tab appears only while some parcel is marked, and the overview of an older server still reads", () => {
-  assert.deepEqual(carrierTabsFor(null, "due").map((t) => t.key), ["due", "in_flight", "received", "payments"]);
-  assert.deepEqual(carrierTabsFor({ count: 2, lost: 1, disputed: 1, total: 150 }, "due").map((t) => t.key), ["due", "in_flight", "flagged", "received", "payments"]);
-  assert.deepEqual(carrierTabsFor({ count: 0, lost: 0, disputed: 0, total: 0 }, "flagged").map((t) => t.key), ["due", "in_flight", "flagged", "received", "payments"],
+  assert.deepEqual(carrierTabsFor(null, "due").map((t) => t.key), ["due", "in_flight", "payments"]);
+  assert.deepEqual(carrierTabsFor({ count: 2, lost: 1, disputed: 1, total: 150 }, "due").map((t) => t.key), ["due", "in_flight", "flagged", "payments"]);
+  assert.deepEqual(carrierTabsFor({ count: 0, lost: 0, disputed: 0, total: 0 }, "flagged").map((t) => t.key), ["due", "in_flight", "flagged", "payments"],
     "the tab he is on stays after its last mark is cleared");
   assert.ok(validCarrierOverview(overview()), "a server without marks");
   assert.ok(validCarrierOverview(overview({ count: 1, lost: 1, disputed: 0, total: 120 })));

@@ -25,12 +25,6 @@ export type InvoiceDraft = {
   items: (InvoiceProduct & { quantity: string })[];
 };
 
-export const invoiceStatusLabels: Record<InvoiceStatus, string> = {
-  pending: "بانتظار الاعتماد",
-  approved: "معتمدة",
-  rejected: "مرفوضة",
-};
-
 export function digits(value: string) {
   return value.replace(/[٠-٩۰-۹]/g, digit =>
     String(digit.charCodeAt(0) - (digit.charCodeAt(0) >= 1776 ? 1776 : 1632)),

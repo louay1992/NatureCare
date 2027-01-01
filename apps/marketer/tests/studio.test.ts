@@ -277,10 +277,11 @@ test("a shared product card explains its offer in a sentence her customer unders
   );
   assert.equal(offerSentence(base), "");
   // An offer with an end says it, so a customer who reads the card later knows it may be over.
-  assert.equal(
-    offerSentence({ ...product, free_offer: { ...product.free_offer!, ends_at: "2026-12-31T20:00:00Z" } }),
-    `اشترِ قطعتين وخذ الثالثة مجاناً · حتى ${formatDay("2026-12-31T20:00:00Z")}`,
-  );
+  // The hour is given: a test that read the real one would fail on the day its offer ends.
+  const ends = "2026-12-31T20:00:00Z", end = Date.parse(ends), dated = { ...product, free_offer: { ...product.free_offer!, ends_at: ends } };
+  assert.equal(offerSentence(dated, end - 1), `اشترِ قطعتين وخذ الثالثة مجاناً · حتى ${formatDay(ends)}`);
+  assert.equal(offerSentence(dated, end), "", "an offer that has ended is not shared");
+  assert.equal(offerSentence(dated, end + 864e5), "");
 });
 
 test("the category library handles every format, local logo and curated background without clipping", () => {

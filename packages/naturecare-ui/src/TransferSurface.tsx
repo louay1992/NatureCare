@@ -162,7 +162,7 @@ export function VerificationDialog({ scene, origin, close, children }: { scene: 
     <KeyboardRoom reveal behavior={Platform.OS === "ios" ? "padding" : undefined} style={{ flex: 1 }}>
       <View style={{ flex: 1, justifyContent: "center", alignItems: "center", paddingHorizontal: 14, paddingVertical: height < 540 ? 14 : 42 }}>
         <Animated.View accessibilityViewIsModal onAccessibilityEscape={close} testID="tsa-dialog"
-          style={{ width: "100%", maxWidth: 414, maxHeight: "100%", backgroundColor: t.surface, overflow: "hidden",
+          style={{ width: "100%", maxWidth: 414, maxHeight: "100%", backgroundColor: t.window ?? t.surface, overflow: "hidden",
             borderRadius: t.radius.xl ?? t.radius.lg, opacity: progress, transform: [
               { translateX: start(origin ? origin.x - width / 2 : 0) },
               { translateY: start(origin ? origin.y - height / 2 : 16) },

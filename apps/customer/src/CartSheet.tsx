@@ -1,9 +1,10 @@
+import { ImageSlot, ViewportScrollView } from "@naturecare/ui/src/ImageWindow";
 // The cart, as a page over the store on a phone and a panel beside it on a wide window. Each product keeps its picture, its
 // option, the price of one, its count and its line's total; «تراجع» brings back what was taken out. It names what changed
 // since the customer last looked, keeps sold-out lines aside, says what delivery to her area costs when the server says it,
 // and gives an estimate (the server prices the order). The browser's back closes it (it is part of the address: ?cart).
 import React, { useEffect, useRef, useState } from "react";
-import { Animated, Pressable, ScrollView, View, useWindowDimensions } from "react-native";
+import { Animated, Pressable, View, useWindowDimensions } from "react-native";
 import Glide, { LinearTransition, ReduceMotion } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { MapPin, Trash2, Undo2, X } from "lucide-react-native";
@@ -85,7 +86,7 @@ export function CartSheet({ open, close, store, cart, moves, undo, area, openAre
   });
   // The delivery to her area, as the server lists it now; said to be unknown when it is, never taken for free.
   const fee = area?.now ?? null;
-  const delivery = freeDelivery ? "مجاني مع منتجات العرض" : !area?.chosen ? null : !fee ? (area.gone ? "اختر منطقتك من جديد" : "يُحسب عند تأكيد الطلب") : !fee.served ? "لا يصل إليها الآن" : fee.fee == null ? "يُحدَّد عند تأكيد الطلب" : fee.fee === 0 ? "مجاني" : money(fee.fee);
+  const delivery = freeDelivery && (!area?.chosen || fee?.served) ? "مجاني مع منتجات العرض" : !area?.chosen ? null : !fee ? (area.gone ? "اختر منطقتك من جديد" : "يُحسب عند تأكيد الطلب") : !fee.served ? "لا يصل إليها الآن" : fee.fee == null ? "يُحدَّد عند تأكيد الطلب" : fee.fee === 0 ? "مجاني" : `تقديري · ${money(fee.fee)}`;
   const withDelivery = !freeDelivery && fee?.served && fee.fee ? total + fee.fee : null;
   const { byId: entries } = catalogOf(store.products);
   const side = width >= 840;
@@ -107,7 +108,7 @@ export function CartSheet({ open, close, store, cart, moves, undo, area, openAre
           </View>
           <IconButton label="إغلاق السلة" onPress={close} testID="cart-close"><X size={22} color={theme.ink} /></IconButton>
         </View>
-        <ScrollView contentContainerStyle={{ padding: 16, paddingTop: 4, gap: 14 }} style={{ flex: 1 }} testID="cart-lines">
+        <ViewportScrollView contentContainerStyle={{ padding: 16, paddingTop: 4, gap: 14 }} style={{ flex: 1 }} testID="cart-lines">
           {cart.changes.length > 0 && <View testID="cart-changes" style={{ backgroundColor: theme.infoSoft, ...leaf(round.button), padding: 12, gap: 6 }}>
             <T size={14} bold color={theme.info}>تغيّر في السلة منذ آخر زيارة</T>
             {cart.changes.map((c) => <T key={c.key + c.kind} size={13} color={theme.ink}>{changeText({ ...c, name: nameParts(c.name).short }, money)}</T>)}
@@ -155,7 +156,9 @@ export function CartSheet({ open, close, store, cart, moves, undo, area, openAre
               <Glide.View key={key} layout={reduced ? undefined : glide} testID={`cart-line-${key}`} style={{ gap: 10, padding: 10, borderWidth: 1, borderColor: theme.line, ...leaf(round.panel) }}>
                 <View style={[rtlRow, { gap: 12, alignItems: "flex-start", opacity: soldOut ? 0.7 : 1 }]}>
                   <Pressable onPress={() => openProduct(line.product_id)} accessibilityRole="link" accessibilityLabel={`فتح ${short}`} style={({ pressed }) => ({ opacity: pressed ? 0.7 : 1 })}>
-                    <Photo uri={line.image} style={{ width: 76, height: 76, ...leaf(round.button) }} />
+                    <ImageSlot uri={line.image} style={{ width: 76, height: 76 }}>
+                      <Photo uri={line.image} style={{ width: 76, height: 76, ...leaf(round.button) }} />
+                    </ImageSlot>
                   </Pressable>
                   <View style={{ flex: 1, gap: 2, minWidth: 0 }}>
                     <T size={15} bold numberOfLines={3} style={{ lineHeight: 22 }}>{short}</T>
@@ -195,7 +198,7 @@ export function CartSheet({ open, close, store, cart, moves, undo, area, openAre
             ? "التوصيل مجاني مع منتجات العرض في سلتك، والسعر النهائي يُحسب عند تأكيد الطلب."
             : withDelivery ? "السعر النهائي يُحسب عند تأكيد الطلب." : "السعر النهائي ورسوم التوصيل يُحسبان عند تأكيد الطلب حسب العنوان."}</T>
           </Glide.View>}
-        </ScrollView>
+        </ViewportScrollView>
         {undo && <TakenOut undo={undo} foot={cart.cart.lines.length ? 0 : insets.bottom} />}
         {cart.cart.lines.length > 0 && <View style={{ paddingHorizontal: 16, paddingTop: 12, paddingBottom: 14 + insets.bottom, gap: 8, borderTopWidth: 1, borderTopColor: theme.line }}>
           <View style={[rtlRow, { justifyContent: "space-between", flexWrap: "wrap", columnGap: 8 }]}>

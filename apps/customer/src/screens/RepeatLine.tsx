@@ -1,3 +1,4 @@
+import { visibleImage } from "../v3/imageLoading";
 import React from "react";
 import { arDigits, money, piecesText } from "../format";
 import { changeLook, missingWords, piecesAt, type ReorderLine } from "../reorder";
@@ -21,7 +22,7 @@ export function RepeatLine({ line, plan, frozen = false }: { line: ReorderLine; 
   const unavailable = plan?.soldOut && gone && line.reason !== "short" ? "نفد حالياً" : look.label;
   return <section className="v3 nc-order-detail nc-repeat" dir="rtl">
     <div className="ord-line" data-testid={"reorder-line-" + id} role="group" aria-label={gone ? [name, unavailable].join("، ") : spoken}>
-      <img src={plan?.image || line.image || "/v3/logo0.webp"} alt="" onError={e => { if (!e.currentTarget.src.endsWith("/v3/logo0.webp")) e.currentTarget.src = "/v3/logo0.webp"; }} />
+      <img ref={visibleImage} loading="lazy" decoding="async" width={50} height={53} src={plan?.image || line.image || "/v3/logo0.webp"} alt="" onError={e => { if (!e.currentTarget.src.endsWith("/v3/logo0.webp")) e.currentTarget.src = "/v3/logo0.webp"; }} />
       <div className="grow">
         <b>{arDigits(name)}</b>
         {plan?.option && !name.includes(plan.option) && <small>{plan.optionName || "الخيار"} · {arDigits(plan.option)}</small>}

@@ -32,58 +32,43 @@ export type PushView = {
   consent: boolean;
 };
 
-/** The last phase read on this tab, so a screen that opens again (Back, a reload) starts as it last was: a row that
- *  will not show never takes room first, and one that will is there from the first frame (her list keeps its place). */
-const PHASE_KEY = "naturecare.customer.push.phase";
-const RESTING: PushPhase[] = ["hidden", "paused", "install", "off", "on", "denied"];
-function lastPhase(): PushPhase | null {
-  try {
-    const value = typeof window !== "undefined" ? window.sessionStorage.getItem(PHASE_KEY) as PushPhase | null : null;
-    return value && RESTING.includes(value) ? value : null;
-  } catch { return null; }
-}
-function keepPhase(phase: PushPhase) {
-  try { if (typeof window !== "undefined" && RESTING.includes(phase)) window.sessionStorage.setItem(PHASE_KEY, phase); } catch { /* this visit only */ }
-}
-/** The chat's switch as it last was on this tab. Until this browser's own answer is known it reads as off, as it is by default. */
-const CHAT_KEY = "naturecare.customer.push.chat";
-function lastChatMuted() {
-  try { return typeof window === "undefined" || window.sessionStorage.getItem(CHAT_KEY) !== "on"; } catch { return true; }
-}
-function keepChat(muted: boolean) {
-  try { if (typeof window !== "undefined") window.sessionStorage.setItem(CHAT_KEY, muted ? "off" : "on"); } catch { /* this visit only */ }
-}
-
 export function usePush(active = true) {
-  // What the browser can do is known at once; what the server says, as it last said on this tab.
-  const [view, setView] = useState<PushView>(() => ({ phase: push.support() === "unsupported" ? "hidden" : lastPhase() ?? "checking", saved: false, chatMuted: lastChatMuted(),
+  // Permission belongs to the browser. Account subscriptions and chat preferences must be read for this session.
+  const [view, setView] = useState<PushView>(() => ({ phase: push.support() === "unsupported" ? "hidden" : "checking", saved: false, chatMuted: true,
     platform: "desktop", standalone: false, consent: false }));
   const busy = useRef(false);
   const first = useRef(true);
+  const generation = useRef(0);
+  const invalidate = useCallback(() => ++generation.current, []);
   const shown = useRef(view);
   useEffect(() => { shown.current = view; });
-  const read = useCallback(() => push.status().then((state) => {
-    if (busy.current) return;
-    const consent = showConsent({ support: state.support, available: state.available, subscribed: state.subscribed, dismissed: push.later(), permission: state.permission });
-    const phase = pushPhase(state);
-    keepPhase(phase);
-    keepChat(state.chatMuted ?? true);
-    setView((v) => ({ phase, saved: state.subscribed, chatMuted: state.chatMuted, platform: state.platform, standalone: state.standalone, consent: first.current ? consent : v.consent }));
-    first.current = false;
-  }, () => {
-    // Anything unexpected reads as not available: nothing is shown.
-    if (!busy.current) setView((v) => ({ ...v, phase: "hidden", consent: false }));
-    first.current = false;
-  }), []);
+  const read = useCallback(async () => {
+    const current = ++generation.current;
+    try {
+      const state = await push.status();
+      if (busy.current || current !== generation.current) return;
+      const consent = showConsent({ support: state.support, available: state.available, subscribed: state.subscribed, dismissed: push.later(), permission: state.permission });
+      const phase = pushPhase(state);
+      const initial = first.current;
+      setView(v => ({ phase, saved: state.subscribed, chatMuted: state.chatMuted, platform: state.platform, standalone: state.standalone, consent: initial ? consent : v.consent }));
+      first.current = false;
+    } catch {
+      if (busy.current || current !== generation.current) return;
+      setView(v => ({ ...v, phase: "hidden", consent: false }));
+      first.current = false;
+    }
+  }, []);
   useEffect(() => {
     if (!active) return;
     void read();
-    return onReturn(() => { if (!busy.current) void read(); });
-  }, [active, read]);
+    const stop = onReturn(() => { if (!busy.current) void read(); });
+    return () => { stop(); invalidate(); };
+  }, [active, read, invalidate]);
 
   /** From her tap: nothing is awaited before the browser's question (push.enable asks it first). */
   const enable = useCallback(() => {
     if (busy.current) return;
+    generation.current++;
     busy.current = true;
     const asked = push.enable();
     const before = shown.current.phase;
@@ -98,6 +83,7 @@ export function usePush(active = true) {
 
   const disable = useCallback(() => {
     if (busy.current) return;
+    generation.current++;
     busy.current = true;
     const paused = shown.current.phase === "paused";
     setView((v) => ({ ...v, phase: "stopping", error: undefined }));
@@ -108,9 +94,10 @@ export function usePush(active = true) {
 
   const setChat = useCallback((on: boolean) => {
     if (busy.current) return;
+    generation.current++;
     busy.current = true;
     setView((v) => ({ ...v, chatMuted: !on, chatBusy: true, chatError: undefined }));
-    push.chat(on).then(() => { keepChat(!on); setView((v) => ({ ...v, chatBusy: false })); })
+    push.chat(on).then(() => setView((v) => ({ ...v, chatBusy: false })))
       .catch((error: Error) => setView((v) => ({ ...v, chatMuted: on, chatBusy: false, chatError: error.message })))
       .finally(() => { busy.current = false; });
   }, []);

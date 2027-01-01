@@ -31,16 +31,11 @@ export interface PaymentRequestRow {
 export interface PaymentRequestsBalance { total: number; shipping: number; delivery: number; pending: number; pending_delivery?: number; pending_shipping?: number }
 export interface PaymentRequestsPage { tsa_primary?: string; tsa_link?: string; tsa_enabled?: boolean; tsa_online?: boolean; balance: PaymentRequestsBalance; rows: PaymentRequestRow[] }
 
-export const requestKinds: { key: RequestKind; label: string; hint: string; icon: string }[] = [
-  { key: "transfer", label: "تحويل للشركة", hint: "دفعة سدّدتها مما عليك", icon: "cash" },
-  { key: "expense", label: "مصاريف عمل", hint: "شيء اشتريته أو دفعته لإتمام العمل", icon: "receipt" },
-];
 export const transferMethods: { key: TransferMethod; label: string; hint: string; icon: string }[] = [
   { key: "cash", label: "نقدي", hint: "سلّمتها يداً بيد", icon: "cash" },
   { key: "postal", label: "حوالة بريدية", hint: "مع صورة الإيصال", icon: "receipt" },
   { key: "shamcash", label: "شام كاش", hint: "مع صورة الإشعار", icon: "wallet" },
 ];
-export const scopeLabels: Record<RequestScope, string> = { delivery: "رصيد التوصيل", shipping: "رصيد الشحن" };
 
 const states: Record<RequestStatus, { label: string; tone: RequestTone; text: string }> = {
   pending: { label: "قيد التأكيد", tone: "warning", text: "بانتظار موافقة الإدارة. لم يُخصم من رصيدك بعد." },
@@ -61,10 +56,6 @@ export function rowState(row: PaymentRequestRow) {
   };
   return requestState(row.status);
 }
-export const requestTabs: { key: "pending" | "all"; label: string }[] = [
-  { key: "pending", label: "قيد التأكيد" },
-  { key: "all", label: "كل الطلبات" },
-];
 
 const finite = (n: unknown) => n !== null && n !== undefined && n !== "" && typeof n !== "boolean" && Number.isFinite(Number(n));
 
@@ -176,12 +167,6 @@ export function submitPayload(id: string, d: RequestDraft, proofId: string | nul
   };
 }
 
-export const requestTitle = (r: Pick<PaymentRequestRow, "request_no" | "label">) => "#" + r.request_no + " · " + r.label;
-export const pendingRows = (rows: PaymentRequestRow[]) => rows.filter((r) => r.status === "pending");
-export function visibleRows(rows: PaymentRequestRow[], tab: "pending" | "all") {
-  return tab === "pending" ? pendingRows(rows) : rows;
-}
-
 /** After a submit: what happened, and that nothing moved yet. */
 export function submittedText(r: Pick<PaymentRequestRow, "amount" | "kind">) {
   return (r.kind === "expense" ? "سُجّل المصروف " : "سُجّلت الدفعة ") + money(r.amount) + " وتنتظر تأكيد الإدارة. لن يُخصم من رصيدك قبل الموافقة.";
@@ -199,4 +184,19 @@ export function requestRefusal(error: unknown) {
   if (/network|fetch|timeout|connection|STALLED/i.test(message)) return "تعذّر الاتصال بالخادم. تحقق من الإنترنت ثم أعد المحاولة؛ لن يُسجَّل الطلب مرتين.";
   if (/[؀-ۿ]/.test(message)) return message;
   return "تعذّر حفظ الطلب. أعد المحاولة.";
+}
+/** The answer never came: the request may have reached the administration, so it is asked about with the same reference. */
+export function lostReply(error: unknown) {
+  const message = error instanceof Error ? error.message : String((error as { message?: string })?.message ?? "");
+  return /تعذّر الاتصال|network|fetch|timeout|connection|STALLED/i.test(message);
+}
+/** His list answers for a request whose own answer never came: the request itself, or the transfer that stands now on that custody (the server
+ *  keeps one, under a number of its own). Nothing there: it is still not known. */
+export function foundAmong(rows: PaymentRequestRow[], asked: { id: string; electronic: boolean; scope: RequestScope }) {
+  return rows.find((r) => r.id === asked.id) ?? (asked.electronic ? rows.find((r) => r.tsa_managed && r.status === "pending" && r.scope === asked.scope) : undefined);
+}
+/** The pickups he still has to pay come out of the same custody: what they need, and what he can settle and still pay them. */
+export function keepForPickups(room: number, amounts: number[]) {
+  const need = Math.round(100 * amounts.reduce((sum, n) => sum + Number(n), 0)) / 100;
+  return { need, free: Math.max(0, Math.round(100 * (room - need)) / 100) };
 }

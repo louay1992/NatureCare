@@ -90,6 +90,8 @@ test("the upload waiting thresholds: nothing, the slow hint at 8s, give up at 45
   assert.match(uploadFailureMessage(new Error("STALLED")), /الاتصال بطيء/);
   assert.equal(uploadFailureMessage(new Error("الصورة كبيرة")), "الصورة كبيرة");
   assert.match(uploadFailureMessage(undefined), /أعد المحاولة/);
+  // What the phone's own network says is not for him.
+  for (const raw of ["Failed to fetch", "Network request failed", "TIMEOUT"]) assert.equal(uploadFailureMessage(new Error(raw)), "انقطع الاتصال قبل أن تصل. محفوظة هنا، ولن تتكرر إن أعدت رفعها.");
 });
 
 test("the way-back curve of the journey: half while returning, whole once received", () => {

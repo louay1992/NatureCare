@@ -6,6 +6,7 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
 import { handPlays, playsIn, stale, unreviewed, type Reviewed } from "../../../packages/naturecare-ui/testing/handRule.ts";
+import { leafPlays } from "../../../packages/naturecare-ui/testing/leafReviewed.ts";
 import { root } from "../../../packages/naturecare-ui/testing/screenRig.ts";
 
 const marketer = "apps/marketer/src/live/", kit = "packages/naturecare-ui/src/";
@@ -62,6 +63,7 @@ const reviewed: Reviewed[] = [
   [kit + "chat/TypingDots.tsx", "TypingDots", "dot", 1, "decoration: three dots in a loop"],
   [kit + "motion.ts", "pressTo", "value", 1, "the press itself, following the finger"],
   [kit + "skeletonClock.ts", "run", "skeletonClock", 1, "decoration: the grey shapes of a wait, in a loop"],
+  ...leafPlays,
 ];
 const all = playsIn(["apps/marketer/src", "packages/naturecare-ui/src"]);
 

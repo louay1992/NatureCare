@@ -48,3 +48,13 @@ export function waNumber(phone: string | null | undefined, country = "963") {
 export function waLink(number: string, text: string) {
   return `https://wa.me/${number}?text=${encodeURIComponent(text)}`;
 }
+export function messageProblem(text: string, number: string | null) {
+  return !text.trim() ? "الرسالة فارغة" : unresolved(text) ? "في الرسالة متغير لم يُستبدل" : !number ? "رقم الزبون غير صالح لواتساب" : "";
+}
+/** The message a result calls for, in his own template, with the number it goes to and what stops it from going. */
+export function readyMessage(order: { customer_name?: string | null; customer_phone?: string | null; order_no: number | string }, kind: MessageKind,
+  from: { captain?: string | null; country?: string; settings?: { wa_no_answer?: string | null; wa_phone_off?: string | null } }) {
+  const template = (kind === "no_answer" ? from.settings?.wa_no_answer : from.settings?.wa_phone_off) || defaultTemplates[kind];
+  const text = fill(template, { customer: order.customer_name, captain: from.captain, orderNo: order.order_no }), number = waNumber(order.customer_phone, from.country || "963");
+  return { text, number, problem: messageProblem(text, number) };
+}
