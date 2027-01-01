@@ -37,9 +37,15 @@ const test=async()=>{
     if (shots) fs.mkdirSync(shots,{recursive:true});
     const capture = async name=>{ if (shots) await page.screenshot({path:path.join(shots,name+".png")}); };
     await capture("home");
-    const cells = page.locator("[data-testid=category-rail] .cat");
+    const cells = page.locator('[data-testid=category-rail] .cat[aria-label]');
     assert.equal(await cells.count(),13);
-    const names=await cells.allTextContents();
+    const names=await cells.evaluateAll(nodes=>nodes.map(n=>n.getAttribute("aria-label")).sort());
+    const pictures = cells.locator(".nc-art");
+    assert.equal(await pictures.count(), names.length);
+    assert.ok(await pictures.evaluateAll(nodes=>nodes.every(n=>{
+      const r = n.getBoundingClientRect();
+      return Math.abs(r.width-r.height)<1 && r.width>0 && getComputedStyle(n.firstElementChild).backgroundImage.includes("categories5.webp");
+    })));
     assert.ok(await cells.last().isVisible());
     const keys=["home","sections","cart","orders","account"];
     const check = async key=>{
@@ -57,7 +63,7 @@ const test=async()=>{
       await pause(950);
       await capture(key);
       await check(key);
-      if(key==="sections")assert.deepEqual((await page.locator(".cats .catbox b").allTextContents()).slice(-13), names);
+      if(key==="sections")assert.deepEqual((await page.locator(".cats .catbox b").allTextContents()).slice(-13).sort(), names);
     }
     await page.emulateMedia({reducedMotion:"reduce"});
     for(const width of [320,360,376,390,412,468,768,844]){

@@ -7,7 +7,8 @@ import { depthOf, parseRoute, routePath, stepOf, type Route, type Step } from ".
 
 // Sheets over a screen (the filters, an option, the area): the browser's Back closes the top one and leaves the screen as
 // it is. Each holds one history entry with the screen's own address. A real move from an open sheet takes its entry.
-const layers: { close: () => void }[] = [];
+type Layer = { close: () => void; leaving?: boolean };
+const layers: Layer[] = [];
 let closing = 0, shownRoute: Route | null = null;
 const afterClosing: (() => void)[] = [];
 
@@ -25,16 +26,35 @@ export function useLayer(open: boolean, close: () => void) {
   useEffect(() => { latest.current = close; });
   useEffect(() => {
     if (!web || !open) return;
-    const layer = { close: () => latest.current() };
+    const layer: Layer = { close: () => latest.current() };
     writeLate();
-    layers.push(layer);
-    window.history.pushState({ depth: depthNow() + 1 }, "", window.location.href);
+    // An action sheet can open a comparison during the same React commit.
+    // Reuse the slot: calling history.back() immediately would race the new push.
+    const top = layers.length - 1;
+    if (layers[top]?.leaving) layers[top] = layer;
+    else {
+      layers.push(layer);
+      window.history.pushState({ depth: depthNow() + 1 }, "", window.location.href);
+    }
+    // A standalone preview mounts the layers without a route controller.
+    const depth = depthNow();
+    const previewBack = () => {
+      if (shownRoute || layers[layers.length - 1] !== layer || depthNow() >= depth) return;
+      layers.pop();
+      layer.close();
+    };
+    if (!shownRoute) window.addEventListener("popstate", previewBack);
     return () => {
-      const at = layers.indexOf(layer);
-      if (at < 0) return; // Back closed it, or a move took its entry.
-      layers.splice(at, 1);
-      closing++;
-      window.history.back();
+      window.removeEventListener("popstate", previewBack);
+      if (!layers.includes(layer)) return; // Back closed it, or a move took its entry.
+      layer.leaving = true;
+      queueMicrotask(() => {
+        const at = layers.indexOf(layer);
+        if (at < 0) return; // Another layer took its place.
+        layers.splice(at, 1);
+        if (shownRoute) closing++;
+        window.history.back();
+      });
     };
   }, [open]);
 }

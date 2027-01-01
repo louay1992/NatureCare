@@ -1,3 +1,4 @@
+import { OrderStrip } from "./OrderStrip";
 import React from "react";
 import { I } from "../v3/I";
 import { openCompare } from "./CompareFlow";
@@ -17,5 +18,6 @@ export function ShelfTools({code,seller,title,all}:{code:string;seller:string;ti
   return <div className="glass-heading">
     <button className="glass-all" onClick={all} data-testid={"all-"+title}>{title==="اكتشف المنتجات"?"مختارات "+name:title}<I name="left" size={16}/></button>
     <button className="glass-compare" onClick={()=>openCompare(code)} data-testid="home-compare"><I name="compare" size={18}/>قارن في سلّتي</button>
+    <OrderStrip code={code} />
   </div>
 }

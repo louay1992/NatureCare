@@ -1,0 +1,82 @@
+/* A live order shares the compact action row with "compare in my cart". */
+.v3 .glass-heading:has(> .nc-current-order) {
+  gap: 6px;
+  flex-wrap: nowrap;
+}
+.v3 .glass-heading:has(> .nc-current-order) > .glass-compare {
+  flex: 0 0 auto;
+  font-size: .79rem;
+  padding-inline: 10px;
+}
+.v3 .glass-heading > .nc-current-order {
+  display: flex;
+  align-items: center;
+  flex: 1 1 230px;
+  min-width: 0;
+  max-width: 360px;
+  padding: 2px 6px 2px 3px;
+  border: 1px solid #d7e8d9;
+  border-radius: 19px;
+  background: linear-gradient(105deg,#e9f2e9,#e2f0e5 78%,#f2f7e8);
+  color: #12472d;
+  box-shadow: inset 0 1px 0 #ffffffaa, 0 3px 8px #10432805;
+}
+.v3 .nc-current-order > button {
+  display: flex;
+  align-items: center;
+  color: inherit;
+  min-height: 44px;
+  padding: 0;
+  border-radius: 16px;
+  text-align: start;
+  gap: 7px;
+}
+.v3 .nc-current-status { flex: 1; min-width: 0 }
+.v3 .nc-current-chat { flex: 0 0 44px; justify-content: center }
+.v3 .nc-current-copy { flex: 1; min-width: 0 }
+.v3 .nc-current-copy b, .v3 .nc-current-copy small {
+  display: block;
+  line-height: 1.43;
+  font-size: .765rem;
+  overflow-wrap: anywhere;
+}
+.v3 .nc-current-copy bdi { font-size: .88em; color: #3c6049 }
+.v3 .nc-current-copy small { font-size: .705rem; font-weight: 500; color: #365643 }
+.v3 .nc-current-symbol {
+  display: grid;
+  place-items: center;
+  flex: 0 0 31px;
+  height: 31px;
+  background: #ffffff99;
+  border-radius: 50%;
+}
+@media (max-width: 599px) {
+  .v3 .nc-current-symbol { display: none }
+  .v3 .glass-heading:has(> .nc-current-order) {flex-wrap:wrap}
+  .v3 .glass-heading > .nc-current-order {max-width:none}
+  /* With a live order, keep both actions on one row. Put the full shelf
+     link after its products, where it stays reachable even at 200% zoom. */
+  .v3[data-page=home] section:has(> .glass-heading > .nc-current-order):has(> .grid) {
+    display:grid;
+    grid-template-columns:minmax(0,auto) minmax(0,1fr);
+    gap:6px 7px;
+    align-items:center;
+    padding-top:6px;
+  }
+  .v3[data-page=home] section:has(> .grid) > .glass-heading:has(> .nc-current-order) {display:contents}
+  .v3[data-page=home] section:has(> .grid) > .glass-heading:has(> .nc-current-order) > .glass-all {
+    grid-area:3/1/4/-1;justify-self:center;font-size:.92rem;
+  }
+  .v3[data-page=home] section:has(> .glass-heading > .nc-current-order) > .grid {
+    grid-area:2/1/3/-1;min-width:0;
+  }
+  .v3[data-page=home] .glass-heading:has(> .nc-current-order) .glass-compare {
+    max-width:35vw;padding-inline:6px;gap:4px;overflow-wrap:anywhere;line-height:1.4;
+  }
+  .v3 .nc-current-copy b,.v3 .nc-current-copy small {white-space:normal}
+}
+@media (prefers-reduced-motion:no-preference) {
+  .v3 .nc-current-order > button { transition: transform 160ms ease-out }
+  .v3 .nc-current-order > button:active { transform: scale(.97) }
+}
+@media (forced-colors:active) { .v3 .nc-current-order { border-color: ButtonText } }

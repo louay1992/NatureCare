@@ -40,6 +40,13 @@ export const useCompareRequest = (code: string) =>
   useSyncExternalStore(subscribe, () => active?.code === code ? active : null, () => null);
 export const useCompareVisible = (code: string) => !!useCompareRequest(code);
 
+/** Each card observes just its SKU. A generic tile represents all of that product's choices. */
+export function useCompared(code:string, id:string, option?:string) {
+  return useSyncExternalStore(subscribe, () => pairs.get(code)?.some(
+    item => item.product_id === id && (!option || item.option_id === option),
+  ) ?? false, () => false);
+}
+
 function requested(store: OpenStore, req: Request) {
   if (!req.id) return null;
   const p = catalogOf(store.products).byId.get(req.id)?.product;
@@ -107,7 +114,10 @@ export function useComparison(props: CompareProps, req: Request) {
   const back = () => { if (slot != null) setSlot(null); else if (reviewing) review(null); else close(); };
   useLayer(!seller, close);
   useLayer(!seller && slot != null, () => setSlot(null));
-  useEffect(() => { pairs.set(code,picked); },[code,picked]);
+  useEffect(() => {
+    pairs.set(code,picked);
+    listeners.forEach(fn => fn());
+  },[code,picked]);
   const cleanup = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   useEffect(() => {
     clearTimeout(cleanup.current);

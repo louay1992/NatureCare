@@ -1,3 +1,4 @@
+import { artSlot, artPosition } from "../glass/categoryArt";
 import React, { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { useToast } from "@naturecare/ui/src/Toast";
 import { catalogOf, type Entry } from "../catalog";
@@ -25,8 +26,10 @@ export function useTiles(store: OpenStore) {
   }, [store, items, catalog]);
 }
 export function Art({ tile }: { tile: Category }) {
-  return <i className="art" aria-hidden="true">{tile.target.cat ? <Picture uri={tile.image} />
-    : <I name={tile.id === "offers" ? "tag" : "grid"} size={28} />}</i>;
+  const slot = artSlot(tile);
+  return <i className="art nc-art" aria-hidden="true" data-art={slot}>
+    <i className="nc-artwork" style={{ backgroundPosition: artPosition(slot) }} />
+  </i>;
 }
 export function Title({ title, open, label = "عرض الكل" }: { title: string; open?: () => void; label?: string }) {
   return <div className="title"><h2>{title}</h2>{open && <button className="textlink" data-testid={"all-" + title} onClick={open}>{label}<I name="left" size={16} /></button>}</div>;
@@ -136,7 +139,7 @@ export function Listing(props: ListingProps) {
     if (a.right > b.right || a.left < b.left) box.scrollBy({ left: a.left + a.width / 2 - b.left - b.width / 2 });
   }, [selected]);
   return <>
-    {categories && (!view.sec || ["all", "offers"].includes(view.sec)) && <div ref={rail} className="horizontal chips" data-testid="category-chips" id="categoryList">
+    {categories && (!view.q || !!view.cat) && (!view.sec || ["all", "offers"].includes(view.sec)) && <div ref={rail} className="horizontal chips" data-testid="category-chips" id="categoryList">
       {categories.map((c) => <button className={"chip" + (c.id === selected ? " selected" : "")} onClick={() => switchSection(c.target)}
         key={c.id} data-testid={"cat-" + c.id} aria-pressed={selected === c.id}>{c.name}</button>)}
     </div>}

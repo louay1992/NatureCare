@@ -1,0 +1,24 @@
+/* Single customer-only atlas, 4 × 4. A square frame protects the art from
+   inherited height and flex rules, including enlarged Android text. */
+.v3 .nc-art.art{position:relative;display:block;box-sizing:border-box;overflow:hidden;isolation:isolate;flex:none;aspect-ratio:1/1;height:auto;background:#edf4eb}
+.v3 .nc-art .nc-artwork{position:absolute;display:block;inset:0;background:url(/v3/categories5.webp) no-repeat;background-size:400% 400%;border-radius:inherit}
+.v3 .glass-categories .rail:not(.grid){gap:clamp(7px,2.5vw,27px);padding-block:4px 2px;align-items:flex-start;scrollbar-width:none}
+.v3 .glass-categories .rail::-webkit-scrollbar{display:none}
+.v3 .glass-categories .rail:not(.grid) .cat{width:auto;max-width:max(7rem,95px);min-width:max(57px,3.5rem);gap:4px;margin:0;padding:0;flex:0 0 auto;align-items:center}
+.v3 .glass-categories .rail .cat>span{display:block;width:auto;max-width:100%;font-size:.775rem;line-height:1.55;white-space:normal;overflow-wrap:anywhere;overflow:visible;text-overflow:clip;text-align:center}
+.v3 .glass-categories .rail .cat .nc-art.art{width:clamp(45px,min(13.3vw,5.6vh),66px);height:auto;min-height:0;max-width:100%;border:0;border-radius:50%;background:#fffffb;box-shadow:inset 0 0 0 1px #c8d9c9,0 3px 10px -2px #1936112e}
+.v3 .glass-categories .rail .nc-art .nc-artwork{inset:2px}
+.v3 .nc-dept-ways{display:flex;padding:10px 0;border-radius:23px;box-shadow:var(--glass-shadow);border:1px solid #ffffffd4;background:linear-gradient(130deg,#fffcf8ed,#f8fcf8dd);margin-block:18px 12px}
+.v3 .nc-dept-ways>button{display:flex;flex:1 1 0;min-width:0;min-height:60px;padding:4px;align-items:center;justify-content:center;flex-direction:column;gap:7px;font-size:.825rem;line-height:1.5;font-weight:700;color:#0d5935;border-radius:0}
+.v3 .nc-dept-ways>button+button{border-inline-start:1px solid #d7e6da}
+.v3 .cats.nc-depts{gap:14px;padding-block:10px}
+.v3 .cats.nc-depts .catbox{padding:8px 8px 14px;gap:4px;min-width:0;border-radius:21px;background:#fffffe;align-items:stretch}
+.v3 .cats.nc-depts .catbox .art.nc-art{width:100%;height:auto;border-radius:18px;min-height:0;margin:0 0 4px;box-shadow:none;border:none}
+.v3 .cats.nc-depts .catbox b{font-size:.915rem;line-height:1.55;text-align:center}
+.v3 .cats.nc-depts .catbox small{font-size:.8rem;line-height:1.6;margin-top:auto;text-align:center}
+@media(max-width:380px){.v3 .glass-categories .rail .cat .nc-art.art{width:45px}.v3 .glass-categories .rail:not(.grid) .cat{min-width:52px}.v3 .glass-categories .rail .cat>span{font-size:.75rem}.v3 .cats.nc-depts{gap:10px}}
+@media(min-width:768px){.v3 .glass-categories .rail:not(.grid) .cat{min-width:70px}.v3 .glass-categories .rail .cat>span{font-size:.85rem}}
+@media(prefers-reduced-motion:no-preference){.v3 .cats.nc-depts .nc-artwork{transition:transform .25s var(--ease)}.v3 .cats.nc-depts .catbox:active .nc-artwork{transform:scale(1.035)}}
+.v3[data-page=cats] .sticky .bar > button.ico {background:#ffffffc9;box-shadow:0 4px 14px #122b200d;border:1px solid white;border-radius:50%}
+.v3 .cats.nc-depts .catbox {padding-bottom:16px}
+@media (min-width:800px){.v3 .glass-categories .rail .cat .nc-art.art{width:62px}}

@@ -1,25 +1,31 @@
-// The categories as pictures on the home (one of the category's own products stands for it until it has a picture of its
-// own), and as a row of chips over a list, where the one she is in is brought into view. Both start at the right edge.
+// Stable customer-facing artwork, independent of which products are in stock.
 import React, { useMemo } from "react";
-import { View } from "react-native";
-import { LayoutGrid } from "lucide-react-native";
+import { Image, View } from "react-native";
+import { artSlot, categoryLabel } from "./glass/categoryArt";
 import { useUITheme } from "@naturecare/ui/src/theme";
 import type { Catalog } from "./catalog";
 import { leafRight } from "./identity";
-import { pictureOf, type OpenStore } from "./model";
-import { Photo, pictureAt } from "./Photo";
+import type { OpenStore } from "./model";
 import { Rail } from "./scroll";
 import { Chip, Press, T } from "./ui";
 
 export type CategoryItem = { id: string; name: string; count: number; image?: string };
-/** Her order of categories, each with a picture: its own, or the first of its products' that no other category shows. */
+export function CategoryImage({ item, size }: { item: Pick<CategoryItem, "name" | "id">; size: number }) {
+  const slot = artSlot(item);
+  return <View style={{ width: size, height: size, direction: "ltr", overflow: "hidden", borderRadius: size / 4 }}>
+    <Image source={require("../public/v3/categories5.webp")} accessible={false} resizeMode="stretch"
+      style={{ position: "absolute", width: size * 4, height: size * 4, start: -(slot % 4) * size, top: -Math.floor(slot / 4) * size }} />
+  </View>;
+}
 export function categoryItems(store: OpenStore, catalog: Catalog): CategoryItem[] {
   const rank = new Map(store.category_order.map((id, i) => [id, i]));
-  return store.categories.map((c, i) => ({ c, i })).sort((a, b) => (rank.get(a.c.id) ?? 1e6 + a.i) - (rank.get(b.c.id) ?? 1e6 + b.i)).map(({ c }) => {
-    const mine = catalog.entries.filter((e) => e.product.category_id === c.id);
-    const face = mine.find((e) => e.product.available && pictureOf(e.product)) ?? mine[0];
-    return { id: c.id, name: c.name, count: mine.length, image: c.image_url ?? (face && pictureOf(face.product)) };
-  }).filter((c) => c.count > 0);
+  const counts = new Map<string, number>();
+  for (const { product } of catalog.entries) {
+    if (product.category_id) counts.set(product.category_id, (counts.get(product.category_id) ?? 0) + 1);
+  }
+  return store.categories.map(c => ({ id: c.id, name: c.name, count: counts.get(c.id) ?? 0 }))
+    .filter(c => c.count > 0)
+    .sort((a,b) => (rank.get(a.id) ?? rank.size) - (rank.get(b.id) ?? rank.size));
 }
 export const useCategories = (store: OpenStore, catalog: Catalog) => useMemo(() => categoryItems(store, catalog), [store, catalog]);
 
@@ -30,14 +36,14 @@ export function CategoryRail({ items, open, all }: { items: CategoryItem[]; open
   const tile = (key: string, label: string, art: React.ReactNode, onPress: () => void) => (
     <Press key={key} onPress={onPress} label={label} testID={`cat-${key}`} style={{ width: 76, alignItems: "center", gap: 6 }}>
       <View style={{ width: TILE, height: TILE, overflow: "hidden", backgroundColor: theme.surfaceAlt, alignItems: "center", justifyContent: "center", ...leafRight(22) }}>{art}</View>
-      <T size={12} center numberOfLines={2} style={{ height: 36, lineHeight: 18 }}>{label}</T>
+      <T size={12} center numberOfLines={2} style={{ height: 36, lineHeight: 18 }}>{categoryLabel(label)}</T>
     </Press>
   );
   return (
     <View style={{ height: RAIL }}>
       <Rail label="الأقسام" gap={6} pad={10} testID="category-rail">
-        {tile("all", "الكل", <LayoutGrid size={24} color={theme.brand} />, all)}
-        {items.map((c) => tile(c.id, c.name, <Photo uri={pictureAt(c.image, 160)} lazy style={{ width: TILE, height: TILE, backgroundColor: theme.surfaceAlt }} />, () => open(c.id)))}
+        {tile("all", "الكل", <CategoryImage item={{ id: "all", name: "الكل" }} size={TILE} />, all)}
+        {items.map((c) => tile(c.id, c.name, <CategoryImage item={c} size={TILE} />, () => open(c.id)))}
       </Rail>
     </View>
   );

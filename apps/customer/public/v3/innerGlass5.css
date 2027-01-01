@@ -1,0 +1,261 @@
+/* Glass 5 • only the product, basket and in-basket comparison. */
+.v3:is([data-page="product"],[data-page="cart"]) > #screen > .sticky > .bar,
+.v3.ncCompare5 .pairBody:has(> :is(.nc4compare,.nc4picker)) > .bar {
+  padding-block: 14px;
+  min-height: 74px;
+  gap: 10px;
+}
+.v3:is([data-page="product"],[data-page="cart"]) > #screen > .sticky > .bar > button.ico:not(.fav),
+.v3.ncCompare5 .pairBody:has(> :is(.nc4compare,.nc4picker)) > .bar > button.ico {
+  background: #ffffffbc;
+  border: 1px solid #fff;
+  border-radius: 50%;
+  box-shadow: 0 4px 13px #102e2210;
+  margin: 0;
+}
+.v3:is([data-page="product"],[data-page="cart"]) .sticky .bar h1,
+.v3.ncCompare5 .pairBody:has(> :is(.nc4compare,.nc4picker)) > .bar h1 {
+  font-size: 1.23rem;
+  color: #112e23;
+  line-height: 1.45;
+}
+.v3[data-page="product"] > #foot,
+.nc-cartPanel .v3.nc-cartFootWrap > #foot {
+  width: min(calc(100% - 20px), 776px);
+  margin-inline: auto;
+  border: 1px solid #ffffffcf;
+  border-radius: 32px;
+  background: linear-gradient(110deg, #ffffffed, #f6fbf4e8);
+  box-shadow: 0 4px 22px #17392522, inset 0 1px 1px #fff;
+  backdrop-filter: blur(18px) saturate(145%);
+  padding: 9px;
+}
+.v3[data-page="product"] > #foot { bottom: calc(11px + env(safe-area-inset-bottom)) }
+.v3[data-page="product"] > #foot .primary,
+.nc-cartPanel .nc-cartFootWrap > #foot .primary,
+.v3.ncCompare5 .nc4compare > .nc4split.empty > .primary {
+  background: radial-gradient(ellipse 90% 140% at 15% 5%, #236e46, transparent), linear-gradient(140deg,#125434,#0d462a);
+  color: #fff;
+  border-radius: 40px;
+  box-shadow: inset 0 1px 2px #ffffff45, 0 5px 12px #1749321c;
+  min-height: 50px;
+  font-size: .98rem;
+}
+.v3[data-page="product"] > #foot .qty,
+.v3[data-page="cart"] .nc-linefoot .qty {
+  border-radius: 40px;
+  border: 0;
+  background: #eef5ed;
+  padding: 0;
+}
+.v3[data-page="product"] > #foot .qty .ico:first-child:not(:disabled),
+.v3[data-page="cart"] .nc-linefoot .qty .ico:first-child:not(:disabled) {
+  background: #15623c;
+  border-radius: 50%;
+  color: #fff;
+}
+
+/* Detail. The original title, SKU, price and status are always real DOM text. */
+.v3[data-page="product"] .detail { margin-top: 10px; gap: 24px }
+.v3[data-page="product"] .gallery { background: white; border-radius: 22px }
+.v3[data-page="product"] .gallery .frame { background: white; padding: 15px }
+.v3[data-page="product"] .galleryBox .zoomBtn { top: 14px; bottom: auto; left: 14px }
+.v3[data-page="product"] .detail > .spec {
+  background: none;
+  padding: 0;
+  border: 0;
+  box-shadow: none;
+  gap: 9px;
+}
+.v3[data-page="product"] .detail > .spec h1 { font-size: clamp(1.18rem,5.8vw,1.52rem); line-height: 1.41 }
+.v3[data-page="product"] .spec > .split > .maker { color: #17603f; font-weight: 500; letter-spacing: 0 }
+.v3[data-page="product"] .spec > .priceTitle { flex-wrap: wrap; align-items: center; gap: 8px }
+.v3[data-page="product"] .spec .priceTitle .price { font-size: 1.34rem; color: #073c23 }
+.v3[data-page="product"] .spec .priceTitle .gift {
+  background: linear-gradient(100deg,#fff3d4,#fffaf0);
+  color: #71420c;
+  border: 1px solid #f8dfab;
+  border-radius: 24px;
+  padding: 5px 10px;
+  box-shadow: none;
+}
+.v3[data-page="product"] .spec .ncBenefit.present {
+  border: 1px solid #ffdda6;
+  border-radius: 19px;
+  background: linear-gradient(110deg, #fffaf1, #fff5de);
+  color: #794305;
+  padding: 13px 15px;
+}
+.v3[data-page="product"] .spec .ncBenefit .steps i,
+.v3[data-page="cart"] .nc-info .ncBenefit .steps i { height: 3px }
+.v3[data-page="product"] .spec .ncBenefit .steps { margin-block: 6px }
+
+/* A chosen destination leads the phone layout, then lines, bill and all tools.
+   Desktop keeps its two-column invoice. Never reflow checkout or review dialogs. */
+.v3[data-page="cart"] .nc-check :is(.nc-where,.nc-line,.nc-bill) {
+  border-radius: 21px;
+  border: 1px solid #e9f1e9;
+  box-shadow: 0 6px 18px #1d41200b;
+  background: #ffffffeb;
+}
+.v3[data-page="cart"] .nc-check .nc-where { border-color:#cde5cf; padding:12px 15px }
+.v3[data-page="cart"] .nc-where .nc-dest .nc-mark { background:none; width:22px; height:30px }
+.v3[data-page="cart"] .nc-where .nc-dest .grow .ad-fee {
+  border-top: 1px solid #d9e9d9;
+  padding-top: 6px;
+  font-size: .83rem;
+  line-height: 1.6;
+}
+.v3[data-page="cart"] .nc-where .nc-dest .grow b { font-size: .94rem }
+.v3[data-page="cart"] .nc-check .nc-bill { padding: 14px 16px; margin: 0 }
+.v3[data-page="cart"] .nc-bill .invoice { gap: 6px; background: none }
+.v3[data-page="cart"] .nc-bill .invoice .split { font-size: .9rem; color: #18392a; flex-wrap: wrap }
+.v3[data-page="cart"] .nc-bill .invoice .bill { border-top: 1px dashed #bad5c2; font-size: 1.07rem; padding-block: 10px 3px }
+.v3[data-page="cart"] .nc-check .nc-lines > .nc-line { padding: 14px; gap: 9px; margin-block: 0 10px }
+.v3[data-page="cart"] .nc-check .nc-lines > .nc-line:last-child { margin-bottom: 0 }
+.v3[data-page="cart"] .nc-check .nc-line .nc-visual {
+  width: 76px;
+  height: 82px;
+  min-height: 0;
+  align-self: start;
+}
+.v3[data-page="cart"] .nc-visual > .nc-img { border-radius: 14px }
+.v3[data-page="cart"] .nc-line .nc-name button:first-child { min-height: 44px; font-size: .97rem }
+.v3[data-page="cart"] .nc-info .ncBenefit {
+  padding: 6px 0 0;
+  box-shadow: none;
+  border: 0;
+  border-top: 1px solid #e5ede4;
+  border-radius: 0;
+  background: none;
+  font-size: .81rem;
+  line-height: 1.5;
+}
+.v3[data-page="cart"] .nc-info .ncBenefit.present { color: #865817 }
+.v3[data-page="cart"] .nc-info .ncBenefit.present:has(.steps) {
+  display: grid;
+  grid-template-columns: auto minmax(0,1fr);
+  gap: 3px 10px;
+  align-items: center;
+}
+.v3[data-page="cart"] .nc-info .ncBenefit.present > :not(.steps,strong) { grid-column: 1 / -1 }
+.v3[data-page="cart"] .nc-info .ncBenefit.present .steps { grid-row: 1; grid-column: 2; margin: 0 }
+.v3[data-page="cart"] .nc-info .ncBenefit.present > small { font-size: .74rem }
+.v3[data-page="cart"] .nc-check .glass-tools { margin: 2px 0 }
+
+/* The approved empty comparison is a single flower on the store surface. */
+.v3.ncCompare5 .nc4compare > .nc4split.empty {
+  background: none;
+  box-shadow: none;
+  border: none;
+  padding: 18px 8px;
+  text-align: center;
+  gap: 13px;
+  justify-items: center;
+}
+.v3.ncCompare5 .nc4compare > .nc4split.empty > img {
+  content: url("/v3/bloom-3d.webp");
+  width: 92px;
+  height: 92px;
+  object-fit: contain;
+  filter: drop-shadow(0 6px 8px #3257221a);
+}
+.v3.ncCompare5 .nc4compare > .nc4split.empty h2 { font-size: 1.3rem; line-height: 1.44 }
+.v3.ncCompare5 .nc4compare > .nc4split.empty p { font-size: .95rem; line-height: 1.8; color: #52665b; max-width: 19rem; margin: 0 }
+.v3.ncCompare5 .nc4compare > .nc4split.empty > .primary { width: auto; max-width: 100%; padding-inline: 22px }
+.v3.ncCompare5 .pairBody .nc4picker > button { border-radius: 18px; border: 1px solid #dcebdc }
+@media (max-width: 759px) {
+  .v3[data-page="product"] .gallery .frame { height: clamp(200px,min(40dvh,85vw),390px) }
+  .v3[data-page="cart"] .nc-check {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0,1fr));
+    gap: 12px 6px;
+    padding: 8px 0;
+    reading-flow: grid-rows;
+  }
+  .v3[data-page="cart"] .nc-check > div { display: contents }
+  .v3[data-page="cart"] .nc-check > div > :not(.nc-more) { grid-column: 1 / -1 }
+  .v3[data-page="cart"] .nc-check > div > .nc-where { order: -4 }
+  .v3[data-page="cart"] .nc-check > div > .nc-lines { order: -3 }
+  .v3[data-page="cart"] .nc-check > div > [data-testid="cart-threshold"] { order: -2 }
+  .v3[data-page="cart"] .nc-check > div > .nc-bill { order: -1 }
+  .v3[data-page="cart"] .nc-check > div > .nc-more { min-width: 0; margin: 0; font-size: .85rem }
+  .v3[data-page="cart"] .nc-line:has(.nc-linefoot) {
+    display: grid;
+    grid-template-columns: 76px minmax(0,1fr);
+    align-items: center;
+    reading-flow: grid-rows;
+  }
+  .v3[data-page="cart"] .nc-line:has(.nc-linefoot) > .nc-visual { grid-row: span 2 }
+  .v3[data-page="cart"] .nc-line:has(.nc-linefoot) > .nc-info { display: contents }
+  .v3[data-page="cart"] .nc-line:has(.nc-linefoot) > .nc-info > :not(.nc-name,.nc-detail) { grid-column: 1 / -1 }
+  .v3[data-page="cart"] .nc-line:has(.nc-linefoot) .nc-detail { margin: 0 }
+}
+@media (max-width: 359px) {
+  .v3[data-page="product"] > #foot > .row { gap: 6px }
+  .v3[data-page="product"] > #foot .primary { font-size: .88rem }
+  .v3[data-page="cart"] .nc-check > div > .nc-more { grid-column: 1 / -1 }
+}
+
+/* The non-ordering preview has no transaction CTA. Keep its warning readable
+   without reserving a second button row above the tabs. */
+.nc-cartPanel > .v3.nc-cartFootWrap.nc-aboveTabs:has(.nc-trial) {
+  padding-bottom: calc(116px + env(safe-area-inset-bottom));
+}
+.nc-cartPanel > .v3.nc-cartFootWrap > #foot:has(.nc-trial) { padding: 5px }
+.nc-cartPanel > .v3.nc-cartFootWrap > #foot .nc-trial {
+  height: auto;
+  margin: 0;
+  padding: 9px 11px;
+  border-radius: 24px;
+  line-height: 1.55;
+}
+.v3[data-page="cart"] .nc-check .nc-bill h2 { margin-bottom: 4px }
+.v3[data-page="cart"] .nc-check .nc-bill .invoice .bill { padding-block: 7px 0 }
+.v3[data-page="product"] > #foot { box-shadow: 0 5px 22px #17392522, 0 17px 14px 5px #f8faf5, inset 0 1px 1px #fff }
+@media (max-width: 650px) and (min-height: 560px) {
+  .v3.ncCompare5:has(> .pairBody > .nc4picker) {
+    background: #173c3059;
+    backdrop-filter: blur(7px) saturate(.85);
+  }
+  .v3.ncCompare5 .pairBody:has(> .nc4picker) {
+    margin-top: min(17dvh,134px);
+    min-height: calc(100% - min(17dvh,134px));
+    padding-inline: 20px;
+    padding-top: 8px;
+    border-radius: 28px 28px 0 0;
+    box-shadow: 0 -6px 33px #10392516;
+    background: linear-gradient(130deg, #fff, #f0f7ef 76%);
+  }
+  .v3.ncCompare5 .pairBody:has(> .nc4picker) > .bar { margin-bottom: 0; background: #fbfdf9ee; backdrop-filter: blur(14px) }
+  .v3.ncCompare5 .pairBody:has(> .nc4picker) > .bar::before {
+    content: "";
+    position: absolute;
+    top: 2px;
+    left: calc(50% - 20px);
+    width: 40px;
+    height: 4px;
+    border-radius: 5px;
+    background: #9fb7a3;
+  }
+}
+
+/* Search and collection lists keep the same header and 44px touch targets. */
+.v3[data-page=listing] .sticky .bar {padding-block:14px;min-height:74px;gap:10px}
+.v3[data-page=listing] .sticky .bar button.ico,
+.v3[data-page=listing] .sticky .searchrow button.ico.filters,
+.v3[data-page=product] .sticky .bar .fav {
+  width:44px;height:44px;flex:none;min-height:44px;border-radius:50%;
+  background:#fffffff0;box-shadow:0 4px 14px #152f200e;border:1px solid white;
+}
+.v3[data-page=listing] .sticky .searchrow button.ico.filters {color:#0f5435}
+.v3[data-page=listing] .searchrow {gap:10px;padding-block:8px}
+.v3[data-page=listing] .searchrow .searchbox {height:44px;min-height:44px}
+.v3[data-page=listing] .sticky .bar h1 {font-size:1.23rem;line-height:1.5}
+.v3[data-page=listing] #results>.title {min-height:52px;margin-block:2px 6px}
+.v3[data-page=product] .spec > small {line-height:1.48;overflow-wrap:anywhere}
+.v3[data-page=product] .detail .spec > .split.priceTitle {margin-block:0;min-height:36px}
+.v3[data-page=product] .detail .spec {gap:7px}
+.v3[data-page=product] > #foot .primary .money {background:transparent;color:inherit;padding-inline:2px}
+.v3[data-page=cart] .nc-line .nc-linefoot .money {font-size:1rem}
+.v3[data-page=cart] .nc-bill .money {font-size:1.01rem}

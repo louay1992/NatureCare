@@ -1,3 +1,4 @@
+import { categoryLabel, homeCategories } from "../glass/categoryArt";
 import { ShelfTools, discovery } from "../glass/ShelfTools";
 import { forgetPhoto } from "../api";
 import React, { useEffect, useRef, useState } from "react";
@@ -27,32 +28,39 @@ function prioritizePoster(primary: boolean, content: React.ReactElement<{ childr
     });
   });
 }
-function Poster({ ad, primary }: { primary: boolean; ad: Banner & { preview?: string } }) {
+function Poster({ ad, primary, total }: { primary: boolean; ad: Banner & { preview?: string }; total?: number }) {
   const url = useStorePhoto(ad.path);
   const picture = ad.image === "upload" ? ad.preview || url : "/v3/" + ad.image + ".webp";
+  const centella = ad.image === "centella" && ad.id === "centella" && ad.title === "عالم السنتيلا";
+  const oil = ad.image === "oil" && ad.id === "oil" && ad.title === "زيت السعد";
   return prioritizePoster(primary,
     <>
       {picture && <img alt="" src={picture} onError={() => void forgetPhoto(picture)} style={{ objectPosition: ad.x + "% " + ad.y + "%" }} />}
       {(!ad.plain || !picture) && (
-        <span className="posterText">
+        <span className={"posterText" + (centella || oil ? " signature5" : "")}>
           {ad.brand && <em dir="ltr">{ad.brand}</em>}
           <b>{ad.title}</b>
-          {ad.image==="centella" && ad.id==="centella" && ad.title==="عالم السنتيلا" && <small>عناية أقرب لبشرتك</small>}
+          {centella && <small>{total === 4 ? "أربع تركيبات لعناية أقرب لبشرتك" : "تركيبات لعناية أقرب لبشرتك"}</small>}
+          {oil && <small>زيت طبيعي معصور على البارد</small>}
           <span>
             {ad.button || "اكتشف الآن"}
-            <I name="left" size={14} />
+            <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor"
+              strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round"><path d="M20 12H4m7-7-7 7 7 7" /></svg>
           </span>
         </span>
       )}
     </>
   );
 }
-function Posters({ store, openList, actions, marks }: Props) {
+// The editorial fallback exists only for legacy stores without a studio.
+// An empty, paused, expired or out-of-stock seller carousel stays empty.
+export function Posters({ store, openList, actions, marks, editorial }: Props & { editorial?: Banner[] }) {
   const [index, show] = useState(0);
   const box = useRef<HTMLDivElement>(null);
   const [now, tick] = useState(Date.now);
   const [paused, pause] = useState(false);
-  const start = useRef([0, 0]);
+  const start = useRef<{ id: number; x: number; y: number } | null>(null);
+  const suppress = useRef(0);
   const catalog = catalogOf(store.products);
   const eligible = (ad: Banner, at: number) =>
     isShowing(ad, at) &&
@@ -60,14 +68,14 @@ function Posters({ store, openList, actions, marks }: Props) {
       ? catalog.byId.get(ad.dest)?.product.available
       : ad.type === "category"
         ? store.products.some((p) => p.available && p.category_id === ad.dest)
+        : editorial ? ad.id === "centella"
         : sectionEntries(store, catalog, "b-" + ad.dest, marks.recent)?.entries.some((e) => e.product.available));
-  const list = store.studio!.ads.filter((a) => eligible(a, now));
+  const list = (editorial ?? store.studio?.ads ?? []).filter((a) => eligible(a, now));
   const count = list.length,
     selected = index % Math.max(1, count),
     ad = list[selected];
   useEffect(() => {
-    const dates = store
-      .studio!.ads.flatMap((a) => [a.start, a.end])
+    const dates = (store.studio?.ads ?? []).flatMap((a) => [a.start, a.end])
       .filter(Boolean)
       .map((s) => Date.parse(s + ":00+03:00"))
       .filter((t) => t > now);
@@ -98,49 +106,65 @@ function Posters({ store, openList, actions, marks }: Props) {
     };
   }, [count, paused]);
   if (!ad) return null;
+  const total = !editorial && ad.type === "set" && ad.id === "centella"
+    ? sectionEntries(store, catalog, "b-" + ad.dest, marks.recent)?.entries.length : undefined;
+  const move = (offset: number) => { pause(true); show((selected + offset + count) % count); };
+  const featured = editorial || store.studio?.sections.find(section => !section.hide)?.id === "ads";
   return (
-    <div
-      className="posters"
-      ref={box}
-      onFocus={() => pause(true)}
-      onMouseEnter={() => pause(true)}
-      onTouchStart={(e) => {
-        start.current = [e.touches[0].clientX, e.touches[0].clientY];
-        pause(true);
-      }}
-      onTouchEnd={(e) => {
-        const t = e.changedTouches[0],
-          x = t.clientX - start.current[0];
-        if (Math.abs(x) > Math.max(36, Math.abs(t.clientY - start.current[1]))) show((selected + (x > 0 ? 1 : -1) + count) % count);
-      }}
-    >
-      <button
-        className={"poster " + ad.image}
-        key={ad.id}
-        aria-label={ad.title}
-        onClick={() => {
-          if (!eligible(ad, new Date().getTime())) {
-            tick(new Date().getTime());
-            return;
-          }
-          if (ad.type === "product") actions.open(ad.dest);
-          else openList(ad.type === "category" ? { cat: ad.dest } : { sec: "b-" + ad.dest });
+    <div className="posters" ref={box} role="region" aria-label="مختارات المتجر" aria-roledescription="عارض شرائح"
+      onFocus={e => { if (e.target.matches(":focus-visible")) pause(true); }}
+      onPointerEnter={e => { if (e.pointerType === "mouse") pause(true); }}
+      onKeyDown={e => {
+        if (count < 2 || (e.key !== "ArrowLeft" && e.key !== "ArrowRight")) return;
+        e.preventDefault();
+        move(e.key === "ArrowLeft" ? 1 : -1);
+      }}>
+      <button className={"poster " + ad.image} aria-label={ad.title}
+        onPointerDown={e => {
+          suppress.current = 0;
+          if (count < 2 || !e.isPrimary || e.button !== 0) return;
+          start.current = { id: e.pointerId, x: e.clientX, y: e.clientY };
+          e.currentTarget.setPointerCapture(e.pointerId);
         }}
-      >
-        <Poster ad={ad} primary={store.studio!.sections.find((section) => !section.hide)?.id === "ads"} />
+        onPointerCancel={() => { start.current = null; }}
+        onLostPointerCapture={() => { start.current = null; }}
+        onPointerUp={e => {
+          const first = start.current;
+          if (!first || first.id !== e.pointerId) return;
+          start.current = null;
+          const dx = e.clientX - first.x;
+          if (Math.abs(dx) > Math.max(34, Math.abs(e.clientY - first.y) * 1.2)) {
+            suppress.current = e.timeStamp + 380;
+            move(dx > 0 ? 1 : -1);
+          }
+        }}
+        onClick={e => {
+          if (e.detail && e.timeStamp < suppress.current) return;
+          if (!eligible(ad, new Date().getTime())) { tick(new Date().getTime()); return; }
+          if (ad.type === "product") actions.open(ad.dest);
+          else if (editorial) openList({ q: "سنتيلا" });
+          else openList(ad.type === "category" ? { cat: ad.dest } : { sec: "b-" + ad.dest });
+        }}>
+        <Poster key={ad.id} ad={ad} primary={!!featured} total={total} />
+        {!ad.plain && ad.image !== "upload" && <span key={"shine-" + ad.id} className="botanic5" aria-hidden="true">
+          <i /><i /><i />
+        </span>}
       </button>
-      {count > 1 && (
-        <div className="posterDots">
+      {count > 1 && <>
+        <div className="posterDots" dir="rtl">
           {list.map((a, i) => (
-            <button key={a.id} aria-label={a.title} aria-pressed={selected === i} onClick={() => show(i)}>
+            <button key={a.id} aria-label={a.title} aria-pressed={selected === i} onClick={() => { pause(true); show(i); }}>
               <i />
             </button>
           ))}
-          <button aria-label={paused ? "تشغيل الإعلانات" : "إيقاف الإعلانات"} onClick={() => pause(!paused)}>
-            {paused ? "▶" : "Ⅱ"}
-          </button>
         </div>
-      )}
+        <button className="posterMotion5" aria-label={paused ? "تشغيل الإعلانات" : "إيقاف الإعلانات"}
+          onClick={() => pause(!paused)}>
+          <svg width="12" height="12" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+            <path d={paused ? "M4 2v12l10-6Z" : "M3 2h3v12H3Zm7 0h3v12h-3Z"} />
+          </svg>
+        </button>
+      </>}
     </div>
   );
 }
@@ -299,8 +323,7 @@ export function StudioHome(props: Props) {
   const catalog = catalogOf(store.products);
   const all = () => openList({ sec: "all" });
   const names = new Map(layout.cats.map((c) => [c.id, c]));
-  const tiles = rail.filter((c) => !names.get(c.id)?.hide);
-  const short = (name:string)=>({"العناية بالفم والأسنان":"الأسنان","الوقاية من الشمس":"الحماية","تنظيف البشرة وتقشيرها":"التنظيف","سيرومات البشرة":"السيرومات","كريمات الوجه ومحيط العين":"الكريمات","الشعر وفروة الرأس":"الشعر"} as Record<string,string>)[name]??name;
+  const tiles = homeCategories(rail, store.category_order).filter(c => !names.get(c.id)?.hide);
   const first = layout.sections.find(b=>!b.hide && !["cats","ads","routines","collections"].includes(b.id) &&
     sectionEntries(store,catalog,"b-"+b.id,marks.recent)?.entries.length);
   return (
@@ -317,9 +340,9 @@ export function StudioHome(props: Props) {
                 {full[1]?.id==="offers" && layout.sections.some(s=>s.id==="offers"&&!s.hide) &&
                   <button className="cat" data-testid="cat-offers" onClick={()=>openList({sec:"offers"})}><Art tile={full[1]}/><span>العروض</span></button>}
                 {tiles.map((tile) => (
-                  <button key={tile.id} className="cat" onClick={() => openList(tile.target)} data-testid={"cat-" + tile.id}>
+                  <button key={tile.id} className="cat" onClick={() => openList(tile.target)} data-testid={"cat-" + tile.id} aria-label={names.get(tile.id)?.title ?? tile.name}>
                     <Art tile={tile} />
-                    <span title={names.get(tile.id)?.title ?? tile.name}>{short(names.get(tile.id)?.title ?? tile.name)}</span>
+                    <span title={names.get(tile.id)?.title ?? tile.name}>{categoryLabel(names.get(tile.id)?.title ?? tile.name)}</span>
                   </button>
                 ))}
               </div>

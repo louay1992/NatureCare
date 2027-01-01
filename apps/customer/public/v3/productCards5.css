@@ -1,0 +1,225 @@
+/* Glass 5 product tiles. A column shelf must be a grid, too: on a flex parent
+   the subgrid's implicit tracks cannot size the name and the maker separately. */
+.v3 .studioRail > .grid {
+  display:grid;
+  grid-template-columns:none;
+  grid-auto-flow:column;
+  grid-auto-columns:clamp(158px,44%,212px);
+  grid-template-rows:auto;
+  gap:0 10px;
+  align-items:stretch;
+  overflow-x:auto;
+  overscroll-behavior-inline:contain;
+  scroll-snap-type:inline proximity;
+  padding:2px 0 12px;
+}
+.v3 .grid > article.card.glass-card {
+  display:grid;
+  grid-template-columns:minmax(0,1fr);
+  grid-template-areas:none;
+  grid-template-rows:auto auto auto auto 1fr;
+  grid-row:auto;
+  align-items:start;
+  row-gap:0;
+  padding:4px;
+  min-width:0;
+  border-radius:20px;
+  overflow:visible;
+  overflow-wrap:anywhere;
+}
+.v3 .grid > article.glass-card > .photoWrap {grid-area:1/1;align-self:start;height:auto;min-width:0}
+.v3 .grid > article.glass-card > .productName {grid-area:2/1}
+.v3 .grid > article.glass-card > .meta {grid-area:3/1}
+.v3 .grid > article.glass-card > small {grid-area:4/1}
+.v3 .grid > article.glass-card > .productfoot {grid-area:5/1}
+.v3 .nc-shelf .grid {grid-template-columns:repeat(auto-fit,minmax(min(100%,145px),1fr));gap:12px 9px}
+@supports (grid-template-rows:subgrid) {
+  .v3 .grid:not(.rail) > article.card.glass-card {
+    grid-template-rows:subgrid;
+    grid-row:span 5;
+    row-gap:0;
+  }
+  .v3 .studioRail > .grid {grid-template-rows:repeat(5,auto)}
+}
+.v3 .grid .glass-card .photoWrap .photo {
+  background:linear-gradient(145deg,#fcfdfb,#f3f7f3 72%,#eff5ef);
+  box-shadow:inset 0 0 0 1px #174a3210;
+  height:auto;
+  min-height:96px;
+  aspect-ratio:1.31;
+  border-radius:16px;
+}
+.v3 .grid .glass-card .photoWrap .photo:not(.full) img {
+  inset:8px 6px 7px;
+  width:calc(100% - 12px);
+  height:calc(100% - 15px);
+  object-fit:contain;
+  object-position:center;
+  border-radius:7px;
+}
+.v3 .grid .glass-card .photoWrap .fav {left:0;top:0;width:44px;height:44px}
+.v3 .grid .glass-card .photoWrap .glass-more {inset:auto auto 0 0;width:auto;min-width:44px;height:44px;padding:0 5px}
+.v3 .grid .glass-card .glass-more span {
+  display:flex;gap:3px;align-items:center;justify-content:center;
+  width:auto;min-width:32px;height:32px;border-radius:20px;
+  line-height:1;letter-spacing:normal;font-size:.72rem;
+}
+.v3 .glass-card .glass-more .cardCompare {padding-inline:7px}
+.v3 .glass-card .glass-more.active span {background:#0c5537;color:white}
+.v3 .grid .glass-card .photoWrap .ncDealBadge {
+  top:5px;right:4px;gap:3px;min-width:0;max-width:calc(100% - 48px);
+  padding:5px 7px;font-size:.66rem;line-height:1.36;white-space:normal;
+  overflow-wrap:anywhere;justify-content:center;
+}
+.v3 .grid .glass-card .ncDealBadge > span {min-width:0}
+.v3 .grid .glass-card .ncDealBadge svg {width:14px;height:14px}
+.v3 .grid .glass-card .productName {
+  display:-webkit-box;
+  -webkit-line-clamp:3;
+  -webkit-box-orient:vertical;
+  text-overflow:ellipsis;
+  overflow:hidden;
+  text-align:start;
+  overflow-wrap:anywhere;
+  font-weight:700;
+  font-size:clamp(.8rem, 6.8vw, .84rem);
+  line-height:1.44;
+  align-self:start;
+  justify-self:stretch;
+  margin:6px 4px 0;
+  min-width:0;
+  width:auto;
+  max-height:none;
+  min-height:0;
+}
+.v3[data-page=home] .grid .glass-card .productName {-webkit-line-clamp:2}
+.v3 .grid .glass-card .productName:focus-visible {-webkit-line-clamp:unset}
+.v3 .grid .glass-card > .meta {
+  display:flex;
+  flex-wrap:wrap;
+  justify-content:space-between;
+  align-items:baseline;
+  gap:0 5px;
+  margin:2px 4px 0;
+  height:auto;
+  min-height:0;
+  color:#3e574c;
+  line-height:1.45;
+  font-size:.7rem;
+  overflow:visible;
+}
+.v3 .grid .glass-card > .meta bdi {
+  max-width:100%;min-width:0;
+  overflow-wrap:anywhere;white-space:normal;
+  font-weight:400;letter-spacing:normal;overflow:visible;
+}
+.v3 .grid .glass-card > .meta bdi:empty {display:none}
+.v3 .grid .glass-card > .meta bdi + bdi {margin-inline-start:auto}
+.v3 .grid .glass-card > small {font-size:.75rem;color:#26523b;margin-inline:4px}
+.v3 .grid .glass-card > .productfoot {
+  display:grid;align-items:center;align-self:start;justify-content:stretch;
+  grid-template-columns:minmax(0,1fr) 44px;
+  grid-template-rows:auto auto auto;
+  min-height:0;min-width:0;
+  padding:4px 4px 3px;
+  margin-top:0;gap:0 4px;
+}
+.v3 .grid .glass-card > .productfoot > .price {
+  display:flex;flex-wrap:wrap;
+  align-items:baseline;align-content:center;
+  min-height:44px;
+  gap:1px 4px;margin:0;
+  font-size:clamp(.95rem,4.3vw,1.04rem);line-height:1.38;
+  font-variant-numeric:tabular-nums;
+  min-width:0;
+}
+.v3 .grid .glass-card .price .money {
+  max-width:100%;display:inline-flex;flex-wrap:wrap;gap:0 3px;
+  white-space:normal;line-height:1.38;min-width:0;
+}
+.v3 .grid .glass-card .money bdi {overflow-wrap:anywhere;min-width:0}
+.v3 .grid .glass-card .price small {font-size:.72em;font-weight:500;line-height:1.38}
+.v3 .grid .glass-card .price s {color:#675b51;font-size:.75rem;line-height:1.35;max-width:100%;overflow-wrap:anywhere}
+.v3 .grid .glass-card .productfoot > .productButtons {
+  grid-area:1/2;
+  display:flex;
+  position:relative;z-index:1;
+  align-self:start;
+  min-width:0;width:auto;
+  justify-content:stretch;
+}
+.v3 .grid .glass-card .productfoot.has > .productButtons {grid-area:2/1/3/-1}
+.v3 .grid .glass-card .productfoot.has > .price {grid-column:1/-1}
+.v3 .grid .glass-card .productfoot .productButtons button.add {
+  min-width:44px;width:44px;height:44px;border-radius:50%;
+  font-size:0;gap:0;color:white;
+  background:linear-gradient(130deg,#2c815a,#00502e 78%);
+  box-shadow:0 5px 13px #03381829,inset 0 1px 2px #ffffff50;
+}
+.v3 .grid .glass-card .productfoot .productButtons button.add svg {width:21px;height:21px}
+.v3 .grid .glass-card .productButtons .qty {
+  display:grid;grid-template-columns:44px minmax(0,1fr) 44px;
+  padding-inline:0;min-height:44px;width:100%;gap:0;min-width:0;
+}
+.v3 .grid .glass-card .productButtons .qty button {height:44px;width:44px}
+.v3 .grid .glass-card .productButtons .qty b {font-size:.9rem;min-width:0}
+.v3 .grid .glass-card .productButtons > .sold {
+  width:100%;display:flex;align-items:center;justify-content:center;
+  font-size:.77rem;color:#824431;min-height:44px;
+}
+.v3 .grid .glass-card .productfoot > .offerTerms,
+.v3 .grid .glass-card .productfoot.has > .offerTerms {
+  grid-area:3/1/4/-1;
+  gap:6px;min-height:0;padding:0 0 4px;margin-top:6px;
+}
+.v3 .grid .glass-card .offerTerms .glass-benefit {display:flex;flex-wrap:wrap;gap:5px;line-height:1.45;font-size:.69rem}
+.v3 .grid .glass-card .glass-benefit .glass-meter {flex:1 0 30px}
+.v3 .grid .glass-card .glass-benefit > span:last-child {min-width:0;overflow-wrap:anywhere}
+.v3 .grid .glass-card button {scroll-margin-block:110px 130px}
+.v3 .grid .glass-card button:focus-visible {outline:2px solid #054a28}
+.v3 .wideItem .mainline .grow {min-width:0;overflow-wrap:anywhere}
+.v3 .wideItem .mainline .money {flex-wrap:wrap;min-width:0;max-width:100%;white-space:normal}
+.v3 .wideItem .mainline .money bdi {min-width:0;overflow-wrap:anywhere}
+.v3 .wideItem .productButtons button {min-height:44px;height:auto;overflow-wrap:anywhere}
+.v3 .studioStep .grid > article.card.glass-card {
+  display:grid;
+  grid-template-columns:min(40%,138px) minmax(0,1fr);
+  grid-template-rows:auto auto auto 1fr;
+  column-gap:6px;
+}
+.v3 .studioStep .grid > article.glass-card > .photoWrap {grid-area:1/1/5/2}
+.v3 .studioStep .grid > article.glass-card > .productName {grid-area:1/2}
+.v3 .studioStep .grid > article.glass-card > .meta {grid-area:2/2}
+.v3 .studioStep .grid > article.glass-card > small {grid-area:3/2}
+.v3 .studioStep .grid > article.glass-card > .productfoot {grid-area:4/2}
+@media (max-width:340px) {
+  .v3 .studioStep .grid > article.glass-card > .productfoot {grid-area:5/1/6/-1}
+  .v3 .grid .glass-card > .productfoot {padding-inline:1px;column-gap:3px}
+  .v3 .grid .glass-card .photoWrap .ncDealBadge {padding-inline:4px}
+}
+@media (max-width:304px) {
+  .v3 .grid:not(.rail) {grid-template-columns:minmax(0,1fr)}
+  .v3 .studioRail > .grid:not(.rail) {grid-template-columns:none;grid-auto-columns:78%}
+}
+
+/* Keep the badge clear of both thumb controls when system text is very large.
+   The complete offer remains in the text immediately below the price. */
+.v3 .grid .glass-card .photoWrap {container-type:inline-size}
+@container (max-width:7.5rem) {
+  .v3 .grid .glass-card .photoWrap .ncDealBadge svg {display:none}
+  .v3 .grid .glass-card .photoWrap .ncDealBadge {font-size:.6rem;padding:4px}
+}
+.v3 .grid .glass-card .photoWrap .ncDealBadge {
+  max-height:calc(100% - 50px);
+  line-height:1.32;
+}
+.v3 .grid .glass-card .photoWrap .ncDealBadge > span {
+  display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;
+}
+.v3 .wideItem .cardMaker {display:flex;gap:2px 8px;flex-wrap:wrap;overflow-wrap:anywhere}
+
+@media (min-width:360px) and (max-width:599px) {
+  .v3[data-page=home] section:not(.studioRail) > .grid:has(> .glass-card) {column-gap:10px;row-gap:0}
+  .v3[data-page=home] section:not(.studioRail) > .grid > .glass-card {margin-bottom:12px}
+  .v3[data-page=home] .grid > .glass-card .productName {font-size:clamp(.82rem,5.9vw,.9rem)}
+}

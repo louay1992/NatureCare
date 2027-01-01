@@ -92,6 +92,48 @@ function useGlass(active: number, reduced: boolean) {
   return ref;
 }
 
+// Track contact light independently of navigation. The frame stays on the same
+// page while content is replaced or scrolled inside the customer/seller shell.
+function useChromeLight(ref: React.RefObject<HTMLElement | null>, active: number, reduced: boolean) {
+  useEffect(() => {
+    const dock = ref.current;
+    if (!dock || active < 0 || reduced) return;
+    const solid = matchMedia("(prefers-reduced-transparency: reduce)");
+    let frame = 0;
+    const sample = () => {
+      frame = 0;
+      const r = dock.getBoundingClientRect();
+      const photo = !solid.matches && document.elementsFromPoint(r.left + r.width / 2, r.bottom - 36)
+        .some(el => el.closest(".photoWrap,.posters,.setTile,.studioRail .photo,.cat .art,.gallery"));
+      dock.classList.toggle("overArt", photo);
+    };
+    const refresh = () => { if (!frame) frame = requestAnimationFrame(sample); };
+    const light = (e: PointerEvent) => {
+      if (solid.matches || !(e.target instanceof Element)) return;
+      const lens = e.target.closest<HTMLElement>(".storeHead5 .actions,.searchrow .searchbox,.searchrow .place,.poster,#dock");
+      if (!lens) return;
+      const r = lens.getBoundingClientRect();
+      lens.style.setProperty("--gx", e.clientX - r.left + "px");
+      lens.style.setProperty("--gy", e.clientY - r.top + "px");
+    };
+    refresh();
+    window.addEventListener("resize", refresh);
+    solid.addEventListener("change", refresh);
+    document.addEventListener("scroll", refresh, { capture: true, passive: true });
+    document.addEventListener("pointermove", light, { passive: true });
+    return () => {
+      cancelAnimationFrame(frame);
+      window.removeEventListener("resize", refresh);
+      solid.removeEventListener("change", refresh);
+      document.removeEventListener("scroll", refresh, true);
+      document.removeEventListener("pointermove", light);
+      dock.classList.remove("overArt");
+      dock.style.removeProperty("--gx");
+      dock.style.removeProperty("--gy");
+    };
+  }, [active, reduced, ref]);
+}
+
 function land(mark: HTMLElement) {
   const timeline = gsap.timeline();
   for (let j = 0; j < 7; ++j) {
@@ -113,6 +155,7 @@ export function BottomBar({ tab, open, count, news = 0 }: { tab: Tab | null; ope
   const reduced = useReduceMotion();
   const active = typing ? -1 : tabs.findIndex(([key]) => key === tab);
   const ref = useGlass(active, reduced);
+  useChromeLight(ref, active, reduced);
   const { bag } = usePetal();
   const mark = useRef<HTMLSpanElement>(null);
   const shown = useLandedCount(count);

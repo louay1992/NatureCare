@@ -58,6 +58,7 @@ import { ProductScreen } from "./src/screens/ProductScreen";
 import { SavedScreen } from "./src/screens/SavedScreen";
 import { SectionsScreen } from "./src/screens/SectionsScreen";
 import { Closed, NotFound, Offline, Paused, StoreSkeleton } from "./src/screens/StateScreens";
+import { OrderStripProvider } from "./src/glass/OrderStrip";
 import { StoreScreen } from "./src/screens/StoreScreen";
 import { CheckoutScreen } from "./src/screens/CheckoutScreen";
 import { OrderScreen } from "./src/screens/OrderScreen";
@@ -514,8 +515,10 @@ function StoreRoute({ route, go, back, step, from, top }: {
                   // the order goes on top, so Back from the order lands on the list.
                   go({ kind: "orders", view: {} }, "replace"); go({ kind: "order", id });
                 }} />
-            : <StoreScreen openSections={() => go({ kind: "sections", code })} openSaved={() => go({ kind: "saved", code })} otherStore={home} store={read} view={storeView} setView={setView} openList={openList} leaveList={leaveList} clearSearch={clearSearch} openCart={openCart} cart={cart} chat={talk}
-                marks={marks} area={area} openArea={openArea} actions={actions} install={install} openInstall={openInstall} restore={restore} page={top} typing={from?.kind === "sections" && step === "forward" && storeView.q?.length === 1} />}
+            : <OrderStripProvider code={code} account={kept ? null : signed} openOrder={id => go({ kind: "order", id, tab: "active" })} chat={talk?.open}>
+              <StoreScreen openSections={() => go({ kind: "sections", code })} openSaved={() => go({ kind: "saved", code })} otherStore={home} store={read} view={storeView} setView={setView} openList={openList} leaveList={leaveList} clearSearch={clearSearch} openCart={openCart} cart={cart} chat={talk}
+                marks={marks} area={area} openArea={openArea} actions={actions} install={install} openInstall={openInstall} restore={restore} page={top} typing={from?.kind === "sections" && step === "forward" && storeView.q?.length === 1} />
+              </OrderStripProvider>}
         </ScreenSwap>
         </View>
         <OptionSheet store={read} entry={choosing ? catalogOf(read.products).byId.get(choosing) ?? null : null} open={choosingOpen} close={() => setChoosingOpen(false)}

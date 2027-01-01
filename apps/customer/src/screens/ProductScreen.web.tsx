@@ -15,7 +15,7 @@ import { earned, lineOffers } from "../lineOffers";
 import { leavePicture } from "../sharedPicture";
 import { useDetails } from "../useDetails";
 import { useShelfActions } from "../useShelfActions";
-import { CartIcon, Grid, Heart, Money, Price, Qty, Variants } from "../v3/Catalog";
+import { CartIcon, displayCaption, Grid, Heart, Money, Price, Qty, Variants } from "../v3/Catalog";
 import { I } from "../v3/I";
 import { Header, Title } from "../v3/Listing";
 import { Photos } from "../v3/Photos";
@@ -63,6 +63,8 @@ function Detail({ store, refreshStore, id, entry, option: requested, back, cart,
   const others = mine.filter((l) => l !== line).reduce((sum, l) => sum + l.qty, 0);
   const { now, chosen } = area;
   const max = orderLimit(product, option?.id);
+  const checkedHere = !!chosen && chosen.area === store.stockArea && product.order_limit != null;
+  const caption = arDigits(displayCaption(parts.short) ?? titleOf(product.name)?.title ?? parts.short);
   const qty = line?.qty ?? wanted;
   const over = qty > max && max > 0;
   const eligible = available && !chooses && !over && !cart.soldOut.includes(key);
@@ -107,7 +109,7 @@ function Detail({ store, refreshStore, id, entry, option: requested, back, cart,
   </div>;
   return <Page name="product" restore={restore} scrollKey={store.store.code + "|p|" + id} foot={foot}>
     <div className="sticky">
-      <Header title={storeTitle(store.store.display_name)} back={leave} product>
+      <Header title="تفاصيل المنتج" back={leave} product>
         <Heart on={saved} name={parts.short} test="product-save" toggle={() => marks.toggle(id, option?.id)} />
         <CartIcon cart={cart} open={openCart} product />
       </Header>
@@ -120,7 +122,9 @@ function Detail({ store, refreshStore, id, entry, option: requested, back, cart,
             : <bdi className="maker">{store.categories.find((c) => c.id === product.category_id)?.name ?? entry.type}</bdi>}
           <span className={"stock" + (!available ? " no" : "")}>{available ? "متوفر" : "نفد حالياً"}</span>
         </div>
-        <h1 data-testid="product-name">{arDigits(titleOf(product.name)?.title ?? parts.short)}</h1>
+        <h1 data-testid="product-name">{caption}</h1>
+        {arDigits(product.name.trim()) !== caption && <small data-testid="product-full-name"><bdi>{arDigits(product.name)}</bdi></small>}
+        {checkedHere && eligible && max > 0 && <small data-testid="area-order-limit">يمكنك طلب ما يصل إلى {piecesText(max)} في {chosen.name}</small>}
         <div className="split priceTitle">
           <Price test="product-price" value={price} from={chooses} was={before} />
           {parts.size && <span className="sizeLabel">{arDigits(parts.size)}</span>}
@@ -156,7 +160,6 @@ function Detail({ store, refreshStore, id, entry, option: requested, back, cart,
           : phase === "failed" ? <div data-testid="product-details-failed" className="split">تعذّر التحقّق من أحدث التفاصيل والتحذيرات. <button className="textlink" onClick={retry}>أعد المحاولة</button></div>
           : empty && !ask ? <small>لا تتوفر تفاصيل إضافية لهذا المنتج حالياً.</small>
           : texts.map(([key, title, text]) => text?.trim() && <details key={key} data-testid={"details-" + key}><summary>{title}<I name="down" size={18} /></summary><p>{text}</p></details>)}
-        {product.name.trim() !== parts.short && <small data-testid="product-full-name">الاسم الكامل · {arDigits(product.name)}</small>}
       </div>
     </div>
     {!!similar.length && <div data-testid="product-similar">

@@ -1,7 +1,8 @@
+import { categoryLabel, homeCategories } from "../glass/categoryArt";
 import { ShelfTools } from "../glass/ShelfTools";
-import { StudioHome, SetDetail, SetList } from "../v3/StudioHome";
+import { StudioHome, SetDetail, SetList, Posters } from "../v3/StudioHome";
 import { forgetPhoto } from "../api";
-import React, { useMemo, useRef, useState } from "react";
+import React, { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { View } from "react-native";
 import { CollectionCover, ShowcaseRoutine } from "@naturecare/ui/src/Showcase";
 import { routineTotals, SHOWCASE_COVERS } from "@naturecare/ui/src/showcase";
@@ -27,9 +28,50 @@ import { Art, EmptyCollection, filterTotal, Header, Listing, SearchRow, Title, u
 import { Page } from "../v3/Page";
 import type { StoreScreenProps } from "./StoreScreen";
 
+// The app scrolls inside Page, including when it is embedded in the seller's
+// editor. Keep the same search input mounted when typing opens the listing.
+function useStoreHead(home: boolean) {
+  const head = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const node = head.current;
+    const page = node?.closest<HTMLElement>("[data-page]");
+    if (!home || !node || !page) return;
+    const reduced = matchMedia("(prefers-reduced-motion: reduce)");
+    const wide = matchMedia("(min-width: 800px)");
+    let frame = 0;
+    const scroll = () => {
+      frame = 0;
+      const progress = Math.min(1, Math.max(0, page.scrollTop / 88));
+      node.style.setProperty("--sc", String(reduced.matches ? 0 : progress));
+      node.classList.toggle("scrolled", progress > 0);
+    };
+    const update = () => { if (!frame) frame = requestAnimationFrame(scroll); };
+    const measure = () => node.style.setProperty("--hd", Math.max(0, node.offsetHeight - (wide.matches ? 72 : 67)) + "px");
+    const resize = new ResizeObserver(measure);
+    resize.observe(node);
+    measure();
+    scroll();
+    page.addEventListener("scroll", update, { passive: true });
+    reduced.addEventListener("change", update);
+    wide.addEventListener("change", measure);
+    return () => {
+      cancelAnimationFrame(frame);
+      resize.disconnect();
+      page.removeEventListener("scroll", update);
+      reduced.removeEventListener("change", update);
+      wide.removeEventListener("change", measure);
+      node.style.removeProperty("--sc");
+      node.style.removeProperty("--hd");
+      node.classList.remove("scrolled");
+    };
+  }, [home]);
+  return head;
+}
+
 export function StoreScreen(props: StoreScreenProps) {
   const { store, view, setView, openList, leaveList, clearSearch, area, restore, page, openArea, cart, openCart } = props;
   const list = isList(view), tiles = useTiles(store);
+  const head = useStoreHead(!list);
   const [filtering, setFiltering] = useState(false);
   const filter = () => setFiltering(true);
   const typed = (q: string) => {
@@ -42,8 +84,8 @@ export function StoreScreen(props: StoreScreenProps) {
     view.sec && /^(r|b)-/.test(view.sec) ? sectionEntries(store,catalogOf(store.products),view.sec)?.title : view.sec?.startsWith("c-") ? store.collections.find((c) => c.id === view.sec?.slice(2))?.name : SEC_TITLES[view.sec ?? "all"];
   const empty = view.sec === "recent" && props.marks.ready && !props.marks.recent.some((id) => catalogOf(store.products).byId.has(id));
   return <Page name={list ? "listing" : "home"} testID="store" page={page} scrollKey={place} restore={restore}>
-    {!list && <Brand {...props} />}
-    <div className="sticky">
+    <div ref={head} className={list ? "sticky" : "storeHead5"}>
+      {!list && <Brand {...props} />}
       {list && <Header title={title ?? "المنتجات"} back={leaveList}><CartIcon cart={cart} open={openCart} /></Header>}
       {!empty && <SearchRow query={view.q ?? ""} change={typed} take={props.typing} area={area.chosen?.name} openArea={openArea}
         count={filterTotal(view)} filter={list ? filter : undefined} />}
@@ -68,12 +110,12 @@ function Brand({ previewAvatar, previewCover, store, openSaved, chat, otherStore
   const hours = replyHoursText(seller.reply_hours);
   return <div className="top" data-testid="store-cover">
     <button className="brand" aria-label={name + " ومعلومات التوصيل"} onClick={() => setOpen(true)} style={{ minWidth: 0 }}>
-      <img src={photo || "/v3/logo0.webp"} width={44} height={44} alt="" style={photo ? { borderRadius: "50%", objectFit:"cover" } : undefined}
+      <img src={photo || "/v3/logo0.webp"} width={46} height={46} alt="" style={photo ? { borderRadius: "50%", objectFit:"cover" } : undefined}
         onError={e => { void forgetPhoto(photo); if (!e.currentTarget.src.endsWith("/v3/logo0.webp")) e.currentTarget.src = "/v3/logo0.webp"; }} />
       <span style={{ minWidth: 0 }}><bdi className="word" dir="ltr">NatureCare</bdi><span className="seller"><span style={{ whiteSpace: "nowrap", textOverflow: "ellipsis", overflow: "hidden" }}>{name}</span><I name="down" size={14} /></span></span>
     </button>
     <div className="actions">
-      {openSaved && <button className="ico" data-testid="open-saved" aria-label="المفضّلة" onClick={openSaved}><I name="heart" /></button>}
+      {openSaved && <button className="ico" data-testid="open-saved" aria-label="المفضّلة" onClick={openSaved}><I name="heart" size={21} /></button>}
       <NoticeBell />
       {chat && <button className="ico" data-testid="open-chat" aria-label={"محادثة " + name} onClick={chat.open}><I name="chat" />
         {!!chat.unread && <i className="badge" data-testid="chat-unread">{n(chat.unread)}</i>}</button>}
@@ -92,34 +134,27 @@ function Brand({ previewAvatar, previewCover, store, openSaved, chat, otherStore
 }
 
 // Editorial artwork is only shown when its products are actually in the current seller's live catalog.
-function Hero({ store, openList, actions }: StoreScreenProps) {
-  const rail = useRef<HTMLDivElement>(null);
-  const [alt, setAlt] = useState(false);
-  const catalog = catalogOf(store.products);
-  const { centella, oil } = useMemo(() => ({
-    centella: search(catalog, "سنتيلا").some((e) => /skin\s*1004/i.test(e.product.name + " " + e.brand)),
-    oil: search(catalog, "زيت السعد").find((e) => e.product.available && fold(e.product.name).includes("زيت السعد")),
-  }), [catalog]);
-  if (!centella && !oil) return null;
-  return <div className="hero">
-    <div ref={rail} className="slides" aria-label="مختارات العناية" onScroll={(e) => setAlt(Math.abs(e.currentTarget.scrollLeft) > e.currentTarget.clientWidth / 2)}>
-      {centella && <button className="slide" onClick={() => openList({ q: "سنتيلا" })}>
-        <img src="/v3/centella.webp" alt="" loading="eager" fetchPriority="high" decoding="async" /><span className="copy"><em dir="ltr">SKIN1004</em><strong>عالم السنتيلا</strong><span className="link">اكتشف المجموعة</span></span>
-      </button>}
-      {oil && <button className="slide oil" onClick={() => actions.open(oil.product.id)}>
-        <img src="/v3/oil.webp" alt="" loading={centella ? "lazy" : "eager"} fetchPriority={centella ? "auto" : "high"} decoding="async" /><span className="copy"><em dir="ltr">NatureCare</em><strong>زيت السعد</strong><span className="link">اكتشف المنتج</span></span>
-      </button>}
-    </div>
-    {centella && oil && <button aria-label="تغيير الغلاف" className={"heroDots" + (alt ? " alt" : "")} style={{ pointerEvents: "auto" }}
-      onClick={() => { const el = rail.current; el?.scrollTo({ left: alt ? 0 : -el.clientWidth - 12 }); }}>
-      <i className={!alt ? "sel" : ""} /><i className={alt ? "sel" : ""} /></button>}
-  </div>;
+function Hero(props: StoreScreenProps) {
+  const catalog = catalogOf(props.store.products);
+  const ads = useMemo(() => {
+    const centella = search(catalog, "سنتيلا").filter(e => /skin\s*1004/i.test(e.product.name + " " + e.brand));
+    const oil = search(catalog, "زيت السعد").find(e => fold(e.product.name).includes("زيت السعد"));
+    const list: import("../../../../packages/naturecare-ui/src/studio").Banner[] = [];
+    if (centella.some(e => e.product.available)) {
+      list.push({ id: "centella", image: "centella", type: "set", dest: "centella", x: 50, y: 50,
+        brand: "SKIN1004", title: "عالم السنتيلا", button: "اكتشف المجموعة" });
+    }
+    if (oil) list.push({ id: "oil", image: "oil", type: "product", dest: oil.product.id, x: 50, y: 50,
+      brand: "NatureCare", title: "زيت السعد", button: "اكتشف المنتج" });
+    return list;
+  }, [catalog]);
+  return <Posters {...props} editorial={ads} />;
 }
 
 function Home(props: StoreScreenProps) {
   const { store, marks, actions, cart, openList, openCart, openSections, install, openInstall, area } = props;
   const catalog = catalogOf(store.products), counts = useInCart(cart);
-  const { rail } = useTiles(store);
+  const { rail, full } = useTiles(store);
   const [came] = useState(Date.now);
   const [useful] = useState(() => cart.cart.lines.length > 0 || marks.saved.length > 0);
   const inviting = !!install?.ready && !!openInstall && invites(install.way, install.invite, useful, came);
@@ -150,12 +185,15 @@ function Home(props: StoreScreenProps) {
     <div data-testid="store-pins" className="stack">{s.pins.map(({ entry, note }) => wide(entry, "pin", note))}</div></>;
   return <>
     <Hero {...props} />
-    <Title title="تسوّق حسب القسم" label="كل الأقسام" open={openSections ?? all} />
-    <div className="rail" data-testid="category-rail">
-      {rail.map((tile) => <button key={tile.id} className="cat" onClick={() => openList(tile.target)} data-testid={"cat-" + tile.id} aria-label={tile.name}>
-        <Art tile={tile} /><span>{tile.name}</span>
-      </button>)}
-    </div>
+    <section className="glass-categories" aria-label="تسوّق حسب القسم">
+      <div className="rail" data-testid="category-rail">
+        <button className="cat" onClick={openSections ?? all} data-testid="all-تسوّق حسب القسم"><Art tile={full[0]} /><span>كل الأقسام</span></button>
+        {full[1]?.id === "offers" && <button className="cat" onClick={() => openList({ sec: "offers" })} data-testid="cat-offers"><Art tile={full[1]} /><span>العروض</span></button>}
+        {homeCategories(rail, store.category_order).map(tile => <button key={tile.id} className="cat" onClick={() => openList(tile.target)} data-testid={"cat-" + tile.id} aria-label={tile.name}>
+          <Art tile={tile} /><span>{categoryLabel(tile.name)}</span>
+        </button>)}
+      </div>
+    </section>
     <ShelfTools code={store.store.code} seller={store.store.display_name} title="اكتشف المنتجات" all={all}/>
     {!!discovery.length && <><Grid {...props} entries={discovery} /></>}
     {!!promo && <><Title title={productOffers(store, promo.product)[0]?.ends_at ? "عرض لفترة محدودة" : "عرض المتجر"} label="تفاصيل العرض" open={() => openList({ sec: "offers" })} />

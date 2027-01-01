@@ -2,15 +2,13 @@
 // two taps from anywhere. Under them, the store's other ways in: the offers, what is ordered most, the brands.
 import React from "react";
 import { View, useWindowDimensions } from "react-native";
-import { LayoutGrid } from "lucide-react-native";
 import { useUITheme } from "@naturecare/ui/src/theme";
 import { catalogOf } from "../catalog";
-import { useCategories } from "../CategoryRail";
+import { CategoryImage, useCategories } from "../CategoryRail";
 import { productsText } from "../format";
 import { SEC_TITLES, sectionEntries } from "../home";
 import { gap, leaf, round } from "../identity";
 import type { OpenStore } from "../model";
-import { Photo, pictureAt } from "../Photo";
 import type { StoreView } from "../route";
 import { ScrollPage, type ScrollHandle } from "../scroll";
 import { SearchRow } from "../StoreHeader";
@@ -38,8 +36,7 @@ export function SectionsScreen({ store, open, restore, page }: { cart?: import("
       </View>
     </Press>
   );
-  const picture = (image: string | undefined) => <Photo uri={pictureAt(image, 160)} style={{ width: 60, height: 60, ...leaf(round.button) }} />;
-  const all = <View style={{ width: spare ? 48 : 60, height: spare ? 48 : 60, alignItems: "center", justifyContent: "center", backgroundColor: theme.brandSoft, ...leaf(round.button) }}><LayoutGrid size={24} color={theme.brand} /></View>;
+  const all = <CategoryImage item={{ id: "all", name: "الكل" }} size={spare ? 48 : 60} />;
   return (
     <ScrollPage place={`${store.store.code}|sections`} restore={restore} sticky={1} testID="sections" handle={page}>
       <Column style={{ height: 52, justifyContent: "center" }}><T size={22} bold accessibilityRole="header">الأقسام</T></Column>
@@ -47,7 +44,7 @@ export function SectionsScreen({ store, open, restore, page }: { cart?: import("
       <Column style={{ paddingTop: 8, gap: 24 }}>
         <View style={[rtlRow, { flexWrap: "wrap", gap: gap.card }]}>
           {tile("all", SEC_TITLES.all, store.products.length, all, () => open({ sec: "all" }), spare)}
-          {categories.map((c) => tile(c.id, c.name, c.count, picture(c.image), () => open({ cat: c.id })))}
+          {categories.map((c) => tile(c.id, c.name, c.count, <CategoryImage item={c} size={60} />, () => open({ cat: c.id })))}
         </View>
         {ways.length > 0 && <View style={{ gap: 10 }}>
           <T size={18} bold accessibilityRole="header">تسوّق حسب</T>

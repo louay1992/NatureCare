@@ -1,5 +1,5 @@
 import { marked, choicesFor } from "../glass/marks";
-import { openCompare,openAlternatives } from "../glass/CompareFlow";
+import { openCompare, openAlternatives, useCompared } from "../glass/CompareFlow";
 import { searchOption } from "../find";
 import { Sheet } from "../Sheet";
 import { visibleImage } from "./imageLoading";
@@ -9,8 +9,8 @@ import { useReduceMotion } from "@naturecare/ui/src/theme";
 import { useToast } from "@naturecare/ui/src/Toast";
 import { useArea } from "../area";
 import { cartCount, orderLimit } from "../cart";
-import { lineOffers } from "../lineOffers";
-import { shipsTo, type Entry } from "../catalog";
+import { earned, lineOffers } from "../lineOffers";
+import { fold, shipsTo, type Entry } from "../catalog";
 import { arDigits, piecesText } from "../format";
 import type { ViewNode } from "../identity";
 import { logoArt } from "../logoArt";
@@ -83,12 +83,37 @@ export function Variants({ store, product, selected, pick, sheet }: {
 }
 type CardProps = {
   store: OpenStore; entry: Entry; width?: number; qty: number; saved: boolean; actions: CardActions;
-  savedOption?: string; position?: number; single?: "pin" | "promo"; note?: string; openCart?: () => void;
+  savedOption?: string; optionQty?: number; position?: number; single?: "pin" | "promo"; note?: string; openCart?: () => void;
 };
+// Approved Glass 5 display copy only. The catalog and the accessible link retain the full product name.
+// Match complete names, never a product index or the first words of a different formula.
+const captions = new Map<string,string>([
+  ["إيسنس سيليماكس للتحكم بالدهون واللمعان بالنياسيناميد", "إيسنس سيليماكس"],
+  ["امبول سنتيلا آسياتيكا المركز بنسبة 100%", "أمبول سنتيلا المركّز"],
+  ["أمبول سنتيلا الوردي", "أمبول الملح الوردي"],
+  ["ستيك واقي شمس بالسنتيلا", "ستيك الحماية من الشمس"],
+  ["شامبو صبغة الشعر", "شامبو الصبغة ديكسي"],
+  ["كريم هارت ليف لترميم البشرة", "كريم أنوا المرمّم"],
+  ["امبول السانتيلا و احماض الهيلورنيك اسيد", "أمبول الهيالورونيك"],
+  ["باقة الكولاجين الفاخرة", "باقة الكولاجين"],
+  ["سيروم بيرتش للترطيب المكثّف", "سيروم بيرتش للترطيب"],
+  ["زيت MIELLE", "زيت ميال للشعر"],
+  ["جوارب الجل القطنية للعناية المتقدمة بالقدمين (جودة عالية)", "جوارب الجل للقدمين"],
+  ["باودر إخفاء الشيب وتعبئة فراغات الشعر والحاجب", "باودر تغطية الجذور"],
+  ["غسول الوجه الرغوي اليومي بجذر عرق السوس", "غسول روز بيري"],
+  ["زوتريم بلاس ظروف", "زوتريم بلاس"],
+  ["تونر حمض الجليكوليك اورديناري", "تونر حمض الجليكوليك"],
+].map(([full,short]) => [fold(full),short] as const));
+export const displayCaption = (short: string) => captions.get(fold(short));
 const tints = ["#f3f6eb", "#fcf3f0", "#eff6fa", "#fbefec", "#f5f4ed", "#edf3f9", "#fbf3e7", "#f4f3f1"];
-export const ProductCard = memo(function ProductCard({ store, entry, width, qty, saved, actions, savedOption, position, single, note, openCart }: CardProps) {
+export const ProductCard = memo(function ProductCard({ store, entry, width, qty, saved, actions, savedOption, optionQty, position, single, note, openCart }: CardProps) {
   const { product: p, parts } = entry;
-  const { id } = p, name = arDigits(parts.short);
+  const { id } = p, name = arDigits(displayCaption(parts.short) ?? parts.short);
+  const brand = entry.brand ?? entry.type ?? store.categories.find(c => c.id === p.category_id)?.name;
+  const size = parts.size && arDigits(parts.size);
+  const compared = useCompared(store.store.code,id,savedOption);
+  const [discovered, setDiscovered] = useState(false);
+  const hint = position === 0 && !discovered && !compared;
   const control = useRef<HTMLDivElement>(null);
   const [more, setMore] = useState(false);
   const transfer = useRef(false);
@@ -111,18 +136,25 @@ export const ProductCard = memo(function ProductCard({ store, entry, width, qty,
   const blocked = () => toast.show({ title: "هذا المنتج لا يصل إلى " + province, meaning: "info" });
   const price = cardPrice(store, p);
   const mix = p.options.length > 0;
-  const offers = lineOffers(store, p, option?.id, area.now?.fulfillment === "shipping");
+  const amount = option ? optionPrice(store,p,option) : price.price;
+  const available = amount != null && (option ? orderLimit(p,option.id)>0 :
+    mix ? p.options.some(o => orderLimit(p,o.id)>0) : orderLimit(p)>0);
+  const units = mix ? option ? optionQty ?? 0 : 0 : qty;
+  const offers = available ? lineOffers(store,p,option?.id,area.now?.fulfillment === "shipping")
+    .filter(o => !o.nudge || o.deferred || (!option && mix
+      ? p.options.some(choice => earned({...o,limit:orderLimit(p,choice.id)},0).possible)
+      : earned(o,0).possible)) : [];
   const offer = offers[0];
-  const available = p.available && price.price != null;
   const controls = <Heart on={saved} name={name} test={"save-" + id} toggle={() => actions.save(id, option?.id)} />;
   const ask = actions.ask && <button className="askProduct" data-testid={"ask-" + id} onClick={() => actions.ask?.(id, option?.id)}
     aria-label={"اسأل عن " + name}><I name="chat" size={19} />اسأل</button>;
   const terms = offers.length > 0 && <span className="offerTerms" data-testid={"terms-" + id}>
-    {offers.map((o,index)=><Benefit key={o.key} o={o} p={p} qty={mix ? 0 : qty} compact={!single} test={single&&!index?"offer-of-tile-"+id:undefined}/>)}
+    {offers.map((o,index)=><Benefit key={o.key} o={o} p={p} qty={units} compact={!single} test={single&&!index?"offer-of-tile-"+id:undefined}/>)}
   </span>;
   const action = single && qty && openCart ? <button className="subtle" aria-label="السلة" onClick={openCart}><I name="bag" />{n(qty)}</button>
     : !mix && qty ? <Qty name={name} test={"card-qty-" + id} value={qty} max={available ? orderLimit(p,option?.id) : qty} remove set={(q,from) => { transfer.current=q===0 && !!control.current?.contains(document.activeElement); actions.set(id,q,from); }} />
-    : !available ? <span className="sold" data-testid={"add-" + id}>نفد</span>
+    : !available ? <button className="sold" onClick={open} aria-label={"خيارات توفّر " + name} title="خيارات التوفّر">
+      <span data-testid={"add-" + id}>نفد</span></button>
     : <button data-testid={"add-" + id} className={mix ? "add choose" : "add"} style={far ? { background: "#815443" } : undefined}
       aria-label={far ? "لا يصل إلى " + province : mix ? "اختر " + (p.option_name ?? "الخيار") + " من " + name : "أضف " + name + " إلى السلة"}
       onClick={(event) => {
@@ -131,21 +163,23 @@ export const ProductCard = memo(function ProductCard({ store, entry, width, qty,
         transfer.current=event.detail===0;
         actions.add(id,event.currentTarget);
       }}>
-      {far ? <I name="pin" /> : mix ? (qty ? "اختيار · " + n(qty) : "اختيار") : <><I name="plus" size={18} />أضف</>}</button>;
-  const value = <Price value={option && option.available ? optionPrice(store, p, option) : price.price} was={!option ? price.was : option.price} from={!option && mix} />;
+      {far ? <I name="pin" /> : mix ? single ? "اختيار" : <I name="down" size={19}/> :
+        <><I name="plus" size={18} />{single && "أضف"}</>}</button>;
+  const value = <Price value={amount} was={!option ? price.was : option.price} from={!option && mix} />;
   const buttons = <div ref={control} className={"productButtons" + (!mix && qty ? " counted" : "")}>{action}{single && ask}</div>;
   if (single) return <div className="wideItem">
     <button className="mainline" role="link" onClick={open} data-testid={(single === "pin" ? "pin-" : "tile-") + id}>
       {single !== "promo" && <Picture uri={uri} />}<span className="grow">{note && <small style={{ display: "block" }}>«{note}»</small>}
-        {name} {parts.size && arDigits(parts.size)}<span className="sub">{value}</span>{parts.place && <small>{parts.place}</small>}</span>
+        <b>{name}</b><small className="cardMaker"><bdi>{brand}</bdi>{size && <bdi>{size}</bdi>}</small><span className="sub">{value}</span>{parts.place && <small>{parts.place}</small>}</span>
     </button><div className="controls">{controls}</div>{terms}{buttons}
   </div>;
   return <article className="card glass-card" data-id={id} data-testid={"tile-" + id} style={width ? { width } : undefined}>
     <div className="photoWrap" data-testid={"card-" + id}>
       <div ref={ref} className="photo" style={{ "--tint": tints[(position ?? entry.index) % tints.length], opacity: available ? 1 : 0.6 } as React.CSSProperties}><Picture uri={uri} /></div>
       <button className="glass-photo-link" onClick={open} aria-label={"تفاصيل "+name} tabIndex={-1} />
-      <button className="glass-more" type="button" onClick={()=>setMore(true)} aria-haspopup="dialog" aria-label={"خيارات "+name+"، قارن أو اسأل"} data-testid={"options-"+id}>
-        <span>•••</span>
+      <button className={"glass-more"+(compared ? " active":"")} type="button" title={compared ? "في المقارنة" : "قارن أو اسأل عن المنتج"}
+        onClick={()=>{setDiscovered(true);setMore(true)}} aria-haspopup="dialog" aria-label={"خيارات "+name+"، قارن أو اسأل"} data-testid={"options-"+id}>
+        <span className={hint ? "cardCompare" : undefined}>{compared ? <I name="compare" size={19}/> : <svg width="21" height="15" viewBox="0 0 22 14" fill="currentColor" aria-hidden="true">{[4,11,18].map(x => <circle key={x} cx={x} cy="7" r="1.9"/>)}</svg>}{hint && "قارن"}</span>
       </button>
       {more && <Sheet open close={()=>setMore(false)} title={name} testID="card-actions">
         <div dir="rtl" className="v3"><div className="glass-actions">
@@ -156,13 +190,13 @@ export const ProductCard = memo(function ProductCard({ store, entry, width, qty,
         </div></div></Sheet>}
       {controls}{offer && <OfferBadge offer={offer} test={"offer-of-tile-"+id}/>}
     </div>
-    <div className="meta"><bdi>{entry.brand ?? entry.type ?? store.categories.find((c) => c.id === p.category_id)?.name}</bdi>
-      <bdi>{parts.size && arDigits(parts.size)}</bdi></div>
-    <button role="link" onClick={open} aria-label={p.name} className="productName">{name}</button>
-    {option && <small>{option.value}{!option.available && " · نفد"}</small>}
-    {parts.place && <small style={{ color: far ? "#913e26" : undefined }}>{far ? "لا يصل إلى " + province : parts.place}</small>}
-    <span className="glass-status" role="status" aria-live="polite" aria-atomic="true">{name} {option?.value} · {n(qty)}</span>
-    <div className={"productfoot" + (qty || mix ? " has" : "")}>{value}{terms}{buttons}</div>
+    <button role="link" onClick={open} aria-label={p.name + (option ? " · " + option.value : "")}
+      title={p.name} className="productName">{name}</button>
+    <div className="meta"><bdi>{brand}</bdi>{size && <bdi>{size}</bdi>}</div>
+    {mix && <small>{option?.value || (p.option_name ? "اختر " + p.option_name : "اختر الخيار")}
+      {(option ? units : qty)>0 && " · بالسلّة " + n(option ? units : qty)}</small>}
+    <span className="glass-status" role="status" aria-live="polite" aria-atomic="true">{name} {option?.value} · {n(option ? units : qty)}</span>
+    <div className={"productfoot" + (qty && !mix ? " has" : "")}>{value}{terms}{buttons}</div>
   </article>;
 });
 
@@ -174,6 +208,7 @@ export function Grid({ entries, store, cart, marks, actions, test, offset = 0, q
     const selected=choicesFor(marks,id).filter(k=>entry.product.options.some(o=>o.id===k));
     const options=favorites && selected.length ? selected.filter(k=>!hinted||hinted===k) : [hinted??selected[0]];
     return options.map(option=><ProductCard key={id+":"+(option??"")} entry={entry} store={store} qty={counts.get(id) ?? 0}
-      saved={marked(marks,id,option)} savedOption={option} actions={actions} position={offset+i}/>);
+      saved={marked(marks,id,option)} savedOption={option}
+      optionQty={option ? cart.cart.lines.find(l => l.product_id===id && l.option_id===option)?.qty : undefined} actions={actions} position={offset+i}/>);
   })}</div>;
 }

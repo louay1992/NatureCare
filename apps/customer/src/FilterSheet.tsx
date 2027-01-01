@@ -103,7 +103,7 @@ export function FilterSheet({ open, close, store, catalog, found, view: applied,
         {province ? <Chip label={`يصل إلى ${province}`} selected={!!view.near} onPress={() => set({ near: view.near ? undefined : true })} testID="filter-near" />
           : chooseArea && <Chip label="حدّد منطقتك" onPress={() => { leave(); chooseArea(); }} testID="filter-area" />}
       </>)}
-      {!!province && <T size={13} color={theme.inkSoft} style={{ marginTop: -8 }}>«يصل إلى {province}» يستبعد فقط ما كُتب في اسمه أنه يوزَّع في مناطق أخرى. التوفر النهائي يظهر عند تأكيد الطلب.</T>}
+      {!!province && <T size={13} color={theme.inkSoft} style={{ marginTop: -8 }}>نعرض ما يتوفّر في المستودعات التي تخدم منطقتك، ونتحقّق من الكمية مجدداً عند تأكيد الطلب.</T>}
       {bands.length > 0 && group("السعر", bands.map((b) => <Chip key={`${b.min}-${b.max}`} selected={b.on} testID={`price-${b.min ?? 0}-${b.max ?? "up"}`}
         label={b.min == null ? `حتى ${money(b.max!)}` : b.max == null ? `فوق ${money(b.min)}` : `${money(b.min)} – ${money(b.max)}`} onPress={() => set(b.on ? { min: undefined, max: undefined } : { min: b.min, max: b.max })} />))}
       {brands.length > 1 && group("العلامة", <>
