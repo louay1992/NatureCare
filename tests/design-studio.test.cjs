@@ -23,6 +23,20 @@ test("Plus studio • private pilot, immutable editions, checkout parity and ava
         JSON.stringify(data),
         members,
       ]);
+    const markers = (role = "Mira") => call(role, "select staff_my_profile()->'refs'");
+    const before = await markers(), teammate = await markers("Rana"), supervisor = await markers("sup");
+    assert.ok(before?.home && before?.studio && before?.places);
+    assert.equal(before.team, c.teams.A);
+    assert.equal(await markers("deputy"), null);
+    await call("Mira", "select marketer_save_home_layout(array['orders'],27,false)");
+    const afterSave = await markers();
+    assert.notEqual(afterSave.home, before.home);
+    assert.deepEqual(await markers("Rana"), teammate);
+    await call("sup", "select marketer_save_home_layout(array['points'],21,true)");
+    assert.notEqual((await markers("sup")).home, supervisor.home);
+    assert.deepEqual(await markers(), afterSave);
+    await assert.rejects(call("Mira", "select * from naturecare_private.reward_places_revision"));
+    await assert.rejects(call("Mira", "select * from naturecare_private.design_windows(false)"));
     const list = (role = "Mira") => call(role, "select marketer_design_studio()");
     assert.deepEqual(await list(), []);
     await assert.rejects(change("Mira", "save", null, 0, null));
@@ -31,12 +45,23 @@ test("Plus studio • private pilot, immutable editions, checkout parity and ava
     assert.deepEqual(await list(), []);
     await assert.rejects(change("editor", "publish", key, 1, 1), /مالك/);
     await change("admin", "publish", key, 1, 1);
+    const published = await markers();
+    assert.notEqual(published.studio, before.studio);
+    assert.deepEqual(await markers("Rana"), teammate, "publication to a pilot is invisible outside her audience");
     assert.equal((await list())[0].spec.title, spec.title);
     assert.ok(!JSON.stringify(await list()).includes(pilot));
     assert.deepEqual(await list("Rana"), []);
     await assert.rejects(change("editor", "save", key, 1, null), /تغيّر/);
     await change("editor", "save", key, 2, null, { ...spec, title: "تعديل" });
     assert.equal((await list())[0].revision, 1);
+    assert.deepEqual(await markers(), published, "a draft is invisible");
+    const areaName = async () => (await call("Mira","select marketer_reward_delivery_context()")).areas[0].name;
+    await raw("update delivery_areas set name='Mazza 2' where id=$1",[c.area]);
+    assert.notEqual((await markers()).places, published.places);
+    assert.equal(await areaName(), "Mazza 2");
+    const places = (await markers()).places;
+    await raw("update delivery_areas set delivery_fee=7 where id=$1",[c.area]);
+    assert.equal((await markers()).places, places, "prices are separate from places");
     const read = (items, offer = null, role = "Mira", fee = null) =>
       call(role, "select marketer_design_quote($1,1,$2::jsonb,$3,$4)", [key, JSON.stringify(items), offer, fee]);
     const rose = (qty = 1) => ({ product_id: id(1), qty, profit: 2 });
@@ -122,6 +147,7 @@ test("Plus studio • private pilot, immutable editions, checkout parity and ava
     await change("admin", "publish", key, 4, 1);
     assert.equal((await list())[0].revision, 1);
     await change("admin", "disable", key, 5, 1);
+    assert.equal((await markers()).studio, before.studio);
     await assert.rejects(read([rose()]), /القالب/);
     assert.deepEqual(await list(), []);
     assert.equal((await call("admin", "select admin_design_studio()")).campaigns[0].versions.length, 2);

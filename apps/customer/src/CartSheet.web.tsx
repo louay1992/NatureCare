@@ -41,7 +41,8 @@ function Basket(props: CartSheetProps) {
   const count = cartCount(cart.cart), catalog = useMemo(() => catalogOf(store.products), [store.products]);
   const province = area?.chosen?.provinceName;
   const summary = useMemo(() => cartSummary(cart.cart, cart.soldOut, store, province), [cart.cart, cart.soldOut, store, province]);
-  const { blocked, free, total, excluded } = summary;
+  const { blocked, total, excluded } = summary;
+  const free = summary.free && (!area?.chosen || !!area.now?.served);
   let giftValue=0;
   for(const [id,qty] of summary.count)for(const o of productOffers(store,summary.products.get(id)!)){
     if(o.nudge&&o.nudge.kind!=="half")giftValue+=freePieces(o.nudge,qty)*(o.perFree??0);
@@ -153,7 +154,7 @@ function Destination({ props, fee, free, unserved }: { props: CartSheetProps; fe
         <small>{place ? [place.provinceName, place.name].filter(Boolean).join("، ") : signed ? "اختر عنواناً محفوظاً أو أضف عنواناً" : "حدّد المحافظة والمنطقة والعنوان التفصيلي"}</small>
         {addressText && <span className="ad-detail">{addressText}</span>}
         {(place || free) && <span data-testid="cart-delivery-fee" className={unserved ? "ad-warn" : "ad-fee"}>
-          {ship ? "الشحن " + (area?.now?.shipping_company || "") + " · استلام من الفرع · " : "التوصيل "}{price}
+          {ship ? "الشحن " + (area?.now?.shipping_company || "") + " · استلام من الفرع · " : "التوصيل "}{fee != null && fee > 0 && "تقديري · "}{price}
         </span>}
       </span>
       {openArea && <span className="nc-edit">{place ? "تغيير" : "اختيار"}</span>}
@@ -216,7 +217,7 @@ function Line({ line, index, props, catalog, summary, pick, remove }: {
   return <article ref={row} data-key={key} className="bagLine nc-line" data-testid={"cart-line-" + key}
     style={{ "--delay": Math.min(4, index) * 52 + "ms" } as React.CSSProperties}>
     <div className="nc-visual">
-      <button className="nc-img" onClick={open} aria-label={"فتح " + short} style={{ background: shade }}><Picture uri={line.image} eager={index < 3} /></button>
+      <button className="nc-img" onClick={open} aria-label={"فتح " + short} style={{ background: shade }}><Picture uri={line.image} /></button>
       {cards && <button className={"ico fav" + (saved ? " on" : "")} aria-pressed={!!saved} aria-label={saved ? "إزالة من المفضلة" : "حفظ في المفضلة"}
         onClick={() => cards.actions.save(id, line.option_id ?? undefined)}><I name="heart" size={20} /></button>}
     </div>

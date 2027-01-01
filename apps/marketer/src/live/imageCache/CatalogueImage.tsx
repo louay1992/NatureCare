@@ -1,3 +1,4 @@
+import { ImageSlot } from "@naturecare/ui/src/ImageWindow";
 import React, { useEffect, useState, useSyncExternalStore } from "react";
 import { View, type ViewStyle } from "react-native";
 import { Image, type ImageProps } from "expo-image";
@@ -10,8 +11,13 @@ export function CatalogueImage({ resolution = "detail", enhancement, ...props }:
   const source = props.source;
   const uri =
     typeof source === "string" ? source : source && typeof source === "object" && "uri" in source ? source.uri : undefined;
-  if (!uri || !allowed(catalogueOrigin, uri)) return <Image {...props} />;
-  return <Managed key={uri + resolution} uri={uri} resolution={resolution} image={enhancement ? { ...props, enhancement } : props} />;
+  const eager = props.loading === "eager" || resolution === "zoom" || enhancement;
+  const image = uri && allowed(catalogueOrigin, uri)
+    ? <Managed key={uri + resolution} uri={uri} resolution={resolution} image={enhancement ? { ...props, enhancement } : props} />
+    : <Image {...props} />;
+  // Check visibility before mounting Managed: its effect can fetch the file
+  // before the browser ever sees an <img>. Keep local art and detail gestures instant.
+  return eager ? image : <ImageSlot uri={uri} style={props.style as ViewStyle}>{image}</ImageSlot>;
 }
 
 function Managed({ uri, resolution, image }: { uri: string; resolution: Size; image: Props }) {

@@ -29,6 +29,8 @@ export type StoreProduct = {
   deals?: StoreDeal[];
   /** How many pictures and videos it has: only in a light read, which carries the first and no long texts (useDetails.ts). */
   media_count?: number;
+  /** Changes with text, warnings or product and option media on newer light stores. */
+  dv?: string;
 };
 export type StoreOffer = {
   id: string; kind: "discount" | "bundle" | "gift"; product_id: string; discount_type?: "percent" | "amount";

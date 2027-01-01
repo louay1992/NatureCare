@@ -28,5 +28,3 @@ export function flagStep(on: boolean, shown: boolean, shownAt: number, now: numb
   return shown ? { kind: "wait-hide", ms: remainingVisible(shownAt, now, minVisible) } : { kind: "cancel" };
 }
 
-/** Total length of one shake in ms (steps x step time). */
-export const shakeTotal = shippingMotion.shakeOffsets.length * shippingMotion.shakeStep;

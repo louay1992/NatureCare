@@ -1,5 +1,6 @@
+import { ViewportImage as Image } from "@naturecare/ui/src/ImageWindow";
 import React, { useMemo, useState } from "react";
-import { Image, Pressable, View } from "react-native";
+import { Pressable, View } from "react-native";
 import { Check, ChevronLeft, Copy, Minus, Plus, Trash2, type LucideIcon } from "lucide-react-native";
 import { Button, Card, Field, Row, Txt } from "../../design/kit";
 import { formatMoney } from "../../design/format";

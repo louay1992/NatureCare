@@ -91,7 +91,7 @@ export function AccountScreen({ store, account, marks, area, openOrders, openSav
         </View>
         <View style={{ gap: 10 }}>
           <Title>الإعدادات</Title>
-          <PushSettingsRow active={!!me} chat={!!chat} />
+          <PushSettingsRow key={account.phase === "ready" ? account.user : "guest"} active={!!me} chat={!!chat} />
           <View style={{ borderWidth: 1, borderColor: theme.line, overflow: "hidden", ...leaf(round.panel) }}>
             {rows.map((r, i) => <Row key={r.id} {...r} first={!i} />)}
           </View>

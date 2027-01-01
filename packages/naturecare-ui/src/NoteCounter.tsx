@@ -13,6 +13,7 @@ import type { HapticHandler } from "./haptics";
 import { T, rtlRow, touch, useType } from "./internal";
 import { duration, ease, native, pressTo } from "./motion";
 import { useReduceMotion } from "./theme";
+import { selectWritten } from "./written";
 
 /** The largest count of one note: four figures. */
 const MOST = 9999;
@@ -102,7 +103,7 @@ const Line = memo(function Line({ note, count, sum, beside, first, disabled, box
         <Animated.View style={{ width: BOX, opacity: tick.interpolate({ inputRange: [-7, 0, 7], outputRange: [0.5, 1, 0.5] }), transform: [{ translateY: tick }] }}>
           <TextInput ref={box} testID={testID ? testID + "-count" : undefined} value={count ? String(count) : ""} editable={!disabled} placeholder="0"
             placeholderTextColor={theme.inkSoft} onChangeText={(text) => { const n = Number(toDigits(text, 4)); now.current = n; onChange(note, n); }}
-            onFocus={() => setFocused(true)} onBlur={() => setFocused(false)} keyboardType="number-pad" inputMode="numeric" maxLength={4} selectTextOnFocus
+            {...selectWritten(() => setFocused(true))} onBlur={() => setFocused(false)} keyboardType="number-pad" inputMode="numeric" maxLength={4}
             returnKeyType={onNext ? "next" : "done"} submitBehavior={onNext ? "submit" : "blurAndSubmit"} onSubmitEditing={onNext}
             accessibilityLabel={"عدد أوراق فئة " + name} maxFontSizeMultiplier={1.1}
             style={{ height: STEP, padding: 0, textAlign: "center", color: theme.ink, fontFamily: theme.font.bold, fontWeight: theme.font.bold ? theme.font.boldWeight : "700",

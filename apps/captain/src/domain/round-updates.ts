@@ -80,7 +80,7 @@ export function roundUpdates(a:Frame,b:Frame,at:number):RoundUpdate[] {
     for(const n of b.notifications.slice(0,12)){
       if(ids.has(n.id))continue;
       const label=n.inventory_invoice_id?"تحديث فاتورة مخزون":n.stock_transfer_id||n.peer_stock_request_id?"تحديث مناقلة":
-        /payment|expense|custody/.test(n.kind)?"تحديث طلب مالي":/express/.test(n.kind)?"تحديث Express":null;
+        /payment|expense|custody/.test(n.kind)?"تحديث طلب مالي":/express/.test(n.kind)?"تحديث توصيل سريع":null;
       if(label)result.push({at,key:"notice:"+n.id,label});
     }
   }

@@ -4,7 +4,8 @@
 // a reward's name) is masked when amounts are hidden or the wallet is locked. Nothing here confirms anything before the
 // server answered.
 import { rewardTermsText, rewardVoucherLabels } from "./rewardVoucherModel";
-import React, { useEffect, useRef, useState } from "react";
+import { useRewardPlaces } from "./useRewardPlaces";
+import React, { useRef, useState } from "react";
 import { StyleSheet, View, type TextInput } from "react-native";
 import { Gift, Hourglass } from "lucide-react-native";
 import { OfferTag, PlacePicker } from "@naturecare/ui";
@@ -75,16 +76,8 @@ export function RewardSheet({ offer, data, hasClub, pending, retry, goal, busy, 
   const needsRecipient = hasClub && !["cash","voucher"].includes(offer.kind) && !soldOut;
   const problems = recipientProblems(recipient);
   const needsRoute = needsRecipient && offer.kind === "product";
-  const [delivery, setDelivery] = useState<RewardDeliveryContext>();
-  const [deliveryError, setDeliveryError] = useState("");
-  const [deliveryTurn, setDeliveryTurn] = useState(0);
-  useEffect(() => {
-    if (!needsRoute) return;
-    let live = true;
-    deliveryContext().then((data) => { if (live) { setDelivery(data); setDeliveryError(""); } })
-      .catch(() => { if (live) setDeliveryError("تعذّر تحميل مناطق توصيل الجوائز. أعيدي المحاولة."); });
-    return () => { live = false; };
-  }, [needsRoute, deliveryTurn, deliveryContext]);
+  const { places: delivery, failed, retry: retryPlaces } = useRewardPlaces(deliveryContext, needsRoute);
+  const deliveryError = failed ? "تعذّر تحميل مناطق توصيل الجوائز. أعيدي المحاولة." : "";
   const routed = !needsRoute || !!delivery?.areas.some((a) => a.id === recipient.area_id && a.province_id === recipient.province_id);
   const incomplete = needsRecipient && (!!(problems.name || problems.phone || problems.address) || !routed);
   // The form says what is missing once she tried to confirm; then each line clears as she fixes it.
@@ -156,7 +149,7 @@ export function RewardSheet({ offer, data, hasClub, pending, retry, goal, busy, 
             areaError={tried && !routed ? "اختاري منطقة توصيل متاحة" : undefined}
             onChange={(province_id, area_id) => setRecipient((r) => ({ ...r, province_id, area_id }))} />}
           {needsRoute && !delivery && !deliveryError && <Txt kind="small" tone="soft">جارٍ تحميل مناطق التوصيل…</Txt>}
-          {!!deliveryError && <><Banner tone="warning" message={deliveryError} /><Button title="إعادة تحميل المناطق" variant="secondary" onPress={() => setDeliveryTurn((n) => n + 1)} /></>}
+          {!!deliveryError && <><Banner tone="warning" message={deliveryError} /><Button title="إعادة تحميل المناطق" variant="secondary" onPress={retryPlaces} /></>}
           <Field label="عنوان استلام الجائزة" value={recipient.address} maxLength={500} multiline inputRef={addressRef} error={tried ? problems.address : ""}
             onChangeText={(v) => setRecipient((r) => ({ ...r, address: v }))} />
           {needsRoute && <>

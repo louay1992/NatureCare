@@ -20,8 +20,9 @@
 //   - Leaving (below the condition, offer removed): the app's own list exit (a short fade) takes the line away.
 //   - Tags, badges, the panel and the hint never move on their own: they are read with what carries them.
 // Reduced motion: everything is in place at once; the haptic and the announced words remain.
+import { ViewportImage as Image } from "./ImageWindow";
 import React, { useEffect, useRef, type ReactNode } from "react";
-import { Animated, Image, View, type StyleProp, type ViewStyle } from "react-native";
+import { Animated, View, type StyleProp, type ViewStyle } from "react-native";
 import { landRun } from "./readableFade";
 import { OfferTag, type OfferTagSize } from "./OfferTag";
 import { OfferCountdown } from "./Offer";

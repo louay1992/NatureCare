@@ -1,0 +1,11 @@
+diff --git a/tests/express-ring.test.cjs b/tests/express-ring.test.cjs
+--- a/tests/express-ring.test.cjs
++++ b/tests/express-ring.test.cjs
+@@ -280,3 +280,6 @@
+  let before,had;
+- await bootstrap(db,{beforeMigration:async file=>{if(file===MIGRATION){before=await rows(patched);had=(await rows(objects)).map(r=>r.o);}}});
++ // Isolate this rollback test at the exact ring migration. All other tests still load the full chain.
++ const migrationFiles=fs.readdirSync(path.join(__dirname,'../supabase/migrations')).sort().filter(file=>file<=MIGRATION);
++ assert.equal(migrationFiles.at(-1),MIGRATION);
++ await bootstrap(db,{migrationFiles,beforeMigration:async file=>{if(file===MIGRATION){before=await rows(patched);had=(await rows(objects)).map(r=>r.o);}}});
+  assert.ok(before,'the migration is in the chain');

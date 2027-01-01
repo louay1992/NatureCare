@@ -74,6 +74,19 @@ test('in-app logos: admins manage them, apps read only the one live logo, occasi
    await anon();assert.deepEqual(await live('marketer'),{id:null,image_url:null,ends_at:null,icon:'ramadan',icon_ends_at:null});
   });
 
+  await t.test('near starts return a timer without a future asset or a draft',async()=>{
+   await as(admin);
+   const soon=hours(0.1);
+   await insert(25,'marketer',{starts:soon});
+   await insert(26,'marketer',{starts:hours(0.01),published:false});
+   await anon();
+   const logo=await live('marketer');
+   assert.equal(Date.parse(logo.next_at),Date.parse(soon));
+   assert.equal(logo.image_url,null);
+   assert.equal(logo.icon,'ramadan');
+   assert.equal((await live('captain')).next_at,undefined);
+  });
+
   await t.test('an expired subscription hides the console logo and the app falls back to its own',async()=>{
    await db.exec('reset role');
    await db.query("insert into project_subscription(id,starts_on,valid_until,renewal_amount,currency) values(true,'2020-01-01','2020-12-31',1,'USD') on conflict(id) do update set valid_until='2020-12-31'");

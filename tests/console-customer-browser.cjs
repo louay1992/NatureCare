@@ -15,7 +15,9 @@ const postponed=page=>page.evaluate(()=>{
 });
 /** Three captains with their numbers. */
 const people=()=>{window.replies={admin_user_directory:()=>({role:'captain',total:3,offset:0,counts:{captain:3},rows:[1,2,3].map(n=>({id:'00000000-0000-4000-8000-00000000000'+n,name:'كابتن '+n,phone:'094400000'+n,active:true,linked:true,warehouse:'مستودع المزة',areas:2,delivered:5,due:0}))})};};
-const said=place=>place.evaluate(el=>el.textContent.replace(/\s+/g,' ').trim());
+// A live redraw can reuse a flag between resolving a handle and reading it.
+// Resolve the locator and read the same node's text in one browser operation.
+const said=async place=>(await place.textContent()).replace(/\s+/g,' ').trim();
 
 describe('answering a customer',{concurrency:2},()=>{
 test('a postponed order says when it goes out beside its status, on the desk and the phone, and follows the day',async t=>{

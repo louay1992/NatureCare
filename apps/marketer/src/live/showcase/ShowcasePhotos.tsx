@@ -5,7 +5,8 @@
 //
 // Motion: the new picture fades in over the old one in 180ms (none under reduced motion); while it uploads, the preview
 // dims to 0.5 and the button says «يُرفع…».
-import React, { useEffect, useState } from "react";
+import { photoScope } from "../referenceReads";
+import React, { useEffect, useState, useSyncExternalStore } from "react";
 import { Image, Platform, View } from "react-native";
 import { Landing } from "@naturecare/ui";
 import { Buffer } from "buffer";
@@ -20,13 +21,14 @@ import { showcasePhotoUrl, uploadShowcasePhoto, type ShowcasePhotoKind } from ".
 
 /** The link to draw one of her photos with, once signed (undefined while it loads or when there is none). */
 export function useShowcasePhoto(path: string | null | undefined) {
-  const [signed, setSigned] = useState<{ path: string; url?: string }>();
+  const epoch = useSyncExternalStore(photoScope.subscribe, photoScope.current, photoScope.current);
+  const [signed, setSigned] = useState<{ path: string; url?: string; epoch: number }>();
   useEffect(() => {
     let live = true;
-    if (path) void showcasePhotoUrl(path).then((url) => { if (live) setSigned({ path, url }); }).catch(() => {});
+    if (path) void showcasePhotoUrl(path).then((url) => { if (live) setSigned({ path, url, epoch }); }).catch(() => {});
     return () => { live = false; };
-  }, [path]);
-  return path && signed?.path === path ? signed.url : undefined;
+  }, [path, epoch]);
+  return path && signed?.path === path && signed.epoch === epoch ? signed.url : undefined;
 }
 
 const SHAPES: Record<ShowcasePhotoKind, { aspect: [number, number]; out: { width: number; height: number }; quality: number }> = {

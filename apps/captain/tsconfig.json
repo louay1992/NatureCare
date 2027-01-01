@@ -18,7 +18,7 @@
       "@supabase/supabase-js": ["./node_modules/@supabase/supabase-js/dist/index.d.cts"],
       "expo-file-system/legacy": ["./node_modules/expo-file-system/build/legacy/index.d.ts"],
       "@naturecare/ui": [
-        "../../packages/naturecare-ui/src/index.ts"
+        "../../packages/naturecare-ui/src/captain.ts"
       ],
       "@naturecare/ui/src/*": [
         "../../packages/naturecare-ui/src/*"

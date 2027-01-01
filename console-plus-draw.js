@@ -36,7 +36,7 @@ const activityNames = {
 };
 const art = (p) =>
   /^https:\/\//i.test(p.image || "")
-    ? `<img alt="" referrerpolicy="no-referrer" src="${E(p.image)}">`
+    ? `<img loading="lazy" decoding="async" style="aspect-ratio:1" alt="" referrerpolicy="no-referrer" src="${E(p.image)}">`
     : prizeArt(
         p.type === "gift" && !/هاتف|جوال|موبايل|phone|Galaxy|سامسونغ|آيفون|أيفون/i.test(p.name) ? "parcel" : p.type,
         p.productId,

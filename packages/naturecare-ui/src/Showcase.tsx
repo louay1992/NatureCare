@@ -15,8 +15,9 @@
 //     tiles, routines and offer tags appear in place (no rise, no turn, no stagger, no pop, no shine). Without a key, on
 //     every mount (the seller's own screens).
 // Reduced motion: no rise, no turn, no stagger; the cross-fade stays (opacity only) at 120ms.
+import { ViewportImage as Image } from "./ImageWindow";
 import React, { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import { Animated, Image, Pressable, View, useWindowDimensions, type StyleProp, type ViewStyle } from "react-native";
+import { Animated, Pressable, View, useWindowDimensions, type StyleProp, type ViewStyle } from "react-native";
 import { GradientFill } from "./GradientFill";
 import { MeaningBadge } from "./Badge";
 import { OfferBadge, OfferTerms } from "./OfferPitch";

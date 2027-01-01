@@ -108,9 +108,16 @@ export function profitabilityController({backend,openOrder=()=>{},canOpenOrder=(
   else if(action){const targets=[...host.querySelectorAll('[data-action]')];targets.find(e=>e.dataset.action===action&&e.dataset.value===selectedTab)?.focus({preventScroll:true});}
  }
  async function load(){
-  const seq=++request;model.loading=true;model.error='';model.result=null;paint();
+  const seq=++request;model.loading=true;model.error='';model.result=null;model.comparison=null;paint();
   try{
-   if(!model.options){const options=await backend.rpc('admin_profitability_options');if(seq!==request)return;if(!Array.isArray(options?.products))throw Error('تعذّر قراءة خيارات الربحية');model.options=options;}
+   const readOptions=async()=>{
+    const options=await backend.rpc('admin_profitability_options');
+    if(!Array.isArray(options?.products))throw Error('تعذّر قراءة خيارات الربحية');
+    return options;
+   };
+   const options=await (backend.reference?backend.reference('profitability',readOptions,300000):readOptions());
+   if(seq!==request)return;
+   model.options=options;
    const f=model.filters;let prevFilters;
    if(model.compareEnabled&&f.from&&f.to){const start=new Date(f.from+'T12:00:00Z'),end=new Date(f.to+'T12:00:00Z'),days=Math.round((end-start)/86400000)+1;const a=new Date(start);a.setUTCDate(a.getUTCDate()-days);const b=new Date(start);b.setUTCDate(b.getUTCDate()-1);prevFilters={...f,from:a.toISOString().slice(0,10),to:b.toISOString().slice(0,10),offset:0,limit:1};}
    const [r,previous]=await Promise.all([backend.rpc('admin_profitability_report',{p:{...f,offset:model.offset,limit:PAGE}}),prevFilters?backend.rpc('admin_profitability_report',{p:prevFilters}):null]);
@@ -177,7 +184,7 @@ export function profitabilityController({backend,openOrder=()=>{},canOpenOrder=(
   if(a==='pf-columns'){model.showColumns=!model.showColumns;paint();return;}
   if(a==='pf-compare'){model.compareEnabled=!model.compareEnabled;return load();}
   if(a==='pf-tab'){model.tab=b.dataset.value;paint();return;}
-  if(a==='pf-refresh')return load();if(a==='pf-clear'){model.pending=null;return apply(profitabilityDefaults());}
+  if(a==='pf-refresh'){backend.clearReferences?.('profitability');return load();}if(a==='pf-clear'){model.pending=null;return apply(profitabilityDefaults());}
   if(a==='pf-period'){const n=b.dataset.value;const d=new Date(dayKey()+'T12:00:00Z');d.setUTCDate(d.getUTCDate()-29);return apply({from:n==='all'?'':n==='30'?d.toISOString().slice(0,10):dayKey().slice(0,7)+'-01',to:n==='all'?'':dayKey()});}
   if(a==='pf-prev'||a==='pf-next'){model.offset+=a==='pf-prev'?-PAGE:PAGE;return load();}
   if(a==='pf-save-view'){model.saved={...model.filters,search:''};try{localStorage.setItem('nc-profit-filters-v1',JSON.stringify(model.saved));}catch{/* optional preferences */}paint();return;}
@@ -195,7 +202,7 @@ export function profitabilityController({backend,openOrder=()=>{},canOpenOrder=(
  }};
  // Its page, for the update of the console (console-version.js). Not while it reads, and only a page that was turned.
  const spot={at:()=>model.offset?{offset:model.offset}:null,go({offset}){if(model.loading||!model.result)return false;model.offset=offset;void load();return true;}};
- return {listFilters,spot,mount(slot){if(host===slot)return;host=slot;host.addEventListener('click',click);host.addEventListener('submit',submit);host.addEventListener('toggle',e=>{if(e.target.matches('.profit-filter-details'))model.filtersOpen=e.target.open;},true);host.addEventListener('input',e=>{if(e.target.closest('[data-profit-filters]'))model.pending=Object.fromEntries(new FormData(e.target.form));});host.addEventListener('change',e=>{if(e.target.name==='province'){const area=host.querySelector('[name=area]');if(area){area.innerHTML=option('','الكل','')+(model.options?.areas||[]).filter(a=>!e.target.value||a.province_id===e.target.value).map(a=>option(a.id,a.name,'')).join('');area.value='';}}if(e.target.closest('[data-profit-filters]'))model.pending=Object.fromEntries(new FormData(e.target.form));});if(!model.saved)try{const saved=JSON.parse(localStorage.getItem('nc-profit-filters-v1'));if(saved&&typeof saved==='object')model.saved=Object.fromEntries(Object.keys(profitabilityDefaults()).filter(k=>typeof saved[k]==='string'&&saved[k].length<=120).map(k=>[k,saved[k]]));}catch{/* preferences are optional */}paint();if(!model.result&&!model.loading&&!model.error)void load();},reload:load,
+ return {listFilters,spot,mount(slot){if(host===slot)return;host=slot;host.addEventListener('click',click);host.addEventListener('submit',submit);host.addEventListener('toggle',e=>{if(e.target.matches('.profit-filter-details'))model.filtersOpen=e.target.open;},true);host.addEventListener('input',e=>{if(e.target.closest('[data-profit-filters]'))model.pending=Object.fromEntries(new FormData(e.target.form));});host.addEventListener('change',e=>{if(e.target.name==='province'){const area=host.querySelector('[name=area]');if(area){area.innerHTML=option('','الكل','')+(model.options?.areas||[]).filter(a=>!e.target.value||a.province_id===e.target.value).map(a=>option(a.id,a.name,'')).join('');area.value='';}}if(e.target.closest('[data-profit-filters]'))model.pending=Object.fromEntries(new FormData(e.target.form));});if(!model.saved)try{const saved=JSON.parse(localStorage.getItem('nc-profit-filters-v1'));if(saved&&typeof saved==='object')model.saved=Object.fromEntries(Object.keys(profitabilityDefaults()).filter(k=>typeof saved[k]==='string'&&saved[k].length<=120).map(k=>[k,saved[k]]));}catch{/* preferences are optional */}paint();if(!model.loading&&!model.error&&(!model.result||backend.hasReference&&!backend.hasReference('profitability')))void load();},reload:load,
  reset(){++request;host=null;expenseRequestId=null;expensePayload=null;model={filters:profitabilityDefaults(),offset:0,tab:'overview',options:null,result:null,loading:false,error:'',saved:null};}};
 }
 

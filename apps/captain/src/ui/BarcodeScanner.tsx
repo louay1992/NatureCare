@@ -1,4 +1,5 @@
-// Barcode scanner sheet (owner batch, item 7). Journey: entry (scan button) → camera permission (asked once, denied,
+// The camera page (owner batch, item 7), in the approved design: dark whatever his colours are, the camera between a bar and one gold button.
+// It opens over any page or window. Journey: entry (scan button) → camera permission (asked once, denied,
 // blocked → settings) → the live preview, not reading → the captain holds «اضغط باستمرار للمسح» (owner's decision,
 // 7 December 2026: no more automatic reads, to cut wrong products) → the frame wakes and the line sweeps → one read
 // locks the frame and the camera stops → the finger lifts → looking up → found (the caller closes or adds; the next pack
@@ -7,24 +8,30 @@
 // Follow-ups (owner, 7 December 2026): on Android a held volume key works like the button (preference «زر الصوت يمسح
 // الباركود»); the button counts the pieces added in this session (stock invoices); and only a code inside the bright
 // window counts, the one nearest the middle among the codes caught in one short moment.
-// Typing the code is always offered under the camera, and is the only way on the web build and without a camera.
+// Typing the number under the lines is always one press away, and is the only way on the web build and without a camera.
 // NatureCare identity and RTL by hand; reduced motion keeps every state without the line, the lock and the swaps.
 import React, { useCallback, useContext, useEffect, useRef, useState } from "react";
-import { AccessibilityInfo, Animated, AppState, BackHandler, Easing, Linking, Platform, Pressable, TextInput, View, useWindowDimensions } from "react-native";
+import { AccessibilityInfo, Animated, AppState, Keyboard, Linking, Modal, Platform, Pressable, StyleSheet, View, TextInput } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import * as Haptics from "expo-haptics";
-import { landRun, CountBadge, duration, ease } from "@naturecare/ui";
+import { alpha, duration, ease, Field, isBig, L, landRun, leaf, LeafButton, LeafIcon, marksOnPaper, NatureCareUIProvider, useLeaf, useLetters, usePhoneBars, useUITheme, evenShare } from "@naturecare/ui";
+import { settled } from "@naturecare/ui/src/leaf/spring";
 import { BarcodeCamera, cameraSupported, useCameraAccess, type CameraAccess, type CodeBox } from "./BarcodeCamera";
-import { Button, Icon, Sheet, Text, UiContext, useMotion, useTheme } from "./primitives";
+import { UiContext, useMotion } from "./base";
+import { AboveKeyboard } from "./AboveKeyboard";
 import { useAnimatedValue } from "./animation";
+import { leafOf, palettes } from "./palettes";
+import { countAr } from "../domain/goods";
 import { normalizeBarcode, validBarcode } from "../domain/stock";
-import { idleTrigger, pickNearest, pressTrigger, readTrigger, releaseTrigger, triggerReading, type Size, type TriggerState } from "../domain/scanTrigger";
+import { idleTrigger, pickNearest, pressTrigger, readTrigger, releaseTrigger, scanWindow, triggerReading, type Size, type TriggerState } from "../domain/scanTrigger";
 import { scanKeysAvailable, useScanKeys } from "../services/scanKeys";
 
-const native = Platform.OS !== "web";
+const native = Platform.OS !== "web", OPEN = 300, SHUT = 200;
 /** How long TalkBack's or VoiceOver's action keeps the camera reading when no finger can hold the button. */
 const ACTION_WINDOW = 8000;
 /** The short moment over which reads are gathered before the one nearest the middle is kept (a few camera frames). */
 const MOMENT = 160;
+const TIMES = { one: "قطعة واحدة", two: "قطعتان", few: "قطع", many: "قطعة" };
 /** What the caller did with a code: closed the scanner, added the product and wants the next one, or found nothing. */
 export type ScanOutcome =
   | { kind: "close" }
@@ -37,47 +44,28 @@ type Phase =
   | { kind: "missing"; code: string; title: string; detail?: string }
   | { kind: "failed"; code: string; message: string };
 
-/** The four corners of the scan frame; their colour says what the camera is doing (reading, found, not found). */
+const percent = (n: number) => `${Math.round(n * 1000) / 10}%` as const;
+const SIDE = percent(scanWindow.left), EDGE = percent(scanWindow.top);
+
+/** The four corners of what the camera reads: a code outside them never counts. The sharp one is the leaf's. */
 function Corners({ color }: { color: string }) {
-  const arm = 26, w = 4;
-  const corner = (pos: object, edges: object) => (
-    <View pointerEvents="none" style={[{ position: "absolute", width: arm, height: arm, borderColor: color }, pos, edges]} />
-  );
+  const arm = 44, w = 3, base = { position: "absolute" as const, width: arm, height: arm, borderColor: color };
   return (
     <>
-      {corner({ top: 0, right: 0 }, { borderTopWidth: w, borderRightWidth: w, borderTopRightRadius: 14 })}
-      {corner({ top: 0, left: 0 }, { borderTopWidth: w, borderLeftWidth: w, borderTopLeftRadius: 14 })}
-      {corner({ bottom: 0, right: 0 }, { borderBottomWidth: w, borderRightWidth: w, borderBottomRightRadius: 14 })}
-      {corner({ bottom: 0, left: 0 }, { borderBottomWidth: w, borderLeftWidth: w, borderBottomLeftRadius: 14 })}
+      <View style={[base, { top: 0, right: 0, borderTopWidth: w, borderRightWidth: w, borderTopRightRadius: 32 }]} />
+      <View style={[base, { top: 0, left: 0, borderTopWidth: w, borderLeftWidth: w, borderTopLeftRadius: 32 }]} />
+      <View style={[base, { bottom: 0, right: 0, borderBottomWidth: w, borderRightWidth: w, borderBottomRightRadius: 32 }]} />
+      <View style={[base, { bottom: 0, left: 0, borderBottomWidth: w, borderLeftWidth: w, borderBottomLeftRadius: 11 }]} />
     </>
   );
 }
 
-/** The live viewfinder: dimmed edges and the frame. The frame sleeps (faint corners, no line) until the scan button is
- *  held; then it wakes and a gold line sweeps while it reads (waiting is the only loop). A read locks it. */
-function Viewfinder({ phase, trigger, outside, torch, onTorch, onCode, onError }: {
-  phase: Phase;
-  trigger: TriggerState;
-  /** The last moment caught only codes outside the window. */
-  outside: boolean;
-  torch: boolean;
-  onTorch: () => void;
-  onCode: (code: string, box: CodeBox | undefined, view: Size) => void;
-  onError: () => void;
-}) {
-  const { colors } = useTheme();
-  const motion = useMotion();
-  const [frame, setFrame] = useState({ w: 0, h: 0 });
-  const view = useRef<Size>({ width: 0, height: 0 });
-  // A short phone keeps the result in view under the frame: the camera gives up height, never below 180.
-  const { height: screen } = useWindowDimensions();
-  const tall = Math.round(Math.min(248, Math.max(180, screen * 0.3)));
-  const sweep = useAnimatedValue(0), lock = useAnimatedValue(1);
-  const reading = phase.kind === "scanning" && triggerReading(trigger);
-  const caught = phase.kind === "scanning" && !!trigger.code;
-  const locked = caught || phase.kind === "looking";
+/** What the camera sees. It sleeps until the button is held; then a line of light sweeps while it reads, and a read locks the frame. */
+function Viewfinder({ phase, trigger, torch, onCode, onError }: { phase: Phase; trigger: TriggerState; torch: boolean; onCode: (code: string, box: CodeBox | undefined, view: Size) => void; onError: () => void }) {
+  const c = useLeaf(), motion = useMotion(), [tall, setTall] = useState(0), view = useRef<Size>({ width: 0, height: 0 }), sweep = useAnimatedValue(0), lock = useAnimatedValue(1);
+  const reading = phase.kind === "scanning" && triggerReading(trigger), caught = phase.kind === "scanning" && !!trigger.code, locked = caught || phase.kind === "looking";
   useEffect(() => {
-    if (!motion || !reading || !frame.h) return;
+    if (!motion || !reading || !tall) return;
     sweep.setValue(0);
     const loop = Animated.loop(Animated.sequence([
       Animated.timing(sweep, { toValue: 1, duration: duration.breathe, easing: ease.inOut, useNativeDriver: native }),
@@ -85,220 +73,125 @@ function Viewfinder({ phase, trigger, outside, torch, onTorch, onCode, onError }
     ]));
     loop.start();
     return () => loop.stop();
-  }, [motion, reading, frame.h, sweep]);
-  // A read locks the frame: a short press-in and spring back, felt together with the haptic.
+  }, [motion, reading, tall, sweep]);
+  // A read locks the frame: a short press-in and back, felt together with the haptic.
   useEffect(() => {
     if (!motion || !locked) return;
     Animated.sequence([
-      Animated.timing(lock, { toValue: 0.94, duration: duration.press, easing: ease.out, useNativeDriver: native }),
-      Animated.spring(lock, { toValue: 1, speed: 18, bounciness: 10, useNativeDriver: native }),
+      Animated.timing(lock, { toValue: 0.95, duration: duration.press, easing: ease.out, useNativeDriver: native }),
+      Animated.spring(lock, { toValue: 1, speed: 18, bounciness: 6, useNativeDriver: native }),
     ]).start();
   }, [locked, motion, lock]);
-  const tint = phase.kind === "added" ? colors.green : phase.kind === "missing" || phase.kind === "failed" ? colors.warning
-    : locked ? colors.accent : reading ? "#FFFFFF" : "rgba(255,255,255,0.45)";
-  const shade = reading ? "rgba(4,22,12,0.48)" : "rgba(4,22,12,0.62)";
-  const say = phase.kind === "looking" ? "جارٍ فحص المنتج…"
-    : caught ? "تمت القراءة، ارفع إصبعك للفحص"
-    : reading && outside ? "الباركود خارج الإطار، اجعله في المنتصف"
-    : reading ? "وجّه الكاميرا إلى الباركود"
-    : phase.kind === "scanning" ? "اضغط باستمرار على زر المسح للقراءة"
-    // The outcome is said in the frame too, so it is seen where the eyes already are, even when the card is below.
-    : phase.kind === "failed" ? "تعذّر البحث، أعد المحاولة" : phase.title;
+  const tint = phase.kind === "missing" || phase.kind === "failed" ? c.red : locked || phase.kind === "added" || reading ? c.lit : alpha(c.lit, 0.62), shade = { position: "absolute" as const, backgroundColor: alpha(c.bg, reading ? 0.5 : 0.34) };
   return (
-    <View testID="barcode-viewfinder" onLayout={(e) => { view.current = { width: e.nativeEvent.layout.width, height: e.nativeEvent.layout.height }; }}
-      style={{ height: tall, borderRadius: 20, overflow: "hidden", backgroundColor: colors.navy }}>
+    <View testID="barcode-viewfinder" onLayout={(event) => { view.current = { width: event.nativeEvent.layout.width, height: event.nativeEvent.layout.height }; }}
+      style={{ flex: 1, borderRadius: 44, borderBottomLeftRadius: 15, overflow: "hidden", backgroundColor: c.wash }}>
       <BarcodeCamera paused={!reading} torch={torch} onCode={(code, box) => onCode(code, box, view.current)} onError={onError} />
-      <View pointerEvents="none" style={{ position: "absolute", top: 0, right: 0, left: 0, bottom: 0, alignItems: "center", justifyContent: "center" }}>
-        <View style={{ position: "absolute", top: 0, right: 0, left: 0, height: "22%", backgroundColor: shade }} />
-        <View style={{ position: "absolute", bottom: 0, right: 0, left: 0, height: "22%", backgroundColor: shade }} />
-        <View style={{ position: "absolute", top: "22%", bottom: "22%", right: 0, width: "9%", backgroundColor: shade }} />
-        <View style={{ position: "absolute", top: "22%", bottom: "22%", left: 0, width: "9%", backgroundColor: shade }} />
-        <Animated.View onLayout={(e) => setFrame({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height })}
-          style={{ width: "82%", height: "56%", transform: [{ scale: lock }] }}>
+      <View pointerEvents="none" style={StyleSheet.absoluteFill}>
+        <View style={[shade, { top: 0, right: 0, left: 0, height: EDGE }]} />
+        <View style={[shade, { bottom: 0, right: 0, left: 0, height: EDGE }]} />
+        <View style={[shade, { top: EDGE, bottom: EDGE, right: 0, width: SIDE }]} />
+        <View style={[shade, { top: EDGE, bottom: EDGE, left: 0, width: SIDE }]} />
+        <Animated.View onLayout={(event) => setTall(event.nativeEvent.layout.height)} style={{ position: "absolute", top: EDGE, bottom: EDGE, right: SIDE, left: SIDE, transform: [{ scale: lock }] }}>
           <Corners color={tint} />
-          {reading ? (
-            <Animated.View style={{ position: "absolute", right: 14, left: 14, height: 2, borderRadius: 1, backgroundColor: colors.accent,
-              shadowColor: colors.accent, shadowOpacity: 0.9, shadowRadius: 6, elevation: 3,
-              top: motion ? 0 : frame.h / 2,
-              transform: motion ? [{ translateY: sweep.interpolate({ inputRange: [0, 1], outputRange: [10, Math.max(10, frame.h - 12)] }) }] : [] }} />
-          ) : null}
-          {caught ? (
-            <View style={{ position: "absolute", top: 0, right: 0, left: 0, bottom: 0, alignItems: "center", justifyContent: "center" }}>
-              <View style={{ backgroundColor: "rgba(4,22,12,0.72)", borderRadius: 12, paddingHorizontal: 12, paddingVertical: 2 }}>
-                <Text style={{ color: "#FFFFFF", fontWeight: "700", fontSize: 16, fontVariant: ["tabular-nums"], writingDirection: "ltr" }}>{trigger.code}</Text>
-              </View>
-            </View>
-          ) : null}
+          {reading && <Animated.View style={{ position: "absolute", right: 18, left: 18, height: 2, borderRadius: 1, backgroundColor: c.lit, top: motion ? 0 : tall / 2, transform: motion ? [{ translateY: sweep.interpolate({ inputRange: [0, 1], outputRange: [16, Math.max(16, tall - 18)] }) }] : [] }} />}
         </Animated.View>
       </View>
-      <View pointerEvents="none" style={{ position: "absolute", top: 12, right: 0, left: 0, alignItems: "center" }}>
-        <View style={{ maxWidth: "88%", backgroundColor: "rgba(4,22,12,0.62)", borderRadius: 14, paddingHorizontal: 12 }}>
-          <Text numberOfLines={2} style={{ color: "#FFFFFF", fontSize: 13, lineHeight: 24, textAlign: "center" }}>{say}</Text>
-        </View>
-      </View>
-      <Pressable accessibilityRole="switch" accessibilityLabel="ضوء الكاميرا" accessibilityState={{ checked: torch }} onPress={onTorch} hitSlop={6}
-        style={({ pressed }) => ({ position: "absolute", bottom: 12, left: 12, width: 48, height: 48, borderRadius: 24,
-          alignItems: "center", justifyContent: "center", backgroundColor: torch ? colors.accent : "rgba(255,255,255,0.18)",
-          borderWidth: 1, borderColor: "rgba(255,255,255,0.35)", transform: [{ scale: pressed ? 0.94 : 1 }] })}>
-        <Icon name="flash" size={22} color={torch ? colors.onAccent : "#FFFFFF"} />
-      </Pressable>
     </View>
   );
 }
 
-/** The hold-to-scan trigger, pinned at the foot of the sheet within thumb reach (outside the scroll, so a slight drift
- *  of the thumb never hands the touch to the list). It sinks while held and says what the camera is doing; its action
- *  opens a short reading window for screen readers. */
-function ScanTrigger({ trigger, busy, count, onPress, onRelease, onAction }: {
-  trigger: TriggerState;
-  busy: boolean;
-  /** Pieces added in this session (stock invoices); the badge hides at zero. */
-  count: number;
-  onPress: () => void;
-  onRelease: () => void;
-  onAction: () => void;
-}) {
-  const { colors, s } = useTheme();
-  const motion = useMotion();
-  const v = useAnimatedValue(1), sink = useAnimatedValue(0);
-  const caught = !!trigger.code;
-  const fill = caught ? colors.green : trigger.holding ? colors.accent : colors.action;
-  const ink = trigger.holding && !caught ? colors.onAccent : "#fff";
-  const edge = trigger.holding && !caught ? "#A9833D" : colors.navy;
-  const label = busy ? "جارٍ فحص المنتج…" : caught ? "ارفع إصبعك لفحص المنتج" : trigger.holding ? "يقرأ الآن… وجّه الكاميرا" : "اضغط باستمرار للمسح";
-  const down = (to: number) => {
-    if (!motion) return;
-    Animated.parallel([
-      Animated.spring(v, { toValue: to ? 0.97 : 1, useNativeDriver: native, speed: to ? 40 : 20, bounciness: to ? 0 : 8 }),
-      Animated.timing(sink, { toValue: to ? 2 : 0, duration: to ? 90 : 140, useNativeDriver: native }),
-    ]).start();
-  };
+/** Read while it is held: at the foot, within the thumb's reach. It says what the camera is doing; its action opens a short reading window for
+ *  screen readers. */
+function ScanTrigger({ trigger, busy, volume, count, onPress, onRelease, onAction }: { trigger: TriggerState; busy: boolean; volume: boolean; count: number; onPress: () => void; onRelease: () => void; onAction: () => void }) {
+  const c = useLeaf(), motion = useMotion(), v = useAnimatedValue(1), caught = !!trigger.code, ground = caught ? c.lit : c.accent, ink = caught ? c.onLit : c.onAccent;
+  const [title, note] = busy ? ["نبحث عن الصنف", ""] : caught ? ["ارفع إصبعك", "قُرئ الباركود"] : trigger.holding ? ["يقرأ الآن", "وجّه الكاميرا إلى الباركود"] : ["اضغط للمسح", volume ? "أو اضغط زر الصوت" : "ثم ارفع إصبعك"];
+  const down = (to: number) => { if (motion) Animated.spring(v, { toValue: to ? 0.975 : 1, useNativeDriver: native, speed: to ? 40 : 20, bounciness: to ? 0 : 5 }).start(); };
   return (
     <Animated.View style={{ transform: [{ scale: v }] }}>
-      <Pressable
-        testID="barcode-trigger"
-        accessibilityRole="button"
-        accessibilityLabel={"مسح الباركود بالضغط المستمر" + (count ? "، أُضيف " + count + " في هذه الجلسة" : "")}
-        accessibilityHint="اضغط باستمرار ووجّه الكاميرا إلى الباركود، ثم ارفع إصبعك لفحص المنتج."
-        accessibilityState={{ disabled: busy, busy }}
-        accessibilityActions={[{ name: "activate", label: "مسح الباركود" }]}
-        onAccessibilityAction={(e) => { if (e.nativeEvent.actionName === "activate") onAction(); }}
-        disabled={busy}
-        onPressIn={() => { down(1); onPress(); }}
-        onPressOut={() => { down(0); onRelease(); }}
-        style={[{ borderRadius: 32, backgroundColor: edge, paddingBottom: 3 }, busy && { opacity: 0.55 }]}
-      >
-        <Animated.View style={[s.button, { minHeight: 60, borderRadius: 30, backgroundColor: fill, borderColor: fill, transform: [{ translateY: sink }] }]}>
-          <View style={{ flexShrink: 0 }}>
-            <Icon name={caught ? "checkc" : "scan"} color={ink} size={24} />
-          </View>
-          <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75} style={[s.buttonText, { color: ink, fontSize: 17 }]}>{label}</Text>
-        </Animated.View>
-        <CountBadge count={count} tone="gold" testID="barcode-added-count" style={{ top: -6, left: 14, minWidth: 24, height: 24, borderRadius: 12 }} />
+      <Pressable testID="barcode-trigger" accessibilityRole="button" accessibilityLabel={"مسح الباركود بالضغط المستمر" + (count ? `، أُضيف ${countAr(count, TIMES)}` : "")}
+        accessibilityHint="اضغط باستمرار ووجّه الكاميرا إلى الباركود، ثم ارفع إصبعك لفحص المنتج." accessibilityState={{ disabled: busy, busy }}
+        accessibilityActions={[{ name: "activate", label: "مسح الباركود" }]} onAccessibilityAction={(event) => { if (event.nativeEvent.actionName === "activate") onAction(); }}
+        disabled={busy} onPressIn={() => { down(1); onPress(); }} onPressOut={() => { down(0); onRelease(); }}
+        style={[leaf("cta"), { minHeight: 66, paddingVertical: 8, paddingHorizontal: 18, flexDirection: "row-reverse", alignItems: "center", justifyContent: "center", gap: 12, backgroundColor: ground, opacity: busy ? 0.55 : 1 }]}>
+        <LeafIcon name={caught ? "check" : "scan"} size={24} color={ink} />
+        <View style={{ flexShrink: 1 }}><L center size={18} weight={700} color={ink} style={{ lineHeight: undefined }}>{title}</L>{!!note && <L center size={13} color={ink} style={{ lineHeight: undefined }}>{note}</L>}</View>
       </Pressable>
     </Animated.View>
   );
 }
 
-/** Why there is no viewfinder: asking, refused, blocked (settings), no camera on this device, or it failed to start. */
+/** Why there is no picture: asking, refused, blocked (settings), no camera on this device, or it did not start. */
 function CameraNotice({ access, failed, onAllow, onRetry }: { access: CameraAccess; failed: boolean; onAllow: () => void; onRetry: () => void }) {
-  const { colors } = useTheme();
-  const [title, detail] = failed ? ["تعذّر تشغيل الكاميرا", "أغلق التطبيقات التي تستخدم الكاميرا ثم أعد المحاولة، أو اكتب الرقم في الأسفل."]
-    : access === "unsupported" ? ["المسح بالكاميرا متاح في تطبيق الهاتف", "اكتب الرقم المطبوع تحت خطوط الباركود."]
-    : access === "unknown" ? ["جارٍ طلب إذن الكاميرا…", "نستخدم الكاميرا لقراءة باركود المنتجات فقط."]
-    : access === "blocked" ? ["الكاميرا مرفوضة لهذا التطبيق", "فعّل إذن الكاميرا من إعدادات الهاتف، أو اكتب الرقم في الأسفل."]
-    : ["نحتاج إذن الكاميرا", "اسمح للتطبيق باستخدام الكاميرا لقراءة الباركود، أو اكتب الرقم في الأسفل."];
+  const c = useLeaf();
+  const [icon, title, detail] = failed ? ["camera", "الكاميرا مشغولة بتطبيق آخر", "أغلق التطبيقات التي تستخدمها ثم أعد المحاولة، أو اكتب الرقم في الأسفل."]
+    : access === "unsupported" ? ["scan", "المسح بالكاميرا متاح في تطبيق الهاتف", "اكتب الرقم المطبوع تحت خطوط الباركود."]
+    : access === "unknown" ? ["camera", "نطلب إذن الكاميرا", "نقرأ بها باركود المنتجات فقط، ولا نحفظ صوراً."]
+    : access === "blocked" ? ["lock", "الكاميرا مرفوضة لهذا التطبيق", "فعّلها من إعدادات الهاتف، أو اكتب الرقم في الأسفل."]
+    : ["camera", "نحتاج إذن الكاميرا", "نقرأ بها باركود المنتجات فقط، ولا نحفظ صوراً."];
   return (
-    <View testID="barcode-camera-notice" accessibilityLiveRegion="polite"
-      style={{ borderRadius: 20, backgroundColor: colors.soft, borderWidth: 1, borderColor: colors.border, padding: 18, alignItems: "center", gap: 8 }}>
-      <View style={{ width: 64, height: 64, borderRadius: 32, backgroundColor: colors.card, alignItems: "center", justifyContent: "center" }}>
-        <Icon name={access === "unsupported" ? "scan" : "camera"} size={30} color={failed || access === "blocked" ? colors.warning : colors.primary} />
+    <View testID="barcode-camera-notice" accessibilityLiveRegion="polite" style={{ flex: 1, alignItems: "center", justifyContent: "center", paddingHorizontal: 8, gap: 8 }}>
+      <LeafIcon name={icon} size={42} color={c.lit} />
+      <L center size={20} weight={700}>{title}</L>
+      <L center style={{ maxWidth: 300 }}>{detail}</L>
+      <View style={{ alignSelf: "stretch", marginTop: 8 }}>
+        {failed ? <LeafButton kind="gold" icon="refresh" label="أعد المحاولة" name="إعادة المحاولة" onPress={onRetry} />
+          : access === "denied" ? <LeafButton kind="gold" label="اسمح بالكاميرا" onPress={onAllow} />
+          : access === "blocked" ? <LeafButton kind="gold" label="افتح إعدادات الهاتف" onPress={() => void Linking.openSettings().catch(() => {})} /> : null}
       </View>
-      <Text style={{ fontWeight: "700", fontSize: 16, textAlign: "center" }}>{title}</Text>
-      <Text style={{ color: colors.muted, textAlign: "center", fontSize: 14 }}>{detail}</Text>
-      {failed ? <Button label="إعادة المحاولة" icon="refresh" outline onPress={onRetry} />
-        : access === "denied" ? <Button label="السماح بالكاميرا" icon="camera" onPress={onAllow} />
-        : access === "blocked" ? <Button label="فتح الإعدادات" icon="sliders" outline onPress={() => void Linking.openSettings().catch(() => {})} />
-        : null}
     </View>
   );
 }
 
-/** The result of the last code, read or typed. Each new state rises in; reduced motion swaps it in place. */
-function Result({ phase, volume, onAgain }: { phase: Phase; volume: boolean; onAgain: () => void }) {
-  const { colors } = useTheme();
-  const motion = useMotion();
-  const v = useAnimatedValue(1);
-  const pulse = useAnimatedValue(1);
+/** What it is doing and what came of the last code, in one place that keeps its height. Each new word rises in. */
+function Saying({ phase, trigger, outside, live, onRetry }: { phase: Phase; trigger: TriggerState; /** The last moment caught only codes outside the frame. */ outside: boolean; live: boolean; onRetry: () => void }) {
+  const c = useLeaf(), motion = useMotion(), v = useAnimatedValue(1), after = phase.kind !== "scanning";
+  const says: { icon?: string; tone?: string; title: string; detail?: string } | null = phase.kind === "looking" ? { icon: "search", tone: c.accent, title: "نبحث عن الصنف", detail: phase.code }
+    : phase.kind === "failed" ? { icon: "unavailable", tone: c.red, title: "تعذّر البحث", detail: phase.message }
+    : phase.kind === "missing" ? { icon: "unavailable", tone: c.red, title: phase.title, detail: phase.detail }
+    : phase.kind === "added" ? { icon: "checkc", tone: c.lit, title: phase.title, detail: phase.detail }
+    : !live ? null : trigger.code ? { icon: "checkc", tone: c.lit, title: "قُرئ الباركود", detail: trigger.code } : trigger.holding && outside ? { icon: "unavailable", tone: c.accent, title: "الباركود خارج الإطار", detail: "اجعله في المنتصف" }
+    : { title: "وجّه الكاميرا إلى الباركود", detail: "لا تقرأ إلا وأنت تضغط الزر" };
   useEffect(() => {
     if (!motion) { v.setValue(1); return; }
     v.setValue(0);
     return landRun(Animated.timing(v, { toValue: 1, duration: duration.enter, easing: ease.out, useNativeDriver: native }), () => v.setValue(1), duration.enter);
   }, [phase.kind, motion, v]);
-  useEffect(() => {
-    if (!motion || phase.kind !== "looking") return;
-    const loop = Animated.loop(Animated.sequence([
-      Animated.timing(pulse, { toValue: 0.35, duration: 520, easing: Easing.inOut(Easing.sin), useNativeDriver: native }),
-      Animated.timing(pulse, { toValue: 1, duration: 520, easing: Easing.inOut(Easing.sin), useNativeDriver: native }),
-    ]));
-    loop.start();
-    return () => { loop.stop(); pulse.setValue(1); };
-  }, [phase.kind, motion, pulse]);
-  const style = { opacity: v, transform: [{ translateY: v.interpolate({ inputRange: [0, 1], outputRange: [8, 0] }) }] };
-  if (phase.kind === "scanning")
-    return <Text style={{ color: colors.muted, fontSize: 14, textAlign: "center" }}>{volume ? "لا يُقرأ أي باركود إلا وأنت تضغط على زر المسح أو زر الصوت، ويُفحص المنتج حين ترفع إصبعك."
-      : "لا يُقرأ أي باركود إلا وأنت تضغط على زر المسح، ويُفحص المنتج حين ترفع إصبعك."}</Text>;
-  if (phase.kind === "looking")
-    return (
-      <Animated.View style={[style, { flexDirection: "row-reverse", alignItems: "center", gap: 10, justifyContent: "center", minHeight: 44 }]}
-        accessibilityLiveRegion="polite" accessibilityLabel={"جارٍ البحث عن " + phase.code}>
-        <Animated.View style={{ width: 10, height: 10, borderRadius: 5, backgroundColor: colors.accent, opacity: pulse }} />
-        <Text style={{ color: colors.muted, fontSize: 14 }}>جارٍ البحث عن</Text>
-        <Text style={{ fontWeight: "700", fontSize: 14, fontVariant: ["tabular-nums"], writingDirection: "ltr" }}>{phase.code}</Text>
-      </Animated.View>
-    );
-  const good = phase.kind === "added";
-  const tone = good ? { ink: colors.green, fill: colors.successFill } : { ink: colors.warning, fill: colors.warningFill };
-  const title = phase.kind === "failed" ? "تعذّر البحث" : phase.title;
-  const detail = phase.kind === "failed" ? phase.message : phase.detail;
+  if (!says) return null;
   return (
-    <Animated.View testID="barcode-result" accessibilityLiveRegion="polite"
-      style={[style, { flexDirection: "row-reverse", gap: 12, alignItems: "flex-start", backgroundColor: tone.fill, borderRadius: 16, padding: 14 }]}>
-      <View style={{ width: 40, height: 40, borderRadius: 20, backgroundColor: colors.card, alignItems: "center", justifyContent: "center" }}>
-        <Icon name={good ? "checkc" : phase.kind === "failed" ? "refresh" : "search"} size={22} color={tone.ink} />
+    <Animated.View testID={after && phase.kind !== "looking" ? "barcode-result" : undefined} accessibilityLiveRegion="polite" style={{ minHeight: 76, paddingHorizontal: 24, paddingTop: 10, flexDirection: "row-reverse", alignItems: "flex-start", gap: 12, opacity: v, transform: [{ translateY: v.interpolate({ inputRange: [0, 1], outputRange: [6, 0] }) }] }}>
+      {!!says.icon && <View style={{ paddingTop: 3 }}><LeafIcon name={says.icon} size={22} color={says.tone ?? c.text} /></View>}
+      <View style={{ flex: 1, minWidth: 0 }}>
+        <L weight={700}>{says.title}</L>
+        {!!says.detail && <L color={c.muted}>{says.detail}</L>}
+        {(phase.kind === "missing" || phase.kind === "failed") && <L size={13} color={c.muted}>{`الرقم ${phase.code}`}</L>}
       </View>
-      <View style={{ flex: 1, gap: 2 }}>
-        <Text style={{ fontWeight: "700", color: tone.ink, fontSize: 15 }}>{title}</Text>
-        {detail ? <Text style={{ color: colors.text, fontSize: 14 }}>{detail}</Text> : null}
-        <Text style={{ color: colors.muted, fontSize: 13, fontVariant: ["tabular-nums"] }}>الباركود {phase.code}</Text>
-        {!good ? (
-          <Pressable accessibilityRole="button" accessibilityLabel={phase.kind === "failed" ? "إعادة المحاولة" : "امسح مرة أخرى"} onPress={onAgain} hitSlop={8}
-            style={{ alignSelf: "flex-end", minHeight: 40, justifyContent: "center" }}>
-            <Text style={{ color: colors.action, fontWeight: "700", fontSize: 14 }}>{phase.kind === "failed" ? "إعادة المحاولة" : "امسح مرة أخرى"}</Text>
-          </Pressable>
-        ) : null}
-      </View>
+      {phase.kind === "failed" && <LeafButton kind="text" size="small" label="أعد البحث" name="إعادة المحاولة" onPress={onRetry} />}
     </Animated.View>
   );
 }
 
-export function BarcodeScanner({ title = "مسح باركود", hint, onCode, onClose }: {
+type ScannerProps = {
   title?: string;
-  /** One line above the camera: what a scan does here. */
-  hint?: string;
-  /** Looks the code up; the scanner shows what came back. */
-  onCode: (code: string) => Promise<ScanOutcome>;
+  /** What a scan does here, in one line. */ hint?: string;
+  /** Looks the code up; the scanner shows what came back. */ onCode: (code: string) => Promise<ScanOutcome>;
   onClose: () => void;
-}) {
-  const { colors, s } = useTheme();
+};
+/** Always in the night's colours: around a camera everything else is dark. */
+export function BarcodeScanner(props: ScannerProps) {
+  const theme = useUITheme(), motion = useMotion();
+  return <NatureCareUIProvider theme={{ ...theme, leaf: NIGHT }} reduceMotion={!motion}><Camera {...props} /></NatureCareUIProvider>;
+}
+const NIGHT = leafOf(palettes.night);
+
+function Camera({ title = "مسح باركود", hint, onCode, onClose }: ScannerProps) {
+  const c = useLeaf(), insets = useSafeAreaInsets(), big = isBig(useLetters()), motion = useMotion();
+  usePhoneBars(marksOnPaper(c.dark), marksOnPaper(c.dark));
   const { prefs } = useContext(UiContext);
   const { access, request } = useCameraAccess();
-  const [failed, setFailed] = useState(false);
-  const [mount, setMount] = useState(0);
-  const [torch, setTorch] = useState(false);
+  const [failed, setFailed] = useState(false), [mount, setMount] = useState(0), [torch, setTorch] = useState(false);
   const [phase, setPhase] = useState<Phase>({ kind: "scanning" });
-  const [typed, setTyped] = useState("");
-  const [typedError, setTypedError] = useState("");
+  const [typing, type] = useState(false), [typed, setTyped] = useState(""), [typedError, setTypedError] = useState(""), field = useRef<React.ElementRef<typeof TextInput>>(null);
   const [trigger, setTriggerState] = useState<TriggerState>(idleTrigger);
   const [outside, setOutside] = useState(false);
   const [added, setAdded] = useState(0);
@@ -309,11 +202,6 @@ export function BarcodeScanner({ title = "مسح باركود", hint, onCode, on
   const asked = useRef(false), busy = useRef(false), alive = useRef(true), viaAction = useRef(false);
   const resume = useRef<ReturnType<typeof setTimeout>>(undefined), actionTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
   useEffect(() => () => { alive.current = false; clearTimeout(resume.current); clearTimeout(actionTimer.current); clearTimeout(momentTimer.current); }, []);
-  // Android back closes the scanner first; the window underneath (an invoice form) stays as it was.
-  useEffect(() => {
-    const sub = BackHandler.addEventListener("hardwareBackPress", () => { onClose(); return true; });
-    return () => sub.remove();
-  }, [onClose]);
   // Leaving the app mid-press drops the press without checking anything: the release may never arrive.
   useEffect(() => {
     const sub = AppState.addEventListener("change", (state) => {
@@ -426,61 +314,65 @@ export function BarcodeScanner({ title = "مسح باركود", hint, onCode, on
   };
   const submitTyped = () => {
     if (!validBarcode(typed)) {
-      setTypedError("اكتب الرقم كما هو تحت الباركود: من 4 إلى 64 رقماً أو حرفاً لاتينياً.");
+      setTypedError("اكتبه كما هو تحت الخطوط: من 4 إلى 64 رقماً أو حرفاً لاتينياً.");
+      field.current?.focus();
       return;
     }
     setTypedError("");
+    Keyboard.dismiss();
     void look(typed);
   };
-  const again = () => {
-    if (phase.kind === "failed") {
-      void look(phase.code);
-      return;
-    }
-    setPhase({ kind: "scanning" });
-  };
-  const live = cameraSupported && access === "granted" && !failed;
-  const volume = live && scanKeysAvailable && prefs.scanVolumeKey;
+  const live = cameraSupported && access === "granted" && !failed, writes = typing || access === "unsupported";
+  const volume = live && !writes && scanKeysAvailable && prefs.scanVolumeKey;
   // A held volume key is the same trigger as the button; it never fires while a code is being looked up.
   useScanKeys(volume, press, release);
+  // It comes up over what he was doing and goes back down to it.
+  const a = useAnimatedValue(motion ? 0 : 1), moves = useRef(motion), closing = useRef(false), leaving = useRef<(() => void) | null>(null), gone = useRef(onClose);
+  useEffect(() => { gone.current = onClose; });
+  useEffect(() => {
+    if (!moves.current) return () => leaving.current?.();
+    const stop = landRun(Animated.timing(a, { toValue: 1, duration: OPEN, easing: settled, useNativeDriver: native, isInteraction: false }), () => { if (!closing.current) a.setValue(1); }, OPEN);
+    return () => { stop?.(); leaving.current?.(); };
+  }, [a]);
+  const close = () => {
+    if (closing.current) return;
+    closing.current = true;
+    if (!moves.current) { gone.current(); return; }
+    leaving.current = landRun(Animated.timing(a, { toValue: 0, duration: SHUT, easing: settled, useNativeDriver: native, isInteraction: false }), () => gone.current(), SHUT);
+  };
+  const round = { width: 48, height: 48, borderRadius: 24, alignItems: "center" as const, justifyContent: "center" as const };
   return (
-    <Sheet title={title} onClose={onClose}
-      footer={live ? <ScanTrigger trigger={trigger} busy={phase.kind === "looking"} count={added} onPress={press} onRelease={release} onAction={action} /> : undefined}>
-      <View testID="barcode-scanner" style={{ gap: 14 }}>
-        {hint ? <Text style={{ color: colors.muted, fontSize: 14 }}>{hint}</Text> : null}
-        {live ? (
-          <Viewfinder key={mount} phase={phase} trigger={trigger} outside={outside} torch={torch} onTorch={() => setTorch((t) => !t)} onCode={read} onError={() => setFailed(true)} />
-        ) : (
-          <CameraNotice access={access} failed={failed} onAllow={() => void request().catch(() => {})}
-            onRetry={() => { setFailed(false); setMount((n) => n + 1); }} />
-        )}
-        {live || phase.kind !== "scanning" ? <Result phase={phase} volume={volume} onAgain={again} /> : null}
-        <View style={[s.row, { gap: 10 }]}>
-          <View style={{ flex: 1, height: 1, backgroundColor: colors.border }} />
-          <Text style={{ color: colors.muted, fontSize: 13 }}>{live ? "أو اكتب الرقم" : "اكتب الرقم"}</Text>
-          <View style={{ flex: 1, height: 1, backgroundColor: colors.border }} />
-        </View>
-        <View style={[s.row, { gap: 10, alignItems: "flex-start" }]}>
-          <View style={{ flex: 1, minWidth: 0 }}>
-            <TextInput
-              testID="barcode-input"
-              accessibilityLabel="رقم الباركود"
-              value={typed}
-              onChangeText={(t) => { setTyped(t.slice(0, 80)); if (typedError) setTypedError(""); }}
-              onSubmitEditing={submitTyped}
-              placeholder="مثال 6291041500213"
-              placeholderTextColor={colors.muted}
-              autoCapitalize="characters"
-              autoCorrect={false}
-              returnKeyType="search"
-              style={[s.input, { textAlign: "center", fontVariant: ["tabular-nums"], borderColor: typedError ? colors.red : colors.field },
-                Platform.OS === "web" ? ({ outlineStyle: "none" } as object) : null]}
-            />
+    <Modal visible transparent onRequestClose={close}>
+      <Animated.View testID="barcode-scanner" accessibilityViewIsModal onAccessibilityEscape={close} style={[StyleSheet.absoluteFill, { backgroundColor: c.bg, opacity: a.interpolate({ inputRange: [0, 0.4, 1], outputRange: [0, 1, 1] }), transform: [{ translateY: a.interpolate({ inputRange: [0, 1], outputRange: [90, 0] }) }] }]}>
+        <AboveKeyboard style={{ flex: 1, paddingTop: insets.top, paddingBottom: insets.bottom + 14, width: "100%", maxWidth: 520, alignSelf: "center" }}>
+          <View style={{ flexDirection: "row-reverse", alignItems: "center", gap: 12, minHeight: 64, paddingHorizontal: 12 }}>
+            <Pressable accessibilityRole="button" accessibilityLabel="إغلاق" onPress={close} style={({ pressed }) => [round, { backgroundColor: pressed ? c.pressed : c.tint }]}><LeafIcon name="x" size={21} color={c.text} /></Pressable>
+            <L accessibilityRole="header" size={20} weight={700} numberOfLines={2} style={{ flex: 1, lineHeight: undefined }}>{title}</L>
+            {live && <Pressable accessibilityRole="switch" accessibilityLabel="ضوء الكاميرا" accessibilityState={{ checked: torch }} aria-checked={torch} onPress={() => setTorch(!torch)} style={({ pressed }) => [round, { backgroundColor: torch ? c.accent : pressed ? c.pressed : c.tint }]}><LeafIcon name="flash" size={22} color={torch ? c.onAccent : c.text} /></Pressable>}
           </View>
-          <Button label="بحث" icon="search" outline disabled={phase.kind === "looking" || !typed.trim()} onPress={submitTyped} />
-        </View>
-        {typedError ? <Text accessibilityRole="alert" style={{ color: colors.red, fontSize: 13 }}>{typedError}</Text> : null}
-      </View>
-    </Sheet>
+          {!!hint && <L size={14} color={c.muted} style={{ paddingHorizontal: 24, paddingBottom: 8 }}>{hint}</L>}
+          <View style={{ flex: 1, minHeight: 120, marginHorizontal: 20, marginTop: 4 }}>
+            {live ? <Viewfinder key={mount} phase={phase} trigger={trigger} torch={torch} onCode={read} onError={() => setFailed(true)} />
+              : <CameraNotice access={access} failed={failed} onAllow={() => void request().catch(() => {})} onRetry={() => { setFailed(false); setMount((n) => n + 1); }} />}
+          </View>
+          <Saying phase={phase} trigger={trigger} outside={outside} live={live} onRetry={() => { if (phase.kind === "failed") void look(phase.code); }} />
+          <View style={{ paddingHorizontal: 20, paddingTop: 8, gap: 6 }}>
+            {writes ? (
+              <View>
+                <View style={{ flexDirection: big ? "column" : "row-reverse", gap: 8 }}>
+                  <Field ref={field} testID="barcode-input" name="رقم الباركود" placeholder="الرقم تحت الخطوط" autoFocus={typing} autoCapitalize="characters" autoCorrect={false} returnKeyType="search" value={typed} onChangeText={(text) => { setTyped(text.slice(0, 80)); if (typedError) setTypedError(""); }} onSubmitEditing={submitTyped} style={big ? undefined : evenShare()} />
+                  <LeafButton kind="gold" label="ابحث" name="بحث" busy={phase.kind === "looking"} soft={!typed.trim()} onPress={submitTyped} />
+                </View>
+                {!!typedError && <L accessibilityRole="alert" size={13} weight={700} color={c.red} style={{ marginTop: 4 }}>{typedError}</L>}
+              </View>
+            ) : live ? <ScanTrigger trigger={trigger} busy={phase.kind === "looking"} volume={volume} count={added} onPress={press} onRelease={release} onAction={action} /> : null}
+            <View style={{ flexDirection: "row-reverse", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", minHeight: 48 }}>
+              {access === "unsupported" ? <View /> : <LeafButton kind="text" size="small" label={writes ? "عد إلى الكاميرا" : "اكتب الرقم"} onPress={() => { type(!writes); setTypedError(""); if (writes) Keyboard.dismiss(); }} />}
+              {added > 0 && <LeafButton testID="barcode-added-count" kind="text" size="small" icon="check" label={`أنهيت، ${countAr(added, TIMES)}`} onPress={close} />}
+            </View>
+          </View>
+        </AboveKeyboard>
+      </Animated.View>
+    </Modal>
   );
 }

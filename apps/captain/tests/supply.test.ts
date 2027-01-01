@@ -1,8 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  etaLabel, filterRows, holdSummary, holdsByOrder, initialPicks, lineReason, requestItems, supplyFileName, supplyHtml, supplyText,
-  type HoldLine, type SupplyRequestRecord, type SupplyRow,
+etaLabel, holdsByOrder, lineReason, requestItems, suggestedPicks, supplyFileName, supplyParts, supplyHtml, supplyText,
+type HoldLine, type SupplyRequestRecord, type SupplyRow
 } from "../src/domain/supply.ts";
 
 const line = (over: Partial<HoldLine> = {}): HoldLine => ({
@@ -27,23 +27,15 @@ test("expected availability reads in Damascus days and never promises the past",
   assert.equal(etaLabel("2026-12-02T22:30:00Z", now), "متوقع غداً");
 });
 
-test("the card summary names the first lines and counts the rest; reasons distinguish out from not enough", () => {
-  const hold = { lines: [line(), line({ product_id: "p2", name: "ورد", short: 1, state: "out" }), line({ product_id: "p3", name: "نعناع" })] };
-  assert.equal(holdSummary(hold), "ينقص زيت ×2، ورد ×1 و1 غيرها");
-  assert.equal(lineReason(line({ state: "out", short: 4 })), "نفد من مستودعك · يلزم 4");
+test("the reason of a line distinguishes out from not enough", () => {
+  assert.equal(lineReason(line({ state: "out", short: 4 })), "نفد من مستودعك، يلزم 4");
   assert.match(lineReason(line()), /ينقص 2 من 3/);
   const map = holdsByOrder([{ order_id: "o1", order_no: 1, status: "assigned", since: "", eta: "", lines: [line()] }]);
   assert.equal(map.get("o1")?.order_no, 1);
   assert.equal(holdsByOrder(undefined).size, 0);
 });
 
-test("supply filters, the default picks and the request payload", () => {
-  const rows = [row({ product_id: "a", urgent: true, state: "low", suggested: 6 }), row({ product_id: "b", state: "out" }), row({ product_id: "c", state: "low", suggested: 2 })];
-  assert.deepEqual(filterRows(rows, "urgent").map((r) => r.product_id), ["a"]);
-  assert.deepEqual(filterRows(rows, "out").map((r) => r.product_id), ["b"]);
-  assert.deepEqual(filterRows(rows, "low").map((r) => r.product_id), ["a", "c"]);
-  assert.equal(filterRows(rows, "all").length, 3);
-  assert.deepEqual(initialPicks(rows), { a: 6, b: 4 }, "urgent and out rows are picked; a merely low one is not");
+test("a request carries whole positive quantities only", () => {
   assert.deepEqual(requestItems({ a: 6, b: 0, c: 1.5, d: 2 }), [{ product_id: "a", qty: 6 }, { product_id: "d", qty: 2 }]);
 });
 
@@ -65,4 +57,12 @@ test("the PDF page is RTL, escapes text and puts urgent rows first and marked", 
   assert.ok(text.indexOf("عاجل · أ عاجل") < text.indexOf("- ب عادي"));
   assert.match(text, /3 طلب ينتظر، ينقص 6/);
   assert.equal(supplyFileName(r), "NatureCare-supply-17-2026-12-02.pdf");
+});
+
+test("what is on its way does not need asking for again, and an order that waits comes first", () => {
+  const rows = [row({ product_id: "low", state: "low", available: 2, suggested: 2 }), row({ product_id: "way", incoming: 12, suggested: 4 }), row({ product_id: "part", incoming: 3, suggested: 4 }), row({ product_id: "late", urgent: true, suggested: 6 })];
+  const { needs, coming } = supplyParts(rows);
+  assert.deepEqual(needs.map((r) => r.product_id), ["late", "low", "part"]);
+  assert.deepEqual(coming.map((r) => r.product_id), ["way"]);
+  assert.deepEqual(suggestedPicks(needs), { late: 6, low: 2, part: 1 }, "part of it is on its way: only the rest is asked for");
 });

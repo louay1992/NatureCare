@@ -32,6 +32,7 @@ import { SafeAreaProvider, SafeAreaView, useSafeAreaInsets } from "react-native-
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { createClient, type Session } from "@supabase/supabase-js";
 import { appTiming, client, server, service, ServerError, rpc } from "./api";
+import { photoScope, REFERENCE_MS, rewardScope, resetSalesReferences } from "./referenceReads";
 import { type Catalog, type Profile, type Order } from "./model";
 import { Banner, Button, Txt } from "../design/kit";
 import { ChevronRight, ShoppingBag } from "lucide-react-native";
@@ -78,7 +79,7 @@ import { OtpScreen } from "./OtpScreen";
 import { otp, sessionCheck, trustKey } from "./otpService";
 import { PreviewTools } from "./preview/PreviewTools";
 import { clearUnlock, confirmOnDevice, disableBiometricLogin, enableBiometricLogin, hasBiometricLogin, noLocks, unlockBiometricLogin, webReviewLocks, type LocalLocks } from "./authProtection";
-import { completeGoogleReturn, googleAvailable, googleError, GoogleCancelled, GoogleReturnError, googleReturnPending, holdGoogleLinkResult, signInWithGoogle, takeGoogleLinkResult } from "./google";
+import { completeGoogleReturn, forgetGoogleSettings, googleAvailable, googleError, GoogleCancelled, GoogleReturnError, googleReturnPending, holdGoogleLinkResult, signInWithGoogle, takeGoogleLinkResult } from "./google";
 import { loginError, sessionError } from "./authErrors";
 import type { AuthNotice } from "./AuthScreen";
 import { SessionNotice } from "./SessionNotice";
@@ -415,6 +416,7 @@ function Home() {
     } catch (e) {
       showKept = false;
       if (!current()) return;
+      if (e instanceof ServerError && !e.connection) resetSalesReferences();
       // «تحديث الحالة» that cannot reach the server keeps the screen she sees; the caller says it failed and when.
       if (options?.keepSnapshot && snapshotRef.current && keepsSnapshot(e)) throw e;
       const kept = e instanceof ServerError && e.connection ? await getCache() : null;
@@ -445,6 +447,15 @@ function Home() {
     if (!current()) return;
     const previous = snapshotRef.current?.profile;
     const profile = same(previous, p);
+    const viewer = [server.url, user, profile.role, profile.membership, profile.team, profile.refs?.team,
+      profile.supervision?.state, profile.supervision?.teams?.map((t) => t.id).sort(), profile.must_change_password];
+    if (profile.must_change_password || (profile.role === "marketer" && profile.membership !== "approved")
+        || (profile.role === "supervisor" && !activeSupervisor(profile))) {
+      resetSalesReferences();
+    } else {
+      photoScope.update(JSON.stringify([...viewer, profile.refs?.photos]));
+      rewardScope.update(JSON.stringify([...viewer, profile.refs?.places]));
+    }
     setConfirmedRole({ owner: user, role: profile.role });
     const supervisorSale = supervisorWorkspace(supervisorApp, sharedSalesWeb, profile.role);
     const seller = sellerWorkspace(supervisorSale, profile);
@@ -665,6 +676,7 @@ function Home() {
       const id = next?.user.id || "";
       const nextSession = workspaceSessionId(next?.access_token);
       if (owner.current !== id || currentSessionId.current !== nextSession) {
+        resetSalesReferences();
         if (owner.current !== id) adsMetaHandoff.clear(owner.current);
         // Left without «تسجيل الخروج» (a revoked session, the Google link's other account): the web's notifications of
         // the earlier account stop here too (push.ts forget; nothing changes on the phone).
@@ -872,8 +884,13 @@ function Home() {
   useEffect(() => {
     if (session) return;
     let active = true;
-    void googleAvailable().then((on) => { if (active) setGoogle(on); });
-    return () => { active = false; };
+    const refresh = () => {
+      if (AppState.currentState !== "background") void googleAvailable().then((on) => { if (active && on !== undefined) setGoogle(on); });
+    };
+    refresh();
+    const timer = setInterval(refresh, REFERENCE_MS);
+    const sub = AppState.addEventListener("change", (state) => { if (state === "active") refresh(); });
+    return () => { active = false; clearInterval(timer); sub.remove(); };
   }, [session]);
   async function loginWithGoogle() {
     if (signing.current) return;
@@ -887,7 +904,11 @@ function Home() {
       void requestDurableStorage();
     } catch (e) {
       // Shown on the page itself: the form's error banner belongs to her last password attempt.
-      if (!(e instanceof GoogleCancelled)) setNotice({ tone: "danger", message: googleError((e as Error).message || "") });
+      if (!(e instanceof GoogleCancelled)) {
+        forgetGoogleSettings();
+        void googleAvailable().then((on) => { if (!owner.current && on !== undefined) setGoogle(on); });
+        setNotice({ tone: "danger", message: googleError((e as Error).message || "") });
+      }
     } finally {
       signing.current = false;
       setGoogleOpening(false);

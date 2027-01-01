@@ -18,6 +18,8 @@ const warehouse=name=>async(page,settle)=>{
 // that reads it, and what of the filter that request carries · form: its fields take effect together, once they are sent; a string is
 // the button that opens them in a window on a phone · box: where it is drawn, when that is not the page
 const AT='2026-12-20T10:00:00Z';
+// Each step moves the clock about eight seconds: started late on the last evening of a month, the journey reached the next month, and «الربحية» its new period.
+const START='2026-12-20T09:00:00Z';
 const ADS={ads_admin_workspace:{enabled:true,can_operate:true,can_settings:true,can_finance:true,campaigns:[],pages:[],settings:{currency:'ل.س',min_budget:1,max_budget:10000}},ads_admin_accounts:{accounts:[],primary_account_id:null,history:[]},
  ads_partner_settlement_workspace:{partners:[],campaigns:[],statements:[],balances:[],eligible:[]}};
 const GOALS={admin_goal_settings:{personal_goals_enabled:true,team_challenges_enabled:true,challenge_funding_enabled:true},admin_team_challenges:{settings:{personal_goals_enabled:true,team_challenges_enabled:true,challenge_funding_enabled:true},held_total:0,
@@ -99,7 +101,7 @@ withConsole(async open=>{
  for(const viewport of VIEWS){
   const seen={},step=async(name,what,run)=>{try{await run();if(say)(seen[name]??=[]).push(what+' yes');}
    catch(error){(seen[name]??=[]).push(what+' NO, '+error.message.split('\n')[0].slice(0,90));error.message=`${name} at ${viewport.width}, ${what}: ${error.message}`;wrong.push(error);}};
-  const {context,page,mode,faults,settle}=await open({viewport});page.setDefaultTimeout(4000);
+  const {context,page,mode,faults,settle}=await open({viewport,time:START});page.setDefaultTimeout(4000);
   mode.answers={...ALL};await page.reload();await page.waitForSelector('#page>*');await settle();
   const sent=[];page.on('request',r=>{const rpc=r.url().split('/rpc/')[1];if(rpc)sent.push([rpc,r.postData()||'']);});
   const visit=async name=>{const list=LISTS[name],to=list.at||name;

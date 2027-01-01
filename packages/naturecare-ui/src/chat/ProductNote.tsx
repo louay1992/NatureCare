@@ -1,8 +1,9 @@
 // A product inside a conversation: its small picture, its name and option, and its price. In a sent message the price is
 // the one of that moment, and today's stands beside it only when it changed («السعر وقت السؤال» / «السعر الآن»). Above
 // the field, before it is sent, it carries a way to take it off.
+import { ViewportImage as Image } from "../ImageWindow";
 import React from "react";
-import { Image, Pressable, View } from "react-native";
+import { Pressable, View } from "react-native";
 import Svg, { Path } from "react-native-svg";
 import { T, rtlRow } from "../internal";
 import { useUITheme } from "../theme";

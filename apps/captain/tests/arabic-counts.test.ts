@@ -2,7 +2,6 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { countAr, PIECES, ORDERS, PRODUCTS } from "../src/domain/arabic.ts";
 import { cleanAddress } from "../src/domain/location.ts";
-import { cardTimes } from "../src/domain/model.ts";
 
 test("Arabic counts agree with the number (one, two, three to ten, eleven and up)", () => {
   assert.equal(countAr(1, PIECES), "قطعة واحدة");
@@ -29,17 +28,6 @@ test("an address keeps one line: no line breaks and no repeated parts", () => {
   assert.equal(cleanAddress(""), "");
   assert.equal(cleanAddress(null), "");
   assert.equal(cleanAddress("مزة جبل 86"), "مزة جبل 86");
-});
-
-test("a card names its times and does not repeat an equal one", () => {
-  const now = new Date("2026-12-09T10:00:00Z").getTime();
-  const same = cardTimes({ created_at: "2026-12-09T09:28:00Z", status_at: "2026-12-09T09:28:30Z", status: "assigned" }, now);
-  assert.deepEqual(same.map((t) => t.label), ["أُنشئ وأُسند"]);
-  const later = cardTimes({ created_at: "2026-12-09T08:00:00Z", status_at: "2026-12-09T09:30:00Z", status: "in_delivery" }, now);
-  assert.deepEqual(later.map((t) => t.label), ["أُنشئ", "بدأ التوصيل"]);
-  const other = cardTimes({ created_at: "2026-12-09T08:00:00Z", status_at: "2026-12-09T09:30:00Z", status: "no_answer" }, now);
-  assert.equal(other[1].label, "لم يتم الرد");
-  assert.ok(other.every((t) => t.text.length > 0));
 });
 
 test("a fresh order says how long ago it came, an older one its time", async () => {

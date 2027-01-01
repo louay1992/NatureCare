@@ -1,19 +1,18 @@
 // The console's in-app logo and occasion launcher icon for the captain app (الكتالوج → واجهة التطبيقات → شعارات
 // التطبيقات), the same contract as the marketer app (src/live/BrandLogo.tsx there). The last logo seen is kept so the
 // screens do not flicker; the bundled bike returns when none is live, the image fails, or the occasion has ended.
-import React, { useEffect, useMemo, useReducer, useState } from "react";
-import { AppState, Image, type ImageProps, type ImageSourcePropType } from "react-native";
+import { useEffect, useMemo, useReducer } from "react";
+import { AppState, type ImageSourcePropType } from "react-native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { client } from "./api";
+import { config } from "./config";
 import { native } from "./native";
 import { brandApp, cachedForm, iconNames, liveLogo, readBranding, wantedIcon, type Branding } from "../domain/branding.ts";
+import { brandClock } from "../../../../packages/naturecare-ui/src/brandClock";
 
-const CACHE = "nc-captain-brand-logo";
-const REFRESH_MS = 10 * 60_000;
+const CACHE = "nc-captain-brand-logo." + config.supabaseUrl;
 const bundled = require("../../assets/captain-512.png");
 let current: Branding | undefined;
-let fetchedAt = 0;
-let flight: Promise<void> | undefined;
 const listeners = new Set<() => void>();
 
 function publish(next: Branding) {
@@ -32,20 +31,20 @@ async function hydrate() {
   }
 }
 
-// One request at a time, at most every ten minutes, again when the app returns to the foreground. The function is
-// open to anon, so the sign-in screen shows the occasion logo too.
-function refresh() {
-  if (flight || Date.now() - fetchedAt < REFRESH_MS) return;
-  flight = (async () => {
+const clock = brandClock(
+  () => listeners.size > 0 && AppState.currentState !== "background" && AppState.currentState !== "inactive",
+  () => listeners.forEach((listener) => listener()),
+  () => current,
+  async () => {
     await hydrate();
     const { data, error } = await client.rpc("app_brand_logo", { p_app: brandApp });
-    if (error) return; // offline, an older server or refused: keep what is already shown
-    fetchedAt = Date.now();
+    if (error) return;
     const branding = readBranding(data);
     publish(branding);
-    await (branding.logo || branding.icon ? AsyncStorage.setItem(CACHE, cachedForm(branding)) : AsyncStorage.removeItem(CACHE));
-  })().catch(() => undefined).finally(() => { flight = undefined; });
-}
+    await (branding.logo || branding.icon ? AsyncStorage.setItem(CACHE, cachedForm(branding)) : AsyncStorage.removeItem(CACHE)).catch(() => {});
+    return { next: data?.next_at };
+  },
+);
 
 // Switching the launcher icon makes some launchers redraw or restart the app, so it happens only once the captain has
 // left the app. An ended occasion returns to the regular icon the same way, even offline.
@@ -65,7 +64,8 @@ function watchAppState() {
   if (watching) return;
   watching = true;
   AppState.addEventListener("change", (state) => {
-    if (state === "active") refresh();
+    if (state === "active") clock.refresh();
+    else clock.pause();
     if (state === "background") applyIcon();
   });
 }
@@ -76,9 +76,8 @@ export function useBrandLogo() {
   useEffect(() => {
     listeners.add(rerender);
     watchAppState();
-    void hydrate();
-    refresh();
-    return () => { listeners.delete(rerender); };
+    clock.refresh();
+    return () => { listeners.delete(rerender); if (!listeners.size) clock.pause(); };
   }, []);
   return liveLogo(current?.logo);
 }
@@ -90,11 +89,3 @@ export function useBrandSource(): ImageSourcePropType {
   return useMemo(() => (url ? { uri: url } : bundled), [url]);
 }
 
-/** The app logo as an image; falls back to the bundled bike if the console image fails to load. */
-export function BrandImage(props: Omit<ImageProps, "source">) {
-  const source = useBrandSource();
-  const [failed, setFailed] = useState<string | null>(null);
-  const uri = typeof source === "object" && source && "uri" in source ? (source as { uri?: string }).uri ?? null : null;
-  const shown = uri && failed === uri ? bundled : source;
-  return <Image accessibilityIgnoresInvertColors {...props} source={shown} onError={() => uri && setFailed(uri)} />;
-}

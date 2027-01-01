@@ -69,9 +69,9 @@ function ProductPhoto({ url, preview, label, focused, dark, onFailure }: {
         {!ready && small !== "ready" && full !== "failed" && (dark
           ? <View style={styles.state}><ActivityIndicator color={color.onHero} accessibilityLabel="جاري تحميل الصورة" /></View>
           : <SkeletonBlock height={0} radius={0} style={StyleSheet.absoluteFill} />)}
-        {(!dark || !ready) && <CatalogueImage resolution="thumb" source={preview} contentFit="contain" accessible={false}
+        {(!dark || !ready) && <CatalogueImage loading="eager" resolution="thumb" source={preview} contentFit="contain" accessible={false}
           style={[StyleSheet.absoluteFill, ready && { opacity: 0 }]} onLoad={() => setSmall("ready")} onError={() => setSmall("failed")} />}
-        {original && <CatalogueImage key={attempt} resolution="zoom" source={url} contentFit="contain" accessible={false}
+        {original && <CatalogueImage loading="eager" key={attempt} resolution="zoom" source={url} contentFit="contain" accessible={false}
           allowDownscaling={!dark} transition={reduced || small === "ready" ? 0 : 120} style={StyleSheet.absoluteFill}
           onDisplay={() => setFull("ready")} onError={() => { setFull("failed"); onFailure?.(); }} />}
       </View>
@@ -96,7 +96,7 @@ function Picture({ url, label, fallback, onOpen, onDark }: { url: string; label:
       {status === "failed" ? (
         <>
           {fallback && fallback !== url && <View pointerEvents="none" style={StyleSheet.absoluteFill}>
-            <CatalogueImage source={fallback} accessibilityLabel={label} contentFit="contain" style={StyleSheet.absoluteFill} /></View>}
+            <CatalogueImage loading="eager" source={fallback} accessibilityLabel={label} contentFit="contain" style={StyleSheet.absoluteFill} /></View>}
           {(!fallback || fallback === url) && <View style={styles.state}><ImageIcon color={color.inkFaint} size={36} /></View>}
           <View style={styles.state}>
             <Button small title="إعادة تحميل الصورة" variant="secondary" onPress={() => { setRetry(retry + 1); setStatus("loading"); }} />
@@ -111,7 +111,7 @@ function Picture({ url, label, fallback, onOpen, onDark }: { url: string; label:
           {/* The photo never takes the touch itself: in a browser a pressed <img> starts the page's own image drag, which
               would swallow the deck's swipe. */}
           <View pointerEvents="none" style={StyleSheet.absoluteFill}>
-            <CatalogueImage resolution={onDark ? "zoom" : "detail"} key={retry} source={url} accessibilityLabel={label} contentFit="contain" allowDownscaling
+            <CatalogueImage loading="eager" resolution={onDark ? "zoom" : "detail"} key={retry} source={url} accessibilityLabel={label} contentFit="contain" allowDownscaling
               cachePolicy="memory-disk" transition={reduced ? 0 : 120} recyclingKey={url}
               onLoad={() => setStatus("ready")} onError={() => setStatus("failed")} style={StyleSheet.absoluteFill} />
           </View>
@@ -494,7 +494,7 @@ function Film({ url, cover, back }: { url: string; cover?: string; back?: () => 
   if (playing) return <PlayingVideo key={attempt} url={url} retry={() => setAttempt(attempt + 1)} back={back} />;
   return (
     <View style={styles.fill}>
-      {cover && <CatalogueImage source={cover} contentFit="contain" cachePolicy="memory-disk" style={StyleSheet.absoluteFill} />}
+      {cover && <CatalogueImage loading="eager" source={cover} contentFit="contain" cachePolicy="memory-disk" style={StyleSheet.absoluteFill} />}
       <Pressable style={({ pressed }) => [styles.state, pressed && styles.pressed]} accessibilityRole="button" accessibilityLabel="تشغيل الفيديو" onPress={() => setPlaying(true)} testID="viewer-play">
         <View style={styles.play}><Play color={color.onHero} size={24} fill={color.onHero} /></View>
         <Txt kind="small" tone="onHero" style={styles.playLabel}>تشغيل الفيديو</Txt>

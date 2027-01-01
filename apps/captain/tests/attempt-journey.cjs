@@ -1,8 +1,8 @@
 // «العنوان مغلق», the note the customer reads, and her «أنا متاح الآن» in the captain app (phase 4.2b), on the local
 // fixtures of browser.cjs (no real account). An order from the customer's own app: the captain records that nobody was
 // at the address, beside «الهاتف مغلق», with a note she will read; it is saved through captain_record_attempt with its
-// own result and captain_set_public_note, and the card says «العنوان مغلق». The note can be changed from the details.
-// Then she asks to be called: the due call says «الزبون متاح · يناسبه …», and its button is «اتصل بالزبون». The order is put back as it was at the end.
+// own result and captain_set_public_note, and the list says «العنوان مغلق». The note can be changed from the order's page.
+// Then she asks to be called: the order says so in the list, with the time that suits her. The order is put back as it was at the end.
 const assert = require("node:assert/strict");
 const path = require("node:path");
 module.exports = async ({ page, id, calls, out, fixture }) => {
@@ -19,37 +19,46 @@ module.exports = async ({ page, id, calls, out, fixture }) => {
   async function showStatus(status) {
     await ui("tab-orders").click();
     await ui("all-statuses").click();
-    await ui("filter-" + status).click();
+    await ui("state-" + status).click();
     await ui("filter-list").waitFor({ state: "detached" });
   }
   await page.reload();
   await showStatus("in_delivery");
   const card = ui("order-" + id);
   await card.waitFor();
+  /** A tap on the order opens its page; «سجّل نتيجة» there opens the window of results. */
+  const open = async () => {
+    await card.scrollIntoViewIfNeeded();
+    await page.waitForTimeout(300);
+    await card.click({ position: { x: 190, y: 24 } });
+    await ui("order-page").waitFor();
+  };
+  const results = async () => { await ui("order-result").click(); await ui("status-choice-address_closed").waitFor(); };
 
   // «العنوان مغلق» beside «الهاتف مغلق», with the note she reads.
-  const detail = card.getByRole("button", { name: /^تفاصيل الطلب/ });
-  await detail.scrollIntoViewIfNeeded();
-  await detail.click();
-  await ui("public-note-card").waitFor();
-  assert.match(await ui("public-note-card").innerText(), /لم تكتب له ملاحظة/);
-  await panel().getByRole("button", { name: "تغيير الحالة", exact: true }).first().click();
-  await ui("status-choice-address_closed").waitFor();
-  assert.ok(await ui("status-submit").isDisabled(), "the current state is not a new decision");
+  await open();
+  const note = ui("order-face").getByTestId("public-note");
+  assert.match(await note.innerText(), /لم تكتب له شيئاً/);
+  await results();
+  assert.equal(await ui("status-submit").count(), 0, "nothing can be recorded before a choice");
   await ui("status-choice-closed").waitFor();
-  assert.match(await ui("status-choice-closed").getAttribute("aria-label"), /^الهاتف مغلق/);
+  assert.match(await ui("status-choice-closed").getAttribute("aria-label"), /^هاتفه مغلق/);
   await ui("status-choice-address_closed").click();
   // The same status as «لم يتم الرد», but not the same choice: the action names what is recorded.
-  assert.equal((await ui("status-submit").innerText()).trim(), "تسجيل العنوان المغلق");
+  assert.match(await ui("status-chosen").innerText(), /^العنوان مغلق/);
+  assert.equal((await ui("status-submit").innerText()).trim(), "سجّل الحالة");
   await ui("status-change").click();
   await ui("status-choice-no_answer").click();
-  assert.equal((await ui("status-submit").innerText()).trim(), "تسجيل عدم الرد");
+  assert.match(await ui("status-chosen").innerText(), /^لم يرد على الاتصال/);
+  assert.equal((await ui("status-submit").innerText()).trim(), "سجّل وافتح واتساب");
   await ui("status-change").click();
   await ui("status-choice-address_closed").click();
-  await ui("public-note").fill("وصلت ولم أجد أحداً، أعود بعد العصر");
+  await panel().getByTestId("public-note").fill("وصلت ولم أجد أحداً، أعود بعد العصر");
   await shot("address-closed");
   await ui("status-submit").click();
-  await page.getByText("تم حفظ الحالة").first().waitFor();
+  // It left his round: its page goes with it, and a word leads to where it is now.
+  await page.getByText(/صار في «/).first().waitFor();
+  await ui("order-page").waitFor({ state: "detached" });
   assert.deepEqual(last("captain_record_attempt"), { p_order: id, p_status: "no_answer", p_note: null, p_attempt_result: "address_closed" });
   assert.deepEqual(last("captain_set_public_note"), { p_order: id, p_note: "وصلت ولم أجد أحداً، أعود بعد العصر" });
   assert.equal(calls.filter((c) => c.path.endsWith("/set_order_status")).length, 0, "set_order_status is not the attempt's way any more");
@@ -60,17 +69,15 @@ module.exports = async ({ page, id, calls, out, fixture }) => {
   await showStatus("followup");
   await card.getByText("العنوان مغلق").first().waitFor();
 
-  // The note, changed from the details.
-  await card.getByRole("button", { name: /^تفاصيل الطلب/ }).click();
-  await ui("public-note-edit").click();
-  await ui("public-note").fill("أعود الساعة الخامسة");
-  await panel().getByRole("button", { name: "احفظ الملاحظة", exact: true }).click();
-  // Saved in place: the card shows the new note, ready to change again.
-  await ui("public-note-card").getByText("أعود الساعة الخامسة").waitFor();
-  await ui("public-note-edit").waitFor();
+  // The note, changed from the order's page.
+  await open();
+  await note.click();
+  await panel().getByTestId("public-note").fill("أعود الساعة الخامسة");
+  await panel().getByRole("button", { name: "انشرها للزبون", exact: true }).click();
+  // Saved: the page shows the new note, ready to change again.
+  await note.getByText("أعود الساعة الخامسة").waitFor();
   assert.equal(last("captain_set_public_note").p_note, "أعود الساعة الخامسة");
   await shot("note");
-  await page.keyboard.press("Escape");
 
   // She asks to be called, at a time that suits her: the due call says so.
   const from = new Date(Date.now() + 2 * 3600_000), to = new Date(from.getTime() + 2 * 3600_000);
@@ -79,7 +86,7 @@ module.exports = async ({ page, id, calls, out, fixture }) => {
   await page.reload();
   await showStatus("followup");
   await card.waitFor();
-  const asked = card.getByText(/^الزبون متاح · يناسبه /).first();
+  const asked = card.getByText(/^الزبون يريد اتصالاً منك، يناسبه /).first();
   await asked.waitFor();
   await shot("customer-asked");
 
@@ -90,21 +97,23 @@ module.exports = async ({ page, id, calls, out, fixture }) => {
   await showStatus("in_delivery");
   await card.waitFor();
   const notes = calls.filter((c) => c.path.endsWith("/captain_set_public_note")).length;
-  await card.getByRole("button", { name: /^تفاصيل الطلب/ }).click();
-  await panel().getByRole("button", { name: "تغيير الحالة", exact: true }).first().click();
+  await open();
+  assert.equal(await note.count(), 0, "no note to a customer who has no page of the order");
+  await results();
   await ui("status-choice-address_closed").click();
-  assert.equal((await ui("status-submit").innerText()).trim(), "تسجيل العنوان المغلق");
+  assert.match(await ui("status-chosen").innerText(), /^العنوان مغلق/);
   assert.equal(await ui("public-note").count(), 0, "no note «يراها الزبون» on a seller's order");
   assert.equal(await panel().getByText(/يراها الزبون|تظهر للزبون/).count(), 0);
   assert.equal(await panel().getByRole("button", { name: "معاينة رسالة واتساب" }).count(), 0, "no no-answer text for a closed address");
   await shot("address-closed-seller");
   await ui("status-submit").click();
-  await page.getByText("تم حفظ الحالة").first().waitFor();
+  // It left his round: its page goes with it, and a word leads to where it is now.
+  await page.getByText(/صار في «/).first().waitFor();
+  await ui("order-page").waitFor({ state: "detached" });
   assert.deepEqual(last("captain_record_attempt"), { p_order: id, p_status: "no_answer", p_note: null, p_attempt_result: "address_closed" });
   assert.equal(calls.filter((c) => c.path.endsWith("/captain_set_public_note")).length, notes, "nothing sent to the customer's note");
   await showStatus("followup");
   await card.getByText("العنوان مغلق").first().waitFor();
-  await page.keyboard.press("Escape");
 
   fixture.order({ status: "assigned", entry_channel: undefined, public_note: null, attempt_result: null, attempt_at: null, captain_note: undefined });
   await page.reload();

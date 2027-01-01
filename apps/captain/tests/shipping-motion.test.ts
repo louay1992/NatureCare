@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { flagStep, remainingVisible, shakeTotal, shippingMotion } from "../src/ui/shippingMotionCore.ts";
+import { flagStep, remainingVisible, shippingMotion } from "../src/ui/shippingMotionCore.ts";
 
 test("shipping motion constants follow the spec (section 3)", () => {
   assert.equal(shippingMotion.saveDelay, 400);
@@ -10,7 +10,6 @@ test("shipping motion constants follow the spec (section 3)", () => {
   assert.equal(shippingMotion.closeAfterSuccess, 900);
   assert.deepEqual([...shippingMotion.shakeOffsets], [-6, 6, -4, 4, 0]);
   assert.equal(shippingMotion.shakeStep, 55);
-  assert.equal(shakeTotal, 275);
   assert.ok(shippingMotion.stage.out < shippingMotion.stage.in, "exits are shorter than entrances");
   assert.ok(shippingMotion.press <= 120, "press feedback is at most 120ms");
   assert.ok(shippingMotion.success <= 480 && shippingMotion.journey <= 480, "direct responses stay within 480ms");

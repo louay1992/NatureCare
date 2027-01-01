@@ -1,10 +1,9 @@
-import {test} from "node:test";
+import { test } from "node:test";
 import assert from "node:assert/strict";
-import { defaults,normalizePreferences } from "../src/domain/preferences.ts";
+import { defaults, normalizePreferences } from "../src/domain/preferences.ts";
 import { cartTotals } from "../src/domain/operations.ts";
-import { recentSales,previewCart,repeatCart,refreshCart,suggestion } from "../src/domain/salePreset.ts";
-import { validPeriod } from "../src/domain/stock.ts";
-import type {CatalogProduct,Order} from "../src/domain/types.ts";
+import { recentSales, previewCart, repeatCart, suggestion } from "../src/domain/salePreset.ts";
+import type { CatalogProduct, Order } from "../src/domain/types.ts";
 
 const oil:CatalogProduct={id:"oil",name:"زيت",available:4,admin_price:80000,profit_cap:15};
 const sale={privateProfit:true,saleMargin:"10"} as const;
@@ -38,10 +37,4 @@ test("repeat uses live prices, consolidates paid lines, drops gifts and fails at
   assert.deepEqual(lines,[{product:oil,qty:3,profit:8000}]);
   assert.ok(repeatCart(order,[{...oil,available:2}],sale).problem);
   assert.deepEqual(repeatCart(order,[],sale).lines,[]);
-  assert.equal(refreshCart(lines,[])[0].product.available,0);
 });
-test("product history includes both ends of a valid period and refuses impossible or backwards dates",()=>{
-  assert.ok(validPeriod("2026-12-22","2026-12-22"));
-  assert.ok(!validPeriod("2026-02-29","2026-03-01"));
-  assert.ok(!validPeriod("2026-12-21","2026-12-20"));
-})

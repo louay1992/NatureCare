@@ -1,3 +1,4 @@
+import { ViewportScrollView } from "@naturecare/ui/src/ImageWindow";
 import { usePriceRules, usePriceCheck } from "../storefront/PriceAdvice";
 import { assess } from "../storefront/priceGuidance";
 import { DeliveryReview, OrderServiceStatus, PriceShare, useServiceAreas, useServiceOrder } from "../storefront/Express";
@@ -207,7 +208,7 @@ export function CartScreen({ sales, catalog, hideAmounts, profits, browse, check
   }
   return (
     <View style={{ flex: 1 }}>
-    <ScrollView contentContainerStyle={{ padding: space.md, gap: space.md }} keyboardShouldPersistTaps="handled">
+    <ViewportScrollView contentContainerStyle={{ padding: space.md, gap: space.md }} keyboardShouldPersistTaps="handled">
       {!!undo && (
         <Banner tone="info" message="أُزيل المنتج من السلة." action={{ title: "تراجع", onPress: restore }} />
       )}
@@ -275,7 +276,7 @@ export function CartScreen({ sales, catalog, hideAmounts, profits, browse, check
         {legacyStock && !!sales.area && stock.check?.covered && <Txt kind="caption" tone="faint" testID="stock-area-note">التوفر محسوب لمستودع كابتن {catalog.areas.find((a) => a.id === sales.area)?.name || "المنطقة المختارة"}.</Txt>}
         <Button icon={Plus} variant="secondary" title="إضافة منتج آخر" onPress={browse} />
       </Card>
-    </ScrollView>
+    </ViewportScrollView>
     {/* The next step stays in reach however many products are in the cart (same bar as the product page). */}
     <View style={{ flexDirection: stack ? "column" : "row-reverse", alignItems: stack ? "stretch" : "center", gap: space.md, padding: space.md, paddingHorizontal: space.lg,
       borderTopWidth: 1, borderColor: color.line, backgroundColor: color.surface }}>

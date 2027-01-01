@@ -15,7 +15,7 @@ import { money } from "./format";
 import { Sheet } from "./Sheet";
 import { Press, PrimaryButton, SearchField, T, isOn, rtlRow } from "./ui";
 
-export const feeText = (a: Pick<PlaceArea, "fee" | "served">) => (!a.served ? "لا يصل إليها التوصيل الآن" : a.fee == null ? "تُحدَّد الرسوم عند تأكيد الطلب" : a.fee === 0 ? "توصيل مجاني" : `توصيل ${money(a.fee)}`);
+export const feeText = (a: Pick<PlaceArea, "fee" | "served">) => (!a.served ? "لا يصل إليها التوصيل الآن" : a.fee == null ? "تُحدَّد الرسوم عند تأكيد الطلب" : a.fee === 0 ? "توصيل مجاني" : `توصيل تقديري ${money(a.fee)}`);
 
 /** An area as the bar tells it: its name, and what delivery to it costs when the server says so. */
 export function areaWords(chosen: ChosenArea | null, places: AreaApi["places"]) {
@@ -38,7 +38,17 @@ export function AreaSheet({ open, close, area }: { open: boolean; close: () => v
     if (!chosen) { choose(next); setQuery(""); close(); return; }
     setDraft(chosen.area === next.area && chosen.province === next.province ? undefined : next);
   };
-  const apply = () => { if (draft === undefined) return; choose(draft); if (!draft) setProvince(null); setQuery(""); leave(); };
+  const apply = () => {
+    if (draft === undefined) return;
+    if (draft && (area.failed || !places)) { area.retry(); return; }
+    if (draft) {
+      const current = places?.provinces.find(p => p.id === draft.province);
+      const zone = current?.areas.find(a => a.id === draft.area);
+      if (!current || !zone?.served) { drop(); return; }
+      choose({ ...draft, provinceName: current.name, name: zone.name });
+    } else { choose(null); setProvince(null); }
+    setQuery(""); leave();
+  };
   const at = province ?? null;
   const rows = useMemo(() => {
     const q = fold(query).replace(/^ال/, "");
@@ -64,10 +74,11 @@ export function AreaSheet({ open, close, area }: { open: boolean; close: () => v
         <T size={14} color={theme.inkSoft} style={{ flex: 1 }}>{chosen.provinceName}، {chosen.name}</T>
         <Press onPress={() => setDraft(null)} label="ألغِ تحديد المنطقة" testID="area-clear"><T size={15} bold color={theme.brand}>ألغِ التحديد</T></Press>
       </View>} />) : undefined}>
+      {places && area.failed && <PrimaryButton label="تعذّر تحديث التغطية. أعد المحاولة" tone="soft" onPress={area.retry} />}
       {places && <SearchField value={query} onChange={setQuery} placeholder="ابحث عن منطقتك" testID="area-search" />}
       {places ? <View>
         {!!inside && !rows && <Press onPress={() => setProvince(null)} label="كل المحافظات" testID="area-back" style={{ alignSelf: "flex-end" }}><T size={14} bold color={theme.brand}>كل المحافظات</T></Press>}
-        {list ? list.map(({ p, a }) => row(a.id, rows ? `${a.name}، ${p.name}` : a.name, feeText(a), () => pick({ province: p.id, provinceName: p.name, area: a.id, name: a.name }), picked?.area === a.id, !a.served))
+        {list ? list.map(({ p, a }) => row(a.id, rows ? `${a.name}، ${p.name}` : a.name, area.failed ? null : feeText(a), () => pick({ province: p.id, provinceName: p.name, area: a.id, name: a.name }), picked?.area === a.id, area.failed || !a.served))
           : places.provinces.map((p) => row(p.id, p.name, null, () => setProvince(p.id), picked?.province === p.id))}
         {list?.length === 0 && <T size={15} center color={theme.inkSoft} style={{ paddingVertical: 24 }}>لا منطقة بهذا الاسم. جرّب جزءاً أقصر منه.</T>}
       </View> : area.failed ? <View style={{ gap: 12, paddingVertical: 24, alignItems: "center" }} testID="area-failed">

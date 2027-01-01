@@ -1,5 +1,6 @@
 // «أسعاري»: the prices that need a look (not priced, pinned, higher than usual). It reads and pins; the amounts
 // themselves change in «ساعدني» and «قوالبي» only.
+import { ImageWindow } from "@naturecare/ui/src/ImageWindow";
 import React, { useMemo, useState } from "react";
 import { FlatList, StyleSheet, View } from "react-native";
 import { Pin, PinOff } from "lucide-react-native";
@@ -43,9 +44,9 @@ export function PriceList({ data, catalog, first, busy, busyId, notice, onPin, o
           options={(["waiting", "pinned", "high"] as const).map(key => ({ key, label: `${titles[key]} ${groups[key].length}`, testID: "pricing-group-" + key }))} />
         {notice && <Banner tone={notice.tone} message={notice.message} action={notice.action} />}
       </View>
-      <FlatList key={group} data={rows} keyExtractor={row => row.card.id} contentContainerStyle={styles.list} initialNumToRender={10} windowSize={7}
+      <ImageWindow>{imageScroll => <FlatList onScroll={imageScroll} scrollEventThrottle={64} key={group} data={rows} keyExtractor={row => row.card.id} contentContainerStyle={styles.list} initialNumToRender={10} windowSize={7}
         ListEmptyComponent={<Empty title={empty[group][0]} body={empty[group][1]} />}
-        renderItem={({ item }) => <Row row={item} group={group} busy={busy} waiting={busyId === item.card.id} onPin={pin} onOpen={onOpen} />} />
+        renderItem={({ item }) => <Row row={item} group={group} busy={busy} waiting={busyId === item.card.id} onPin={pin} onOpen={onOpen} />} />}</ImageWindow>
       {group === "waiting" && rows.length > 0 && <View style={styles.foot}><Button title="ساعدني بالتسعير" testID="pricing-list-help" onPress={onHelp} /></View>}
     </View>
   );

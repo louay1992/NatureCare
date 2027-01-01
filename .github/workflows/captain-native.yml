@@ -236,6 +236,10 @@ jobs:
         env:
           CAPTAIN_CONFIRMATION_ONLY: '1'
         run: npm run test:browser
+      - name: Ring of a fast order while the app is open
+        env:
+          CAPTAIN_RING_ONLY: '1'
+        run: npm run test:browser
       - uses: actions/upload-artifact@v4
         if: always()
         with:

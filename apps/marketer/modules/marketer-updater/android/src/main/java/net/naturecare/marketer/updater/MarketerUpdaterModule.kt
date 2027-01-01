@@ -14,15 +14,17 @@ import androidx.core.content.FileProvider
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
 import java.io.File
+import java.io.FileOutputStream
+import java.io.IOException
 import java.net.URL
 import java.security.MessageDigest
-import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicReference
 import javax.net.ssl.HttpsURLConnection
 
 class MarketerUpdateProvider : FileProvider()
 
 class MarketerUpdaterModule : Module() {
-  private val downloading = AtomicBoolean(false)
+  private val active = AtomicReference<DownloadSession?>(null)
   private val context get() = requireNotNull(appContext.reactContext)
 
   override fun definition() = ModuleDefinition {
@@ -34,13 +36,25 @@ class MarketerUpdaterModule : Module() {
       if (validSigner(current)) versionCode(current).toInt() else null
     }
     AsyncFunction("unmeteredWifi") { onWifi() }
+    // Do not queue this behind the blocking AsyncFunction. Disconnect off the JS thread.
+    Function("pauseDownload") {
+      active.get()?.pause()?.let { connection ->
+        Thread { runCatching { connection.disconnect() } }.start()
+      }
+      Unit
+    }
     AsyncFunction("download") { version: String, code: Int, size: Int, sha256: String, wifiOnly: Boolean ->
-      require(downloading.compareAndSet(false, true)) { "An update is already downloading" }
+      val session = DownloadSession()
+      require(active.compareAndSet(null, session)) { "An update is already downloading" }
       try {
-        prepare(version, code, size.toLong(), sha256, wifiOnly)
+        prepare(session, version, code, size.toLong(), sha256, wifiOnly)
         true
+      } catch (error: Exception) {
+        if (!session.isPaused()) throw error
+        false
       } finally {
-        downloading.set(false)
+        session.connection = null
+        active.compareAndSet(session, null)
       }
     }
     AsyncFunction("canInstall") {
@@ -53,7 +67,7 @@ class MarketerUpdaterModule : Module() {
       )
     }
     AsyncFunction("install") { version: String, code: Int, size: Int, sha256: String ->
-      require(!downloading.get())
+      require(active.get() == null)
       val file = File(updateDirectory(), APK)
       verifyFile(file, version, code, size.toLong(), sha256)
       require(Build.VERSION.SDK_INT < 26 || context.packageManager.canRequestPackageInstalls())
@@ -64,57 +78,99 @@ class MarketerUpdaterModule : Module() {
     }
   }
 
-  private fun prepare(version: String, code: Int, size: Long, sha256: String, wifiOnly: Boolean) {
+  private fun prepare(session: DownloadSession, version: String, code: Int, size: Long, sha256: String, wifiOnly: Boolean) {
     validateIdentity(version, code, size, sha256)
     val dir = updateDirectory()
     val apk = File(dir, APK)
-    if (apk.isFile && runCatching { verifyFile(apk, version, code, size, sha256) }.isSuccess) return
-    val part = File(dir, "download.partial.apk")
-    part.delete()
-    require(dir.usableSpace > size + 8L * 1024 * 1024) { "Insufficient space for the APK" }
-
-    if (wifiOnly) require(onWifi())
-    val start = if (supervisor)
-      URL("https://github.com/louay1992/NatureCare/releases/download/supervisor-v$version/NatureCare-Supervisor-$version.apk")
-    else URL("https://github.com/louay1992/NatureCare/releases/download/marketer-v$version/NatureCare-Marketer-$version.apk")
-    val startedAt = SystemClock.elapsedRealtime()
-    try {
-      val hash = MessageDigest.getInstance("SHA-256")
-      val connection = connect(start)
+    // Only the verified, renamed update.apk may be handed to the installer.
+    val part = DownloadSession.partial(dir, code, sha256)
+    if (part.length() > size) check(part.delete())
+    fun report(bytes: Long, verifying: Boolean = false) {
+      sendEvent("downloadProgress", mapOf(
+        "code" to code, "sha256" to sha256, "bytes" to bytes.toInt(), "total" to size.toInt(),
+        "fraction" to bytes.toDouble() / size, "verifying" to verifying
+      ))
+    }
+    if (apk.isFile && apk.length() == size) {
+      report(size, true)
+      if (runCatching { verifyFile(apk, version, code, size, sha256) }.isSuccess) return
+      report(part.length())
+    }
+    if (part.length() < size) {
+      report(part.length())
+      require(dir.usableSpace > size - part.length() + 8L * 1024 * 1024) { "Insufficient space for the APK" }
+      if (wifiOnly) require(onWifi())
+      val start = if (supervisor)
+        URL("https://github.com/louay1992/NatureCare/releases/download/supervisor-v$version/NatureCare-Supervisor-$version.apk")
+      else URL("https://github.com/louay1992/NatureCare/releases/download/marketer-v$version/NatureCare-Marketer-$version.apk")
+      var offset = part.length()
+      var connection = connect(session, start, offset)
       try {
+        if (connection.responseCode == 416 && offset > 0) {
+          connection.disconnect()
+          offset = 0
+          connection = connect(session, start, offset)
+        }
+        val append = connection.responseCode == 206
+        if (append) {
+          require(offset > 0 && connection.getHeaderField("Content-Range") == "bytes $offset-${size - 1}/$size") {
+            "Unexpected APK byte range"
+          }
+        } else {
+          require(connection.responseCode == 200)
+          offset = 0 // The release host ignored Range. Truncate, never append a whole second APK.
+        }
         val advertised = connection.contentLengthLong
-        require(advertised < 0 || advertised == size) { "APK size mismatch" }
+        require(advertised < 0 || advertised == size - offset) { "APK size mismatch" }
+        check(dir.usableSpace > size - offset + 8L * 1024 * 1024)
+        check(!session.isPaused())
         connection.inputStream.buffered().use { input ->
-          part.outputStream().buffered().use { out ->
-            val buffer = ByteArray(64 * 1024)
-            var bytes = 0L
+          FileOutputStream(part, append).use { out ->
+            var bytes = offset
+            report(bytes)
             var emittedAt = 0L
+            val buffer = ByteArray(64 * 1024)
             while (true) {
-              val now = SystemClock.elapsedRealtime()
-              require(now - startedAt < 10 * 60 * 1000) { "APK download timed out" }
+              check(!session.isPaused())
               val n = input.read(buffer)
               if (n < 0) break
+              check(!session.isPaused())
+              require(bytes + n <= size) { "APK size mismatch" }
+              val now = SystemClock.elapsedRealtime()
+              val notify = emittedAt == 0L || now - emittedAt >= 100 || bytes + n == size
+              if (notify && wifiOnly) check(onWifi()) { "Unmetered Wi-Fi disconnected" }
+              out.write(buffer, 0, n)
               bytes += n
-              require(bytes <= size) { "APK size mismatch" }
-              if (now - emittedAt >= 300 || bytes == size) {
-                if (wifiOnly) require(onWifi()) { "Unmetered Wi-Fi disconnected" }
-                sendEvent("downloadProgress", mapOf("fraction" to bytes.toDouble() / size))
+              if (notify) {
+                report(bytes)
                 emittedAt = now
               }
-              out.write(buffer, 0, n)
-              hash.update(buffer, 0, n)
             }
-            require(bytes == size && hex(hash.digest()) == sha256) { "APK integrity mismatch" }
+            if (bytes != size) throw IOException("Incomplete APK")
           }
         }
+      } catch (error: IllegalArgumentException) {
+        // Invalid response metadata is not a trusted continuation.
+        part.delete()
+        throw error
       } finally {
+        session.connection = null
         connection.disconnect()
+        if (part.length() < size) report(part.length())
       }
-      verifyArchive(part, version, code)
-      require(part.renameTo(apk)) { "Could not prepare the APK" }
-    } finally {
-      part.delete()
     }
+    check(!session.isPaused())
+    report(size, true)
+    try {
+      // Verify the whole file, including the prefix from a previous connection or process.
+      verifyFile(part, version, code, size, sha256)
+    } catch (error: Exception) {
+      part.delete()
+      report(0)
+      throw error
+    }
+    check(!session.isPaused())
+    require(part.renameTo(apk)) { "Could not prepare the APK" }
   }
 
   private fun onWifi(): Boolean {
@@ -125,7 +181,7 @@ class MarketerUpdaterModule : Module() {
       network.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED)
   }
 
-  private fun connect(start: URL): HttpsURLConnection {
+  private fun connect(session: DownloadSession, start: URL, offset: Long): HttpsURLConnection {
     var url = start
     repeat(5) {
       require(url.protocol == "https" && url.host in HOSTS && url.userInfo == null && url.port in setOf(-1, 443))
@@ -136,8 +192,11 @@ class MarketerUpdaterModule : Module() {
         connection.instanceFollowRedirects = false
         connection.useCaches = false
         connection.setRequestProperty("Accept-Encoding", "identity")
+        if (offset > 0) connection.setRequestProperty("Range", "bytes=$offset-")
+        session.connection = connection
+        check(!session.isPaused())
         val status = connection.responseCode
-        if (status == 200) return connection
+        if (status == 200 || status == 206 || (status == 416 && offset > 0)) return connection
         require(status in setOf(301, 302, 303, 307, 308)) { "APK download failed" }
         url = URL(url, requireNotNull(connection.getHeaderField("Location")))
       } catch (error: Exception) {

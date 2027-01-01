@@ -3,13 +3,13 @@ import { ActivityIndicator, AppState, Keyboard, Platform, ScrollView, View } fro
 import { KeyboardRoom } from "../KeyboardRoom";
 import type { SoundHandler } from "../sound";
 import { useUITheme } from "../theme";
-import { Composer, Total, Review, empty, selected } from "./Composer";
+import { Composer, Total, Review, empty, selected, type Draft } from "./Composer";
 import { Action, Label, Notice, Reveal, between } from "./Elements";
 import { Journal, Receipt, initialFilter, lookup, type RPC } from "./Journal";
 import { looksLikeRequest, quoteFor, readHome, type Home, type Quote, type Transfer, type Status } from "./model";
 import { reserve } from "./reserve";
 
-type Props = {
+export type TelecomProps = {
   owner: string;
   hidden: boolean;
   custody?: boolean;
@@ -29,14 +29,16 @@ type Props = {
   sound: SoundHandler;
   notify: (ok: boolean) => void;
 };
-type Page =
-  | { key: "loading" | "form" | "sending" | "checking" | "offline" | "unknown" | "journal" }
+export type TelecomPage =
+  | { key: "sending"; quote: Quote }
+  | { key: "loading" | "form" | "checking" | "offline" | "unknown" | "journal" }
   | { key: "review"; quote: Quote; previousPrice?: number }
   | { key: "receipt"; row: Transfer; journal: boolean };
 
-export function Flow(props: Props) {
-  const { owner, hidden, custody: c = false, bottom, rpc, vault, registerBack, onStatement, onExit, sound } = props;
-  const t = useUITheme();
+/** Everything an operation goes through, and nothing of how it looks: what is read, remembered, sent once and looked up again. An app that draws
+ * its own pages calls it; `Flow` is the kit's own drawing of it. */
+export function useTelecom(props: TelecomProps) {
+  const { owner, hidden, custody: c = false, rpc, vault, registerBack, onExit, sound } = props;
   const liveProps = useRef(props);
   liveProps.current = props;
   const freshHome = useCallback(async () => ({ ...readHome(await rpc("telecom_home_v2")), custody: c }), [rpc, c]);
@@ -46,7 +48,7 @@ export function Flow(props: Props) {
     liveProps.current.notify(status === "accept");
   }, []);
   const [home, setHome] = useState<Home>();
-  const [page, setPage] = useState<Page>({ key: "loading" });
+  const [page, setPage] = useState<TelecomPage>({ key: "loading" });
   const [draft, setDraft] = useState(empty);
   const [mask, setMask] = useState(hidden);
   const [notice, setNotice] = useState("");
@@ -154,6 +156,15 @@ export function Flow(props: Props) {
     setDraft(empty);
     void load("", true);
   }, [load]);
+  /** A new operation that begins from what he already chose. */
+  const again = useCallback(
+    (next: Draft) => {
+      setFilter(initialFilter);
+      setDraft(next);
+      void load("", true);
+    },
+    [load],
+  );
   const back = useCallback(() => {
     if (busy.current) return true;
     if (page.key === "review") {
@@ -181,7 +192,7 @@ export function Flow(props: Props) {
     busy.current = true;
     sound("send");
     setReturning(false);
-    setPage({ key: "sending" });
+    setPage({ key: "sending", quote });
     const result = await reserve(owner, quote, {
       current: () => alive.current && AppState.currentState !== "background",
       verify: props.verify,
@@ -223,8 +234,6 @@ export function Flow(props: Props) {
 
   const [attempt, retry] = useState(0);
   const toggle = () => setMask((value) => !value);
-  const loading = page.key === "loading" || page.key === "sending" || page.key === "checking";
-  const form = page.key === "review" || page.key === "form";
   const list = () => {
     sound("step_next");
     journal();
@@ -239,6 +248,36 @@ export function Flow(props: Props) {
       if (!back()) onExit?.();
     }
   };
+  const open = useCallback((row: Transfer) => {
+    Keyboard.dismiss();
+    liveProps.current.sound("step_next");
+    setReturning(false);
+    setPage({ key: "receipt", row, journal: true });
+  }, []);
+  const review = useCallback((quote: Quote) => {
+    Keyboard.dismiss();
+    liveProps.current.sound("step_review");
+    setReturning(false);
+    setPage({ key: "review", quote });
+  }, []);
+  /** The confirmation of a review. A price that changed is agreed to first, and only then sent. */
+  const confirm = (review: { quote: Quote; previousPrice?: number }) => {
+    if (review.previousPrice !== undefined) {
+      sound("step_review");
+      setPage({ key: "review", quote: review.quote });
+      return;
+    }
+    void submit(review.quote);
+  };
+  return { page, home, draft, setDraft, mask, toggle, notice, filter, setFilter, returning, attempt, retry, changed, outcome, reset, again, list, refresh, leave, open, review, confirm };
+}
+
+export function Flow(props: TelecomProps) {
+  const { bottom, custody: c = false, rpc, onStatement, onExit, sound } = props;
+  const t = useUITheme();
+  const { page, home, draft, setDraft, mask, toggle, notice, filter, setFilter, returning, attempt, retry, changed, outcome, reset, list, refresh, leave, open, review, confirm } = useTelecom(props);
+  const loading = page.key === "loading" || page.key === "sending" || page.key === "checking";
+  const form = page.key === "review" || page.key === "form";
   const stage = form ? "form" : page.key;
   return (
     <KeyboardRoom reveal style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : "height"}>
@@ -339,12 +378,7 @@ export function Flow(props: Props) {
                 c={c}
                 hidden={mask}
                 changed={changed}
-                open={(row) => {
-                  Keyboard.dismiss();
-                  sound("step_next");
-                  setReturning(false);
-                  setPage({ key: "receipt", row, journal: true });
-                }}
+                open={open}
               />
             )}
             {page.key === "receipt" && (
@@ -366,16 +400,11 @@ export function Flow(props: Props) {
               home={home}
               d={draft}
               hidden={mask}
-              review={(quote) => {
-                Keyboard.dismiss();
-                sound("step_review");
-                setReturning(false);
-                setPage({ key: "review", quote });
-              }}
+              review={review}
             />
           )}
           {page.key === "journal" && (
-            <View style={{ padding: 14, backgroundColor: t.surface }}>
+            <View style={{ padding: 14, backgroundColor: t.window ?? t.surface }}>
               <Action title="عملية جديدة" icon="plus" press={reset} />
             </View>
           )}
@@ -388,14 +417,7 @@ export function Flow(props: Props) {
           hidden={mask}
           edit={leave}
           previousPrice={page.previousPrice}
-          submit={() => {
-            if (page.previousPrice !== undefined) {
-              sound("step_review");
-              setPage({ key: "review", quote: page.quote });
-              return;
-            }
-            void submit(page.quote);
-          }}
+          submit={() => confirm(page)}
         />
       )}
     </KeyboardRoom>

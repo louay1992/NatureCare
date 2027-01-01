@@ -1,30 +1,46 @@
+// A picture or a paper of the handing over: optional, kept in private storage, seen by the two captains and the administration. It never
+// approves a transfer and never releases what is reserved.
 import React, { useEffect, useRef, useState } from "react";
 import { Image, Linking, Platform, View } from "react-native";
 import * as DocumentPicker from "expo-document-picker";
 import * as FileSystem from "expo-file-system/legacy";
 import { Buffer } from "buffer";
 import { randomUUID } from "expo-crypto";
+import { LeafButton, Note, Row, Rows, leaf, useLeaf, useToast } from "@naturecare/ui";
 import { api, client } from "../services/api";
 import { config } from "../services/config";
-import { validatePeerProof, peerProofTypes, type PeerProofRecord } from "../domain/peer-proofs";
-import { Button, Card, Icon, Text, useTheme } from "./primitives";
-import { PeerFailure, PeerWaiting } from "./PeerMotion";
+import { when } from "../domain/operations34";
+import { peerProofTypes, validatePeerProof, type PeerProofRecord } from "../domain/peer-proofs";
+import { dealSaid } from "./dealParts";
+import { LinesSkeleton, NotLoaded } from "./goodsParts";
+import { Win } from "./InnerPage";
+import { Empty } from "./primitives";
 
 type Chosen = { request: string; uri: string; file?: File; name: string; mimeType: string; size: number };
-const message = (e: unknown) => e instanceof Error ? e.message : "تعذّر حفظ المرفق؛ أعد المحاولة.";
+const weight = (bytes: number) => (bytes >= 1024 * 1024 ? `${(bytes / 1024 / 1024).toFixed(1)} MB` : `${Math.max(1, Math.ceil(bytes / 1024))} KB`);
 
-/** Optional evidence uses private storage; choosing a document cannot approve a transfer or release any hold. */
+/** Its place on the operation's page. */
 export function PeerProof({ transferId, readonly }: { transferId: string; readonly: boolean }) {
-  const { s, colors } = useTheme();
-  const [rows, setRows] = useState<PeerProofRecord[]>([]), [error, setError] = useState("");
-  const [chosen, setChosen] = useState<Chosen>(), [busy, setBusy] = useState(false), [expanded, setExpanded] = useState(false);
+  const [open, show] = useState(false);
+  return (
+    <>
+      <Row testID="peer-proof-section" icon="camera" title="صورة التسليم" note="اختيارية، تراها أنتما والإدارة" onPress={() => show(true)} />
+      {open && <ProofWindow transferId={transferId} readonly={readonly} onClose={() => show(false)} />}
+    </>
+  );
+}
+
+function ProofWindow({ transferId, readonly, onClose }: { transferId: string; readonly: boolean; onClose: () => void }) {
+  const c = useLeaf(), toast = useToast();
+  const [rows, setRows] = useState<PeerProofRecord[]>(), [unread, setUnread] = useState(""), [turn, again] = useState(0), [error, setError] = useState(""), [chosen, setChosen] = useState<Chosen>(), [busy, setBusy] = useState(false);
   const flight = useRef(false), active = useRef(true);
   useEffect(() => { active.current = true; return () => { active.current = false; }; }, []);
   useEffect(() => {
-    let alive = true;
-    if (expanded && !readonly) void api.peerProofs(transferId).then(data => { if (alive) setRows(data); }).catch(e => { if (alive) setError(message(e)); });
-    return () => { alive = false; };
-  }, [transferId, expanded, readonly]);
+    if (readonly) return;
+    let live = true;
+    api.peerProofs(transferId).then((data) => { if (live) setRows(data); }).catch((e) => { if (live) setUnread(dealSaid(e)); });
+    return () => { live = false; };
+  }, [transferId, readonly, turn]);
   async function choose() {
     if (flight.current || readonly) return;
     setError("");
@@ -33,7 +49,7 @@ export function PeerProof({ transferId, readonly }: { transferId: string; readon
       if (result.canceled) return;
       const asset = result.assets[0], file = validatePeerProof(asset);
       setChosen({ ...file, uri: asset.uri, file: asset.file, request: randomUUID() });
-    } catch (e) { setError(message(e)); }
+    } catch (e) { setError(dealSaid(e)); }
   }
   async function upload() {
     if (!chosen || flight.current || readonly) return;
@@ -48,14 +64,14 @@ export function PeerProof({ transferId, readonly }: { transferId: string; readon
           // Copy exactly the decoded bytes; Buffer.buffer alone may include an unrelated pooled allocation.
           bytes = Uint8Array.from(Buffer.from(encoded, "base64")).buffer;
         }
-        if (bytes.byteLength !== chosen.size) throw Error("تغيّر حجم المرفق؛ اختر الملف من جديد.");
+        if (bytes.byteLength !== chosen.size) throw Error("تغيّر حجم الملف. اختره من جديد.");
         const uploaded = await client.storage.from(intent.bucket).upload(intent.path, bytes, { contentType: chosen.mimeType, upsert: false });
         if (uploaded.error && !["409", "Duplicate"].includes(String(uploaded.error.statusCode)) && !/already exists|duplicate/i.test(uploaded.error.message)) throw uploaded.error;
       }
       await api.peerProofConfirm(intent.id);
       const next = await api.peerProofs(transferId);
-      if (active.current) { setRows(next); setChosen(undefined); }
-    } catch (e) { if (active.current) setError(message(e)); }
+      if (active.current) { setRows(next); setChosen(undefined); toast.show({ title: "حُفظت مع العملية", meaning: "done" }); }
+    } catch (e) { if (active.current) setError(dealSaid(e)); }
     finally { flight.current = false; if (active.current) setBusy(false); }
   }
   async function open(row: PeerProofRecord) {
@@ -63,34 +79,30 @@ export function PeerProof({ transferId, readonly }: { transferId: string; readon
     flight.current = true; setError("");
     try {
       const result = await client.storage.from(row.bucket).createSignedUrl(row.path, 60);
-      if (result.error || !result.data?.signedUrl) throw result.error || Error("تعذّر فتح المرفق.");
+      if (result.error || !result.data?.signedUrl) throw result.error || Error("تعذّر فتح الملف.");
       const target = new URL(result.data.signedUrl), expected = new URL(config.supabaseUrl);
-      if (target.origin !== expected.origin) throw Error("رابط المرفق غير صالح.");
+      if (target.origin !== expected.origin) throw Error("رابط الملف غير صالح.");
       await Linking.openURL(target.href);
-    } catch (e) { if (active.current) setError(message(e)); }
+    } catch (e) { if (active.current) setError(dealSaid(e)); }
     finally { flight.current = false; }
   }
-  return <Card style={{ gap: 8 }} testID="peer-proof-section">
-    <Button label={expanded ? "إخفاء مرفقات التسليم" : "مرفقات التسليم الاختيارية"} icon="receipt" outline onPress={() => setExpanded(v => !v)} disabled={busy} />
-    {expanded && <>
-      <Text style={[s.muted, { fontSize: 13 }]}>صور أو مستند تسليم، للطرفين والإدارة. المرفق لا يعتمد الاستلام.</Text>
-      {readonly && <Text style={s.muted}>اتصل بالإنترنت لعرض المرفقات أو رفعها.</Text>}
-      {busy ? <PeerWaiting label="نرفع المرفق ونحفظه" detail="يبقى الإجراء المالي مستقلاً" /> : <>
-        {rows.map(row => <View key={row.id} style={[s.row, { gap: 8, alignItems: "flex-start" }]}>
-          <Icon name="receipt" size={18} /><View style={{ flex: 1 }}><Text>{row.name}</Text><Text style={[s.muted, { fontSize: 12 }]}>{Math.ceil(row.size_bytes / 1024)} KB</Text></View>
-          <Button label="فتح المرفق" outline onPress={() => void open(row)} disabled={readonly} />
-        </View>)}
-        {!rows.length && <Text style={s.muted}>لا توجد مرفقات محفوظة.</Text>}
-        {chosen && <Card style={{ gap: 8, backgroundColor: colors.soft }}><Text style={{ fontWeight: "700" }}>{chosen.name}</Text>
-          {chosen.mimeType.startsWith("image/") && <Image source={{ uri: chosen.uri }} accessibilityLabel="معاينة صورة الإثبات المحددة" resizeMode="contain"
-            style={{ width: "100%", height: 128, borderRadius: 12 }} />}
-          <Text style={s.muted}>{Math.ceil(chosen.size / 1024)} KB · سيُحفظ مع هذه العملية</Text>
-          <Button testID="peer-proof-upload" label="رفع وحفظ المرفق" onPress={() => void upload()} disabled={readonly} />
-        </Card>}
-        <Button testID="peer-proof-pick" label={chosen ? "اختيار ملف آخر" : "إرفاق صورة أو PDF"} icon="plus" outline onPress={() => void choose()} disabled={readonly} />
-        <Text style={[s.muted, { fontSize: 12 }]}>JPEG / PNG / PDF · حتى10MB</Text>
-      </>}
-      {!!error && <PeerFailure message={error} onRetry={chosen ? () => void upload() : undefined} busy={busy} />}
-    </>}
-  </Card>;
+  return (
+    <Win testID="peer-proof" title="صورة التسليم" detail="تراها أنتما والإدارة" closeDisabled={busy} onClose={onClose} footer={chosen ? <>
+      <LeafButton testID="peer-proof-upload" icon="check" busy={busy} disabled={readonly} label={busy ? "تُحفظ مع العملية" : error ? "أعد الحفظ" : "احفظها مع العملية"} onPress={() => void upload()} />
+      {!busy && <LeafButton testID="peer-proof-pick" kind="text" disabled={readonly} label="اختر ملفاً آخر" onPress={() => void choose()} />}
+    </> : <LeafButton testID="peer-proof-pick" icon="plus" disabled={readonly} label="اختر صورة أو ملف PDF" onPress={() => void choose()} />}>
+      <View style={{ gap: 12 }}>
+        {readonly && <Note icon="info">أعد الاتصال لترى الملفات أو تضيف إليها.</Note>}
+        {!!error && <Note testID="peer-error" alert icon="unavailable" tone="bad">{error}</Note>}
+        {!!chosen && <View style={{ gap: 10 }}>
+          {chosen.mimeType.startsWith("image/") && <Image source={{ uri: chosen.uri }} accessibilityLabel="معاينة صورة التسليم" resizeMode="contain" style={[{ width: "100%", height: 200, backgroundColor: c.wash }, leaf("tile")]} />}
+          <Row icon={chosen.mimeType.startsWith("image/") ? "camera" : "note"} title={chosen.name} note={`${weight(chosen.size)}، لم تُحفظ بعد`} />
+        </View>}
+        {!readonly && !rows && (unread ? <NotLoaded what="الملفات" why={unread} onRetry={() => { setUnread(""); again(turn + 1); }} /> : <LinesSkeleton count={2} label="نحمّل ملفات العملية" />)}
+        {!!rows?.length && <Rows label="ما حُفظ مع العملية">{rows.map((row) => <Row key={row.id} icon={row.mime_type.startsWith("image/") ? "camera" : "note"} title={row.name} label={`افتح ${row.name}`} note={`${weight(row.size_bytes)}، ${when(row.created_at)}`} disabled={readonly || busy} onPress={() => void open(row)} />)}</Rows>}
+        {!!rows && !rows.length && !chosen && <Empty icon="camera" title="لا صور بعد" detail="تفيدكما إن اختلف العدد لاحقاً." />}
+        <Note icon="info">الصورة لا تؤكد الاستلام. يؤكده من يعدّ بيده.</Note>
+      </View>
+    </Win>
+  );
 }

@@ -204,7 +204,20 @@ test('shipping journey: confirmation, notice photo, inventory at the company, re
   });
 
   await t.test('a returned order reads plainly to the marketer: returned, the customer did not receive it; no loss text',async()=>{
-   await as('cap1');await one('select shipping_receive_return($1,$2,$3,null)',[b1,'captain',7000]);
+   await as('cap1');
+   const reference=await one('select captain_reference_settings(null)');
+   const repeat=await one('select captain_reference_settings($1)',[reference.revision]);
+   assert.equal(reference.checked_return,true);
+   assert.equal(repeat.checked_return,true);
+   assert.deepEqual(repeat.live,reference.live);
+   assert.equal('display' in repeat,false);
+   assert.equal('captain_can_edit_price' in reference.display,false);
+   const fields=Object.fromEntries((await db.query('select key,value from public.settings')).rows.map(r=>[r.key,r.value]));
+   assert.deepEqual({...reference.display,...repeat.live},fields);
+   const check=(id,bearer)=>one("select captain_checked_return($1,$2,$3,'captain',7000,null)",[b1,id,bearer]);
+   await assert.rejects(check(id(99),'captain'),/شركة الشحن/);
+   await assert.rejects(check(company,'naturecare'),/تحمّل الخسارة/);
+   await check(company,'captain');
    const ev=(await raw("select note from order_events where order_id=$1 order by created_at desc,id desc limit 3",[b1])).map(r=>r.note);
    assert.ok(ev.some(n=>/الزبون لم يستلم/.test(n)));assert.ok(!ev.some(n=>/7000|الخسارة/.test(n)),'the loss is internal');
    await as('Mira');const notice=await one('select marketer_shipping_notice($1)',[b1]);

@@ -61,11 +61,6 @@ export interface InvestDepositReceipt {
   reversed?: boolean;
 }
 
-export const depositTabs: { key: InvestDepositState; label: string }[] = [
-  { key: "open", label: "بانتظار الاستلام" },
-  { key: "done", label: "المنتهية" },
-];
-
 const cents = (n: unknown) => Math.round(Number(n) * 100);
 const finite = (n: unknown) => n !== null && n !== undefined && n !== "" && typeof n !== "boolean" && Number.isFinite(Number(n));
 
@@ -79,10 +74,6 @@ export function validDepositPage(value: unknown): InvestDepositPage | undefined 
     custody: Number(p.custody), currency: String(p.currency ?? ""), counts: { open: Number(p.counts.open), done: Number(p.counts.done) },
     total: finite(p.total) ? Number(p.total) : p.rows.length, offset: finite(p.offset) ? Number(p.offset) : 0, rows: p.rows,
   };
-}
-/** Tab counts from the server; unknown (not loaded, not available) is never shown as zero. */
-export function depositCounts(page: InvestDepositPage | null | undefined) {
-  return page ? { open: page.counts.open, done: page.counts.done } : null;
 }
 export const depositWaiting = (row: Pick<InvestDepositRow, "status">) => row.status === "pending";
 /** What is still to collect: the waiting requests' amounts, only when every one of them is on this page. */
@@ -232,7 +223,7 @@ export function locateDeposit(id: string, open: InvestDepositPage | null | undef
  *  The captain's own custody is never part of it. */
 export function receiptShareText(r: InvestDepositReceipt) {
   const lines = [
-    `NatureCare · ${r.reference}`, "وصل استلام إيداع محفظة", `صاحبة الطلب: ${r.name}`,
+    `NatureCare · ${r.reference}`, "إيصال استلام إيداع محفظة", `صاحبة الطلب: ${r.name}`,
     `المبلغ المطلوب: ${money(r.requested, r.currency)}`, `المبلغ المستلم: ${money(r.received, r.currency)}`,
   ];
   if (cents(r.difference)) {
@@ -281,10 +272,10 @@ export function depositRefusal(error: Failure, now?: InvestDepositRow | null, ac
   if (error.access) return { kind: "access", title: "لا تملك صلاحية هذا الإجراء الآن", detail: m || "سجّل الدخول من جديد ثم حاول.", retry: null };
   if (now?.status === "cancelled")
     return { kind: "gone", title: "أُلغي طلب الإيداع", retry: "refresh",
-      detail: `ألغته صاحبته أو الإدارة قبل أن يصل تأكيدك، و${nothing}. لا تستلم المبلغ؛ وإن كنت استلمته فأعده لها وراجع الإدارة.` };
+      detail: `ألغته صاحبته أو الإدارة قبل أن يصل تأكيدك، و${nothing}. لا تستلم المبلغ.` };
   if (now?.status === "confirmed")
     return { kind: "gone", title: "هذا الإيداع مسجَّل من قبل", retry: "refresh",
-      detail: "سُجّل استلامه لدى الخادم ولن يُسجَّل مرتين. تجده في «المنتهية» مع وصله." };
+      detail: "سُجّل استلامه لدى الخادم ولن يُسجَّل مرتين. تجده في «المنتهية» مع إيصاله." };
   if (now?.status === "declined")
     return { kind: "gone", title: "سُجّل تعذّر استلام هذا الطلب من قبل", retry: "refresh", detail: "لم يتغيّر شيء الآن. تجده في «المنتهية» مع سببه." };
   // The contract's answer for a request that is no longer his (section 5.6) is this plain message; it decides even

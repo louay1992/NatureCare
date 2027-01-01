@@ -6,6 +6,7 @@ import Constants from "expo-constants";
 import * as WebBrowser from "expo-web-browser";
 import { Platform } from "react-native";
 import { client, server } from "./api";
+import { referenceRead } from "./referenceReads";
 import { cleanReturn, encodeIntent, googleWebOffered, INTENT_KEY, readReturn, redirectTarget, takeIntent, decodeIntent, type GoogleIntent } from "./googleWeb";
 import { vaultIsEphemeral } from "./vault";
 import { googleError as describeGoogleError } from "./googleErrors.ts";
@@ -24,25 +25,27 @@ export const googleLeavesPage = Platform.OS === "web" && Constants.expoConfig?.e
 const googleOnThisBuild = googleWebOffered({ marketerWeb: googleLeavesPage, redirectAllowed: Constants.expoConfig?.extra?.googleWebRedirect === true });
 
 type GoogleSettings = { enabled: boolean; signupDisabled: boolean };
-let settings: Promise<GoogleSettings> | undefined;
+// Public display hint only. The signup RPC and the authentication flow remain live.
+const settings = referenceRead<GoogleSettings>((value) => value.enabled && value.signupDisabled);
+export const forgetGoogleSettings = settings.clear;
 
-function googleSettings(): Promise<GoogleSettings> {
-  settings ??= fetch(server.url + "/auth/v1/settings", { headers: { apikey: server.key } })
-    .then(async (response) => {
-      const data = response.ok ? await response.json() : null;
+async function googleSettings(): Promise<GoogleSettings | null> {
+  try {
+    return await settings.read(async () => {
+      const response = await fetch(server.url + "/auth/v1/settings", { headers: { apikey: server.key } });
+      if (!response.ok) throw new Error("Google settings unavailable");
+      const data = await response.json();
+      if (typeof data?.external?.google !== "boolean") throw new Error("Google settings incomplete");
       return { enabled: googleOnThisBuild && data?.external?.google === true, signupDisabled: data?.disable_signup === true };
-    })
-    .catch(() => ({ enabled: false, signupDisabled: false }))
-    .then((configuration) => {
-      if (!configuration.enabled || !configuration.signupDisabled) settings = undefined;
-      return configuration;
     });
-  return settings;
+  } catch {
+    return null;
+  }
 }
 
 /** Whether the server has the Google provider turned on. */
-export async function googleAvailable(): Promise<boolean> {
-  return (await googleSettings()).enabled;
+export async function googleAvailable(): Promise<boolean | undefined> {
+  return (await googleSettings())?.enabled;
 }
 
 export class GoogleCancelled extends Error {}
@@ -53,8 +56,8 @@ export class GoogleReturnError extends Error {
 }
 
 export async function googleSignupStatus() {
-  const { enabled, signupDisabled } = await googleSettings();
-  if (!enabled || !signupDisabled) return { available: false, eligible: false };
+  const current = await googleSettings();
+  if (!current?.enabled || !current.signupDisabled) return { available: false, eligible: false };
   const { data, error } = await client.rpc("marketer_google_signup_status");
   return {
     available: !error && data?.available === true,

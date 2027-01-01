@@ -3,6 +3,9 @@
 // shared component reads from here. Layout is right-to-left by hand (row-reverse, right-aligned text), as in both apps.
 import React, { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { AccessibilityInfo, type ImageSourcePropType } from "react-native";
+import type { LeafColors } from "./leaf/colors";
+import type { LeafArt } from "./leaf/Ground";
+import type { Reach } from "./textRoom";
 
 /** An app's own artwork of the flower (the customer app, owner, 25 December 2026): one picture for the mark, the same
  *  picture in three rings that lie over each other exactly (heart, inner leaves, outer leaves), and one leaf alone. */
@@ -21,16 +24,24 @@ export type UITheme = {
   scrim: string;
   /** xl: sheets (the app's own sheet corners); falls back to lg. */
   radius: { sm: number; md: number; lg: number; xl?: number };
-  font: { regular?: string; bold?: string; /** Asked of a bold line beside its own face, for letters that face lacks. */ boldWeight?: "700" };
+  font: { regular?: string; bold?: string; /** Two more weights, for a face that has them: a name in a list, a figure that is the page. */ semi?: string; heavy?: string; /** Asked of a bold line beside its own face, for letters that face lacks. */ boldWeight?: "700";
+    /** A face whose letters go past their line says how far, and every text of the kit gets that room (textRoom.ts). */ reach?: Reach };
   /** Card density chosen by the user in the app (compact cards use tighter padding). */
   density: "comfortable" | "compact";
   /** The app's own text size (the captain's «كبير» is 1.15); shared text is sized by it. Defaults to 1. */
   textScale?: number;
+  /** The hand that holds the phone: what is done with a customer stands on the side of its thumb (`useThumbRow`). Defaults to the right hand. */
+  hand?: "right" | "left";
   /** Filled brand surfaces under on-brand text (selected tiles and pills, the main button). Defaults to `brand`; a dark
    *  theme whose brand is a light tint for text passes its deeper action colour here. */
   brandFill?: string;
   /** The edge of an input (search box, place field): at least 3:1 against surface (WCAG 1.4.11). Defaults to `inkSoft`. */
   fieldLine?: string;
+  /** The outline of a surface (a card, a tile, an option not chosen). An app whose surfaces stand by their ground alone
+   *  passes "transparent" and keeps `line` for the threads inside them. Defaults to `line`. */
+  frame?: string;
+  /** The ground of a window, of what floats over the page, and of what is written in. Defaults to `surface`. */
+  window?: string;
   /** Text on gold (counts, badges). Defaults to a deep green ink. */
   onGold?: string;
   /** The hero band (balance cards, the pump meter): a dark gradient with light text in every theme. */
@@ -39,6 +50,12 @@ export type UITheme = {
   heroEdge?: string;
   /** The app's artwork of the logo, drawn by NatureCareFlower and AnimatedLogo in place of the traced flower. */
   logo?: LogoArt;
+  /** The whole palette of the leaf design (leaf/colors.ts), for an app that has it; without it the leaf's parts take the nearest colours of this theme. */
+  leaf?: LeafColors;
+  /** The app's own icons by name, as paths in a 24 box, for the leaf's parts. */
+  icons?: Readonly<Record<string, string>>;
+  /** The pictures of the green leaf and of the day's flower (leaf/Ground.tsx). */
+  leafArt?: LeafArt;
 };
 
 /** NatureCare light defaults (marketer tokens of 29 Nov 2026); apps override with their active theme. */
