@@ -227,7 +227,8 @@ const plain=text=>text.replace(/[\u2066-\u2069\u200e\u200f]/g,'').replace(/[\u00
 
   // Without the finance section: words, and no figure of a captain anywhere in the page.
   await run('an account without finance',{opts:{figures:false,custody:{fadi:60777,samer:1250777,nizar:620777,rabi:480777,abd:390777,huda:900777},access:{role:'staff',perms:['console:pickups:write']}}},async({page,says,sheet,chip,open,pick,go,said,text,shot})=>{
-   const clean=async()=>assert.doesNotMatch(await page.evaluate(()=>document.documentElement.outerHTML.replace(/[,\u00a0]/g,'')),/777|223\b/,'no figure of a captain');
+   // The marks of the build are not of the page: its number is the second of its commit, and 1798767770 has 777 in it.
+   const clean=async()=>assert.doesNotMatch(await page.evaluate(()=>{const all=document.documentElement.cloneNode(true);all.querySelectorAll('meta[name="source-commit"],meta[name="diagnostics-build"]').forEach(x=>x.remove());return all.outerHTML.replace(/[,\u00a0]/g,'');}),/777|223\b/,'no figure of a captain');
    await chip.waitFor();await says('نقد لا يكفي 2');await clean();await open(1041);assert.equal(await text(sheet.locator('.pc-note')),'نقد الكابتن لا يكفي الآن.');
    await sheet.getByRole('button',{name:'إعادة الإسناد'}).click();await sheet.locator('.pc-list[aria-busy="false"]').waitFor();await pick('samer').getByText('يكفي',{exact:true}).waitFor();
    assert.match(await text(sheet.locator('.pc-held')),/عهدته لا تكفي/);assert.match(await text(pick('rabi')),/يكفي لهذا الطلب فقط/);

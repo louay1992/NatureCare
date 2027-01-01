@@ -5,6 +5,7 @@ import { Animated, AppState, Easing, Platform, Pressable, View, type LayoutChang
 import { rtlRow } from "../internal";
 import { ease, native } from "../motion";
 import { useReduceMotion } from "../theme";
+import { dragSurface } from "../webTouch";
 import { Waiting } from "./Button";
 import { glow, useLeaf } from "./colors";
 import { leaf } from "./shape";
@@ -55,7 +56,9 @@ export function HoldButton({ label, note, busyLabel, seconds = 3, icon = "checkc
         if (h.ready && AppState.currentState === "active") { if (h.timer) { clearTimeout(h.timer); h.timer = null; } done(); return; }
         if (h.on) drop(reduced ? 0 : 180);
       }}
-      style={[{ minHeight: 68, overflow: "hidden", backgroundColor: ground, justifyContent: "center", paddingHorizontal: 20, paddingVertical: 8, boxShadow: locked ? undefined : glow(ground) }, leaf("hold")]}>
+      style={[{ minHeight: 68, overflow: "hidden", backgroundColor: ground, justifyContent: "center", paddingHorizontal: 20, paddingVertical: 8, boxShadow: locked ? undefined : glow(ground) }, leaf("hold"),
+        // In a browser a thumb that drifts a little in three seconds would begin to scroll the page, and the press would be lost.
+        !locked && dragSurface]}>
       <Animated.View pointerEvents="none" style={{ position: "absolute", left: from.x - reach, top: from.y - reach, width: reach * 2, height: reach * 2, borderRadius: reach, backgroundColor: onLeaf && !danger ? "rgba(10,74,36,0.16)" : "rgba(255,255,255,0.24)", transform: [{ scale: fill.interpolate({ inputRange: [0, 1], outputRange: [0.001, 1] }) }] }} />
       <View style={[rtlRow, { gap: 10, justifyContent: "center" }]}>
         {busy ? <Waiting color={ink} /> : !!icon && <LeafIcon name={icon} size={24} color={ink} />}
