@@ -1850,6 +1850,18 @@ const prefSteps = require("./pref-steps.cjs");
       await takeBack(from, dx, dy);
       await orderPage.waitFor({ state: "detached", timeout: 3000 });
     }
+    // Drawn in from the left the browser would go back by the same touch: he is where he came from, one step and not two. The headless shell has
+    // no such gesture of its own, so what switches it off is read as well.
+    assert.deepEqual(await page.evaluate(() => [document.documentElement, document.body].map((el) => getComputedStyle(el).overscrollBehaviorX)), ["none", "none"], "the browser's own way back by a finger is off");
+    for (const [place, open, stood] of [["tab-home", nowLine, page.getByTestId("today-next")], ["tab-orders", orderCard, ordersPage]]) {
+      await page.getByTestId(place).click();
+      await open.click();
+      await orderPage.waitFor();
+      await page.waitForTimeout(300);
+      await takeBack({ x: 6, y: 420 }, 260, 0);
+      await page.waitForTimeout(900);
+      assert.ok(await stood.isVisible().catch(() => false) && !(await orderPage.count()), `a page drawn in from the left goes one step back, to ${place}: ${page.url()}`);
+    }
     await cdp.send("Emulation.setTouchEmulationEnabled", { enabled: false });
     await orderCard.click({ delay: 900 });
     await menu.waitFor();
