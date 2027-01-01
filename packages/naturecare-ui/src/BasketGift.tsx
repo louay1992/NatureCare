@@ -17,8 +17,9 @@
 //     is the gift line's own (FreeLine's rise, pop and gold wash, with its haptic), never a second one here.
 //   - Buttons and rows answer a press at once (scale 0.97/0.98 and a tint, 120ms through Pressable's state).
 //   - Reduced motion (app or system): the card and its pictures are drawn in place; the swap still fades (opacity only).
+import { ViewportImage as Image } from "./ImageWindow";
 import React, { useEffect, useRef, type ReactNode } from "react";
-import { Animated, Image, Pressable, View, type StyleProp, type ViewStyle } from "react-native";
+import { Animated, Pressable, View, type StyleProp, type ViewStyle } from "react-native";
 import { landRun } from "./readableFade";
 import { duration, ease, native } from "./motion";
 import { useReduceMotion, useUITheme } from "./theme";

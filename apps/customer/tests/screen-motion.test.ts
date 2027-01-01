@@ -87,7 +87,13 @@ test("the slow line's logo assembles once a session, then only breathes", () => 
 test("«طلباتي» opens and switches tabs at once; an order's stage settles once when it changes, and only fades under reduced motion", () => {
   const list = read("src/screens/OrdersScreen.tsx");
   assert.doesNotMatch(list, /useArrival|Animated\.timing|ScreenTransition/, "the cards are simply there");
-  assert.match(list, /<FlatList ref=\{list\}/, "a virtualised list");
+  assert.match(list, /import \{ ImageSlot, ViewportList \} from "@naturecare\/ui\/src\/ImageWindow"/);
+  assert.match(list, /<ViewportList ref=\{list\} data=\{state\.orders\}/, "the populated list keeps its scroll ref");
+  const windowSource = read("../../packages/naturecare-ui/src/ImageWindow.tsx");
+  const wrapper = windowSource.slice(windowSource.indexOf("export function ViewportList<"), windowSource.indexOf("export function ViewportScrollView("));
+  assert.match(wrapper, /return <FlatList \{\.\.\.props\} \/>/, "the observer path forwards all props including ref");
+  assert.match(wrapper, /<ImageWindow>\{notify => <FlatList \{\.\.\.props\} scrollEventThrottle=/, "native measurement keeps the virtualised list and its ref");
+  assert.match(wrapper, /notify\(\); props\.onScroll\?\.\(event\)/, "measuring never replaces the tab's scroll memory");
   assert.match(list, /const OrderRow = memo\(/, "memoised rows");
   const order = read("src/screens/OrderScreen.tsx");
   assert.match(order, /if \(seen\.current === order\.stage\) return;/, "the first showing is still");

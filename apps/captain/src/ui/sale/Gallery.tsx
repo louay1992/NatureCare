@@ -1,7 +1,8 @@
 // «بيع خاص»: what waits from his last sales, today's offer, and his goods by kind; a kind's products with the plus that never moves; what he
 // marked and what he sold lately; a search and the camera. The cart stays in reach at the foot, whatever part he looks at.
 import React, { useContext, useEffect, useImperativeHandle, useMemo, useRef, useState } from "react";
-import { FlatList, Modal, ScrollView, View } from "react-native";
+import { Modal, ScrollView, View } from "react-native";
+import { ViewportList } from "@naturecare/ui/src/ImageWindow";
 import { Chip, L, LeafButton, LeafIcon, PageFrameProvider, PageList, PageScroll, PageTool, PaleFlower, PaperPage, Row, Rows, SearchField, Section, Squeeze, Strip, glow, leaf, readDailyDeals, useGutter, useLeaf, useLetters, usePageFrame, usePageList, useRoom, Picture } from "@naturecare/ui";
 import { api } from "../../services/api";
 import { vault } from "../../services/vault";
@@ -162,7 +163,7 @@ export function SaleGallery(props: GalleryProps) {
   );
   const list = (
     <PageList>
-      <FlatList key={"list-" + cells} data={retained?.rows ?? []} keyExtractor={(p) => p.id} numColumns={cells} columnWrapperStyle={cells > 1 ? { gap: 14, flexDirection: "row-reverse" } : undefined}
+      <ViewportList key={"list-" + cells} data={retained?.rows ?? []} keyExtractor={(p) => p.id} numColumns={cells} columnWrapperStyle={cells > 1 ? { gap: 14, flexDirection: "row-reverse" } : undefined}
         contentContainerStyle={[room, cells > 1 && { rowGap: 24 }]} initialNumToRender={8} maxToRenderPerBatch={8} windowSize={7} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} keyboardDismissMode="on-drag"
         ListHeaderComponent={over} ListEmptyComponent={current && !offline && !error ? empty ?? undefined : undefined}
         ListFooterComponent={retained && retained.total > retained.rows.length ? (

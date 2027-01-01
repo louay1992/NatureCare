@@ -1,6 +1,7 @@
 // «مبيعاتي»: his own sales by how they stand, day under day, and one sale found by its number or by what was in it.
 import React, { useContext, useMemo, useState } from "react";
-import { FlatList, View } from "react-native";
+import { View } from "react-native";
+import { ViewportList } from "@naturecare/ui/src/ImageWindow";
 import { L, LeafButton, PageFrameProvider, PageList, PageTool, PaperPage, SearchField, Section, Strip, useGutter, useLeaf, usePageFrame, usePageList } from "@naturecare/ui";
 import { countAr } from "../../domain/arabic";
 import { money } from "../../domain/model";
@@ -54,7 +55,7 @@ function Days({ groups, high, more, onMore, empty, row, end }: { groups: SaleDay
   const { contentContainerStyle } = usePageList();
   return (
     <PageList>
-      <FlatList data={groups} keyExtractor={(day) => day.day} contentContainerStyle={[contentContainerStyle, { flexGrow: 1 }, high && { paddingTop: 14 }]} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" ListEmptyComponent={empty}
+      <ViewportList data={groups} keyExtractor={(day) => day.day} contentContainerStyle={[contentContainerStyle, { flexGrow: 1 }, high && { paddingTop: 14 }]} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" ListEmptyComponent={empty}
         renderItem={({ item, index }) => <View><Section title={item.title} first={!index} end={end(item)} style={{ minHeight: 36 }} />{item.rows.map(row)}</View>}
         ListFooterComponent={more ? <LeafButton kind="quiet" label="مبيعات أقدم" onPress={onMore} style={{ marginTop: 14 }} /> : undefined} />
     </PageList>

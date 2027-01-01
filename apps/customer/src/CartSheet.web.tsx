@@ -216,7 +216,7 @@ function Line({ line, index, props, catalog, summary, pick, remove }: {
   return <article ref={row} data-key={key} className="bagLine nc-line" data-testid={"cart-line-" + key}
     style={{ "--delay": Math.min(4, index) * 52 + "ms" } as React.CSSProperties}>
     <div className="nc-visual">
-      <button className="nc-img" onClick={open} aria-label={"فتح " + short} style={{ background: shade }}><Picture uri={line.image} eager={index < 3} /></button>
+      <button className="nc-img" onClick={open} aria-label={"فتح " + short} style={{ background: shade }}><Picture uri={line.image} /></button>
       {cards && <button className={"ico fav" + (saved ? " on" : "")} aria-pressed={!!saved} aria-label={saved ? "إزالة من المفضلة" : "حفظ في المفضلة"}
         onClick={() => cards.actions.save(id, line.option_id ?? undefined)}><I name="heart" size={20} /></button>}
     </div>

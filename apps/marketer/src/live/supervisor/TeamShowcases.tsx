@@ -1,8 +1,9 @@
 // «معارض الفريق» (docs/customer-app-plan.ar.md §5.3): each member's showcase in one card, the members who need a word
 // from the supervisor first, and her showcase opened as her customers see it. Read-only: a member changes her showcase
 // from her own app; the numbers are the ones she reads herself (supervisor_team_showcases, 20261216050000).
+import { ImageWindow, ViewportImage as Image } from "@naturecare/ui/src/ImageWindow";
 import React from "react";
-import { Image, ScrollView, View } from "react-native";
+import { ScrollView, View } from "react-native";
 import { ChevronLeft, Store, UsersRound } from "lucide-react-native";
 import { Landing, RefreshControl, StatePanel } from "@naturecare/ui";
 import { usePalette } from "../../design/Theme";
@@ -33,7 +34,7 @@ export function TeamShowcases({ team, name, onBack, openMember }: {
         trailing={<WebRefreshButton refreshing={read.loading && !!read.data} failed={!!read.error} onRefresh={read.reload} />} />
       {read.error && !read.data ? <Problem message={read.error} retry={read.reload} />
         : !read.data ? <Loading label="جارٍ قراءة معارض الفريق" count={3} />
-        : <ScrollView refreshControl={<RefreshControl refreshing={read.loading} onRefresh={read.reload} />}
+        : <ImageWindow>{imageScroll => <ScrollView onScroll={imageScroll} scrollEventThrottle={64} refreshControl={<RefreshControl refreshing={read.loading} onRefresh={read.reload} />}
             contentContainerStyle={{ padding: space.lg, paddingTop: space.sm, gap: space.md, paddingBottom: space.xxl * 2 }}>
           {!!read.error && <StaleProblem message={read.error} retry={read.reload} />}
           {!cards.length ? <StatePanel title="لا مسوّقات في الفريق بعد" body="حين تنضم مسوّقة ويُقبل طلبها يظهر معرضها هنا."
@@ -47,7 +48,7 @@ export function TeamShowcases({ team, name, onBack, openMember }: {
                 </Landing>
               ))}
             </>}
-        </ScrollView>}
+        </ScrollView>}</ImageWindow>}
     </View>
   );
 }

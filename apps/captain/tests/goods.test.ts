@@ -142,6 +142,11 @@ test("a product whose picture does not come shows its kind, not an empty place",
 
 test("every picture of a product is drawn by the piece that has another in its place", () => {
   const files = readdirSync("src/ui", { recursive: true, encoding: "utf8" }).filter((file) => file.endsWith(".tsx")).map((file) => "src/ui/" + file);
-  const bare = [...files, ...["Goods", "Rows"].map((name) => `../../packages/naturecare-ui/src/leaf/${name}.tsx`)].filter((file) => /<Image source=\{(image|pictureOf|pictureById|familyPicture|photo\})/.test(readFileSync(file, "utf8")));
+  const bare = [...files, ...["Goods", "Rows"].map((name) => `../../packages/naturecare-ui/src/leaf/${name}.tsx`)].filter((file) => /<(?:Viewport)?Image source=\{(image|pictureOf|pictureById|familyPicture|photo\})/.test(readFileSync(file, "utf8")));
   assert.deepEqual(bare, ["src/ui/ItemPicture.tsx", "src/ui/OrderPageWindows.tsx"], "these two watch for it themselves");
+  for (const file of bare) {
+    const source = readFileSync(file, "utf8");
+    assert.match(source, /<ViewportImage\b[^\n]*onError=\{\(\) => setFailed/, file);
+    assert.match(source, /<(?:IconTile icon|LeafIcon name)="box"/, file);
+  }
 });

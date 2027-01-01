@@ -1,3 +1,4 @@
+import { ImageSlot, ViewportList } from "@naturecare/ui/src/ImageWindow";
 // «طلباتي» (docs/customer-app-plan.ar.md §5.1, phase 4): her orders as compact cards, one tab at a time (الكل،
 // الجارية، المكتملة، الملغاة). A card tells the order number, where the order is (words and an icon, never colour
 // alone), what is in it, its total, its window when there is one, a return's badge, and the one thing to do next. The
@@ -113,7 +114,7 @@ export function OrdersScreen({ tab, setTab, state, retry, loadMore, openOrder, b
   }
   const empty = emptyWords(tab, store?.display_name ?? null);
   return (
-    <FlatList ref={list} data={state.orders} keyExtractor={(o) => o.id} renderItem={renderItem} testID="orders"
+    <ViewportList ref={list} data={state.orders} keyExtractor={(o) => o.id} renderItem={renderItem} testID="orders"
       ListHeaderComponent={header} initialNumToRender={8} maxToRenderPerBatch={8} windowSize={7}
       onScroll={(e) => keepScroll(tab, e.nativeEvent.contentOffset.y)} scrollEventThrottle={32} onContentSizeChange={onContent}
       accessibilityLabel={`طلباتي، ${TAB_LABELS[tab]}`}
@@ -154,7 +155,7 @@ function Pictures({ images, lines, room }: { images: string[]; lines: number; ro
     <View style={[rtlRow, { gap: 6 }]}>
       {cardTiles(images, lines, room).map(({ uri, more }, i) => (
         <View key={i} style={tile}>
-          {uri ? <Photo uri={uri} style={{ width: TILE, height: TILE }} /> : !more && <ShoppingBag size={24} color={theme.brand} />}
+          {uri ? <ImageSlot uri={uri} style={{ width: TILE, height: TILE }}><Photo uri={uri} style={{ width: TILE, height: TILE }} /></ImageSlot> : !more && <ShoppingBag size={24} color={theme.brand} />}
           {more > 0 && <View testID="card-more" style={{ position: "absolute", top: 0, right: 0, bottom: 0, left: 0, alignItems: "center", justifyContent: "center", backgroundColor: uri ? "rgba(8,52,29,0.72)" : "transparent" }}>
             <T size={16} bold fixed color={uri ? theme.onBrand : theme.brand} style={tabular}>+{arDigits(String(more))}</T>
           </View>}

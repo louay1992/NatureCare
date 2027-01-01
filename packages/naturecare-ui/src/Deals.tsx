@@ -24,8 +24,9 @@
 //     600ms out), the check pops from 0.6 (320ms, ease.pop) and the app plays «success» through onHaptic. The panel is
 //     gold already, so the light is behind the sentence only, never a second gold strip.
 // Reduced motion: everything is in place at once; the press state, the haptic and the words remain.
+import { ViewportImage as Image } from "./ImageWindow";
 import React, { useEffect, useRef, useState, type ReactNode } from "react";
-import { Animated, Image, Pressable, View, type StyleProp, type ViewStyle } from "react-native";
+import { Animated, Pressable, View, type StyleProp, type ViewStyle } from "react-native";
 import { OfferTag, type OfferTagSize } from "./OfferTag";
 import { DiscountTag, OfferCountdown } from "./Offer";
 import { useOfferNudge } from "./OfferPitch";

@@ -2507,7 +2507,7 @@ sheet.addEventListener('field-hidden',e=>{const panel=e.target.closest('.studio-
 function attachPending(row,file,info){
  const old=studioFiles.get(row);if(old?.url)URL.revokeObjectURL(old.url);
  const url=info?.kind==='image'?URL.createObjectURL(file):'';studioFiles.set(row,{file,info,url});row.dataset.pending='1';
- const box=row.querySelector('.media-preview');if(box)box.innerHTML=(url?`<img class="media-thumb" src="${url}" alt="">`:`<span class="media-thumb">${icon(info?.kind==='video'?'video':'image')}</span>`)+`<small>${E([info?.width&&info?.height?info.width+'×'+info.height:'',info?Math.round(info.bytes/1024)+' ك.ب':'',info?.mime||'',info?.warning||''].filter(Boolean).join(' · '))} · بانتظار الحفظ</small>`;
+ const box=row.querySelector('.media-preview');if(box)box.innerHTML=(url?`<img loading="lazy" decoding="async" width="88" height="88" class="media-thumb" src="${url}" alt="">`:`<span class="media-thumb">${icon(info?.kind==='video'?'video':'image')}</span>`)+`<small>${E([info?.width&&info?.height?info.width+'×'+info.height:'',info?Math.round(info.bytes/1024)+' ك.ب':'',info?.mime||'',info?.warning||''].filter(Boolean).join(' · '))} · بانتظار الحفظ</small>`;
 }
 async function addMediaFiles(files){
  const form=studioForm();if(!form)return;const progress=$('media-progress');const problems=[];

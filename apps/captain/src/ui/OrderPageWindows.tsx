@@ -1,6 +1,7 @@
 // The small windows over an order's page: the picture of a product, what happened to the order until now, and the amount the customer gave.
 import React, { useEffect, useState } from "react";
-import { Image, View } from "react-native";
+import { View } from "react-native";
+import { ViewportImage } from "@naturecare/ui/src/ImageWindow";
 import { Facts, L, LeafButton, LeafIcon, NumberPad, Note, SkeletonBlock, leaf, sizeWithin, useLeaf, useLetters, widthOf, useRoom } from "@naturecare/ui";
 import { countAr, PIECES } from "../domain/arabic";
 import { fulfillmentNote, statuses } from "../domain/model";
@@ -26,7 +27,7 @@ export function PictureSheet({ at, onAt, closeRef, onClose }: Way & { at: number
     <Sheet testID="product-window" title={item.products.name} detail={`${o.customer_name}، الطلب ${o.order_no}`} closeRef={closeRef} onClose={onClose}
       footer={many ? <View style={{ flexDirection: "row-reverse", gap: 10 }}><LeafButton kind="second" size="medium" label="السابق" onPress={() => step(-1)} style={{ flex: 1 }} /><LeafButton kind="second" size="medium" label="التالي" onPress={() => step(1)} style={{ flex: 1 }} /></View> : undefined}>
       <View style={[{ height: Math.min(320, height * 0.38), alignItems: "center", justifyContent: "center", backgroundColor: c.tint, overflow: "hidden" }, leaf("hold")]}>
-        {image ? <Image source={image} resizeMode="contain" accessibilityLabel={item.products.name} onError={() => setFailed((all) => [...all, image.uri])} style={{ width: "100%", height: "100%" }} />
+        {image ? <ViewportImage source={image} resizeMode="contain" accessibilityLabel={item.products.name} onError={() => setFailed((all) => [...all, image.uri])} style={{ width: "100%", height: "100%" }} />
           : <View style={{ alignItems: "center", gap: 8 }}><LeafIcon name="box" size={48} color={c.primary} /><L color={c.muted}>{photo?.mismatch ? "الصورة قيد المراجعة" : "لا صورة لهذا المنتج"}</L></View>}
       </View>
       <Facts items={[{ label: "الكمية في هذا الطلب", value: countAr(Number(item.qty), PIECES), words: true }, { label: "سعر القطعة", value: isFreeItem(item) ? "هدية" : hide ? HIDDEN : money(Number(item.unit_price)) }, here !== undefined && { label: "في مستودعك", value: here ? countAr(here, PIECES) : "لا شيء", words: true, color: here ? undefined : c.warn }, !!sachet && { label: "العبوة", value: sachet, words: true }]} />

@@ -2,7 +2,8 @@
 // page is read only. Over it, or alone from the order (`start`): the link that is sent to him, and how an objection was settled. No link and no
 // session of his is kept: they live while the page is open.
 import React, { useEffect, useRef, useState } from "react";
-import { Image, ScrollView, View } from "react-native";
+import { ScrollView, View } from "react-native";
+import { ViewportImage } from "@naturecare/ui/src/ImageWindow";
 import { Bill, BillTotal, Field, Ground, L, LeafButton, LeafIcon, Note, PageScroll, PaperPage, Row, Rows, Section, SkeletonBlock, leaf, useLeaf } from "@naturecare/ui";
 import { cooldown, readyText, resolutionReasons, type OrderReply } from "@naturecare/ui/src/orderConfirmation";
 import { useOrderLink } from "@naturecare/ui/src/useOrderConfirmation";
@@ -102,7 +103,7 @@ function Product({ item, price, told }: { item: WatchedOrder["products"][number]
   return (
     <View accessible accessibilityLabel={[item.name, `العدد ${item.qty}`, item.gift && "هدية", price != null && amount(price, told)].filter(Boolean).join("، ")} style={{ flexDirection: "row-reverse", alignItems: "center", gap: 14, minHeight: 64, paddingHorizontal: 18, paddingVertical: 8 }}>
       <View style={[{ width: 48, height: 48, overflow: "hidden", alignItems: "center", justifyContent: "center", backgroundColor: valid ? c.tint : c.paper }, leaf("tile")]}>
-        {valid ? <Image source={{ uri: url }} resizeMode="contain" onError={() => setFailed(true)} style={{ width: 48, height: 48 }} /> : <LeafIcon name={item.gift ? "gift" : "box"} color={c.muted} />}
+        {valid ? <ViewportImage source={{ uri: url }} resizeMode="contain" onError={() => setFailed(true)} style={{ width: 48, height: 48 }} /> : <LeafIcon name={item.gift ? "gift" : "box"} color={c.muted} />}
       </View>
       <View style={{ flex: 1, minWidth: 0 }}><L weight={600}>{item.name}</L>{(item.gift || price != null) && <L size={13} weight={item.gift ? 400 : 600} color={c.muted}>{item.gift ? "هدية" : amount(price!, told)}</L>}</View>
       <L weight={700}>{`×${item.qty}`}</L>

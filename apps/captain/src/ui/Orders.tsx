@@ -2,7 +2,8 @@
 // moves it under his finger. Searching reads across every state and gives him back the place he left. The windows of the list (its states, its
 // view and order) and his own order of it stand at the end.
 import React, { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from "react";
-import { FlatList, View, type LayoutChangeEvent, type StyleProp, type ViewStyle } from "react-native";
+import { type FlatList, View, type LayoutChangeEvent, type StyleProp, type ViewStyle } from "react-native";
+import { ViewportList } from "@naturecare/ui/src/ImageWindow";
 import Animated, { FadeOut, ReduceMotion, useAnimatedStyle, useSharedValue, withSpring } from "react-native-reanimated";
 import Svg, { Rect } from "react-native-svg";
 import {
@@ -156,7 +157,7 @@ export function OrdersPage({ day, prefs, switcher, filter, counts, onFilter, que
       strip={searching ? undefined : <Strip onLeaf label="حالات الطلبات" items={tabs} value={filter} onChange={onFilter} end={<States onPress={onStates} />} />}>
       <View style={{ flex: 1 }}>
         <Under still={searching}><PageList refresh={refresh}>
-          <FlatList
+          <ViewportList
             ref={list} testID="orders-list" data={rows} keyExtractor={(row: ListRow) => row.key} extraData={[prefs, replies, folding, flash, own, day]} accessibilityElementsHidden={searching} importantForAccessibility={searching ? "no-hide-descendants" : "auto"}
             showsVerticalScrollIndicator={false} removeClippedSubviews={false} windowSize={9} initialNumToRender={9} maxToRenderPerBatch={8} maintainVisibleContentPosition={folding ? undefined : { minIndexForVisible: 0 }}
             stickyHeaderIndices={rows.flatMap((row, n) => (row.kind === "head" ? [n + 1] : []))} onScrollBeginDrag={() => onTouching(true)} onMomentumScrollEnd={() => onTouching(false)} onScrollEndDrag={() => setTimeout(() => onTouching(false), 400)}
