@@ -265,7 +265,9 @@ export function mountCompass(root, initial, marks, jade) {
     shade.style.width = document.documentElement.clientWidth + "px";
     shade.style.height = document.documentElement.clientHeight + "px";
     shade.style.inset = -bounds.top + "px auto auto " + -bounds.left + "px";
-    if (active && geo && Math.hypot(x - geo.x, y - geo.y) > 24) hide(true);
+    // After scrolling, the first arrow key rebases the shortcut to its visible
+    // position. Its focused option can follow that change without re-hit-testing.
+    if (active && !kb && geo && Math.hypot(x - geo.x, y - geo.y) > 24) hide(true);
     let size = head ? 44 : corner ? 65 : clamp(48, W * 0.145, 57);
     root.classList.toggle("tm103-header", head);
     root.classList.toggle("tm103-corner", corner);
@@ -651,6 +653,8 @@ export function mountCompass(root, initial, marks, jade) {
     if (on) shade.dataset.testid = "orbit-dismiss";
     else delete shade.dataset.testid;
     fan.setAttribute("aria-hidden", String(!on));
+    // Arrow navigation focuses the option in this event, before the first paint.
+    if (on && kb) show(fan, true);
     buttons.forEach((b, i) => {
       if (on) b.dataset.testid = "orbit-" + names[i];
       else delete b.dataset.testid;

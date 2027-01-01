@@ -279,7 +279,37 @@ export const flight = (() => {
     mount();
     return s.id;
   }
+  // A mouse or touch activation never moves keyboard focus. The two pages
+  // may mount after a device check, a lazy import, or a reduced-motion turn.
+  let returnFocus = false, stopWaiting = () => {};
+  function waitForControl(id) {
+    stopWaiting();
+    const root = document.getElementById("root");
+    if (!root) return;
+    const focus = () => {
+      const target = elem(id);
+      if (!target?.getClientRects().length || target.closest('[inert],[aria-hidden="true"]')) return;
+      target.focus({ preventScroll: true });
+      if (document.activeElement === target) stopWaiting();
+    };
+    const observer = new MutationObserver(focus);
+    const timer = setTimeout(() => stopWaiting(), 5000);
+    const cancel = () => stopWaiting();
+    stopWaiting = () => {
+      clearTimeout(timer);
+      observer.disconnect();
+      window.removeEventListener("pointerdown", cancel, true);
+      window.removeEventListener("keydown", cancel, true);
+      stopWaiting = () => {};
+    };
+    window.addEventListener("pointerdown", cancel, true);
+    window.addEventListener("keydown", cancel, true);
+    observer.observe(root, { childList: true, subtree: true, attributes: true, attributeFilter: ["aria-hidden", "inert"] });
+  }
   function back(ok) {
+    stopWaiting();
+    if (returnFocus && ok) waitForControl("supervisor-team-entry");
+    returnFocus = false;
     const s = active;
     if (!s || s.back) return;
     if (
@@ -378,6 +408,10 @@ export const flight = (() => {
     s.expiry = setTimeout(complete, dt + 105);
   }
   function resetOnChange(e) {
+    if (e.target.closest?.('.tm103-option,.tm103-hub[aria-expanded="false"]')) {
+      returnFocus = e.detail === 0;
+      if (returnFocus) waitForControl("supervisor-team-close");
+    }
     const s = active;
     if (
       !s ||
@@ -398,6 +432,7 @@ export const flight = (() => {
     if (active && (!active.done || active.back)) reset(active);
   };
   const interrupt = () => {
+    if (!elem("team-workspace")) returnFocus = false;
     if (active?.back) reset(active);
   };
   function listen() {
@@ -406,6 +441,8 @@ export const flight = (() => {
     window.addEventListener("resize", resize);
     window.addEventListener("pointerdown", interrupt, true);
     return () => {
+      stopWaiting();
+      returnFocus = false;
       clear();
       window.removeEventListener("click", resetOnChange, true);
       window.removeEventListener("pagehide", clear);

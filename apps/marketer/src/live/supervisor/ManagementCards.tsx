@@ -47,7 +47,7 @@ export function IdentityCard({ team, name, busy, canEditCode, edit, retry }: {
       <Txt kind="small" style={{ color: c.heroAccent, ...bold, flex: 1 }}>{team.primary ? "الفريق الأساسي" : "فريق إضافي"}</Txt>
       <Txt kind="small" numeric tone="onHero" style={{ flexShrink: 1 }}>{`المفعّلات ${team.active_members} من ${team.capacity}`}</Txt>
     </View>
-    <View style={{ gap: space.xs }}>
+    <View testID="team-identity" style={{ gap: space.xs }}>
       <Txt kind="title" tone="onHero" accessibilityRole="header">{team.name}</Txt>
       {!!name && <Txt kind="small" style={{ color: c.heroMuted }}>المشرفة · {name}</Txt>}
       {!!team.manager_name && <Txt kind="small" style={{ color: c.heroMuted }}>مديرة المبيعات · {team.manager_name}</Txt>}
