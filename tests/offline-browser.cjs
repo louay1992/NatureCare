@@ -32,7 +32,11 @@ const tables={captains:[captain],orders:[order],settings:[{key:'business_name',v
      if(networkOffline)return route.abort('internetdisconnected');
      if(url.hostname!=='kppfaheorfkpifihjcpw.supabase.co')return route.abort();
      calls++;if(slowLoad&&/\/rpc\/working_orders$/.test(url.pathname)){await new Promise(resolve=>{finishLoad=resolve;});if(loseLoad)return route.abort('internetdisconnected');}if(url.searchParams.get('limit')==='42')await new Promise(resolve=>setTimeout(resolve,500));let data=[];if(denied)return route.fulfill({status:403,contentType:'application/json',body:JSON.stringify({message:'Access revoked',code:'42501'})});
-     if(url.pathname.includes('/rpc/')){const rpc=url.pathname.split('/').pop();data=rpc==='subscription_access'?{schema:1,allowed:true,configured:true,checked_at:new Date().toISOString(),expires_at:new Date(Date.now()+864e5*30).toISOString()}:rpc==='working_orders'?tables.orders:rpc==='my_access'?{role:'full'}:rpc==='admin_products'?[product]:rpc==='dashboard_stats'?{}:[];}
+     if(url.pathname.endsWith('/rpc/captain_reference_settings')){
+      const known=route.request().postDataJSON()?.p_known;
+      const display=Object.fromEntries(tables.settings.map(({key,value})=>[key,value]));
+      data={revision:'r1',live:{},...(known==='r1'?{}:{display})};
+     }else if(url.pathname.includes('/rpc/')){const rpc=url.pathname.split('/').pop();data=rpc==='subscription_access'?{schema:1,allowed:true,configured:true,checked_at:new Date().toISOString(),expires_at:new Date(Date.now()+864e5*30).toISOString()}:rpc==='working_orders'?tables.orders:rpc==='my_access'?{role:'full'}:rpc==='admin_products'?[product]:rpc==='dashboard_stats'?{}:[];}
      else {const table=url.pathname.split('/').pop();data=tables[table]||[];if(table==='orders'&&url.searchParams.get('fulfillment')==='eq.shipping')data=[];}
      const offset=Number(url.searchParams.get('offset')||0),limit=Number(url.searchParams.get('limit')||0);
      if(Array.isArray(data)&&limit>0)data=data.slice(offset,offset+limit);
@@ -43,6 +47,8 @@ const tables={captains:[captain],orders:[order],settings:[{key:'business_name',v
    await page.goto(origin+'/');await page.evaluate(({role,session})=>localStorage.setItem('sb-'+role+'-auth',JSON.stringify(session)),{role,session:session(uid)});
    await page.goto(origin+'/'+role);await page.waitForFunction(()=>!!offline.savedAt);
    assert.equal(await page.evaluate(()=>offline.readonly),false);
+   const settingsKey=await page.evaluate(async()=> 'query:'+await offline.digest([['rpc',['captain_reference_settings',{p_known:null}]]]));
+   assert.ok(!await page.evaluate(key=>offline.get(key),settingsKey),'live settings are never stored as a replayable query');
    const cancellation=await page.evaluate(async()=>{const controller=new AbortController(),start=performance.now(),result=Promise.resolve(sb.from('stock_movements').select('*').limit(42).abortSignal(controller.signal));setTimeout(()=>controller.abort(),30);const response=await result;return {error:!!response.error,elapsed:performance.now()-start,readonly:offline.readonly};});assert.equal(cancellation.error,true);assert.equal(cancellation.readonly,false);assert.ok(cancellation.elapsed<400,'Cancelling navigation must interrupt the live read without switching to offline');
    if(role==='admin'){
     await page.evaluate(()=>go('stats'));await page.waitForFunction(()=>SDATA!==null&&!!document.querySelector('[data-aw-screen="stats"]'));
@@ -98,12 +104,14 @@ const tables={captains:[captain],orders:[order],settings:[{key:'business_name',v
    }else{await page.evaluate(()=>go('acc'));assert.match(await page.locator('#main').innerText(),/55[٬,]?000/);await page.evaluate(()=>go('orders'));}
    const before=calls;
    const results=await page.evaluate(async()=>({
+    settings:await sb.rpc('captain_reference_settings',{p_known:null}),
     cached:await sb.from('stock_movements').select('*').range(0,19),
     missing:await sb.from('stock_movements').select('*').range(100,119),
     rpc:await sb.rpc('deliver_order',{p_order:'order-1'}),
     insert:await sb.from('orders').insert({customer_name:'must not save'}),
     auth:await sb.auth.updateUser({password:'must-not-save'})
    }));
+   assert.equal(results.settings.error.code,'OFFLINE_NOT_CACHED');
    assert.equal(results.cached.data[0].id,'movement-1');assert.equal(results.missing.error.code,'OFFLINE_NOT_CACHED');
    for(const name of ['rpc','insert','auth'])assert.equal(results[name].error.code,'OFFLINE_READ_ONLY');assert.equal(calls,before);
    assert.equal(await page.evaluate(async()=>{const original=await offline.get('snapshot'),broken=structuredClone(original);new Uint8Array(broken.body)[0]^=1;await offline.tx('readwrite',s=>s.put(broken));const restored=await offline.restore();await offline.tx('readwrite',s=>s.put(original));return restored;}),false);

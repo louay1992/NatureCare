@@ -194,7 +194,7 @@ class DeliveryOffline {
   }
   wrap(client){
     this.client=client;
-    const offline=this,readRPC=new Set(['get_subscription','working_orders','carrier_balances','carrier_statement','captain_statement','order_history','my_access','staff_lookups','admin_products','dashboard_stats','admin_profit_items','marketer_return_impact']);
+    const offline=this,readRPC=new Set(['get_subscription','working_orders','captain_reference_settings','carrier_balances','carrier_statement','captain_statement','order_history','my_access','staff_lookups','admin_products','dashboard_stats','admin_profit_items','marketer_return_impact']);
     const overrides=new Map();
     const builder=(target,path,write=false,signal)=>new Proxy(target,{
       get(object,name){
@@ -221,7 +221,11 @@ class DeliveryOffline {
     if(this.subscription.locked)return {data:null,error:{code:'SUBSCRIPTION_EXPIRED',message:'انتهى اشتراك الشركة'},status:402};
     const detach=path[0]?.[0]==='rpc'&&['remove_push_subscription','remove_admin_push_subscription'].includes(path[0]?.[1]?.[0]);
     if(write&&this.denied()&&!(detach&&!this.readonly&&navigator.onLine!==false))return this.error();
-    const generation=this.generation,owner=this.ownerId,key=!write&&owner?'query:'+await this.digest(path):null;
+    // The opening copy may refresh settings, but the response also contains
+    // live permissions. Never serve or store it as a cached query.
+    const liveSettings=!write&&path[0]?.[0]==='rpc'&&path[0][1][0]==='captain_reference_settings';
+    if(liveSettings&&(this.readonly||navigator.onLine===false||this.blocked()))return this.error('OFFLINE_NOT_CACHED');
+    const generation=this.generation,owner=this.ownerId,key=!write&&!liveSettings&&owner?'query:'+await this.digest(path):null;
     if(!write&&this.readonly){
       if(!owner||this.blocked()||!this.offlineAllowed())return this.error('OFFLINE_NOT_CACHED');
       try{const entry=await this.get(key),cached=await this.unseal(entry,owner);if(this.blocked()||this.ownerId!==owner||generation!==this.generation)return this.error('OFFLINE_NOT_CACHED');
@@ -239,7 +243,7 @@ class DeliveryOffline {
     if(this.networkError(result))this.lost();
     // An authoritative permission rejection must never unlock a stale copy.
     if([401,403].includes(result?.status)&&owner){void this.invalidate();this.options?.login();return result;}
-    if(!write&&!result?.error&&owner&&owner===this.ownerId&&generation===this.generation&&!this.denied()&&this.leaseValid(this.lease)){
+    if(key&&!result?.error&&owner&&owner===this.ownerId&&generation===this.generation&&!this.denied()&&this.leaseValid(this.lease)){
       try{
         const copy=JSON.parse(JSON.stringify(result)),stored=await this.seal(key,owner,copy);
         if(generation===this.generation&&!this.denied())await this.tx('readwrite',s=>{
