@@ -41,4 +41,5 @@ export { AreaHead, FOLD_SEEN, FoldCell, useFolding, type FanLeaf, type Folding }
 export { WordMark } from "./WordMark";
 export { SameLayout } from "./SameLayout";
 export { Glide, GlideList, GlideMark } from "./Glide";
+export { OrderWalk } from "./Walk";
 export { drawPhoneBars, marksOnPaper, usePhoneBars, type Marks } from "./phoneBars";

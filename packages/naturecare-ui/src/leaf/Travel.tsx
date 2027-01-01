@@ -7,21 +7,25 @@ import { along, grown, inView, openingMoves, arriving, sameFigures, type Box } f
 type Part = "leaf" | "no" | "name" | "amount";
 type Edge = "left" | "right" | "center";
 type Flight = { at: Animated.Value; dx: number; dy: number; k: number; edge: Edge; top: boolean } | { at: Animated.Value; alone: true; dy: number } | { hidden: true };
-type Spot = { box: () => Box | null; put: (flight: Flight | null) => void; px: number; edge: Edge; say?: string };
+type Spot = { box: () => Box | null; put: (flight: Flight | null) => void; px: number; edge: Edge; say?: string; /** What it draws. */ what: React.ReactNode };
 type Place = { id: string; page: boolean; hero: boolean; spots: Map<Part, Spot> };
 const places = new Map<string, Set<Place>>();
 const Shared = createContext<Place | null>(null);
+/** Inside a copy of an order that only goes its way or fades: it stands nowhere. */
+const Copy = createContext(false);
+export const CopyOf = ({ children }: { children: React.ReactNode }) => <Copy.Provider value><Shared.Provider value={null}>{children}</Shared.Provider></Copy.Provider>;
 
 /** One order in one place. `hero`: it is the one that stands large on the leaf. `page`: it is the order's own page. */
 export function OrderPlace({ id, page = false, hero = false, children }: { id: string; page?: boolean; hero?: boolean; children: React.ReactNode }) {
-  const [spots] = useState(() => new Map<Part, Spot>()), place = React.useMemo<Place>(() => ({ id, page, hero, spots }), [id, page, hero, spots]);
+  const copy = useContext(Copy), [spots] = useState(() => new Map<Part, Spot>()), place = React.useMemo<Place>(() => ({ id, page, hero, spots }), [id, page, hero, spots]);
   useLayoutEffect(() => {
+    if (copy) return;
     const here = places.get(id) ?? new Set<Place>();
     here.add(place);
     places.set(id, here);
     return () => { here.delete(place); if (!here.size && places.get(id) === here) places.delete(id); };
-  }, [id, place]);
-  return <Shared.Provider value={place}>{children}</Shared.Provider>;
+  }, [id, place, copy]);
+  return <Shared.Provider value={copy ? null : place}>{children}</Shared.Provider>;
 }
 
 /** A piece of an order that goes with it. `px`: how large its letters are; `edge`: the side of its box where its words begin. */
@@ -29,7 +33,7 @@ export function Goes({ part: name, px = 1, edge = "right", say, style, children 
   const place = useContext(Shared), node = useRef<React.ComponentRef<typeof View>>(null), [flight, put] = useState<Flight | null>(null), mine = useRef<Spot | null>(null);
   useLayoutEffect(() => {
     if (!place) return;
-    const spot: Spot = { box: () => node.current?.getBoundingClientRect?.() ?? null, put, px, edge, say };
+    const spot: Spot = { box: () => node.current?.getBoundingClientRect?.() ?? null, put, px, edge, say, what: children };
     place.spots.set(name, spot);
     mine.current = spot;
   });
@@ -56,6 +60,18 @@ export function leafOn(id: string): { box: Box; hide: (away: boolean) => void } 
     if (place.page || place.hero) continue;
     const spot = place.spots.get("leaf"), box = spot?.box();
     if (box?.width) return { box, hide: (away) => place.spots.get("leaf")?.put(away ? { hidden: true } : null) };
+  }
+  return null;
+}
+
+export type Stand = { box: Box; px: number; edge: Edge; say?: string; what: React.ReactNode; hide: (away: boolean) => void };
+/** The pieces of an order as they stand on this page: on the leaf (`hero`), or in its line. */
+export function piecesOf(id: string, hero: boolean): Partial<Record<Part, Stand>> | null {
+  for (const place of places.get(id) ?? []) {
+    if (place.page || place.hero !== hero) continue;
+    const found: Partial<Record<Part, Stand>> = {};
+    for (const [name, spot] of place.spots) { const box = spot.box(); if (box?.width) found[name] = { box, px: spot.px, edge: spot.edge, say: spot.say, what: spot.what, hide: (away) => spot.put(away ? { hidden: true } : null) }; }
+    if (found.no) return found;
   }
   return null;
 }

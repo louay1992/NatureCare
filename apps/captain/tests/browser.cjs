@@ -1301,8 +1301,11 @@ const prefSteps = require("./pref-steps.cjs");
     await itemPage.waitFor({state:"hidden"});
     await page.getByTestId("stock-find").click();
     await page.getByLabel("بحث في الجرد",{exact:true}).fill("لا يوجد هذا");
+    // The phone answers at once; the server is still asked, and its answer is the one that counts.
+    const askedFor=page.waitForRequest((r)=>r.url().endsWith("/captain_stock_page")&&r.postDataJSON().p_filters?.search==="لا يوجد هذا");
     await page.getByText("لا صنف بهذا الاسم أو الرقم",{exact:true}).waitFor();
     await page.screenshot({ path: path.join(out, "stock-empty.png") });
+    await askedFor;
     await page.getByRole("button",{name:"أغلق البحث",exact:true}).click();
     await product("زيت منخفض، متاح 2").waitFor();
     await shape(/^قائمة واحدة/);
@@ -2310,6 +2313,20 @@ const prefSteps = require("./pref-steps.cjs");
     await page.screenshot({ path: path.join(out, "bags-by-item.png") });
     await home.getByTestId("prep-by-bag").click();
     await home.getByTestId("phase-round").click();
+    // His round as a statement and back: the number he is going to walks between the leaf and its line, and nothing of the way stays.
+    if (await home.getByTestId("today-dense").count()) {
+      await page.emulateMedia({ reducedMotion: "no-preference" });
+      await page.waitForTimeout(400);
+      for (const stands of ["today-ledger", "today-next"]) {
+        const walks = page.getByTestId("order-walks").waitFor({ state: "attached", timeout: 2000 });
+        await home.getByTestId("today-dense").click();
+        await walks;
+        await page.getByTestId("order-walks").waitFor({ state: "detached" });
+        await home.getByTestId(stands).waitFor();
+        assert.equal(await home.getByTestId(stands).count(), 1);
+      }
+      await page.emulateMedia({ reducedMotion: "reduce" });
+    } else assert.fail("the round can be seen as a statement");
     // At the customer: what he takes, what is handed over, and the press held to the end.
     await page.getByTestId("tab-orders").click();
     await openOrder();
@@ -2808,9 +2825,20 @@ const prefSteps = require("./pref-steps.cjs");
       return far;
     });
     assert.ok(walked.length > 5 && walked[0] > 40 && walked.at(-1) < 30, `the number has to walk up: ${JSON.stringify(walked)}`);
-    await page.emulateMedia({ reducedMotion: "reduce" });
     await changedLine.waitFor({ state: "detached" });
-    await area.click();
+    // Opened, it walks down again to the line it stands in.
+    const descends = await area.evaluate(async (head) => {
+      const first = head.getBoundingClientRect().y, far = [], until = performance.now() + 700;
+      head.click();
+      while (performance.now() < until) {
+        await new Promise(requestAnimationFrame);
+        const flies = [...head.querySelectorAll("*")].find((el) => !el.children.length && /^\d+$/.test(el.textContent)), y = flies?.getBoundingClientRect().y;
+        if (y) far.push(Math.round(y - first));
+      }
+      return far;
+    });
+    assert.ok(descends.length > 5 && descends[0] < 30 && descends.at(-1) > 40 && new Set(descends).size > 5, `the number has to walk down: ${JSON.stringify(descends)}`);
+    await page.emulateMedia({ reducedMotion: "reduce" });
     await changedLine.waitFor();
     // An order that comes in while he works waits behind one pill: the list does not move under his finger.
     const second = { ...t, area_id: "a1", id: "00000000-0000-0000-0000-00000000f288", order_no: 1288, customer_name: "طلب للترتيب", total: 10, items_total: 10, created_at: now(), content_revision: 1 };
