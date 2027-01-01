@@ -2,25 +2,29 @@
 // up over it (the round, an order, his account). `PaperPage`: a list; its head stands on the leaf when it is one of his four places, and is
 // plain white when it was opened from another page. `LeafScreen`: a moment that is the whole screen (opening, a lock, a finished round).
 // The shell says once, in PageFrame, how much room the phone's edges and the bottom bar take and whether the page is one of the places.
-import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
+import React, { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Animated, Platform, Pressable, ScrollView, StyleSheet, View, type LayoutChangeEvent, type NativeScrollEvent, type NativeSyntheticEvent, type ScrollViewProps, type StyleProp, type ViewStyle } from "react-native";
 import { ViewportScrollView } from "../ImageWindow";
 import { LinearGradient } from "expo-linear-gradient";
 import { rtlRow } from "../internal";
 import { native } from "../motion";
+import { landRun } from "../readableFade";
+import { useReduceMotion } from "../theme";
 import { BAR_ROOM, BarMelt } from "./Bar";
 import { useKeptPlace, usePageFrame, useRoom, useShellTone } from "./frame";
 import { marksOnPaper, usePhoneBars } from "./phoneBars";
 import { PullDown, type PullProps } from "./Pull";
-import { usePageMove } from "./Stack";
+import { usePageMove, usePaperSpot } from "./pageMove";
 import { DewButton } from "./Button";
 import { alpha, useLeaf } from "./colors";
 import { useFoot } from "./feet";
 import { sizeWithin, widthOf } from "./figures";
 import { GroundToneProvider, LeafGround, groundOf, useDew, useGroundTone, type GroundTone } from "./Ground";
 import { OnLeafProvider, useOnLeaf } from "./onLeaf";
+import { Crossing } from "./InPlace";
 import { RoundButton } from "./Rows";
 import { PAPER, gutter, isBig } from "./shape";
+import { springOf, standsAfter } from "./spring";
 import { L, useLetters } from "./text";
 
 /** The page's side margin, on this phone. */
@@ -64,7 +68,7 @@ export function PageHead({ title, sub, tools, middle, back, backLabel, titleTest
   // A page that is only its own picture (the sign-in) has no head: the phone's own edge stays free.
   if (!go && !title && !middle && !sub && !count) return <View testID={testID} style={{ height: frame.top }} />;
   return (
-    <Animated.View testID={testID} style={{ paddingTop: frame.top, opacity: onLeaf && move ? move.words : 1 }}>
+    <Animated.View testID={testID} style={{ paddingTop: frame.top, opacity: (onLeaf && move?.words) || 1, transform: onLeaf && move?.aside ? [{ translateX: move.aside }] : undefined }}>
       <View style={[rtlRow, { gap: 8, minHeight: big && height <= 700 ? 58 : 60, paddingTop: big ? 8 : 6, paddingBottom: 6, paddingHorizontal: side, alignItems: big ? "flex-start" : "center" }]}>
         {!!go && (onLeaf ? <DewButton icon="back" label={backLabel ?? frame.backLabel ?? "رجوع"} onPress={go} /> : <RoundButton icon="back" label={backLabel ?? frame.backLabel ?? "رجوع"} onPress={go} style={{ marginHorizontal: -2 }} />)}
         <View style={{ flex: 1, minWidth: 0, paddingRight: go ? 4 : 0, paddingTop: big ? 2 : 0 }}>
@@ -123,12 +127,13 @@ function Under({ shown, color, height = 23, radius }: { shown: boolean; color: s
 
 /** The buttons that stay in view under a page that scrolls; over the bar they stand clear of its flower too. */
 export function PageFoot({ children, style, testID }: { children: React.ReactNode; style?: StyleProp<ViewStyle>; testID?: string }) {
-  const c = useLeaf(), frame = usePageFrame(), side = useGutter(), told = useFoot();
+  const c = useLeaf(), frame = usePageFrame(), side = useGutter(), told = useFoot(), move = usePageMove();
   return (
-    <View testID={testID} onLayout={told} style={[{ paddingHorizontal: side, paddingTop: 4, paddingBottom: frame.bar ? BAR_ROOM + frame.bottom + 34 : 14 + frame.bottom, backgroundColor: c.bg, gap: 8 }, style]}>
+    <Animated.View onLayout={told} style={[{ paddingHorizontal: side, paddingTop: 4, paddingBottom: frame.bar ? BAR_ROOM + frame.bottom + 34 : 14 + frame.bottom, backgroundColor: c.bg, opacity: move?.paperSeen ?? 1 }]}>
       <LinearGradient pointerEvents="none" colors={[alpha(c.bg, 0), c.bg]} style={{ position: "absolute", left: 0, right: 0, top: -25, height: 26 }} />
-      {children}
-    </View>
+      {/* The buttons come up into their place; what they stand on is there, so that nothing behind the page shows. */}
+      <Animated.View testID={testID} style={[{ gap: 8 }, style, move?.foot && { transform: [{ translateY: move.foot }] }]}>{children}</Animated.View>
+    </Animated.View>
   );
 }
 
@@ -182,14 +187,14 @@ export function PageList({ refresh, children }: { refresh?: PageRefresh; childre
 
 /** A list or a form under a head. `strip`: the parts of the page, on the leaf with it. `fixed`: what stands over the list and does not move. */
 export function PaperPage({ strip, fixed, foot, children, testID, refresh, ...head }: HeadProps & { strip?: React.ReactNode; fixed?: React.ReactNode; foot?: React.ReactNode; refresh?: PageRefresh; children: React.ReactNode }) {
-  const c = useLeaf(), frame = usePageFrame(), side = useGutter(), ends = usePageEnds(), move = usePageMove(), { under } = ends, atTop = useCallback(() => !under, [under]);
+  const c = useLeaf(), frame = usePageFrame(), side = useGutter(), ends = usePageEnds(), move = usePageMove(), spot = usePaperSpot(), { under } = ends, atTop = useCallback(() => !under, [under]);
   useShellTone("");
   usePhoneBars(frame.root ? "light" : marksOnPaper(c.dark), marksOnPaper(c.dark));
   const list = refresh ? <PullDown {...refresh} atTop={atTop}>{children}</PullDown> : children;
   const top = (
     <OnLeafProvider value={frame.root}>
       <PageHead {...head} />
-      {!!strip && <Animated.View style={{ paddingHorizontal: side, paddingBottom: frame.root ? 12 : 8, marginTop: frame.root ? 0 : 8, opacity: move && frame.root ? move.words : 1 }}>{strip}</Animated.View>}
+      {!!strip && <Animated.View style={{ paddingHorizontal: side, paddingBottom: frame.root ? 12 : 8, marginTop: frame.root ? 0 : 8, opacity: (frame.root && move?.words) || 1, transform: frame.root && move?.aside ? [{ translateX: move.aside }] : undefined }}>{strip}</Animated.View>}
     </OnLeafProvider>
   );
   const body = (
@@ -209,7 +214,7 @@ export function PaperPage({ strip, fixed, foot, children, testID, refresh, ...he
   return (
     <View testID={testID} style={{ flex: 1, paddingRight: frame.rail }}>
       {top}
-      <Animated.View testID="page-paper" style={{ flex: 1, minHeight: 0, backgroundColor: c.bg, borderTopLeftRadius: PAPER, borderTopRightRadius: PAPER, overflow: "hidden", transform: move ? [{ translateX: move.paper }] : undefined }}>{body}</Animated.View>
+      <Animated.View ref={(node) => { if (spot) spot.paper = node as never; }} testID="page-paper" style={{ flex: 1, minHeight: 0, backgroundColor: c.bg, borderTopLeftRadius: PAPER, borderTopRightRadius: PAPER, overflow: "hidden", transform: move?.paper ? [{ translateY: move.paper }] : undefined }}>{body}</Animated.View>
     </View>
   );
 }
@@ -218,11 +223,36 @@ const web = Platform.OS === "web";
 /** Drawing the page down fetches what is new. */
 export type PageRefresh = Omit<PullProps, "atTop" | "onLeaf" | "children">;
 
+/** The lead became longer or shorter at once: the paper sets out from where its edge was, and glides to where it belongs. */
+function usePaperGlide({ turn, top, y, to }: { turn: string; top: string; y: React.RefObject<number>; to: () => void }) {
+  const reduced = useReduceMotion(), lead = useRef<React.ComponentRef<typeof View>>(null), [at] = useState(() => new Animated.Value(0)), [on, setOn] = useState(false), last = useRef({ turn, top, high: 0 }), landing = useRef<() => void>(undefined);
+  const now = useRef(to);
+  useEffect(() => { now.current = to; });
+  useLayoutEffect(() => {
+    const was = last.current, high = lead.current?.getBoundingClientRect?.().height ?? 0, first = was.top !== top;
+    if (was.turn === turn && !first) return;
+    last.current = { turn, top, high: high || was.high };
+    let left = 0;
+    landing.current?.();
+    at.stopAnimation((value) => { left = value; });
+    const edge = Math.max(0, was.high - y.current) + left;
+    if (first && y.current > 0) now.current();
+    const from = edge - Math.max(0, high - (first ? 0 : y.current));
+    if (reduced || !high || !was.high || Math.abs(from) < 2) { at.setValue(0); setOn(false); return; }
+    at.setValue(from);
+    setOn(true);
+    landing.current = landRun(Animated.spring(at, { toValue: 0, ...springOf("fold"), useNativeDriver: native, isInteraction: false }), () => { at.setValue(0); setOn(false); }, standsAfter("fold"));
+  }, [turn, top, at, y, reduced]);
+  useEffect(() => () => landing.current?.(), []);
+  return { lead, at, on, high: (height: number) => { last.current.high = height; } };
+}
+
 /**
  * A page whose first part stands on the leaf (`lead`) and stays there while the white paper slides up over it. A lead longer than the phone
  * is drawn along until its end is in view. `action`, its main button, never goes under the bar: it stands over it until its own place comes up.
  */
-export function LeafPage({ lead, action, after, children, tone = "", ground, testID, scrollRef, refresh, onScroll, paperStyle, foot, ...head }: HeadProps & {
+export function LeafPage({ lead, action, after, children, tone = "", ground, testID, scrollRef, refresh, onScroll, paperStyle, foot, turn = "", top = turn, ...head }: HeadProps & {
+  /** What its lead says now: when that changes the paper glides to its new place, and its button goes with the words. */ turn?: string; /** Which page it is now: another one begins at its top. */ top?: string;
   lead: React.ReactNode; action?: React.ReactNode; after?: React.ReactNode; children?: React.ReactNode; tone?: GroundTone;
   /** It brings its own leaf: a page that lies over another one. The places share the shell's. */ ground?: boolean;
   scrollRef?: React.Ref<React.ElementRef<typeof ScrollView>>; refresh?: PageRefresh; onScroll?: (y: number) => void; paperStyle?: StyleProp<ViewStyle>; foot?: React.ReactNode;
@@ -233,14 +263,15 @@ export function LeafPage({ lead, action, after, children, tone = "", ground, tes
   const dock = foot ? 0 : frame.bar ? BAR_ROOM + frame.bottom : frame.bottom, colour = groundOf(c, tone);
   // How far the lead goes before it stands still: until its foot is in view over the bar.
   const over = Math.max(0, high - (view - dock - (frame.bar ? 30 : 24))), most = Math.max(0, full - view);
-  const kept = useKeptPlace(), move = usePageMove(), y = useRef(0), report = useRef(onScroll);
+  const kept = useKeptPlace(), move = usePageMove(), spot = usePaperSpot(), y = useRef(0), report = useRef(onScroll);
   // The phone's keys lie on the leaf until the paper has come up under them.
   const [drawn, setDrawn] = useState(false), need = high - view + frame.bottom / 2, needed = useRef(need);
   useShellTone(tone);
   usePhoneBars("light", foot || need <= 0 || drawn ? marksOnPaper(c.dark) : "light");
   useEffect(() => { report.current = onScroll; needed.current = need; setDrawn(y.current >= need); }, [onScroll, need]);
-  const events = useMemo(() => Animated.event([{ nativeEvent: { contentOffset: { y: at } } }], { useNativeDriver: native, listener: (event: Scrolled) => { y.current = event.nativeEvent.contentOffset.y; setDrawn(y.current >= needed.current); kept.onScroll(event); report.current?.(y.current); } }), [at, kept]);
-  const both = useCallback((node: React.ElementRef<typeof ScrollView> | null) => { kept.attach(node); if (typeof scrollRef === "function") scrollRef(node); else if (scrollRef) scrollRef.current = node; }, [kept, scrollRef]);
+  const events = useMemo(() => Animated.event([{ nativeEvent: { contentOffset: { y: at } } }], { useNativeDriver: native, listener: (event: Scrolled) => { y.current = event.nativeEvent.contentOffset.y; if (spot) spot.y = y.current; setDrawn(y.current >= needed.current); kept.onScroll(event); report.current?.(y.current); } }), [at, kept]);
+  const scroller = useRef<React.ElementRef<typeof ScrollView>>(null);
+  const both = useCallback((node: React.ElementRef<typeof ScrollView> | null) => { kept.attach(node); scroller.current = node; if (typeof scrollRef === "function") scrollRef(node); else if (scrollRef) scrollRef.current = node; }, [kept, scrollRef]);
   const atTop = useCallback(() => y.current <= 1, []);
   const hold = at.interpolate({ inputRange: [0, Math.max(1, over), Math.max(1, over) + 10000], outputRange: [0, 0, 10000], extrapolateLeft: "extend" });
   const limit = view - dock - 35 - press.h, early = view > 0 && press.h > 0 ? Math.min(0, limit - press.y) : 0;
@@ -252,13 +283,16 @@ export function LeafPage({ lead, action, after, children, tone = "", ground, tes
   const back = Animated.multiply(slide, -1);
   const last = at.interpolate({ inputRange: [Math.max(0, most - 30), Math.max(1, most)], outputRange: [1, 0], extrapolate: "clamp" });
   const cover = at.interpolate({ inputRange: [Math.max(0, high - 12), Math.max(1, high)], outputRange: [0, 1], extrapolate: "clamp" });
+  const glide = usePaperGlide({ turn, top, y, to: () => scroller.current?.scrollTo({ y: 0, animated: false }) });
   const body = (
     <Animated.ScrollView ref={both as never} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" scrollEventThrottle={16} onScroll={events} contentOffset={kept.initial} onScrollBeginDrag={kept.onTouch}
       onLayout={(event: LayoutChangeEvent) => { setView(event.nativeEvent.layout.height); kept.onLayout(event.nativeEvent.layout.height); }} onContentSizeChange={(_: number, height: number) => { setFull(height); kept.onSize(height); }} contentContainerStyle={{ flexGrow: 1 }}>
-      <Animated.View onLayout={(event) => setHigh(event.nativeEvent.layout.height)}
-        style={[{ paddingTop: 4, paddingHorizontal: side, paddingBottom: isBig(letters) ? 14 : 26, width: "100%", maxWidth: 760, alignSelf: "center", zIndex: 0, opacity: move ? move.words : 1 }, web ? ({ position: "sticky", top: -over } as unknown as ViewStyle) : { transform: [{ translateY: hold }] }]}>
+      <Animated.View ref={glide.lead as never} onLayout={(event) => { glide.high(event.nativeEvent.layout.height); setHigh(event.nativeEvent.layout.height); }}
+        style={[{ paddingTop: 4, paddingHorizontal: side, paddingBottom: isBig(letters) ? 14 : 26, width: "100%", maxWidth: 760, alignSelf: "center", zIndex: 0, opacity: (!move?.rest && move?.words) || 1 }, web ? ({ position: "sticky", top: -over, transform: move?.aside ? [{ translateX: move.aside }] : undefined } as unknown as ViewStyle) : { transform: move?.aside ? [{ translateY: hold }, { translateX: move.aside }] : [{ translateY: hold }] }]}>
         <OnLeafProvider value>
           {lead}
+          <Crossing id={turn} what={{ action, y: press.y + early }}>{({ comes, old, goes }) => <>
+          {!!old?.what.action && <Animated.View pointerEvents="none" aria-hidden importantForAccessibility="no-hide-descendants" accessibilityElementsHidden style={{ position: "absolute", left: side, right: side, top: old.what.y, zIndex: 2, opacity: goes }}>{old.what.action}</Animated.View>}
           {!!action && (
             <Animated.View onLayout={(event) => setPress({ y: event.nativeEvent.layout.y, h: event.nativeEvent.layout.height })} style={{ zIndex: 2, transform: [{ translateY: lift }] }}>
               {early < 0 && (
@@ -266,23 +300,25 @@ export function LeafPage({ lead, action, after, children, tone = "", ground, tes
                   <LinearGradient colors={[alpha(colour, 0), colour]} style={{ height: 34 }} /><View style={{ flex: 1, backgroundColor: colour }} />
                 </Animated.View>
               )}
-              {action}
+              {comes ? <Animated.View style={{ opacity: comes }}>{action}</Animated.View> : <View>{action}</View>}
             </Animated.View>
           )}
+          </>}</Crossing>
           {after}
         </OnLeafProvider>
       </Animated.View>
-      <Animated.View testID="page-paper" style={[{ flexGrow: 1, zIndex: 1, backgroundColor: c.bg, transform: move ? [{ translateX: move.paper }] : undefined, borderTopLeftRadius: PAPER, borderTopRightRadius: PAPER, boxShadow: "0px -18px 38px -22px rgba(0,26,10,0.6)", paddingTop: 20, paddingHorizontal: side, paddingBottom: 28 + dock }, paperStyle]}>
-        <View style={{ width: "100%", maxWidth: 760, alignSelf: "center" }}><OnLeafProvider value={false}>{children}</OnLeafProvider></View>
+      <Animated.View ref={(node) => { if (spot) spot.paper = node as never; }} testID="page-paper" style={[{ flexGrow: 1, zIndex: 1, backgroundColor: c.bg, opacity: move?.paperSeen ?? 1, transform: move?.paper ? [{ translateY: move.paper }] : glide.on ? [{ translateY: glide.at }] : undefined, borderTopLeftRadius: PAPER, borderTopRightRadius: PAPER, boxShadow: "0px -18px 38px -22px rgba(0,26,10,0.6)", paddingTop: 20, paddingHorizontal: side, paddingBottom: 28 + dock }, paperStyle]}>
+        {glide.on && <View pointerEvents="none" style={{ position: "absolute", left: 0, right: 0, top: "100%", height: 320, backgroundColor: c.bg }} />}
+        <Animated.View style={{ width: "100%", maxWidth: 760, alignSelf: "center", opacity: move?.inside ?? 1 }}><OnLeafProvider value={false}>{children}</OnLeafProvider></Animated.View>
       </Animated.View>
     </Animated.ScrollView>
   );
   return (
     <GroundToneProvider value={tone}>
       <View testID={testID} style={{ flex: 1, paddingRight: frame.rail }}>
-        {ground && <LeafGround tone={tone} across={frame.across} />}
+        {ground && <Animated.View style={[StyleSheet.absoluteFill, { opacity: move?.ground ?? 1 }]}><LeafGround tone={tone} across={frame.across} /></Animated.View>}
         <OnLeafProvider value><PageHead {...head} /></OnLeafProvider>
-        <View style={{ flex: 1, minHeight: 0, borderTopLeftRadius: PAPER, borderTopRightRadius: PAPER, overflow: "hidden" }}>
+        <View ref={(node) => { if (spot) spot.frame = node; }} style={{ flex: 1, minHeight: 0, borderTopLeftRadius: PAPER, borderTopRightRadius: PAPER, overflow: "hidden" }}>
           {refresh ? <PullDown {...refresh} atTop={atTop} onLeaf>{body}</PullDown> : body}
           <Animated.View pointerEvents="none" style={{ position: "absolute", top: 0, left: 0, right: 0, height: 20, opacity: cover }}>
             <LinearGradient colors={[c.bg, c.bg, alpha(c.bg, 0)]} locations={[0, 0.14, 1]} style={{ flex: 1, borderTopLeftRadius: 12, borderTopRightRadius: 12 }} />

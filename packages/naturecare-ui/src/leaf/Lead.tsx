@@ -1,7 +1,7 @@
 // What stands on the green leaf, over the paper: the order in his hands with its large number, what he takes there, a word that asks for his
 // eye, and the act that comes next. The round, the order's own page, his account and a parcel all speak with these.
 import React from "react";
-import { View, type StyleProp, type ViewStyle } from "react-native";
+import { Animated, View, type StyleProp, type ViewStyle } from "react-native";
 import { rtlRow } from "../internal";
 import { Amount } from "./Amount";
 import { SvgXml } from "react-native-svg";
@@ -14,7 +14,9 @@ import { useDew } from "./Ground";
 import { Name, type NameParts } from "./Numbers";
 import { Squeeze } from "./press";
 import { gutter, leaf } from "./shape";
+import { usePageMove } from "./pageMove";
 import { L, LeafIcon, useLetters } from "./text";
+import { Goes } from "./Travel";
 
 const wide = (width: number) => Math.min(width, 600);
 /** Sizes of the leaf follow the user's letters only as far as the phone's width carries them. */
@@ -23,6 +25,12 @@ export function useLeadSizes() {
   /** `size` at the user's letters, never wider than `share` of the page. The text enlarges itself, so the letters are taken out again. */
   const at = (size: number, share: number, most = 9) => Math.min(size * Math.min(letters, most), w * share) / letters;
   return { w, low, letters, at, room: w - gutter(width) * 2, narrow: width <= 345 };
+}
+
+/** What stands in the lead beside the number, the name and the amount: those travel when an order opens, this comes when they have arrived. */
+export function LeadRest({ style, children, ...props }: React.ComponentProps<typeof View>) {
+  const rest = usePageMove()?.rest;
+  return <Animated.View {...props} style={[style, rest && { opacity: rest.seen, transform: [{ translateY: rest.y }] }]}>{children}</Animated.View>;
 }
 
 /** Where he goes: the building, who else is there, and its map. */
@@ -47,15 +55,15 @@ export function LeadWho({ no, name, lines, small }: { no: string | number; name:
   const shown = lines.filter(Boolean) as string[], quiet = letters > 1.3 ? 15 : 16;
   // An address in the customer's own words can be long: past three lines beside the number it takes the whole width under it.
   const under = widthOf(shown.join(" ")) * quiet * letters > beside * 3;
-  const words = <>
+  const words = <LeadRest>
     {shown.map((line, i) => <L key={i} size={quiet} color={dew.soft} style={{ lineHeight: undefined }}>{tied(line)}</L>)}
     {!!small && <L size={14} color={dew.soft} style={{ lineHeight: undefined }}>{small}</L>}
-  </>;
+  </LeadRest>;
   return (
     <View style={{ paddingTop: low ? 2 : 8 }}>
       <View style={[rtlRow, { gap: 15, alignItems: "center" }]}>
-        <L selectable={false} allowFontScaling={false} weight={800} color="#FFFFFF" numberOfLines={1} style={{ flexShrink: 0, fontSize: number, lineHeight: number * (long ? 1.2 : 1.02), writingDirection: "ltr" }}>{String(no)}</L>
-        <View style={{ flex: 1, minWidth: 0 }}><Name parts={name} size={size} weight={800} color="#FFFFFF" />{!under && <View style={{ marginTop: airUnder(name, size) }}>{words}</View>}</View>
+        <Goes part="no" px={number} edge="center" style={{ flexShrink: 0 }}><L selectable={false} allowFontScaling={false} weight={800} color="#FFFFFF" numberOfLines={1} style={{ flexShrink: 0, fontSize: number, lineHeight: number * (long ? 1.2 : 1.02), writingDirection: "ltr" }}>{String(no)}</L></Goes>
+        <View style={{ flex: 1, minWidth: 0 }}><Goes part="name" px={size * letters}><Name parts={name} size={size} weight={800} color="#FFFFFF" /></Goes>{!under && <View style={{ marginTop: airUnder(name, size) }}>{words}</View>}</View>
       </View>
       {under && <View style={{ marginTop: Math.max(low ? 2 : 6, airUnder(name, size)) }}>{words}</View>}
     </View>
@@ -66,10 +74,10 @@ export function LeadWho({ no, name, lines, small }: { no: string | number; name:
 export function LeadSay({ icon, children, gold, strong = true, testID }: { icon: string; children: React.ReactNode; gold?: boolean; strong?: boolean; testID?: string }) {
   const dew = useDew(), { low } = useLeadSizes();
   return (
-    <View testID={testID} style={[rtlRow, { gap: 10, paddingTop: low ? 6 : 12, alignItems: "flex-start" }]}>
+    <LeadRest testID={testID} style={[rtlRow, { gap: 10, paddingTop: low ? 6 : 12, alignItems: "flex-start" }]}>
       <View style={{ paddingTop: 3 }}><LeafIcon name={icon} size={gold ? 17 : 20} color={dew.gold} /></View>
       <L size={15} weight={strong && !gold ? 600 : 400} color={gold ? dew.gold : "#FFFFFF"} style={{ flex: 1 }}>{children}</L>
-    </View>
+    </LeadRest>
   );
 }
 
@@ -81,16 +89,16 @@ export function LeadMoney({ word, value, hidden, currency = POUNDS, onShow, inst
   const dew = useDew(), { at, low, w, letters, room } = useLeadSizes(), grown = Math.min(letters, 1.2), digits = String(Math.abs(Math.round(value ?? 0))).length;
   const long = digits > 6 ? 0.89 : 1, big = Math.min(size * long, (w * share * long) / grown);
   if (instead) return (
-    <View testID={testID} style={{ paddingTop: low ? 6 : 12, flexDirection: "row-reverse", flexWrap: "wrap", alignItems: "baseline", columnGap: 10 }}>
+    <LeadRest testID={testID} style={{ paddingTop: low ? 6 : 12, flexDirection: "row-reverse", flexWrap: "wrap", alignItems: "baseline", columnGap: 10 }}>
       <L size={at(36, 0.1, 1.2)} weight={800} color="#FFFFFF" style={{ lineHeight: undefined }}>{instead}</L>
       {!!why && <L size={17} color={dew.soft}>{why}</L>}
-    </View>
+    </LeadRest>
   );
   return (
     <View style={[rtlRow, { gap: 10, paddingTop: low ? 6 : 12, flexWrap: "wrap" }]}>
       <View testID={testID} style={[rtlRow, { gap: 8, alignItems: "baseline", flexShrink: 1 }]}>
-        {!!word && <L size={17} color="#FFFFFF">{word}</L>}
-        {hidden && !!onShow ? <LeafButton kind="dew" size="small" icon="eye" label="أظهر المبلغ" onPress={onShow} style={{ marginRight: word ? 4 : 0 }} /> : <Amount value={value ?? 0} hidden={hidden} currency={currency} size={big} room={room - (word ? 62 * letters : 0) - (end ? 62 : 0)} weight={800} color="#FFFFFF" quietColor="#FFFFFF" name={name ?? word} />}
+        {!!word && <LeadRest><L size={17} color="#FFFFFF">{word}</L></LeadRest>}
+        {hidden && !!onShow ? <LeafButton kind="dew" size="small" icon="eye" label="أظهر المبلغ" onPress={onShow} style={{ marginRight: word ? 4 : 0 }} /> : <Amount value={value ?? 0} hidden={hidden} currency={currency} size={big} room={room - (word ? 62 * letters : 0) - (end ? 62 : 0)} weight={800} color="#FFFFFF" quietColor="#FFFFFF" name={name ?? word} goes />}
       </View>
       {end}
     </View>
@@ -176,13 +184,13 @@ export function LeadBranch({ leaves, label }: { leaves: BranchLeaf[]; label: str
 export function LeadKeys({ items, label = "أفعال سريعة" }: { items: ({ icon: string; label: string; name?: string; onPress: () => void; on?: boolean; disabled?: boolean; testID?: string } | false | null | undefined)[]; label?: string }) {
   const { narrow, low } = useLeadSizes(), size = narrow || low ? 50 : 54;
   return (
-    <View accessibilityLabel={label} style={{ flexDirection: "row-reverse", justifyContent: "space-between", paddingTop: low ? 12 : 18 }}>
+    <LeadRest accessibilityLabel={label} style={{ flexDirection: "row-reverse", justifyContent: "space-between", paddingTop: low ? 12 : 18 }}>
       {items.filter((item) => !!item).map((item) => item && (
         <View key={item.icon} style={{ flex: 1, minWidth: 0, alignItems: "center", gap: 6 }}>
           <DewButton icon={item.icon} label={item.name ?? item.label} onPress={item.onPress} on={item.on} disabled={item.disabled} size={size} testID={item.testID} />
           <L size={14} center color="#FFFFFF" numberOfLines={1} accessible={false} importantForAccessibility="no" style={{ lineHeight: undefined, opacity: item.disabled ? 0.6 : 1 }}>{item.label}</L>
         </View>
       ))}
-    </View>
+    </LeadRest>
   );
 }

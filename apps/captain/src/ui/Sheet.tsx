@@ -5,10 +5,14 @@ import { Animated, Easing, Keyboard, KeyboardAvoidingView, PanResponder, Platfor
 import Reanimated, { LinearTransition } from "react-native-reanimated";
 import { LinearGradient } from "expo-linear-gradient";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { PageFrameProvider, RAIL_ROOM, RoundButton, SHEET, alpha, landRun, marksOnPaper, springOf, useFoot, usePageFrame, usePhoneBars } from "@naturecare/ui";
+import { PageFrameProvider, PageMoveProvider, PaperSpotProvider, RAIL_ROOM, journeyOf, newPaperSpot, paperEdge, standingPaper, RoundButton, SHEET, alpha, landRun, marksOnPaper, springOf, useFoot, usePageFrame, usePhoneBars, type Journey } from "@naturecare/ui";
 import { claimsSheetDrag, fingerTrail, grabbedOffset, pullSpeed, sheetLeave, sheetLetGo, sheetPull } from "@naturecare/ui/src/sheetDrag";
 import { settled } from "@naturecare/ui/src/leaf/spring";
 import { useAnimatedValue } from "./animation";
+import { HoldBack, type Held } from "./HoldBack";
+import { AT_REST, unheld } from "../domain/holdBack";
+import { openingMove, openingWindows } from "./opening";
+import { alreadyShown } from "../services/back";
 import { BarOver, StripOver, useAppWidth, usePageOver } from "./beside";
 import { EASE_IN_OUT } from "./easing";
 import { Text, sheetShadow, useMotion, useTheme } from "./base";
@@ -18,16 +22,18 @@ const sheetFrame = LinearTransition.duration(200).easing(EASE_IN_OUT);
 const native = Platform.OS !== "web";
 /** Pages that answer to the list beside them, now on the screen. */ let beside = 0;
 /** In: the design's spring of 380 ms, drawn to its rest. Out: the one of 300. */
-const RISE = 420, LEAVE = 270, PAGE = 360, MELT = 150;
+const RISE = 420, LEAVE = 270, PAGE = 360, HOME = 330, MELT = 150;
 
 /** How far the page behind has stepped back (0 not at all, 1 whole). The shell draws it; the first window in sends it, the last one out brings it back. */
 export const steppedBack = new Animated.Value(0);
-let windows = 0;
+/** The same for a page that opens out of a line of it: it stands back while that one grows over it, and comes forward as it goes home. */
+export const openedOver = new Animated.Value(0);
+let windows = 0, openings = 0;
 const watchers = new Set<() => void>();
 const say = () => watchers.forEach((watcher) => watcher());
 const watch = (watcher: () => void) => { watchers.add(watcher); return () => { watchers.delete(watcher); }; };
-/** Whether a window stands over the page: the page has round corners while it stands behind one. */
-export const useWindowOver = () => useSyncExternalStore(watch, () => windows > 0, () => false);
+/** Whether something stands over the page that it steps back from: it has round corners while it stands behind one. */
+export const useWindowOver = () => useSyncExternalStore(watch, () => windows + openings > 0, () => false);
 function stepBack(motion: boolean) {
   const go = (to: number, ms: number) => {
     if (!motion) { steppedBack.stopAnimation(); steppedBack.setValue(0); return; }
@@ -38,7 +44,7 @@ function stepBack(motion: boolean) {
   return () => { if (left) return; left = true; if (--windows === 0) { go(0, LEAVE); say(); } };
 }
 
-export function Sheet({ title, detail, ownFrame = false, children, onClose, closeDisabled = false, footer, closeRef, holdClose, testID, holdHeight = false, steady = false, edge = false, listAnswers = false, closeLabel = "إغلاق", headerTools, scrollRef }: {
+export function Sheet({ title, detail, ownFrame = false, children, onClose, closeDisabled = false, footer, closeRef, holdClose, testID, holdHeight = false, steady = false, edge = false, listAnswers = false, order, closeLabel = "إغلاق", headerTools, scrollRef }: {
   title: string;
   /** One small line under the title. */
   detail?: string;
@@ -64,6 +70,7 @@ export function Sheet({ title, detail, ownFrame = false, children, onClose, clos
   ownFrame?: boolean | "page";
   /** "details": a page of its own, in from the side. "leaf": the same, and it draws its own head and ground with the kit's LeafPage or PaperPage. */
   edge?: boolean | "details" | "leaf";
+  /** The order whose page this is: it opens out of its number in the page under it, and goes back into it. */ order?: string;
   /** A page that lies beside the list on an open phone: the list goes on answering there, and what he touches in it takes this page's place.
    *  Without it a touch outside the page leaves the page, as it does with a window. */ listAnswers?: boolean;
   outlineClose?: boolean;
@@ -80,6 +87,33 @@ export function Sheet({ title, detail, ownFrame = false, children, onClose, clos
   const outer = usePageFrame(), { height } = useWindowDimensions(), insets = useSafeAreaInsets(), all = useAppWidth(), over = usePageOver(), list = page ? over.list : 0, width = all - list;
   /** 1 open, 0 away. Where another page of the list's stood a moment ago, this one takes its place at once. */
   const [motion] = useState(() => moves && !(listAnswers && list > 0 && beside > 0)), a = useAnimatedValue(motion ? 0 : 1);
+  // The page of an order: it waits unseen for the one frame in which it finds the line it opens from. Without one it comes in from the side.
+  const grows = motion && edge === "leaf" && !!order && !list, [journey, setJourney] = useState<Journey | null | undefined>(grows ? undefined : null), travels = useRef<Journey | null>(null), [spot] = useState(newPaperSpot), [gap, setGap] = useState(0);
+  const taken = useRef<Held | null>(null);
+  const look = () => {
+    const hold = taken.current?.at() ?? AT_REST, from = journeyOf(order!, { width, height, top: insets.top + 56, bottom: height - insets.bottom - 96 }, (box) => unheld(box, hold)), edgeNow = paperEdge(spot), here = edgeNow === null ? null : (edgeNow - hold.y) / hold.s, there = standingPaper();
+    setGap(here !== null && there !== null ? Math.min(there, height) - here : 0);
+    return from;
+  };
+  const begin = (from: Journey | null, arrives: boolean) => {
+    travels.current?.stop();
+    travels.current = from;
+    setJourney(from);
+    if (!from) return;
+    from.setOut(a);
+    if (from.hero) return;
+    openings++; say();
+    openedOver.setValue(arrives ? 0 : 1);
+    Animated.timing(openedOver, { toValue: arrives ? 1 : 0, duration: arrives ? PAGE : HOME, easing: settled, useNativeDriver: native, isInteraction: false }).start();
+  };
+  /** Each piece is where it belongs: nothing of the way is left. */
+  const arrived = () => {
+    const from = travels.current;
+    if (!from) return;
+    travels.current = null;
+    from.stop();
+    if (!from.hero) { openings--; openedOver.stopAnimation(); openedOver.setValue(0); say(); }
+  };
   const [tall, setTall] = useState(height);
   const [availableHeight, setAvailableHeight] = useState(height);
   // While the keyboard opens, is open or has just closed, the frame follows it at once (no 200ms ease behind it).
@@ -138,30 +172,37 @@ export function Sheet({ title, detail, ownFrame = false, children, onClose, clos
   const panelHeight = Math.max(120, page ? room : room - insets.top - 28 - (floats ? 20 : 0));
   // A sheet taken away while it closes says nothing more: its parent may already show another.
   const leaving = useRef<(() => void) | null>(null), behind = useRef<(() => void) | null>(null);
-  useLayoutEffect(() => () => { leaving.current?.(); behind.current?.(); }, []);
+  const way = useRef({ look, begin, arrived });
+  useLayoutEffect(() => { way.current = { look, begin, arrived }; });
+  useLayoutEffect(() => () => { leaving.current?.(); behind.current?.(); way.current.arrived(); }, []);
   useEffect(() => { if (!listAnswers) return; beside++; return () => { beside--; }; }, [listAnswers]);
-  const first = useRef({ motion, page, ms: !page ? RISE : list ? MELT : PAGE });
+  const first = useRef({ motion, page, grows, ms: !page ? RISE : list ? MELT : PAGE });
   useLayoutEffect(() => {
-    const { motion: moves, page: whole, ms } = first.current;
+    const { motion: moves, page: whole, grows: opens, ms } = first.current;
+    if (opens) way.current.begin(way.current.look(), true);
     if (!whole) behind.current = stepBack(moves);
     if (!moves) return () => a.stopAnimation();
     // It comes up by exactly its own height, so a short window and a tall one arrive alike.
     const box = panel.current?.getBoundingClientRect?.();
     if (box?.height) setTall(box.height + (whole ? 0 : 24));
     // The sheet ends whole even if its animation never reports, unless it is already closing.
-    return landRun(Animated.timing(a, { toValue: 1, duration: ms, easing: settled, useNativeDriver: native, isInteraction: false }), () => { if (!closing.current) a.setValue(1); }, ms);
+    return landRun(Animated.timing(a, { toValue: 1, duration: ms, easing: settled, useNativeDriver: native, isInteraction: false }), () => { if (closing.current) return; a.setValue(1); way.current.arrived(); setJourney(null); }, ms);
   }, [a]);
   const leave = (ms: number, easing: (t: number) => number) => {
     if (closeDisabled || closing.current) return;
     closing.current = true;
     behind.current?.();
-    if (!motion || (listAnswers && list > 0)) { onClose(); return; }
+    if (!motion || alreadyShown() || (listAnswers && list > 0)) { onClose(); return; }
+    // Caught while it was still opening, it goes back the way it was coming; else it asks where its line is now.
+    if (grows && !travels.current) begin(look(), false);
+    else if (travels.current && !travels.current.hero) Animated.timing(openedOver, { toValue: 0, duration: ms, easing, useNativeDriver: native, isInteraction: false }).start();
+    taken.current?.goHome(ms, easing);
     leaving.current = landRun(Animated.timing(a, { toValue: 0, duration: ms, easing, useNativeDriver: native, isInteraction: false }), onClose, ms);
   };
   const closeNow = () => {
     const box = panel.current?.getBoundingClientRect?.();
     if (box?.height && !page) setTall(box.height + 24);
-    leave(page && list ? MELT : LEAVE, settled);
+    leave(page && list ? MELT : grows ? HOME : LEAVE, settled);
   };
   const close = () => {
     if (holdClose?.()) return;
@@ -222,7 +263,8 @@ export function Sheet({ title, detail, ownFrame = false, children, onClose, clos
   );
   // A page that draws itself asks the frame for its way back and the phone's edges, as every page of the shell does.
   const pageFrame = useMemo(() => ({ top: insets.top, bottom: insets.bottom, root: false, bar: false, ...over.frame, back: () => latestAsk.current(), backLabel: closeLabel === "إغلاق" ? "رجوع" : closeLabel }), [insets.top, insets.bottom, over, closeLabel]);
-  const body = edge === "leaf" ? <View style={{ height: panelHeight }}><PageFrameProvider value={pageFrame}>{children}</PageFrameProvider></View> : ownFrame ? <View style={{ height: panelHeight, paddingTop: page && ownFrame !== "page" ? insets.top : 0, paddingBottom: ownFrame === "page" ? 0 : insets.bottom }}>{children}</View> : (
+  const moving = useMemo(() => (journey ? openingMove(a, journey, gap) : null), [a, journey, gap]), cut = openingWindows(a, journey ?? null), bare = journey?.hero ? { backgroundColor: "transparent" } : null;
+  const body = edge === "leaf" ? <View style={{ height: panelHeight }}><PageFrameProvider value={pageFrame}><PaperSpotProvider value={spot}><PageMoveProvider value={moving}>{children}</PageMoveProvider></PaperSpotProvider></PageFrameProvider></View> : ownFrame ? <View style={{ height: panelHeight, paddingTop: page && ownFrame !== "page" ? insets.top : 0, paddingBottom: ownFrame === "page" ? 0 : insets.bottom }}>{children}</View> : (
     <>
       {head}
       {/* The list and the footer carry their own moves over the same 200ms as the frame, so when the sheet changes
@@ -245,11 +287,12 @@ export function Sheet({ title, detail, ownFrame = false, children, onClose, clos
       )}
     </>
   );
-  const seen = a.interpolate({ inputRange: [0, 1], outputRange: [0, 1], extrapolate: "clamp" });
+  // Behind a page that gets smaller he sees where he goes back to: it is darkened less.
+  const seen = a.interpolate({ inputRange: [0, 1], outputRange: [0, grows ? 0.55 : 1], extrapolate: "clamp" });
   return (
     <View style={StyleSheet.absoluteFill} pointerEvents="box-none" accessibilityViewIsModal={!(listAnswers && list > 0)} onAccessibilityEscape={close}>
       {!(listAnswers && list > 0) && (
-        <Animated.View style={[StyleSheet.absoluteFill, { opacity: motion ? seen : 1 }]}>
+        <Animated.View style={[StyleSheet.absoluteFill, { opacity: journey?.hero ? 0 : motion ? seen : 1 }]}>
           <Pressable onPress={close} disabled={closeDisabled} accessibilityLabel="إغلاق النافذة" style={[StyleSheet.absoluteFill, { backgroundColor: list ? undefined : colors.scrim }]} />
         </Animated.View>
       )}
@@ -264,28 +307,49 @@ export function Sheet({ title, detail, ownFrame = false, children, onClose, clos
             never resizes; the panel's colour runs on below its content, so no gap opens while the frame shrinks or is pulled up. */}
         <Animated.View
           pointerEvents="box-none"
-          style={{ flex: 1, width: panelWidth, justifyContent: "flex-end", opacity: page && motion ? a.interpolate({ inputRange: [0, 0.35, 1], outputRange: [0, 1, 1], extrapolate: "clamp" }) : 1,
-            transform: [page ? { translateX: motion && !list ? a.interpolate({ inputRange: [0, 1], outputRange: [-Math.min(width, 460), 0] }) : 0 } : { translateY: motion ? a.interpolate({ inputRange: [0, 1], outputRange: [tall, 0] }) : 0 }] }}
+          style={{ flex: 1, width: panelWidth, justifyContent: "flex-end", opacity: journey === undefined ? 0 : page && motion && !journey ? a.interpolate({ inputRange: [0, 0.35, 1], outputRange: [0, 1, 1], extrapolate: "clamp" }) : 1,
+            transform: [page ? { translateX: motion && !list && journey === null ? a.interpolate({ inputRange: [0, 1], outputRange: [-Math.min(width, 460), 0] }) : 0 } : { translateY: motion ? a.interpolate({ inputRange: [0, 1], outputRange: [tall, 0] }) : 0 }] }}
         >
           {!floats && !page && <View pointerEvents="none" style={{ position: "absolute", left: 0, right: 0, bottom: -120, height: 121, backgroundColor: colors.bg }} />}
+          {/* The two windows are always there, so that nothing in the page begins anew when it has arrived. */}
+          <Hold page={page} on={motion && !list} shrinks={grows} width={width} held={taken} onLeaf={(y) => (spot.y ?? 0) <= 1 && y < (paperEdge(spot) ?? 0)}
+            onHold={(now) => { if (now) { openings++; openedOver.setValue(1); } else { openings--; openedOver.setValue(0); } say(); }} onBack={() => { close(); return closing.current; }}>
+          <Opening cut={page && edge === "leaf" && order ? cut : null}>
           <Reanimated.View
             ref={panel as never}
             testID={testID ?? "sheet-panel"}
             layout={frame}
             onLayout={(event) => { if (holdHeight && held == null) setHeld(event.nativeEvent.layout.height); }}
-            style={[s.sheet, page ? { borderTopLeftRadius: 0, borderTopRightRadius: 0, minHeight: panelHeight } : { boxShadow: sheetShadow(colors) }, floats && { borderRadius: SHEET }, { flexShrink: 1, maxHeight: panelHeight }, held != null && !keyboardHold && { minHeight: Math.min(held, panelHeight) }]}
+            style={[s.sheet, page ? { borderTopLeftRadius: 0, borderTopRightRadius: 0, minHeight: panelHeight } : { boxShadow: sheetShadow(colors) }, floats && { borderRadius: SHEET }, { flexShrink: 1, maxHeight: panelHeight }, held != null && !keyboardHold && { minHeight: Math.min(held, panelHeight) }, bare]}
           >
-            <View style={{ flexShrink: 1, flexGrow: page || held != null ? 1 : 0, backgroundColor: colors.bg }}>
+            <View style={{ flexShrink: 1, flexGrow: page || held != null ? 1 : 0, backgroundColor: bare ? "transparent" : colors.bg }}>
               {/* On web a non-animated sheet must not create an invisible scroll range behind its keyboard focus. */}
-              {native && <View pointerEvents="none" style={{ position: "absolute", left: 0, right: 0, top: "100%", height: 480, backgroundColor: colors.bg }} />}
+              {native && !bare && <View pointerEvents="none" style={{ position: "absolute", left: 0, right: 0, top: "100%", height: 480, backgroundColor: colors.bg }} />}
               <PageFrameProvider value={floats ? inWindow : outer}>{body}</PageFrameProvider>
               {page && <StripOver rail={list ? RAIL_ROOM : over.frame.rail} testID="net-strip-page" />}
             </View>
           </Reanimated.View>
+          </Opening>
+          </Hold>
         </Animated.View>
       </KeyboardAvoidingView>
       {page && !(listAnswers && list > 0) && <BarOver keep={listAnswers} leave={() => { if (closeDisabled || closing.current || holdClose?.()) return false; closeNow(); return true; }} />}
     </View>
+  );
+}
+
+/** A window has a head of its own to be drawn by; only a page is held. */
+function Hold({ page, children, ...props }: React.ComponentProps<typeof HoldBack> & { page: boolean }) {
+  return page ? <HoldBack {...props}>{children}</HoldBack> : <>{children}</>;
+}
+function Opening({ cut, children }: { cut: ReturnType<typeof openingWindows> | null; children: React.ReactNode }) {
+  if (!cut) return <>{children}</>;
+  return (
+    <Animated.View testID="order-opening" style={[StyleSheet.absoluteFill, cut.outer && { overflow: "hidden" }, cut.outer]}>
+      <Animated.View style={[StyleSheet.absoluteFill, cut.inner && { overflow: "hidden" }, cut.inner]}>
+        <Animated.View style={[StyleSheet.absoluteFill, { justifyContent: "flex-end" }, cut.page]}>{children}</Animated.View>
+      </Animated.View>
+    </Animated.View>
   );
 }
 

@@ -134,14 +134,15 @@ export function useRest(onPress: () => void, hold?: Holding): PressableProps {
 export function Lit({ children, style, past = 10, shape = "small", ground, disabled, onPress, onLongPress, onHeld, rise, ...props }: Omit<PressableProps, "style" | "children" | "onLongPress"> & {
   children: React.ReactNode; style?: StyleProp<ViewStyle>; past?: number; shape?: LeafSize; ground?: string; onLongPress?: () => void; onHeld?: () => void; rise?: Rising;
 }) {
-  const c = useLeaf(), light = useRef(new Animated.Value(0)).current, [touch] = useState(() => makeTouch()), holds = !!onLongPress && !disabled, risen = rise?.stage === "up";
+  const c = useLeaf(), light = useRef(new Animated.Value(0)).current, lit = useRef(false), [touch] = useState(() => makeTouch()), holds = !!onLongPress && !disabled, risen = rise?.stage === "up";
   useEffect(() => () => light.stopAnimation(), [light]);
   useEffect(() => () => touch.cancel(), [touch]);
   const go = (value: number, ms: number) => Animated.timing(light, { toValue: value, duration: ms, easing: Easing.linear, useNativeDriver: native, isInteraction: false }).start();
   // The line has a ground of its own once it has risen: its light would only be a stain on it.
   useEffect(() => { if (!risen) return; const run = Animated.timing(light, { toValue: 0, duration: 120, easing: Easing.linear, useNativeDriver: native, isInteraction: false }); run.start(); return () => run.stop(); }, [risen, light]);
   const down = (event: Finger, fingers = 1) => { const at = spotOf(event); if (!at || fingers > 1) return lost(); touch.down(at); rise?.raise(); };
-  const move = (event: Finger) => { const at = spotOf(event); if (at && !touch.move(at)) rise?.drop(); };
+  // A finger that has set out is taking the line somewhere, or the page: the line is not pressed any more.
+  const move = (event: Finger) => { const at = spotOf(event); if (!at || touch.move(at)) return; rise?.drop(); if (lit.current) { lit.current = false; go(0, 160); } };
   const left = (event: Finger) => { move(event); const opens = touch.up(); rise?.drop(); return opens; };
   const lost = () => { touch.cancel(); rise?.drop(); };
   const finger: PressableProps | undefined = holds ? {
@@ -159,7 +160,7 @@ export function Lit({ children, style, past = 10, shape = "small", ground, disab
     <Pressable {...props} {...finger} disabled={disabled} style={style}
       onPress={holds && onPress ? (event) => { if (!spotOf(event) || touch.tap()) onPress(event); } : onPress}
       onLongPress={holds ? (event) => { if (!spotOf(event)) onLongPress!(); else if (touch.hold(onLongPress!)) onHeld?.(); } : undefined}
-      onPressIn={(event) => { go(1, 40); props.onPressIn?.(event); }} onPressOut={(event) => { go(0, 280); props.onPressOut?.(event); }}>
+      onPressIn={(event) => { lit.current = true; go(1, 40); props.onPressIn?.(event); }} onPressOut={(event) => { go(0, 280); props.onPressOut?.(event); }}>
       <Animated.View pointerEvents="none" style={[{ position: "absolute", top: 0, bottom: 0, left: -past, right: -past, backgroundColor: ground ?? c.pressed, opacity: light }, leaf(shape)]} />
       {children}
     </Pressable>

@@ -18,6 +18,7 @@ const reviewed: Reviewed[] = [
   [captain + "ShippingCamera.tsx", "ShippingCamera", "flash", 1, "decoration: the white flash of a photo"],
   [captain + "ShippingSwitcher.tsx", "DirectionalSwap", "v", 1, "read from its first frame: it starts at 0.88"],
   [captain + "Sheet.tsx", "stepBack", "steppedBack", 1, "the page behind a window, a little smaller: lost, it only stays where it was"],
+  [captain + "Sheet.tsx", "Sheet", "openedOver", 1, "the list behind a page that opens out of it, a little smaller: lost, the page's own landing puts it back"],
   [captain + "Sheet.tsx", "Sheet", "a", 1, "a drag: the window the finger let go of comes back to its place, from where it is seen"],
   [captain + "primitives.tsx", "Motion", "a", 1, "has its own deadline (duration + 120 ms) and settles when the app comes back"],
   ...leafPlays,

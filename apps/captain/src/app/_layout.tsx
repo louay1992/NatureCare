@@ -1,6 +1,7 @@
 import { DiagnosticBoundary, diagnosticContext } from "../diagnostics";
 import { useEffect } from "react";
-import { Slot, router, useSegments } from "expo-router";
+import { Slot, router, usePathname, useSegments } from "expo-router";
+import { standsAt } from "../services/back";
 import CaptainApp from "../ui/CaptainApp";
 import { CrashPage } from "../ui/CrashPage";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
@@ -10,6 +11,8 @@ export default function RootLayout() {
   const segments=useSegments() as string[];
   const route="screen_"+(segments.map((s)=>s.startsWith("[")?"$"+s.replace(/[^A-Za-z0-9_]/g,""):s.replace(/[^A-Za-z0-9_]/g,"_")).join("_")||"index");
   useEffect(()=>diagnosticContext(route,"navigation"),[route]);
+  const path=usePathname();
+  useEffect(()=>standsAt(path),[path]);
   return (
     // Drag-to-reorder (order lists) needs the gesture root around the whole app.
     <GestureHandlerRootView style={{ flex: 1 }}>

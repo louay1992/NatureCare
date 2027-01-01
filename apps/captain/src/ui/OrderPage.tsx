@@ -2,7 +2,7 @@
 // checks, what he takes, and the hand-over. The leaf at its top is the same for both, so turning from one to the other moves nothing he reads.
 import React, { useEffect, useRef, useState } from "react";
 import { View, type ScrollView } from "react-native";
-import { Bill, BillTotal, InPlace, isCustomerChannel, isTrustedCustomer, Keys, L, LeadKeys, LeadMoney, LeadSay, LeadWho, LeafButton, LeafPage, Note, PageScroll, PageTool, PaperPage, Row, Rows, Section, StateWord, Strip, useDew, useLeaf } from "@naturecare/ui";
+import { Bill, BillTotal, InPlace, isCustomerChannel, isTrustedCustomer, Keys, L, LeadKeys, LeadMoney, LeadRest, LeadSay, LeadWho, LeafButton, LeafPage, Note, OrderPlace, PageScroll, PageTool, PaperPage, Row, Rows, Section, StateWord, Strip, useDew, useLeaf } from "@naturecare/ui";
 import { countAr, PIECES } from "../domain/arabic";
 import { askOf, askWords } from "../domain/customerReply";
 import { billOf, changeBox, decisionWord, payName, replyWord } from "../domain/order-page";
@@ -45,15 +45,15 @@ export function OrderPage({ stop, closeRef }: { stop: Stop; closeRef: React.Muta
     {customer && live && <PageTool icon="sun" label={sun ? "عد إلى مظهرك المعتاد" : "وضوح أعلى تحت الشمس لهذا الطلب"} on={sun} onPress={stop.onSun} testID="order-sun" />}
     <PageTool icon="more" label={`إجراءات الطلب ${o.order_no}`} onPress={go.menu} testID="order-actions" />
   </>;
-  const head = { middle: faces, title: faces ? undefined : `الطلب ${o.order_no}`, tools, back: stop.settled ? null : go.close, backLabel: "رجوع إلى القائمة" };
-  const foot = customer || (gate === "stop" && !known.unsure) ? <CustomerFoot onCash={() => open({ kind: "cash" })} /> : <OrderFoot />;
+  const head = { middle: faces, title: faces ? undefined : `الطلب ${o.order_no}`, tools, back: stop.settled ? null : undefined, backLabel: "رجوع إلى القائمة" };
+  const foot = customer || (gate === "stop" && !known.unsure) ? <CustomerFoot onCash={() => open({ kind: "cash" })} /> : <OrderFoot />, place = customer ? "customer" : "order";
   return (
     <StopProvider value={stop}>
-      <Sheet edge="leaf" listAnswers title={`الطلب ${o.order_no}`} testID="order-window" onClose={go.close} closeRef={page} closeDisabled={!!stop.sending}>
+      <Sheet edge="leaf" listAnswers order={o.id} title={`الطلب ${o.order_no}`} testID="order-window" onClose={go.close} closeRef={page} closeDisabled={!!stop.sending}>
         {done && customer
           ? <PaperPage testID="delivery-receipt" {...head} foot={<CustomerFoot onCash={() => {}} />}><PageScroll><DoneFace /></PageScroll></PaperPage>
-          : <LeafPage ground testID="order-page" {...head} scrollRef={scroll} tone={leafTone(o, known, gate, customer ? "customer" : "order")} lead={<StopLead customer={customer} onShowCustomer={() => open({ kind: "show" })} />} foot={foot}>
-              <InPlace id={customer ? "customer" : "order"}>{customer ? <CustomerFace onCash={() => open({ kind: "cash" })} /> : <OrderFace onPicture={(at) => open({ kind: "picture", at })} onHistory={() => open({ kind: "history" })} />}</InPlace>
+          : <LeafPage ground turn={place} testID="order-page" {...head} scrollRef={scroll} tone={leafTone(o, known, gate, customer ? "customer" : "order")} lead={<OrderPlace id={o.id} page><StopLead customer={customer} onShowCustomer={() => open({ kind: "show" })} /></OrderPlace>} foot={<InPlace atFoot id={place}>{foot}</InPlace>}>
+              <InPlace id={place}>{customer ? <CustomerFace onCash={() => open({ kind: "cash" })} /> : <OrderFace onPicture={(at) => open({ kind: "picture", at })} onHistory={() => open({ kind: "history" })} />}</InPlace>
             </LeafPage>}
       </Sheet>
       {inside?.kind === "picture" && <PictureSheet at={inside.at} onAt={(at) => open({ kind: "picture", at })} closeRef={inner} onClose={shut} />}
@@ -86,21 +86,21 @@ function StopLead({ customer, onShowCustomer }: { customer: boolean; onShowCusto
   return (
     <View testID="order-lead">
       <LeadWho no={o.order_no} name={stop.names(o)} lines={[up || street || (o.customer_address || o.map_url ? place.written : "بلا عنوان مفصّل"), up ? (customer && note ? "" : street) : ""]} />
-      {stop.strip}
+      {!!stop.strip && <LeadRest>{stop.strip}</LeadRest>}
       {customer && !!note && <LeadSay icon="note">{note}</LeadSay>}
       {o.delivery_mode === "door" && <LeadSay icon="home">{`توصيل إلى المنزل${place.landmark && !street.includes(place.landmark) ? `، ${place.landmark}` : ""}`}</LeadSay>}
       {!!eta && live && <LeadSay icon="clock" gold>{eta}</LeadSay>}
       <View style={{ flexDirection: "row-reverse", flexWrap: "wrap", alignItems: "flex-end", justifyContent: "space-between", columnGap: 12, rowGap: 10 }}>
-        <View style={{ flexShrink: 1 }}>{amount}{under}</View>
+        <View style={{ flexShrink: 1 }}>{amount}{!!under && <LeadRest>{under}</LeadRest>}</View>
         {stop.shown && !hide && live && said.due > 0 && <LeafButton kind="dew" size="small" label="أخفِ" name="أخفِ المبلغ" onPress={() => stop.onShow(false)} />}
-        {show}
+        {!!show && <LeadRest>{show}</LeadRest>}
       </View>
-      {!customer && live && <LeadKeys items={[
+      <InPlace id={customer || !live ? "" : "keys"}>{!customer && live && <LeadKeys items={[
         !!o.customer_phone && { icon: "phone", label: "اتصال", name: `اتصل بـ ${o.customer_name}`, onPress: go.call, testID: "order-call" },
         !!o.customer_phone && { icon: "wa", label: "واتساب", name: `واتساب ${o.customer_name}`, onPress: go.whatsapp, disabled: said.kind === "stop", testID: "order-whatsapp" },
         !!mapLink(o) && { icon: "pin", label: "الخريطة", onPress: go.map, testID: "order-map" },
         !!go.eta && { icon: "clock", label: known.reply?.eta ? clock(known.reply.eta) : "وصولي", name: known.reply?.eta ? `أخبرته أنك تصل قرابة ${clock(known.reply.eta)}. حدّث الموعد` : "أخبر الزبون متى تصل", on: !!known.reply?.eta, onPress: go.eta, testID: "order-eta" },
-      ]} />}
+      ]} />}</InPlace>
     </View>
   );
 }
@@ -257,7 +257,7 @@ export function GonePage({ stop, closeRef }: { stop: Stop; closeRef: React.Mutab
   const { order: o, go, hand, money } = stop, to = stop.give?.to;
   return (
     <Sheet edge="leaf" listAnswers title={`الطلب ${o.order_no}`} testID="order-gone" onClose={go.close} closeRef={closeRef}>
-      <LeafPage ground tone="off" title={`الطلب ${o.order_no}`} back={go.close} testID="order-gone-page"
+      <LeafPage ground tone="off" title={`الطلب ${o.order_no}`} testID="order-gone-page"
         lead={<LeadWho no={o.order_no} name={to ? "صار مع زميلك" : "لم يعد معك"} lines={[o.customer_name, to]} />} foot={<LeafButton icon="motorcycle" label="تابع جولتك" onPress={go.close} testID="order-gone-close" />}>
         <View style={{ gap: 12 }}>
           {to ? <Note icon="bag" tone="good" title={`سلّم الكيس ${o.order_no} إلى ${to}`}>هو من يوصله ويحصّل ثمنه الآن.</Note> : <Note icon="bag" tone="warn" title={`أبقِ الكيس ${o.order_no} معك ولا تسلّمه`}>تعيده إلى الإدارة، أو إلى زميلك إن طلبت منك ذلك.</Note>}

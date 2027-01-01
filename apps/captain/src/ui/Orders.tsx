@@ -7,7 +7,7 @@ import { ViewportList } from "@naturecare/ui/src/ImageWindow";
 import Animated, { FadeOut, ReduceMotion, useAnimatedStyle, useSharedValue, withSpring } from "react-native-reanimated";
 import Svg, { Rect } from "react-native-svg";
 import {
-  AreaHead, Chip, FoldCell, Ground, L, LeafButton, LeafIcon, Lit, Note, PageList, PageScroll, PageTool, PaperPage, Row, Rows, SearchField, Section, Segments, Squeeze, Strip, Stub, TitlePair,
+  AreaHead, Chip, FoldCell, Ground, L, LeafButton, LeafIcon, Lit, Note, PageList, PageScroll, PageTool, PaperPage, Pinch, Row, Rows, SearchField, Section, Segments, Squeeze, Strip, Stub, TitlePair,
   leaf, springOf, useFolding, useLeaf, useLetters, useGutter, type LeafSegment, type PageRefresh,
 } from "@naturecare/ui";
 import type { AreaGroup } from "../domain/operations34";
@@ -156,7 +156,7 @@ export function OrdersPage({ day, prefs, switcher, filter, counts, onFilter, que
       ]}
       strip={searching ? undefined : <Strip onLeaf label="حالات الطلبات" items={tabs} value={filter} onChange={onFilter} end={<States onPress={onStates} />} />}>
       <View style={{ flex: 1 }}>
-        <Under still={searching}><PageList refresh={refresh}>
+        <Pinch gathered={dense} dims onTurn={() => { if (!searching && orders.length) day.turnDense(); }} onTick={tick}><Under still={searching}><PageList refresh={refresh}>
           <ViewportList
             ref={list} testID="orders-list" data={rows} keyExtractor={(row: ListRow) => row.key} extraData={[prefs, replies, folding, flash, own, day]} accessibilityElementsHidden={searching} importantForAccessibility={searching ? "no-hide-descendants" : "auto"}
             showsVerticalScrollIndicator={false} removeClippedSubviews={false} windowSize={9} initialNumToRender={9} maxToRenderPerBatch={8} maintainVisibleContentPosition={folding ? undefined : { minIndexForVisible: 0 }}
@@ -171,7 +171,7 @@ export function OrdersPage({ day, prefs, switcher, filter, counts, onFilter, que
             ListEmptyComponent={<Empty icon={empty.icon} title={empty.title} detail={empty.detail} testID="orders-empty">{empty.start && <LeafButton size="small" kind="second" label="اعرض الجديدة" onPress={() => onFilter("assigned")} />}</Empty>}
             CellRendererComponent={Cell} renderItem={({ item, index }: { item: ListRow; index: number }) => draw(item, index)}
           />
-        </PageList></Under>
+        </PageList></Under></Pinch>
         {!searching && waiting > 0 && <News key="news" count={waiting} onPress={onWaiting} slim={dense} />}
         {searching && <Found query={asked ?? ""} find={find} recent={recent} onQuery={ask} day={day} />}
       </View>

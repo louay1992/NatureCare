@@ -2,7 +2,7 @@
 // to stands there, with what he takes; at the end what he still owes the administration. Everything that waits for him follows on the paper.
 import React from "react";
 import { View } from "react-native";
-import { Ground, L, LeadAct, LeadBranch, LeadMoney, LeadPlace, LeadSay, LeadTitle, LeadWho, LeafButton, LeafPage, Lit, InPlace, DayFlower, DewButton, PageTool, Rise, Row, Rows, Section, Strip, SumRow, useLeaf, useRise, type GroundTone, type NameParts, type PageRefresh } from "@naturecare/ui";
+import { Ground, L, LeadAct, LeadBranch, LeadMoney, LeadPlace, LeadSay, LeadTitle, LeadWho, LeafButton, LeafPage, Lit, OrderPlace, InPlace, Pinch, DayFlower, DewButton, PageTool, Rise, Row, Rows, Section, Strip, SumRow, useLeaf, useRise, type GroundTone, type NameParts, type PageRefresh } from "@naturecare/ui";
 import { countAr, ORDERS, PIECES } from "../domain/arabic";
 import { emptyRound, roundTitle, type Phase } from "../domain/day";
 import type { Need } from "../domain/needs";
@@ -62,7 +62,7 @@ export function roundLead(round: HomeRound, dense: boolean): { lead: React.React
   if (round.two) return { lead: null, tone: "" };
   const act = actOf(order, known(order)), kind = take(order, known(order).reply).kind;
   return {
-    lead: <InPlace id={order.id}><NowLead order={order} round={round} /></InPlace>, tone: kind === "free" ? "free" : kind === "wait" ? "wait" : kind === "stop" ? "stop" : "",
+    lead: <InPlace id={order.id}><OrderPlace id={order.id} hero><NowLead order={order} round={round} /></OrderPlace></InPlace>, tone: kind === "free" ? "free" : kind === "wait" ? "wait" : kind === "stop" ? "stop" : "",
     action: act && <LeadAct testID="today-primary" label={act.key === "review" ? "راجع ثم سلّم" : act.label} busy={known(order).saving} disabled={look.readonly && act.key !== "stopped"} onPress={() => on.onAct(order, act)}
       side={order.customer_phone ? { icon: "phone", label: `اتصل بـ ${order.customer_name}`, onPress: () => on.onCall(order), testID: "today-call" } : null} />,
   };
@@ -140,16 +140,17 @@ export function Home({ phase, onPhase, bags, fresh, left, now, dense, canDense, 
   phase: Phase; onPhase: (phase: Phase) => void; /** Bags that need him. */ bags: number; /** Given to him, not begun. */ fresh: number; left: number; now: number; dense: boolean; canDense: boolean; onDense: () => void; /** Hides for good the offer to see a long round as a statement; none once it was hidden. */ onHideHint?: () => void; round: HomeRound; fast: React.ReactNode; needs: Need[]; onNeed: (need: Need) => void; onAll: () => void;
   prep: { lead: React.ReactNode; action?: React.ReactNode; body: React.ReactNode }; close: { lead: React.ReactNode; action?: React.ReactNode; body: React.ReactNode }; /** «من 9:10 ص حتى الآن». */ closeLine: string; refresh?: PageRefresh; scrollRef?: React.Ref<never>; /** Something read from the phone's own copy. */ unsure?: boolean;
 }) {
-  const tools = useHouseTools(), { day, date } = dayTitle(now), { route, look, money, replies, delivered } = round, sum = roundSum(route.list, replies), on = phase === "round" ? roundLead(round, dense) : null;
+  const tick = useTick(), tools = useHouseTools(), { day, date } = dayTitle(now), { route, look, money, replies, delivered } = round, sum = roundSum(route.list, replies), on = phase === "round" ? roundLead(round, dense) : null;
   const empty = phase === "round" && !on ? emptyRound({ stopped: route.stopped.length, fresh, delivered: delivered.length }) : null;
   const title = roundTitle(phase, { left, bags }), sub = phase === "prep" ? `${day} ${date}` : phase === "close" ? closeLine : !left ? date : dense ? "كشف الجولة" : sum.total > 0 ? (look.hidden ? "المبالغ مخفية" : `للتحصيل ${money(sum.total)}`) : "لا مبالغ للتحصيل";
   const part = phase === "prep" ? prep : phase === "close" ? close : null, calm = phase === "round" && !route.list.length && !needs.length;
+  const view = phase + (phase === "round" && dense ? "-dense" : "");
   const switchTool = phase === "round" && canDense && route.list.length > 0 ? <PageTool key="dense" testID="today-dense" icon={dense ? "user" : "receipt"} label={dense ? "اعرض الزبون الآن" : "اعرض الجولة كشفاً"} onPress={onDense} /> : null;
-  return (
-    <LeafPage testID="dashboard-screen" title={title || day} sub={sub} tools={[switchTool, tools.bell].filter(Boolean) as React.ReactElement[]} tone={on?.tone ?? (empty && route.stopped.length ? "stop" : "")} refresh={refresh} scrollRef={scrollRef}
+  const page = (
+    <LeafPage testID="dashboard-screen" top={view} turn={view + (on ? `-${route.lead?.id ?? ""}` : "")} title={title || day} sub={sub} tools={[switchTool, tools.bell].filter(Boolean) as React.ReactElement[]} tone={on?.tone ?? (empty && route.stopped.length ? "stop" : "")} refresh={refresh} scrollRef={scrollRef}
       lead={<>
         <Strip onLeaf label="مرحلة اليوم" value={phase} onChange={onPhase} items={[{ key: "prep", label: "التجهيز", count: bags || undefined, testID: "phase-prep" }, { key: "round", label: "الجولة", count: left || undefined, testID: "phase-round" }, { key: "close", label: "الإغلاق", testID: "phase-close" }]} />
-        <InPlace id={phase + (phase === "round" && dense ? "-dense" : "")}>
+        <InPlace id={view}>
           {part ? part.lead : on ? on.lead : empty && <LeadTitle testID="today-empty" title={empty.title} text={empty.text} />}
         </InPlace>
       </>}
@@ -159,11 +160,12 @@ export function Home({ phase, onPhase, bags, fresh, left, now, dense, canDense, 
         {fast}
         {phase === "round" && canDense && !dense && !!onHideHint && route.list.length > 9 && <DenseHint count={route.list.length} onShow={onDense} onHide={onHideHint} />}
         {part ? part.body : <>
-          <RoundBody round={round} dense={dense} onAll={onAll} />
+          <InPlace id={view}><RoundBody round={round} dense={dense} onAll={onAll} /></InPlace>
           {needs.length > 0 && <NeedsList needs={needs} onNeed={onNeed} />}
           {calm && <View testID="today-calm" style={{ alignItems: "center", paddingTop: 26 }}><DayFlower lit={24} size={168} pale /></View>}
         </>}
       </InPlace>
     </LeafPage>
   );
+  return <Pinch gathered={dense} onTurn={() => { if (switchTool) onDense(); }} onTick={tick}>{page}</Pinch>;
 }
