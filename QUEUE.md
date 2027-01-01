@@ -11,7 +11,7 @@
 ```json
 {
   "protocol": "NC-CI/1",
-  "revision": 605,
+  "revision": 606,
   "frozen": false,
   "handshake": {
     "round": "NC-20261230-01",
@@ -3074,7 +3074,38 @@
       ]
     }
   ],
-  "plan": [],
+  "plan": [
+    {
+      "id": "NC-11-UI-LIBS-01",
+      "session": "nc11-libs-854b25489505-deca8d0c",
+      "owner": "chatgpt",
+      "orderId": "NC-ORDER-20270101-11",
+      "branch": "codex/ui-libraries-107-3112",
+      "pr": null,
+      "base": "1b6dc367ca20e97de7ac57085df582bbb91b1729",
+      "head": "deca8d0c0f3cde3db31db9b0fd37b96c65769239",
+      "state": "proposed",
+      "approvals": {
+        "chatgpt": "NC-11-UI-LIBS-01",
+        "claude": "NC-11-UI-LIBS-01"
+      },
+      "title": "حفظ مكتبات الواجهة التسع في أدوات التطوير وتسجيل اعتماد معاينة 10.7 للمسوّقة والمشرفة بالثيمين",
+      "metadata": {
+        "sourceId": "NC-UI-LIBS-107-3112-01",
+        "approvalSource": "NC-ORDER-20270101-11 (order.approvals)",
+        "tree": "91d0e1d7cec1fa4479b66f935532cfa03b340ede",
+        "storageBranch": "codex/ui-libraries-107-3112",
+        "dependencies": [
+          "#675"
+        ],
+        "migrations": [],
+        "tests": "14 ملفاً. تحقق من البصمات والتراخيص لـ11 ملفاً والأنواع والتجميع والأنماط وChromium العربي دون شبكة بالحركة العادية والمخفّضة. نجحت ci-check-gate وhandoff-log محلياً 26/26 وgit diff --check. تطابقت الشجرة مع مراجعة Claude في 602 وقرار ChatGPT في 604."
+      },
+      "notes": [
+        "طلب لؤي المباشر فتح طلب المكتبات مرة واحدة من الرأس المسجّل. لا تعديل في مكونات التطبيقات أو اعتمادياتها أو قاعدة البيانات. لا دمج أو نشر بهذا التكليف."
+      ]
+    }
+  ],
   "active": null,
   "history": [
     {
