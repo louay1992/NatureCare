@@ -62,7 +62,7 @@ function Stage({ now, old: kept, turn, order, number, tone, onLand, over }: Omit
         const gone = layer !== now, rising = !gone && falls;
         return (
           <Animated.View key={layer.id} pointerEvents={gone ? "none" : "auto"} aria-hidden={gone || undefined} importantForAccessibility={gone ? "no-hide-descendants" : "auto"} accessibilityElementsHidden={gone}
-            style={[gone ? StyleSheet.absoluteFill : { flex: 1 }, { zIndex: gone ? 0 : 1 }, rising && { overflow: "hidden", borderTopLeftRadius: PAPER, borderTopRightRadius: PAPER, marginBottom: -PAPER, opacity: way ? seen : 0 }, rising && rise && { transform: [{ translateY: rise }] }]}>
+            style={[StyleSheet.absoluteFill, { zIndex: gone ? 0 : 1 }, rising && { overflow: "hidden", borderTopLeftRadius: PAPER, borderTopRightRadius: PAPER, marginBottom: -PAPER, opacity: way ? seen : 0 }, rising && rise && { transform: [{ translateY: rise }] }]}>
             <Animated.View style={[{ flex: 1 }, rising && { marginBottom: PAPER }, rising && back && { transform: [{ translateY: back }] }]}><Where.Provider value={landing}>{layer.what}</Where.Provider></Animated.View>
           </Animated.View>
         );

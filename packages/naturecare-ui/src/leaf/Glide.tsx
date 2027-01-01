@@ -50,7 +50,7 @@ class Line extends React.Component<Props, { on: boolean }> {
     if (!frame?.moves || !frame.fresh.has(this.props.id)) return;
     this.seen.setValue(0);
     this.setState({ on: true });
-    this.land(Animated.timing(this.seen, { toValue: 1, duration: 200, delay: 120, easing: settled, useNativeDriver: native, isInteraction: false }), 320);
+    this.stop = landRun(Animated.timing(this.seen, { toValue: 1, duration: 200, delay: 120, easing: settled, useNativeDriver: native, isInteraction: false }), this.landed, 320);
   }
   /** Before anything moves: where the eye sees it now. */
   getSnapshotBeforeUpdate({ frame: before }: Props) {
@@ -70,12 +70,10 @@ class Line extends React.Component<Props, { on: boolean }> {
     if (Math.abs(from) < 1 || (hidden(rest) && hidden(rest + from))) { this.by.setValue(0); if (this.state.on) this.setState({ on: false }); return; }
     this.by.setValue(from);
     this.setState({ on: true });
-    this.land(Animated.spring(this.by, { toValue: 0, ...springOf("fold"), useNativeDriver: native, isInteraction: false }), standsAfter("fold"));
+    this.stop = landRun(Animated.spring(this.by, { toValue: 0, ...springOf("fold"), useNativeDriver: native, isInteraction: false }), this.landed, standsAfter("fold"));
   }
   componentWillUnmount() { this.stop?.(); }
-  private land(run: { start: (ended?: (result: { finished: boolean }) => void) => void; stop: () => void }, ms: number) {
-    this.stop = landRun(run, () => { this.stop = undefined; this.by.setValue(0); this.seen.setValue(1); this.setState({ on: false }); }, ms);
-  }
+  private landed = () => { this.stop = undefined; this.by.setValue(0); this.seen.setValue(1); this.setState({ on: false }); };
   render() {
     return <Animated.View ref={this.node as never} style={this.state.on ? { opacity: this.seen, transform: [{ translateY: this.by }] } : undefined}>{this.props.children}</Animated.View>;
   }

@@ -47,11 +47,11 @@ const gathers = (at: Spot | null, colour: string, far: number): ViewStyle => ({ 
 /** The light that gathers under the finger on a button and goes out after it: in the shape of its face, under its words. `bright`: the button is
  *  dark or stands on the leaf. In full sun nothing is a gradient. */
 export function useGlow(bright: boolean) {
-  const c = useLeaf(), [light] = useState(() => new Animated.Value(0)), [spot, setSpot] = useState<{ at: Spot | null } | null>(null), colour = bright ? "rgba(255,255,255,0.42)" : alpha(c.primary, 0.26), flat = c.art === "flat";
-  useEffect(() => () => light.stopAnimation(), [light]);
+  const c = useLeaf(), [light] = useState(() => new Animated.Value(0)), [spot, setSpot] = useState<{ at: Spot | null } | null>(null), goes = useRef<() => void>(undefined), colour = bright ? "rgba(255,255,255,0.42)" : alpha(c.primary, 0.26), flat = c.art === "flat";
+  useEffect(() => () => goes.current?.(), []);
   return {
-    onPressIn: (event: GestureResponderEvent) => { if (flat) return; setSpot({ at: within(event) }); light.stopAnimation(); light.setValue(1); },
-    onPressOut: () => { if (!flat) Animated.timing(light, { toValue: 0, duration: 240, easing: Easing.linear, useNativeDriver: native, isInteraction: false }).start(({ finished }) => { if (finished) setSpot(null); }); },
+    onPressIn: (event: GestureResponderEvent) => { if (flat) return; goes.current?.(); setSpot({ at: within(event) }); light.stopAnimation(); light.setValue(1); },
+    onPressOut: () => { if (flat) return; goes.current?.(); goes.current = landRun(Animated.timing(light, { toValue: 0, duration: 240, easing: Easing.linear, useNativeDriver: native, isInteraction: false }), () => setSpot(null), 240); },
     draw: (shape: ViewStyle) => (spot ? <Animated.View testID="touch-light" pointerEvents="none" style={[StyleSheet.absoluteFill, shape, gathers(spot.at, colour, 78), { opacity: light }]} /> : null),
   };
 }
