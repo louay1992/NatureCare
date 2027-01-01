@@ -1,7 +1,7 @@
 // A finger on a line taps it, holds it or moves it. What must never happen: a menu or a page that opens because he rested his finger and then scrolled.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { AFTER, makeTouch, SLIP } from "../../../packages/naturecare-ui/src/leaf/held.ts";
+import { AFTER, makeRest, makeTouch, REST, ROLL, SLIP } from "../../../packages/naturecare-ui/src/leaf/held.ts";
 
 /** A clock of its own: what waits runs when the test says that the time has passed. */
 const hand = () => {
@@ -66,6 +66,52 @@ test("a touch the system takes away opens nothing, also when that is said after 
   touch.hold(menu);
   touch.up();
   touch.cancel();
+  pass();
+  assert.deepEqual(said, []);
+});
+
+/** The flower of the bar: a button that stands still, and opens under the finger that rests on it. */
+const flower = () => {
+  const waiting = new Map<() => void, number>(), said: string[] = [];
+  const rest = makeRest((run, ms) => { waiting.set(run, ms); return () => { waiting.delete(run); }; });
+  return { rest, said, waits: () => [...waiting.values()], pass: () => { for (const run of [...waiting.keys()]) { waiting.delete(run); run(); } }, open: () => { said.push("open"); }, lift: () => { const had = rest.up(); if (rest.tap()) said.push("press"); return had; } };
+};
+
+test("a finger that rests on the flower opens it while it is still there, and its leaving presses nothing", () => {
+  const { rest, said, waits, pass, open, lift } = flower();
+  rest.down({ x: 50, y: 50 }, open);
+  assert.deepEqual(waits(), [REST]);
+  pass();
+  assert.deepEqual(said, ["open"], "without waiting for the finger to leave");
+  assert.equal(lift(), true);
+  assert.deepEqual(said, ["open"], "once");
+  pass();
+  assert.equal(rest.tap(), true, "what is pressed later is a press again");
+});
+
+test("a short touch of the flower is a press, and opens nothing by itself", () => {
+  const { rest, said, pass, open, lift } = flower();
+  rest.down({ x: 50, y: 50 }, open);
+  assert.equal(lift(), false);
+  pass();
+  assert.deepEqual(said, ["press"]);
+});
+
+test("a thumb that rolls a little still rests on the flower, one that slides away does not", () => {
+  for (const [far, opens] of [[SLIP + 6, true], [ROLL, true], [ROLL + 1, false]] as const) {
+    const { rest, said, pass, open } = flower();
+    rest.down({ x: 50, y: 50 }, open);
+    rest.move({ x: 50, y: 50 - far });
+    rest.move({ x: 50, y: 50 });
+    pass();
+    assert.deepEqual(said, opens ? ["open"] : [], far + " points");
+  }
+});
+
+test("a touch that is taken away, or a second finger, opens nothing on the flower", () => {
+  const { rest, said, pass, open } = flower();
+  rest.down({ x: 50, y: 50 }, open);
+  rest.cancel();
   pass();
   assert.deepEqual(said, []);
 });

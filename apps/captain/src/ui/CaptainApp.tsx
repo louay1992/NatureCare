@@ -53,6 +53,7 @@ import { Login } from "./Login";
 import { activeTab, backLabel as backLabelTo, backTarget, isPlace, mateOf, openedFrom, parseTabs, placeOf, placeOrder, tabCatalog } from "../domain/navigation";
 import { dayCount } from "../domain/day";
 import { Pocket } from "./Pocket";
+import { bagWord, nameParts, placeOf as placeOfOrder } from "../domain/pocket";
 import { BesidePage, StripProvider, useAppWidth } from "./beside";
 import { ChooseHere, HouseToolsProvider, NEWS_ASIDE, NEWS_OVER_BAR, NEWS_OVER_EDGE, Shell, type Beside } from "./Shell";
 import { ItemRecord } from "./StockItem";
@@ -93,7 +94,7 @@ import { GoneSheet, who } from "./WindowParts";
 import { reminderMoment, statusSaved, type Reminder } from "../domain/order-windows";
 import { StockScreen } from "./StockScreen";
 import { PreferencesScreen } from "./Preferences";
-import { basketChosen, basketGift, drawPhoneBars, usePhoneBars, RefreshStrip, readBasket, readBasketTiers, readOrderTiers, FeetProvider, LeafToast, makeFeet, NetStrip, PageTool, litLeaves, type BasketTier, type Kept, type OrderTier, TWO_PAGES, WIDE, type BarStyle } from "@naturecare/ui";
+import { basketChosen, basketGift, drawPhoneBars, usePhoneBars, RefreshStrip, readBasket, readBasketTiers, readOrderTiers, FeetProvider, LeafToast, makeFeet, NetStrip, PageTool, BagFan, flowerPlace, railFlower, litLeaves, type FanBag, type Holding, type BasketTier, type Kept, type OrderTier, TWO_PAGES, WIDE, type BarStyle } from "@naturecare/ui";
 import { NotificationsPage } from "./Notifications";
 import { Hub } from "./Hub";
 import { ProfilePage } from "./Profile";
@@ -290,7 +291,8 @@ function AppContent() {
     prefs = model.prefs,
     insets = useSafeAreaInsets(),
     root = useRef<React.ElementRef<typeof View> | null>(null),
-    blurTarget = useRef<React.ElementRef<typeof View> | null>(null);
+    blurTarget = useRef<React.ElementRef<typeof View> | null>(null),
+    /** The bags that come out of the flower he holds. */ fan = useRef<Holding | null>(null);
   const { colors } = themes[prefs.theme];
   // From here on two pages lie side by side: the place with the bar at the right, and what he opens from it at its left.
   const width = useAppWidth(), narrow = width <= 345, wide = width >= WIDE, duo = width >= TWO_PAGES;
@@ -2144,6 +2146,10 @@ function AppContent() {
       );
     pages[screen] = page;
   }
+  const bagSignals = (o: Order) => ({ stopped: pausedOrder(customerReplies?.[o.id]), held: holdByOrder.has(o.id) || !!waitOrders.get(o.id)?.length, changed: unseen(revByOrder.get(o.id)) });
+  /** The finger has come to another thing it can let go on. */
+  const tickOver = () => { if (prefs.haptics && Platform.OS !== "web") void Haptics.selectionAsync().catch(() => {}); };
+  const areaName = (o: Order) => (o.area_id ? areaById.get(o.area_id)?.name : null);
   function renderOverlay() {
     // The page of an order draws itself (./OrderPage); here are the windows.
     if (!data || !top || !overlay) return null;
@@ -2160,8 +2166,8 @@ function AppContent() {
         onSave={saveArranged} onAreas={() => openDay({ kind: "areas" })} arrows={prefs.reorder === "arrows"} onHow={(reorder) => void model.savePreferences({ reorder }).catch(() => {})} onClose={() => setOverlay(null)} />;
     }
     if (overlay.kind === "pocket") return <Pocket orders={work.filter((o) => !isPrivate(o))} haptics={prefs.haptics} sale={prefs.navPlus ? { count: cart.length } : null}
-      current={day.route.lead?.id} area={(o) => (o.area_id ? areaById.get(o.area_id)?.name : null)} money={(n) => (prefs.hideBalance ? "••••" : money(n, currency))}
-      signals={(o) => ({ stopped: pausedOrder(customerReplies?.[o.id]), held: holdByOrder.has(o.id) || !!waitOrders.get(o.id)?.length, changed: unseen(revByOrder.get(o.id)) })}
+      current={day.route.lead?.id} area={areaName} money={(n) => (prefs.hideBalance ? "••••" : money(n, currency))}
+      signals={bagSignals}
       onCustomer={(o) => setOverlay({ kind: "door", order: o })} onOrder={(o) => setOverlay({ kind: "details", order: o })} onReceipt={(o) => setOverlay({ kind: "receipt", order: o })}
       onSale={() => { setOverlay(null); navigate("sale"); }} onSections={() => { setOverlay(null); navigate("hub"); }} onClose={() => setOverlay(null)} />;
     if (overlay.kind === "my-sales" || overlay.kind === "sale") {
@@ -2424,9 +2430,20 @@ function AppContent() {
     text: pausedStop ? "كنت عند الطلب " + pausedStop.order_no : point!.screen === "stock" ? "كنت في الجرد" : point!.screen === "orders" ? "كنت في الطلبات" : "كنت في الجولة", icon: "back",
     action: { label: "عد إليه", onPress: () => { model.rememberPlace(null); navigate(away.screen); if (pausedStop) setOverlay({ kind: "details", order: pausedStop }); } },
   } : null);
+  /** The first of his round, as they come out of the flower he holds. */
+  const fanBags = (): FanBag[] => {
+    const mine = day.route.list.filter((o) => o.status === "in_delivery" && !isPrivate(o)), names = work.map((o) => o.customer_name);
+    return mine.map((o) => ({ id: o.id, no: o.order_no, name: nameParts(o.customer_name, names), place: placeOfOrder(o, areaName(o)), tone: bagWord(o, bagSignals(o)).tone }));
+  };
+  /** Where that flower stands on this screen. */
+  const fanFlower = (height: number) => {
+    const foot = wide ? null : flowerPlace(bar.bar, width), side = foot ? null : railFlower(bar.bar, myTabs.length, { width, height, top: insets.top, bottom: insets.bottom });
+    return { lit: bar.flower.lit, size: foot?.size ?? side!.size, x: insets.left + (side?.x ?? width / 2), y: side?.y ?? height - insets.bottom - foot!.up };
+  };
   const bar = {
     tabs: myTabs.map((id) => ({ key: id, label: tabCatalog[id].label, icon: tabCatalog[id].icon, count: badgeFor(id) || undefined, testID: "tab-" + id })), bar: (prefs.navStyle === "orb" || prefs.navStyle === "compact" ? prefs.navStyle : "classic") as BarStyle,
-    flower: { lit: litLeaves(count.delivered, count.all), ...count, cart: cart.length, onPress: () => setOverlay({ kind: "pocket" }) },
+    flower: { lit: litLeaves(count.delivered, count.all), ...count, cart: cart.length, onPress: () => setOverlay({ kind: "pocket" }),
+      hold: { open: () => fan.current?.open() ?? false, move: (finger: { x: number; y: number }) => fan.current?.move(finger), end: (lost: boolean) => fan.current?.end(lost) } },
   };
   // The quiet note of a new tier stands over the foot of the page, and over a passing word that is there.
   const momentRoom = insets.bottom + (place ? NEWS_OVER_BAR : NEWS_OVER_EDGE) + (toast || away ? 74 : 0);
@@ -2490,7 +2507,7 @@ function AppContent() {
             >
               {/* A sheet inside this target cannot use it as its Android blur backdrop. */}
               <UiContext.Provider value={{ prefs, motion, blurTarget: null, narrow }}>
-                <Shell id={duo ? listId : pageId} place={duo || place} kind={seen.kind} order={placeOrder(myTabs)} {...bar} active={active} onTab={barHere.onTab}
+                <Shell id={duo ? listId : pageId} place={duo || place} kind={seen.kind} order={placeOrder(myTabs)} {...bar} active={active} onTab={barHere.onTab} onSlide={tickOver}
                   back={headBack} backLabel={backLabelTo(before)} kept={duo ? listKept : kept} beside={duo ? besideList() : undefined} insets={{ ...insets, left: 0, right: 0 }}
                   over={model.opening && <View pointerEvents="none" style={{ position: "absolute", top: insets.top, left: 0, right: 0, height: 3 }}><RefreshStrip/></View>}>
                   {framed(pages[duo ? base : screen], duo ? listId : pageId, duo || place)}
@@ -2517,6 +2534,8 @@ function AppContent() {
           </StripProvider>
           </BesidePage.Provider>
         )}
+        <BagFan ref={fan} bags={fanBags()} side={wide ? "left" : "up"} edges={insets} flower={fanFlower} onPick={(id) => { const o = work.find((x) => x.id === id); if (o) setOverlay({ kind: "door", order: o }); }}
+          onTick={(what) => { if (what === "bag") tickOver(); else if (prefs.haptics && Platform.OS !== "web") void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {}); }} />
         <LeafToast news={news} {...newsPlace} />
         {updatePrompt && <UpdatePrompt updates={updates} version={version} busy={model.busy} online={!model.readonly} onLater={dismissUpdate} />}
         {asking && !!data && <NoticesAsk hidden={prefs.hideNotificationAmounts} onTurn={() => enablePush(false)} onDone={noticesDone} onClose={() => setAsking(false)} />}

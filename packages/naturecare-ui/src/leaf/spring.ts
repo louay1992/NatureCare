@@ -19,6 +19,8 @@ export const SPRING = {
   choice: [0.36, 1],
   /** The leaf in the bottom bar that follows the chosen tab. */
   lens: [0.38, 0.86],
+  /** A finger has taken hold of it somewhere else than where it stands. */
+  grip: [0.16, 1],
   /** A window rising, and leaving. */
   sheetIn: [0.38, 1],
   sheetOut: [0.3, 1],
@@ -29,6 +31,8 @@ export const SPRING = {
   digitQuick: [0.2, 1],
   /** A leaf of the flower that opens. */
   petal: [0.5, 0.72],
+  /** A bag that comes out of the flower he holds. */
+  bag: [0.42, 0.78],
 } as const satisfies Record<string, readonly [number, number]>;
 export type SpringName = keyof typeof SPRING;
 

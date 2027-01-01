@@ -1,13 +1,14 @@
 // The window that rises from the foot of the screen (the approved design): one white sheet, edge to edge, that follows the finger when its head
 // is pulled down. The page it covers steps back a little behind it. `edge="details"` is not a window but a page of its own, in from the side.
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import { Animated, Easing, Keyboard, KeyboardAvoidingView, PanResponder, Platform, Pressable, StyleSheet, View, useWindowDimensions } from "react-native";
+import { Animated, Easing, Keyboard, PanResponder, Platform, Pressable, StyleSheet, View, useWindowDimensions } from "react-native";
 import Reanimated, { LinearTransition } from "react-native-reanimated";
 import { LinearGradient } from "expo-linear-gradient";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { PageFrameProvider, RAIL_ROOM, RoundButton, SHEET, alpha, landRun, marksOnPaper, springOf, useFoot, usePageFrame, usePhoneBars } from "@naturecare/ui";
 import { claimsSheetDrag, fingerTrail, grabbedOffset, pullSpeed, sheetLeave, sheetLetGo, sheetPull } from "@naturecare/ui/src/sheetDrag";
 import { settled } from "@naturecare/ui/src/leaf/spring";
+import { AboveKeyboard } from "./AboveKeyboard";
 import { useAnimatedValue } from "./animation";
 import { BarOver, StripOver, useAppWidth, usePageOver } from "./beside";
 import { EASE_IN_OUT } from "./easing";
@@ -253,8 +254,7 @@ export function Sheet({ title, detail, ownFrame = false, children, onClose, clos
           <Pressable onPress={close} disabled={closeDisabled} accessibilityLabel="إغلاق النافذة" style={[StyleSheet.absoluteFill, { backgroundColor: list ? undefined : colors.scrim }]} />
         </Animated.View>
       )}
-      <KeyboardAvoidingView
-        behavior={Platform.OS === "ios" ? "padding" : "height"}
+      <AboveKeyboard
         onLayout={(event) => setAvailableHeight(event.nativeEvent.layout.height)}
         style={[StyleSheet.absoluteFill, { bottom: keyboardInset, left: insets.left, right: insets.right + list, justifyContent: "flex-end", alignItems: "center", paddingBottom: floats ? 20 : 0 }]}
         pointerEvents="box-none"
@@ -283,7 +283,7 @@ export function Sheet({ title, detail, ownFrame = false, children, onClose, clos
             </View>
           </Reanimated.View>
         </Animated.View>
-      </KeyboardAvoidingView>
+      </AboveKeyboard>
       {page && !(listAnswers && list > 0) && <BarOver keep={listAnswers} leave={() => { if (closeDisabled || closing.current || holdClose?.()) return false; closeNow(); return true; }} />}
     </View>
   );
