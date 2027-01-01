@@ -207,6 +207,8 @@ test('shipping journey: confirmation, notice photo, inventory at the company, re
    await as('cap1');
    const reference=await one('select captain_reference_settings(null)');
    const repeat=await one('select captain_reference_settings($1)',[reference.revision]);
+   assert.equal(reference.checked_return,true);
+   assert.equal(repeat.checked_return,true);
    assert.deepEqual(repeat.live,reference.live);
    assert.equal('display' in repeat,false);
    assert.equal('captain_can_edit_price' in reference.display,false);

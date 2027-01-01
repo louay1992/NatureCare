@@ -3,10 +3,12 @@ import * as Notifications from "expo-notifications";
 import { AndroidImportance } from "expo-notifications";
 import * as Crypto from "expo-crypto";
 import { orderLink } from "../domain/orderNotice";
+import { saysAgain } from "../domain/ring";
 import { config } from "./config";
 import { vault } from "./vault";
 import { client } from "./api";
 import { native } from "./native";
+import { ring } from "./ring";
 interface Device {
   id: string;
   secret: string;
@@ -86,8 +88,12 @@ if (Platform.OS !== "web") {
     },
   });
 }
-let enabling: Promise<boolean> | undefined;
+let enabling: Promise<boolean> | undefined, said = 0, heard = false;
 export const push = {
+  /** He came back to the open app. */
+  async again() {
+    if (ring.supported && saysAgain(said, Date.now(), heard)) await push.enable(false);
+  },
   async enable(prompt = true) {
     if (enabling) return enabling;
     enabling = push.bind(prompt).finally(() => { enabling = undefined; });
@@ -140,6 +146,10 @@ export const push = {
       binding: result.binding_id,
       pendingUnbind: false,
     });
+    // From here on a fast order rings on this phone instead of arriving as an ordinary notice. A server that does not know the ring yet
+    // refuses, and nothing changes; it is asked again later (again).
+    if (ring.supported) heard = await client.rpc("captain_enable_ring", { p_installation: d.id, p_binding: result.binding_id }).then(({ data }) => data === true, () => false);
+    said = Date.now();
     return true;
   },
   async unbind() {
@@ -174,6 +184,7 @@ export const push = {
       Platform.OS === "web" ? null : await Notifications.getPermissionsAsync();
     return {
       permission: permission?.status || "غير متاح في المعاينة",
+      canAsk: permission?.canAskAgain,
       bound: !!d?.binding,
       configured: config.firebaseConfigured,
       preview: config.preview,

@@ -3,15 +3,16 @@ import { AppState } from "react-native";
 import { rpc, ServerError } from "../api";
 import { REFERENCE_MS } from "../referenceReads";
 import type { Template } from "./model";
-import { expires, templateIndex } from "./templateIndex";
+import { expires, templateIndex, visibleTemplates } from "./templateIndex";
 
-export function useTemplates(scope: string, active: boolean, supervisor: boolean, boundary?: number | null) {
-  // Scope includes the authorized profile's studio revision, never the wallet's refresh time.
+export function useTemplates(scope: string, active: boolean, supervisor: boolean, boundary?: number | null, revision?: string | number | null) {
+  // A new edition revalidates the same viewer without closing an open editor.
+  const viewer = useMemo(() => ({ scope, supervisor }), [scope, supervisor]);
   const index = useMemo(() => ({
-    scope,
+    viewer, ...viewer, revision,
     ...templateIndex((signal) =>
       rpc<Template[]>(supervisor ? "supervisor_design_studio" : "marketer_design_studio", {}, signal), supervisor, boundary),
-  }), [scope, supervisor, boundary]);
+  }), [viewer, supervisor, boundary, revision]);
   const [rows, set] = useState<{ index: typeof index; list: Template[] }>();
   useEffect(() => () => index.clear(), [index]);
   useEffect(() => {
@@ -47,6 +48,5 @@ export function useTemplates(scope: string, active: boolean, supervisor: boolean
     });
     return () => { live = false; clearTimeout(timer); sub.remove(); };
   }, [index, active]);
-  if (rows?.index !== index) return [];
-  return rows.list.some((t) => expires(t) <= Date.now()) ? rows.list.filter((t) => expires(t) > Date.now()) : rows.list;
+  return visibleTemplates(rows?.index.viewer === viewer ? rows : undefined, scope, supervisor);
 }

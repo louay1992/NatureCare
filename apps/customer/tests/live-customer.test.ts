@@ -43,12 +43,13 @@ test("a late old revision cannot write into a replacement; only the last reader 
 
 test("customer page rechecks warnings, missing media, prices and coverage on open, return, revision, timer and retry", async t => {
   const back = events(), online = events();
+  let networkDown = false;
   let version = 1, fee: number | null = 10, served = true, fail = false, front = true;
   let products = 0, places = 0, privateReads = 0;
   let saved: string = JSON.stringify(address);
   const app = phone({ stands: {
     "apps/customer/src/api.ts": {
-      readProduct: async () => { products++; return fail ? null : response(version); },
+      readProduct: async () => { products++; if (networkDown) throw { kind: "offline" }; return fail ? null : response(version); },
       readStorePlaces: async () => { places++; if (fail) throw new Error("offline"); return zones(fee, served); },
     },
     "apps/customer/src/account.ts": { inTime: (task: Promise<unknown>) => task, readPlaces: async () => { privateReads++; return zones(fee, served); } },
@@ -82,6 +83,7 @@ test("customer page rechecks warnings, missing media, prices and coverage on ope
   fail = true;
   await act(async () => { back.emit(); online.emit(); });
   assert.deepEqual([shown.phase, shown.product.warnings, area.failed, area.now, products, places], ["failed", undefined, true, undefined, 4, 3]);
+  assert.ok(area.places, "keep the area editor on screen without quoting the old fee");
   fail = false; served = false;
   await act(async () => { shown.retry(); area.retry(); });
   assert.deepEqual([shown.phase, area.now?.served], ["ready", false]);
@@ -93,6 +95,10 @@ test("customer page rechecks warnings, missing media, prices and coverage on ope
   assert.deepEqual([products, places, area.now?.fee], [5, 5, null]);
   await act(async () => t.mock.timers.tick(240_000));
   assert.equal(products, 6);
+  networkDown = true;
+  await act(async () => shown.retry());
+  assert.deepEqual([shown.phase, shown.stale, shown.product.warnings], ["ready", true, "warning 3"]);
+  networkDown = false;
   user = "one"; fee = 15;
   await act(async () => app.render(page()));
   assert.equal(area.zones?.door_fee, 5);
@@ -185,4 +191,31 @@ test("a visible store rechecks a lapsed offer; a failed check gates checkout unt
   fail = false;
   await app.React.act(async () => back.emit());
   assert.deepEqual([requests, state.phase === "ready" && state.kept], [3, null]);
+  await app.React.act(async () => app.render(null));
+  fail = true;
+  await app.React.act(async () => t.mock.timers.tick(16 * 60_000));
+  await app.React.act(async () => app.render(app.React.createElement(Page)));
+  assert.deepEqual([requests, state.phase, state.phase === "ready" && state.kept?.failed], [4, "ready", "server"]);
+});
+
+test("a background refresh never unmounts the current directory, including a failed refresh", async () => {
+  const cache = activeRead<number>();
+  let next = Promise.resolve(5);
+  const phases: string[] = [];
+  const leave = cache.subscribe("alice:A", () => next, () => phases.push(cache.snapshot("alice:A").phase));
+  await next;
+  const error = new Error("offline");
+  next = Promise.reject(error);
+  cache.refresh("alice:A");
+  assert.deepEqual(cache.snapshot("alice:A"), { phase: "ready", value: 5, refreshing: true });
+  await next.catch(() => {});
+  assert.deepEqual(cache.snapshot("alice:A"), { phase: "ready", value: 5, stale: true, error });
+  assert.equal(cache.snapshot("bob:A").phase, "loading");
+  next = Promise.resolve(7);
+  cache.refresh("alice:A");
+  await next;
+  assert.deepEqual(cache.snapshot("alice:A"), { phase: "ready", value: 7 });
+  assert.equal(phases.slice(1).includes("loading"), false);
+  leave();
+  assert.equal(cache.snapshot("alice:A").phase, "loading");
 });

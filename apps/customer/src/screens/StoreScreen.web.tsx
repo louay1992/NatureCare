@@ -103,10 +103,10 @@ function Hero({ store, openList, actions }: StoreScreenProps) {
   return <div className="hero">
     <div ref={rail} className="slides" aria-label="مختارات العناية" onScroll={(e) => setAlt(Math.abs(e.currentTarget.scrollLeft) > e.currentTarget.clientWidth / 2)}>
       {centella && <button className="slide" onClick={() => openList({ q: "سنتيلا" })}>
-        <img src="/v3/centella.webp" alt="" fetchPriority="high" /><span className="copy"><em dir="ltr">SKIN1004</em><strong>عالم السنتيلا</strong><span className="link">اكتشف المجموعة</span></span>
+        <img src="/v3/centella.webp" alt="" loading="eager" fetchPriority="high" decoding="async" /><span className="copy"><em dir="ltr">SKIN1004</em><strong>عالم السنتيلا</strong><span className="link">اكتشف المجموعة</span></span>
       </button>}
       {oil && <button className="slide oil" onClick={() => actions.open(oil.product.id)}>
-        <img src="/v3/oil.webp" alt="" loading="lazy" /><span className="copy"><em dir="ltr">NatureCare</em><strong>زيت السعد</strong><span className="link">اكتشف المنتج</span></span>
+        <img src="/v3/oil.webp" alt="" loading={centella ? "lazy" : "eager"} fetchPriority={centella ? "auto" : "high"} decoding="async" /><span className="copy"><em dir="ltr">NatureCare</em><strong>زيت السعد</strong><span className="link">اكتشف المنتج</span></span>
       </button>}
     </div>
     {centella && oil && <button aria-label="تغيير الغلاف" className={"heroDots" + (alt ? " alt" : "")} style={{ pointerEvents: "auto" }}

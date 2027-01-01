@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useState } from "react";
 import { AppState } from "react-native";
-import { api, refreshCarriers, shippingAreasSource } from "./api";
+import { api, NetworkError, originalShipping, refreshCarriers, shippingAreasSource } from "./api";
 import { assignmentKey } from "./shippingReference";
 import { shippingCall as runShipping, type ShippingPayload } from "../ui/shippingActions";
 import type { Order, Snapshot } from "../domain/types";
@@ -13,6 +13,7 @@ export function useShippingReferences(data: Snapshot | null | undefined, orders:
   const [areas, setAreas] = useState<{ scope: string; owner: string; count: number }>();
   const [list, setList] = useState<{ scope: string; rows: Record<string, ShippingCompany> }>();
   const shippingAreas = scope && areas?.scope === scope ? areas : undefined;
+  const original = originalShipping();
   const active = Boolean(scope && (orders.length || shippingAreas?.count));
   useEffect(() => {
     const sub = AppState.addEventListener("change", (state) => { if (state === "active") invalidate(); });
@@ -34,7 +35,7 @@ export function useShippingReferences(data: Snapshot | null | undefined, orders:
     return () => { live = false; stop(); };
   }, [scope, owner, refresh, resume]);
   useEffect(() => {
-    if (!scope || !active || (!visible && !opened)) return;
+    if (!scope || !active || (!original && !visible && !opened)) return;
     let live = true, loading = false;
     const load = () => {
       if (loading || AppState.currentState === "background" || AppState.currentState === "inactive") return;
@@ -42,16 +43,18 @@ export function useShippingReferences(data: Snapshot | null | undefined, orders:
       refreshCarriers();
       api.shippingCompanies().then((rows) => {
         if (live) setList({ scope, rows: Object.fromEntries(rows.map((c) => [c.id, c])) });
-      }).catch(() => { if (live) setList(undefined); }).finally(() => { loading = false; });
+      }).catch((error) => {
+        if (live) setList(previous => error instanceof NetworkError && previous?.scope === scope ? previous : undefined);
+      }).finally(() => { loading = false; });
     };
     load();
     // Refresh a visible tracking link even if no delivery moved on this device.
-    const timer = setInterval(load, 60_000);
+    const timer = original ? undefined : setInterval(load, 60_000);
     return () => { live = false; clearInterval(timer); };
-  }, [active, scope, refresh, resume, opened, visible]);
+  }, [active, scope, refresh, resume, opened, visible, original]);
   const shippingCompanies = useMemo(() => scope && list?.scope === scope ? list.rows : {}, [scope, list]);
   const shippingCall = useCallback(async (id: string, op: ShippingOp, payload: ShippingPayload) => {
-    if (op !== "receive_return") return runShipping(id, op, payload);
+    if (op !== "receive_return" || originalShipping()) return runShipping(id, op, payload);
     const order = orders.find((o) => o.id === id);
     const company = shippingCompanies[order?.shipping_company_id ?? ""];
     if (!company || !payload.bearer) {

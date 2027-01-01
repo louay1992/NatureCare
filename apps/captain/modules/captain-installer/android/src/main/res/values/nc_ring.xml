@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <item name="nc_ring_above" type="id" />
+  <!-- What he can press on the page, by what it does: a device test finds it by its name, whatever it says and wherever it stands. -->
+  <item name="nc_ring_leaf" type="id" />
+  <item name="nc_ring_accept" type="id" />
+  <item name="nc_ring_read" type="id" />
+  <item name="nc_ring_decline" type="id" />
+  <item name="nc_ring_yes" type="id" />
+  <item name="nc_ring_back" type="id" />
+  <item name="nc_ring_check" type="id" />
+  <item name="nc_ring_open" type="id" />
+  <item name="nc_ring_later" type="id" />
+  <string name="nc_ring_page">طلب سريع</string>
+  <!-- The page appears out of a dark phone, so its window is black until its first picture. -->
+  <style name="NcRing" parent="@android:style/Theme.Material.NoActionBar">
+    <item name="android:windowBackground">@android:color/black</item>
+    <item name="android:statusBarColor">@android:color/transparent</item>
+    <item name="android:navigationBarColor">@android:color/transparent</item>
+    <item name="android:windowAnimationStyle">@null</item>
+    <item name="android:windowActionModeOverlay">true</item>
+  </style>
+</resources>

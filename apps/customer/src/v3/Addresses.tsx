@@ -34,7 +34,7 @@ export function Addresses({ mode, book, close, confirm, estimate, previous }: {
   const formZone = locate(zones, edit);
   const province = zones?.provinces.find(p => p.id === edit?.province);
   const amount = selected && ordering ? estimate(selected) : null;
-  const fee = place?.served ? (amount?.free ? 0 : place.fee) + (useDoor ? zones!.door_fee : 0) : null;
+  const fee = !book.coverageFailed && place?.served ? (amount?.free ? 0 : place.fee) + (useDoor ? zones!.door_fee : 0) : null;
   const delta = fee != null && previous != null ? fee - previous : 0;
   const back = () => {
     if (busy) return;
@@ -48,7 +48,7 @@ export function Addresses({ mode, book, close, confirm, estimate, previous }: {
     setMain(!entries.length || entries[0] === item); remove(undefined); warn(""); change(item ?? blank());
   };
   const submit = async () => {
-    if (!edit || busy) return;
+    if (!edit || busy || book.coverageFailed) return;
     const label = edit.label.trim(), detail = edit.detail.trim();
     const problem = !label ? "أدخل تسمية العنوان" : !province ? "اختر المحافظة" : !formZone?.served ? "اختر منطقة مخدّمة"
       : detail.length < 3 ? "اكتب عنواناً تفصيلياً من ٣ أحرف على الأقل"
@@ -64,21 +64,21 @@ export function Addresses({ mode, book, close, confirm, estimate, previous }: {
     disabled={entries.length >= 30 || busy} onClick={() => start()}><I name="plus" size={19}/>إضافة عنوان جديد</button>;
   const update = (patch: Partial<Address>) => { change(x => x && { ...x, ...patch }); warn(""); };
   const action = () => {
-    if (!selected || !place?.served) return;
+    if (book.coverageFailed || !selected || !place?.served) return;
     if (useDoor && (!selected.building.trim() || !selected.floor.trim())) { start(selected); return; }
     confirm(selected, useDoor);
   };
   const field = (key: "building" | "floor" | "apartment" | "label", text: string, placeholder: string) =>
     <label className="ad-control">{text}<input className="ad-input" maxLength={["floor", "apartment"].includes(key) ? 24 : 40}
       data-testid={"address-" + key} value={edit?.[key]} placeholder={placeholder} onChange={e => update({ [key]: e.target.value })}/></label>;
-  const foot = edit ? <button className="primary wide" onClick={() => void submit()} disabled={busy} data-testid="address-save">
+  const foot = edit ? <button className="primary wide" onClick={() => void submit()} disabled={busy || book.coverageFailed} data-testid="address-save">
     <I name="tick" size={19}/>{busy ? "جارٍ الحفظ…" : existing ? "حفظ التعديلات" : "حفظ العنوان"}</button> :
     !choosing || !entries.length ? add(true) : <div className="row ad-foot">
       <div className="cartCost" aria-live="polite">
         {fee != null && <><small>{amount && !amount.blocked ? "المجموع التقديري" : "أجرة التوصيل"}</small>
           <div className="price" key={fee}>{money(fee + (amount && !amount.blocked ? amount.total : 0))}</div></>}
       </div>
-      <button className="primary" data-testid="address-confirm" onClick={action} disabled={busy || !place?.served}>
+      <button className="primary" data-testid="address-confirm" onClick={action} disabled={busy || book.coverageFailed || !place?.served}>
         {amount?.blocked ? "تعديل السلة" : "تأكيد العنوان"}<I name="left" size={17}/></button>
     </div>;
   return <Over><div className="nc-book" dir="rtl" ref={panel} tabIndex={-1} role="dialog" aria-modal aria-label={title}>
@@ -86,7 +86,7 @@ export function Addresses({ mode, book, close, confirm, estimate, previous }: {
       <section className={"ad-page" + (edit ? " ad-edit" : "")}>
         <div className="sticky"><div className="bar"><button className="ico" aria-label="رجوع" onClick={back}><I name="right"/></button>
           <h1>{title}</h1>{choosing && !edit && entries.length > 0 && <button className="textlink" onClick={() => manage(true)}>إدارة</button>}</div></div>
-        {error && <div className="ad-warn" role="alert">{error} <button onClick={() => { change(undefined); void book.reload(); }}>تحديث</button></div>}
+        {error && <div className="ad-warn" role="alert">{error} <button onClick={() => { void book.reload(); }}>تحديث</button></div>}
         {!ready || !zones ? !error && <p role="status">نحمّل عناوينك ومناطق التوصيل…</p> : edit ?
           <div className="ad-form" id="ad-form">
             <div className="ad-control">اسم العنوان<div className="ad-kinds">
@@ -102,7 +102,7 @@ export function Addresses({ mode, book, close, confirm, estimate, previous }: {
               <label className="ad-control">المنطقة<select className="ad-input" data-testid="address-area" disabled={!province} value={edit.area}
                 onChange={e => update({ area: e.target.value, areaName: e.target.selectedOptions[0].text })}>
                 <option value="">اختر المنطقة</option>{province?.areas.map(a => <option key={a.id} value={a.id} disabled={!a.served}>{a.name}{a.served ? "" : " · غير مخدّمة"}</option>)}</select></label>
-              {formZone?.served && <div className="ad-rate"><I name="truck" size={19}/><span className="grow">
+              {!book.coverageFailed && formZone?.served && <div className="ad-rate"><I name="truck" size={19}/><span className="grow">
                 {formZone.fulfillment === "shipping" ? "شحن عبر " + (formZone.shipping_company || "شركة الشحن") : "أجرة التوصيل"}</span>{money(formZone.fee)}</div>}
             </div>
             <label className="ad-control">العنوان التفصيلي<textarea className="ad-input" id="ad-text" data-testid="address-detail" rows={3}
@@ -124,7 +124,7 @@ export function Addresses({ mode, book, close, confirm, estimate, previous }: {
             const content = <><span className="ad-symbol"><I name={x.kind === "other" ? "pin" : x.kind}/></span><span className="grow">
               <span className="ad-top"><b>{x.label}</b>{!i && <em>الافتراضي</em>}</span><span className="ad-line">{x.provinceName}، {x.areaName}</span>
               <span className="ad-detail">{describe(x).split("، ").slice(2).join("، ")}</span>
-              <span className={a?.served ? "ad-fee" : "ad-warn"}>{a?.served ? (a.fulfillment === "shipping" ? "شحن " : "توصيل ") +
+              <span className={a?.served ? "ad-fee" : "ad-warn"}>{book.coverageFailed ? "بانتظار التحقق" : a?.served ? (a.fulfillment === "shipping" ? "شحن " : "توصيل ") +
                 money(on && fee != null ? fee : a.fee) : "غير متاح حالياً"}</span>
             </span>{choosing && <span className="ad-radio"><I name="tick" size={16}/></span>}</>;
             return <article key={x.id} className={"ad-card" + (on ? " ad-picked" : "")} style={{ "--ad-i": Math.min(i, 4) } as React.CSSProperties}>
@@ -138,7 +138,7 @@ export function Addresses({ mode, book, close, confirm, estimate, previous }: {
                 {!choosing && <button className="ad-btn ad-danger" onClick={() => remove(x.id)}><I name="remove" size={17}/>حذف</button>}</>}
               </div></article>;
           })}</div>
-          {ordering && place?.door && <label className="ad-main"><input type="checkbox" checked={door} onChange={e => setDoor(e.target.checked)}/>إلى الباب +{money(zones.door_fee)}</label>}
+          {ordering && !book.coverageFailed && place?.door && <label className="ad-main"><input type="checkbox" checked={door} onChange={e => setDoor(e.target.checked)}/>إلى الباب +{money(zones.door_fee)}</label>}
           {!!delta && <div className="ad-rate" aria-live="polite" data-testid="address-delta">أجرة التوصيل {delta > 0 ? "زادت" : "انخفضت"} {money(Math.abs(delta))}</div>}
           {!!amount?.blocked && <p className="ad-warn">بعض القطع لا تصل إلى هذا العنوان. يمكنك تعديل السلة أو اختيار عنوان آخر.</p>}
           {choosing && entries.length > 0 && add()}

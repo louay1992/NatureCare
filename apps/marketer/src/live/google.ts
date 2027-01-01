@@ -29,21 +29,23 @@ type GoogleSettings = { enabled: boolean; signupDisabled: boolean };
 const settings = referenceRead<GoogleSettings>((value) => value.enabled && value.signupDisabled);
 export const forgetGoogleSettings = settings.clear;
 
-async function googleSettings(): Promise<GoogleSettings> {
+async function googleSettings(): Promise<GoogleSettings | null> {
   try {
     return await settings.read(async () => {
       const response = await fetch(server.url + "/auth/v1/settings", { headers: { apikey: server.key } });
-      const data = response.ok ? await response.json() : null;
+      if (!response.ok) throw new Error("Google settings unavailable");
+      const data = await response.json();
+      if (typeof data?.external?.google !== "boolean") throw new Error("Google settings incomplete");
       return { enabled: googleOnThisBuild && data?.external?.google === true, signupDisabled: data?.disable_signup === true };
     });
   } catch {
-    return { enabled: false, signupDisabled: false };
+    return null;
   }
 }
 
 /** Whether the server has the Google provider turned on. */
-export async function googleAvailable(): Promise<boolean> {
-  return (await googleSettings()).enabled;
+export async function googleAvailable(): Promise<boolean | undefined> {
+  return (await googleSettings())?.enabled;
 }
 
 export class GoogleCancelled extends Error {}
@@ -54,8 +56,8 @@ export class GoogleReturnError extends Error {
 }
 
 export async function googleSignupStatus() {
-  const { enabled, signupDisabled } = await googleSettings();
-  if (!enabled || !signupDisabled) return { available: false, eligible: false };
+  const current = await googleSettings();
+  if (!current?.enabled || !current.signupDisabled) return { available: false, eligible: false };
   const { data, error } = await client.rpc("marketer_google_signup_status");
   return {
     available: !error && data?.available === true,

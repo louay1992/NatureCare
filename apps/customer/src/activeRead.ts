@@ -1,6 +1,6 @@
-// One read per active key. Never carry a previous answer through a new visit, revision or retry.
+// One read per active key. Never carry a previous answer through a new visit or revision. A same-key refresh keeps the editor mounted.
 // Settle only in the slot that started this request, even if the transport ignores cancellation.
-type Snapshot<T> = { phase: "loading" } | { phase: "failed"; error: unknown } | { phase: "ready"; value: T };
+type Snapshot<T> = { phase: "loading" } | { phase: "failed"; error: unknown } | { phase: "ready"; value: T; refreshing?: boolean; stale?: boolean; error?: unknown };
 type Slot<T> = {
   read: (signal: AbortSignal) => Promise<T>;
   snapshot: Snapshot<T>;
@@ -9,7 +9,7 @@ type Slot<T> = {
   stop?: () => void;
 };
 
-export function activeRead<T>() {
+export function activeRead<T>(keepAfterError: (error: unknown) => boolean = () => true) {
   const slots = new Map<string, Slot<T>>();
   const waiting: Snapshot<T> = { phase: "loading" };
   function refresh(key: string) {
@@ -26,8 +26,10 @@ export function activeRead<T>() {
       slot.controller = undefined;
       publish(result);
     };
-    publish(waiting);
-    void slot.read(controller.signal).then(value => finish({ phase: "ready", value }), error => finish({ phase: "failed", error }));
+    const last = slot.snapshot;
+    publish(last.phase === "ready" ? { ...last, refreshing: true } : waiting);
+    void slot.read(controller.signal).then(value => finish({ phase: "ready", value }), error =>
+      finish(last.phase === "ready" && keepAfterError(error) ? { phase: "ready", value: last.value, stale: true, error } : { phase: "failed", error }));
   }
   function subscribe(key: string, read: Slot<T>["read"], notify: () => void, watch?: () => () => void) {
     let slot = slots.get(key);

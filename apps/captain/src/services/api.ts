@@ -3,11 +3,12 @@ import { matchingReceipt, type PickupAttempt, type PostedPickup } from "../domai
 import type { ExchangeTask, ExchangeCommand } from "../domain/exchanges";
 import { diagnostics, attachDiagnosticClient, diagnosticFetch } from "../diagnostics";
 import { expectedFailure } from "../domain/errors";
+import { inOurWords, readable } from "../domain/server-words";
 import "react-native-url-polyfill/auto";
 import { createClient, processLock } from "@supabase/supabase-js";
 import type { Session } from "@supabase/supabase-js";
 import { config } from "./config";
-import { shippingReference } from "./shippingReference";
+import { returnProtocol, shippingReference } from "./shippingReference";
 import {guardPreviewApi} from "../domain/preview";
 import {previewOperations} from "./previewOperations";
 import { authStorage } from "./vault";
@@ -88,6 +89,8 @@ const appTiming = createAppTiming("captain", Platform.OS, Constants.expoConfig?.
 appTiming.bind(client);
 export class AccessError extends Error {}
 export class NetworkError extends Error {}
+/** The server does not have it yet. */
+export class MissingError extends Error { code = "PGRST202"; }
 /** A refusal the investment section tells by its SQLSTATE (server contract, section 1): NC409, the record changed since
  *  it was read (reload, show the new state, let the captain decide again); NC403, the section or the channel is off. */
 export class RefusalError extends Error {
@@ -121,10 +124,12 @@ function unwrap<T>(result: { data: T | null; error: any; status?: number }): T {
       throw new AccessError("انتهت صلاحية الوصول؛ أعد تسجيل الدخول");
     let detail: any;
     try { detail = result.error.details ? JSON.parse(result.error.details) : undefined; } catch { detail = undefined; }
-    if (detail?.code) throw new ConflictError(result.error.message, detail);
+    const said = readable(inOurWords(result.error.message || "")) || "تعذّر تنفيذ العملية";
+    if (detail?.code) throw new ConflictError(said, detail);
     const state = String(result.error.code);
-    if (state === "NC409" || state === "NC403") throw new RefusalError(result.error.message || "تعذّر تنفيذ العملية", state);
-    throw Error(result.error.message || "تعذّر تنفيذ العملية");
+    if (state === "NC409" || state === "NC403") throw new RefusalError(said, state);
+    if (missing(result.error)) throw new MissingError("غير متاح بعد. يظهر هنا بعد تحديث الخادم.");
+    throw Error(said);
   }
   return result.data as T;
 }
@@ -142,9 +147,7 @@ function withLevels(stock: Stock[], levels?: Levels) {
 /** The last deposits page the snapshot read, kept per captain (see `investDeposits` in the snapshot). */
 let lastInvestDeposits: { captain: string; page: InvestDepositPage } | null = null;
 function optional<T>(result: { data: T | null; error: any }): T | undefined {
-  if (result.error && (["PGRST202", "42883", "404"].includes(String(result.error.code)) || /could not find the function/i.test(result.error.message || "")))
-    return undefined;
-  return unwrap(result);
+  return result.error && missing(result.error) ? undefined : unwrap(result);
 }
 /** A 3.4 server answers with an object of lists; anything else means the server is not updated yet. */
 function validOps(o: Operations | undefined) {
@@ -203,7 +206,10 @@ const orderColumns = "*,order_items(id,product_id,qty,unit_price,list_price,offe
 /** The live controller's catch-up digest; null on a server without it (the app then keeps its 20 s refresh). */
 export class LiveMissing extends Error { code = "PGRST202"; }
 const missing = (e: any) => ["PGRST202", "42883", "404"].includes(String(e?.code)) || /could not find the function/i.test(e?.message || "");
-type SettingsResponse = { revision: string; display?: Record<string, string>; live: Record<string, string> };
+// One server per app build. Its checked-return capability is independent of user data.
+const returns = returnProtocol();
+export const originalShipping = () => config.quickPreview || returns.original();
+type SettingsResponse = { checked_return?: boolean; revision: string; display?: Record<string, string>; live: Record<string, string> };
 let appearance: { scope: string; revision: string; display: Record<string, string> } | undefined;
 let referenceEpoch = 0;
 export const shippingAreasSource = shippingReference<ShippingSettings, ShippingSettingsSave>(async (save) =>
@@ -223,10 +229,17 @@ async function loadSettings(scope: string) {
   const request = ++referenceEpoch;
   const previous = appearance?.scope === scope ? appearance : undefined;
   const result = await client.rpc("captain_reference_settings", { p_known: previous?.revision ?? null });
-  if (result.error && missing(result.error)) return client.from("settings").select("key,value");
-  const { revision, live, display } = unwrap<SettingsResponse>(result);
+  if (result.error && missing(result.error)) {
+    const direct = await client.from("settings").select("key,value");
+    if (request === referenceEpoch && !direct.error) returns.beforeMigration(result);
+    return direct;
+  }
+  const settings = unwrap<SettingsResponse | null>(result);
+  if (!settings) throw new Error("تعذّر تأكيد إعدادات الكابتن");
+  const { revision, live, display, checked_return } = settings;
   const fields = display ?? (previous?.revision === revision ? previous.display : undefined);
   if (!fields || !live) throw new Error("تعذّر تأكيد إعدادات الكابتن");
+  returns.confirm(checked_return);
   if (request === referenceEpoch) appearance = { scope, revision, display: fields };
   return { data: Object.entries({ ...fields, ...live }).map(([key, value]) => ({ key, value })), error: null };
 }
@@ -246,7 +259,7 @@ const methods = {
     return unwrap<{remaining?:number}>(await client.rpc("express_staff",{p_order:order,p_revision:revision,p_action:action,p_data:data}));
   },
   async express(action:string, data:Record<string,unknown>) {
-    return checkExpressSnapshot(unwrap<import("../ui/Express").ExpressSnapshot>(await client.rpc("express_captain",{p_action:action,p_data:data})));
+    return checkExpressSnapshot(unwrap<import("../ui/useExpress").ExpressSnapshot>(await client.rpc("express_captain",{p_action:action,p_data:data})));
   },
   async peerStockRequestContext(provider?: string, search = "") {
     return unwrap<StockRequestContext>(await client.rpc("peer_stock_request_context", { p_provider: provider || null, p_search: search }));
@@ -446,7 +459,7 @@ const methods = {
     if (!o) throw Error("تعذّر قراءة حسابات الشحن من الخادم");
     return o;
   },
-  async carrierOrders(f: { state: CarrierTab | "all"; company?: string | null; search?: string; offset?: number }) {
+  async carrierOrders(f: { state: CarrierTab | "received" | "all"; company?: string | null; search?: string; offset?: number }) {
     const p = validCarrierOrders(unwrap<unknown>(await client.rpc("captain_carrier_orders", {
       p_filters: { state: f.state === "payments" ? "all" : f.state, company: f.company || "", search: f.search || "", offset: f.offset || 0 },
     })));
@@ -532,7 +545,7 @@ const methods = {
     const r = await client.rpc("captain_deliver_order", { p_order: order, p_expected_revision: revision, p_note: note.trim() || null });
     if (r.error && (["PGRST202", "42883"].includes(String(r.error.code)) || /could not find the function/i.test(r.error.message || "")))
       throw Error("تعذّر التحقق من نسخة الطلب. راجع حالته قبل إعادة التأكيد ولا تُعِد التحصيل.");
-    const actual = unwrap<{ status: string; revision: number; total?: number; delivered_at?: string }>(r);
+    const actual = unwrap<{ status: string; revision: number; owed?: number; total?: number; delivered_at?: string }>(r);
     if (!actual || actual.status !== "delivered" || actual.revision !== revision ||
         (actual.total !== undefined && Number(actual.total) !== Number(total)))
       throw new ConflictError("راجع حالة الطلب والمبلغ المسجّل قبل أي تحصيل.", { code: "revision_changed", revision: actual?.revision });
@@ -540,6 +553,7 @@ const methods = {
   },
   // Shipping orders (a shipping company delivers and collects the cash). The server decides every transition.
   async shippingCompanies() {
+    if (!returns.enabled()) return unwrap<ShippingCompany[]>(await client.rpc("shipping_company_lookup"));
     return carriers.read();
   },
   /** Contact step. outcome: no_answer | closed | other (note required) | confirmed (needs infoOk and amountOk) | reopen (note required) | cancel (note required). */

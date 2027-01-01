@@ -9,8 +9,10 @@ returns jsonb language sql stable security invoker set search_path = '' as $$
     select coalesce(jsonb_object_agg(key,value) filter(where display),'{}'::jsonb) as identity,
       coalesce(jsonb_object_agg(key,value) filter(where not display),'{}'::jsonb) as live
     from fields
+    having count(*) > 0  -- no settings visible under RLS: no payload or capability
   )
-  select jsonb_build_object('revision', md5(identity::text), 'live', live)
+  select jsonb_build_object('revision', md5(identity::text), 'live', live,
+      'checked_return', to_regprocedure('public.captain_checked_return(uuid,uuid,text,text,numeric,text)') is not null)
     || case when p_known = md5(identity::text) then '{}'::jsonb else jsonb_build_object('display', identity) end
   from parts
 $$;

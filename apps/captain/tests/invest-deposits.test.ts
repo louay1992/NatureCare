@@ -4,10 +4,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  amountText, confirmOutcome, custodyChange, declineCheck, depositReversed, declineOutcome, declineReasons, depositChanges, depositCounts, depositEntry, depositFieldNames,
-  depositLook, depositRefusal, depositTabs, depositWaiting, differenceWords, investNoticeKind, locateDeposit, openTotal, parseAmount, receiptOf,
-  receiptShareText, receivedCheck, validDepositPage,
-  type InvestDepositPage, type InvestDepositRow,
+amountText, confirmOutcome, custodyChange, declineCheck, depositReversed, declineOutcome, declineReasons, depositChanges, depositEntry, depositFieldNames,
+depositLook, depositRefusal, depositWaiting, differenceWords, investNoticeKind, locateDeposit, openTotal, parseAmount, receiptOf,
+receiptShareText, receivedCheck, validDepositPage,
+type InvestDepositPage, type InvestDepositRow
 } from "../src/domain/invest-deposits.ts";
 import { expectedFailure } from "../src/domain/errors.ts";
 
@@ -26,11 +26,6 @@ test("wallet deposits: the page is taken only in the contract's shape, and unkno
   assert.equal(validDepositPage([]), undefined);
   assert.equal(validDepositPage({ rows: [], counts: {} }), undefined, "counts must carry open and done");
   assert.equal(validDepositPage({ custody: "x", currency: "ل.س", counts: { open: 0, done: 0 }, total: 0, offset: 0, rows: [] }), undefined, "custody is a number");
-  assert.deepEqual(depositCounts(page([row(31), row(32)])), { open: 2, done: 3 });
-  assert.equal(depositCounts(undefined), null);
-  assert.equal(depositCounts(null), null);
-  assert.deepEqual(depositTabs.map((t) => t.key), ["open", "done"]);
-  assert.equal(depositTabs[0].label, "بانتظار الاستلام");
 });
 
 test("wallet deposits: the amount still to collect is shown only when every waiting request is on screen", () => {
@@ -232,7 +227,7 @@ test("wallet deposits: the shared receipt names what was handed over and never t
     difference_reason: "لم يتوفر كامل المبلغ", currency: "ل.س", custody_before: 350000, custody_after: 500000, confirmed_at: "2026-12-03T09:30:00Z",
   });
   assert.match(text, /NC-DEP-31/);
-  assert.match(text, /وصل استلام إيداع/);
+  assert.match(text, /إيصال استلام إيداع/);
   assert.match(text, /ريم العلي/);
   assert.match(text, /المبلغ المطلوب: 200,000/);
   assert.match(text, /المبلغ المستلم: 150,000/);

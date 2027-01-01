@@ -15,7 +15,7 @@ export function pictureAt(uri: string | undefined, size: number) {
 /** Pictures this visit has already shown: they are in the browser's memory and appear at once, with no fade. */
 const seen = new Set<string>();
 
-export function Photo({ uri, label = "", style, fit = "contain", first = false, lazy = false, onReady }: {
+export function Photo({ uri, label = "", style, fit = "contain", first = false, lazy: defer = true, onReady }: {
   uri?: string; label?: string; style?: ViewStyle; fit?: "contain" | "cover";
   /** Among the first things on screen: asked for before the others. */
   first?: boolean;
@@ -23,6 +23,7 @@ export function Photo({ uri, label = "", style, fit = "contain", first = false, 
   lazy?: boolean; onReady?: () => void;
 }) {
   const theme = useUITheme();
+  const lazy = !first && defer;
   const [ready, setReady] = useState(() => !!uri && seen.has(uri));
   const [failed, setFailed] = useState<string>();
   const show = uri && failed !== uri ? uri : undefined;

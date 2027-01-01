@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 import { REFERENCE_MS, referenceRead, referenceScope } from "../src/live/referenceReads.ts";
 import { photoLinks } from "../src/live/showcase/photoLinks.ts";
-import { templateIndex } from "../src/live/studio/templateIndex.ts";
+import { templateIndex, visibleTemplates } from "../src/live/studio/templateIndex.ts";
 import type { Template } from "../src/live/studio/model.ts";
 
 function hold<T>() {
@@ -119,4 +119,24 @@ test("the studio listens to its own profile revision, never to wallet changes", 
   assert.match(shell, /profile\.refs\?\.home \?\? resumedAt/);
   assert.match(shell, /personalOpen \|\| checkedPersonal\.current === personalKey/);
   assert.match(shell, /onSaved=\{\(settings: HomeLayout\) => \{\s*\+\+personalRevision\.current/);
+});
+
+test("a studio refresh keeps the open edition only for the same viewer and never past its expiry", () => {
+  const list = [template(2, 5000), template(3)];
+  const rows = { index: { scope: "owner/team", supervisor: false, revision: 1 }, list };
+  assert.equal(visibleTemplates(rows, "owner/team", false, 4999), list);
+  assert.deepEqual(visibleTemplates(rows, "owner/other", false, 4999), []);
+  assert.deepEqual(visibleTemplates(rows, "owner/team", true, 4999), []);
+  assert.deepEqual(visibleTemplates(rows, "other/team", false, 4999), []);
+  assert.deepEqual(visibleTemplates(rows, "owner/team", false, 5000), [list[1]]);
+});
+
+test("an unavailable Google settings endpoint is never a provider decision or a signup permission", () => {
+  const read = (path: string) => readFileSync(new URL("../src/live/" + path, import.meta.url), "utf8");
+  const google = read("google.ts");
+  assert.match(google, /if \(!response.ok\) throw/);
+  assert.match(google, /return \(await googleSettings\(\)\)\?\.enabled/);
+  assert.match(google, /!current\?\.enabled \|\| !current.signupDisabled/);
+  assert.equal(read("App.tsx").match(/on !== undefined\) setGoogle\(on\)/g)?.length, 2);
+  assert.match(read("screens/GoogleAccount.tsx"), /offered === false \? "hidden" : "failed"/);
 });

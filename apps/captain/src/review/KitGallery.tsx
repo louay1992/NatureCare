@@ -1,11 +1,13 @@
 // «أساسيات»: a review gallery of the shared NatureCare kit inside the captain app. Built only with
 // EXPO_PUBLIC_KIT_GALLERY=1 (index.ts); Metro replaces it with an empty module in every other bundle.
 import React, { useCallback, useState } from "react";
-import { Platform, Pressable, ScrollView, Text, View } from "react-native";
+import { Image, Platform, Pressable, ScrollView, Text, View } from "react-native";
 import * as Haptics from "expo-haptics";
 import { AnimatedLogo, CategoryCircles, ChangeRow, ChangesBar, ChoiceCards, CustomerChannelMark, DuplicateMark, PromoBanner, MeaningBadge, NoteCounter, TrustedMark, NatureCareUIProvider, ScreenTransition, SkeletonList, Stepper, ToastProvider, Tooltip, useDraft, useToast,
   type DraftField, type HapticHandler, type TransitionKind, type UITheme } from "@naturecare/ui";
 import { SwipeConfirm } from "@naturecare/ui/src/SwipeConfirm";
+import { RingCard, type RingCardOffer } from "@naturecare/ui/src/RingCard";
+import { RingLeaf } from "@naturecare/ui/src/RingLeaf";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { palettes } from "../ui/palettes";
 import { UiContext } from "../ui/primitives";
@@ -27,7 +29,7 @@ function Gallery() {
   const [key, setKey] = useState(0);
   const [logoKey, setLogoKey] = useState(0);
   const [dupKey, setDupKey] = useState(0);
-  const [notes, setNotes] = useState<Record<string, number>>({ 5000: 12, 500: 3 });
+  const [notes, setNotes] = useState<Record<string, number>>({ 500: 12, 50: 3 });
   const [applied, setApplied] = useState<Prefs>({ sound: true, map: "light", zones: ["المزة", "كفرسوسة"] });
   const prefs = useDraft(applied, prefsFields, { save: async (next) => setApplied(next) });
   const button = (label: string, onPress: () => void, testID?: string) => (
@@ -41,6 +43,8 @@ function Gallery() {
     <ScrollView style={{ flex: 1, backgroundColor: "#f7f8f3" }} contentContainerStyle={{ padding: 16, gap: 14 }}>
       {title("اسحب للتأكيد")}
       <SwipeSamples />
+      {title("بطاقة الطلب السريع")}
+      <RingSamples />
       {title("الشعار المتحرك")}
       <View style={{ flexDirection: "row-reverse", gap: 16, alignItems: "center", justifyContent: "center" }}>
         <AnimatedLogo key={"a" + logoKey} size={120} mode="intro" testID="kit-logo-intro" />
@@ -70,7 +74,7 @@ function Gallery() {
       </View>
       {title("عدّاد الأوراق")}
       <View style={{ backgroundColor: "#fff", borderRadius: 17, paddingHorizontal: 12 }}>
-        <NoteCounter testID="kit-notes" notes={[5000, 2000, 1000, 500]} counts={notes} onChange={(note, n) => setNotes((was) => ({ ...was, [note]: n }))} format={(n) => n.toLocaleString("en-US")} />
+        <NoteCounter testID="kit-notes" notes={[500, 200, 100, 50]} counts={notes} onChange={(note, n) => setNotes((was) => ({ ...was, [note]: n }))} format={(n) => n.toLocaleString("en-US")} />
       </View>
       {title("الشارات (أربعة معانٍ)")}
       <View style={{ flexDirection: "row-reverse", flexWrap: "wrap", gap: 8 }}>
@@ -187,4 +191,28 @@ function SwipeSamples() {
 
 export default function KitGallery() {
   return <GestureHandlerRootView style={{ flex: 1 }}><NatureCareUIProvider><ToastProvider><Gallery /></ToastProvider></NatureCareUIProvider></GestureHandlerRootView>;
+}
+
+/** The card of an offer that rings, small and whole, with its question and its end. */
+function RingSamples() {
+  const [step, setStep] = useState<"rings" | "ask" | "gone">("rings");
+  const [small, setSmall] = useState(false);
+  const [end] = useState(() => performance.now() + 300000);
+  const offers: Record<typeof step, RingCardOffer> = {
+    rings: { id: "a", step: "rings", title: "طلب سريع في المزة", text: "أجرتك 30,000 ل.س، بدل 15,000", time: { end, span: 300000 },
+      actions: [{ id: "accept", label: "أقبل الطلب", main: true, onPress: () => setStep("gone") }, { id: "ask", label: "أعتذر عنه", onPress: () => setStep("ask") }] },
+    ask: { id: "a", step: "ask", title: "تعتذر عن هذا الطلب؟", text: "ينتقل فوراً إلى غيرك، ولا يمكنك التراجع.", time: { end, span: 300000 },
+      actions: [{ id: "decline", label: "نعم، أعتذر", onPress: () => setStep("gone") }, { id: "keep", label: "رجوع", main: true, onPress: () => setStep("rings") }] },
+    gone: { id: "a", step: "gone", title: "سُحب هذا الطلب", text: "لم يعد متاحاً، ولا شيء عليك.", actions: [] },
+  };
+  return (
+    <View style={{ height: 250, flexDirection: "row-reverse", justifyContent: "center" }} testID="kit-ring">
+      <RingLeaf height={40} />
+      <RingCard offer={offers[step]} edge="bottom" inset={8} small={small} name="كابتن NatureCare"
+        mark={<Image source={require("../../assets/captain-192.png")} style={{ width: 24, height: 24, borderRadius: 7 }} />}
+        onSmall={step === "rings" ? () => setSmall(true) : null} onGrow={() => setSmall(false)} onAway={step === "gone" ? () => setStep("rings") : undefined}
+        labels={{ small: "صغّر البطاقة", grow: "طلب سريع", pill: "طلب سريع في المزة ينتظر جوابك. اعرضه", open: "افتح الطلب", away: "اضغط للإخفاء", left: () => "" }}
+        clock={(ms) => `${Math.floor(ms / 60000)}:${String(Math.floor(ms / 1000) % 60).padStart(2, "0")}`} tone={(ms) => (ms > 102000 ? "calm" : ms > 45000 ? "soon" : "late")} />
+    </View>
+  );
 }

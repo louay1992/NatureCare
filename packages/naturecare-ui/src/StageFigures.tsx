@@ -5,7 +5,8 @@
 // Reduced motion: drawn at their value at once.
 // Needs react-native-reanimated; imported from its own path (`@naturecare/ui/src/StageFigures`).
 import React, { useEffect, useState, type ReactNode } from "react";
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { Pressable, StyleSheet, View } from "react-native";
+import { Text } from "./internal";
 import Svg, { Path } from "react-native-svg";
 import Animated, { Easing, ReduceMotion, useAnimatedProps, useAnimatedStyle, useSharedValue, withDelay, withTiming } from "react-native-reanimated";
 import { useStageEntry } from "./HeroStage";

@@ -32,7 +32,7 @@ export function ProductScreen(props: ProductScreenProps) {
 
 function Detail({ store, refreshStore, id, entry, option: requested, back, cart, moves, area, openArea, openCart, openProduct, openList, ask, restore, marks }: ProductScreenProps & { entry: Entry }) {
   const reduced = useReduceMotion();
-  const { product, phase, retry } = useDetails(store.store.code, entry.product, refreshStore);
+  const { product, phase, retry, stale } = useDetails(store.store.code, entry.product, refreshStore);
   const { parts, brand, brandKey } = entry;
   const frame = useRef<HTMLDivElement>(null), choices = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -132,7 +132,8 @@ function Detail({ store, refreshStore, id, entry, option: requested, back, cart,
           <I name="pin" size={21} /><span className="grow">{chosen ? chosen.provinceName + " · " + chosen.name : "أضف عنوان التوصيل لمعرفة الأجرة"}</span>
           {chosen && now && <small>{feeText(now)}</small>}<I name="left" size={16} />
         </button>}
-        {phase === "loading" ? <small role="status" data-testid="product-details-loading">جارٍ تحميل تفاصيل المنتج…</small>
+        {stale && <div role="alert">هذه آخر تفاصيل محفوظة. تعذّر تحديث التحذيرات. <button className="textlink" onClick={retry}>أعد المحاولة</button></div>}
+      {phase === "loading" ? <small role="status" data-testid="product-details-loading">جارٍ تحميل تفاصيل المنتج…</small>
           : phase === "failed" ? <div data-testid="product-details-failed" className="split">تعذّر التحقّق من أحدث التفاصيل والتحذيرات. <button className="textlink" onClick={retry}>أعد المحاولة</button></div>
           : empty && !ask ? <small>لا تتوفر تفاصيل إضافية لهذا المنتج حالياً.</small>
           : texts.map(([key, title, text]) => text?.trim() && <details key={key} data-testid={"details-" + key}><summary>{title}<I name="down" size={18} /></summary><p>{text}</p></details>)}

@@ -7,9 +7,9 @@ import type { StoreProduct } from "./model";
 import { useActiveRead } from "./useActiveRead";
 
 class MissingProduct extends Error {}
-const details = activeRead<StoreProduct>();
+const details = activeRead<StoreProduct>(error => !(error instanceof MissingProduct) && (error as { kind?: string } | null)?.kind === "offline");
 export const isWhole = (p: StoreProduct) => p.description !== undefined || p.media_count === undefined;
-export type Details = { product: StoreProduct; phase: "ready" | "loading" | "failed"; retry: () => void };
+export type Details = { product: StoreProduct; phase: "ready" | "loading" | "failed"; retry: () => void; stale?: boolean };
 
 export function useDetails(code: string, product: StoreProduct, refreshStore?: () => void): Details {
   const { id, dv } = product;
@@ -33,6 +33,6 @@ export function useDetails(code: string, product: StoreProduct, refreshStore?: (
   const read = state.value;
   // Prices, offers and availability belong to the catalogue and cart. An empty gallery is a removal.
   const options = product.options.map(o => ({ ...o, media: read.options.find(x => x.id === o.id)?.media ?? [] }));
-  return { phase: "ready", retry, product: { ...product, description: read.description, usage: read.usage,
+  return { phase: "ready", retry, stale: state.stale, product: { ...product, description: read.description, usage: read.usage,
     ingredients: read.ingredients, warnings: read.warnings, media: read.media, options } };
 }

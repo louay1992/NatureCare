@@ -33,7 +33,7 @@ export function CartFly({ flight, done }: { flight: CartFlight; done: () => void
     left: flight.origin.x, top: flight.origin.y, width: flight.origin.size, height: flight.origin.size,
     backgroundColor: color.brandSoft,
   }, style]}>
-    {flight.origin.uri ? <Image source={flight.origin.uri} style={StyleSheet.absoluteFill} contentFit="cover" />
+    {flight.origin.uri ? <Image loading="eager" source={flight.origin.uri} style={StyleSheet.absoluteFill} contentFit="cover" />
       : <ShoppingBag color={color.brand} size={28} />}
   </Animated.View>;
 }

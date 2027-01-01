@@ -78,3 +78,4 @@ revoke all on function public.admin_shipping_overview(text),public.admin_area_co
   public.seller_pricing_plans(bigint),public.admin_design_studio(jsonb) from public,anon,service_role;
 grant execute on function public.admin_shipping_overview(text),public.admin_area_coverage_options(text),public.admin_inventory_warehouses(text),
   public.seller_pricing_plans(bigint),public.admin_design_studio(jsonb) to authenticated;
+notify pgrst, 'reload schema';

@@ -24,8 +24,9 @@
 //     a later quote naming other offers changes the words only.
 //   - BasketTiers never moves on its own.
 // Reduced motion: the bar is drawn at its value, no ring, sparks or wash; the haptic and the announced words remain.
+import { ViewportImage as Image } from "./ImageWindow";
 import React, { useEffect, useRef, useState, type ReactNode } from "react";
-import { Animated, Image, View, type StyleProp, type ViewStyle } from "react-native";
+import { Animated, View, type StyleProp, type ViewStyle } from "react-native";
 import { landRun } from "./readableFade";
 import { GoalBar, goalBarTiming } from "./GoalBar";
 import { ease, native, washTiming } from "./motion";

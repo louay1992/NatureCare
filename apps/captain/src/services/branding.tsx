@@ -1,8 +1,8 @@
 // The console's in-app logo and occasion launcher icon for the captain app (الكتالوج → واجهة التطبيقات → شعارات
 // التطبيقات), the same contract as the marketer app (src/live/BrandLogo.tsx there). The last logo seen is kept so the
 // screens do not flicker; the bundled bike returns when none is live, the image fails, or the occasion has ended.
-import React, { useEffect, useMemo, useReducer, useState } from "react";
-import { AppState, Image, type ImageProps, type ImageSourcePropType } from "react-native";
+import { useEffect, useMemo, useReducer } from "react";
+import { AppState, type ImageSourcePropType } from "react-native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { client } from "./api";
 import { config } from "./config";
@@ -89,11 +89,3 @@ export function useBrandSource(): ImageSourcePropType {
   return useMemo(() => (url ? { uri: url } : bundled), [url]);
 }
 
-/** The app logo as an image; falls back to the bundled bike if the console image fails to load. */
-export function BrandImage(props: Omit<ImageProps, "source">) {
-  const source = useBrandSource();
-  const [failed, setFailed] = useState<string | null>(null);
-  const uri = typeof source === "object" && source && "uri" in source ? (source as { uri?: string }).uri ?? null : null;
-  const shown = uri && failed === uri ? bundled : source;
-  return <Image accessibilityIgnoresInvertColors {...props} source={shown} onError={() => uri && setFailed(uri)} />;
-}

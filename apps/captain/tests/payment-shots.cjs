@@ -7,6 +7,7 @@ const { chromium } = require("playwright");
 const fs = require("node:fs/promises");
 const path = require("node:path");
 const http = require("node:http");
+const { dressPrefs } = require("./pref-steps.cjs");
 
 const variants = {
   "390-cedar": { width: 390, theme: "cedar", full: true },
@@ -110,18 +111,9 @@ const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR
       await page.getByTestId("login-phone").fill("0991234567"); await page.getByTestId("login-password").fill("fixture-password"); await page.getByTestId("login-submit").click();
       await page.getByTestId("dashboard-screen").waitFor({ timeout: 20000 });
       if (v.theme !== "cedar" || v.font) {
-        await page.getByTestId("tab-account").click();
-        await page.getByTestId("account-preferences").click();
-        await page.getByTestId("pref-sections").waitFor();
-        if (v.theme !== "cedar") await page.getByTestId("theme-" + v.theme).click();
-        if (v.font) await page.getByRole("radio", { name: "حجم النص كبير", exact: true }).click();
-        await page.getByTestId("changes-bar").getByRole("button", { name: "مراجعة التغييرات", exact: true }).click();
-        await page.getByTestId("prefs-review-apply").click();
-        await page.getByTestId("prefs-review").waitFor({ state: "detached" });
-        await page.getByRole("button", { name: /^رجوع إلى / }).first().click();
-        await page.getByTestId("pref-sections").waitFor({ state: "detached" });
+        await dressPrefs(page, v);
       }
-      // Entry: «حسابي» → «تسجيل دفعة».
+      // Entry: «حسابي» → «سدّد للإدارة».
       await page.getByTestId("tab-account").click();
       await page.getByTestId("quick-payment-request").waitFor();
       if (v.full) await shot("01-account-entry", 800);
@@ -149,13 +141,18 @@ const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR
       await shot("05-sent", 900); await fits("sent");
       const last = s.calls.at(-1);
       if (!(last.p_kind === "transfer" && last.p_method === "shamcash" && last.p_amount === 40000 && String(last.p_proof).startsWith("p-"))) failures.push(name + ": unexpected submit " + JSON.stringify(last));
-      // His list: the new request waits; «كل الطلبات» shows the rejection's reason.
-      await screen.getByText("كل الطلبات").click();
-      await screen.getByTestId("payment-request-2").scrollIntoViewIfNeeded();
+      // Back to «حسابي», then all he settled: the new request waits, and a refused one opens on the administration's reason.
+      await screen.getByRole("button", { name: /^رجوع إلى / }).last().click();
+      await page.getByTestId("account-payment-requests").click();
+      await screen.getByTestId("payment-list").waitFor();
+      await screen.getByTestId("payment-request-4").waitFor();
       await shot("06-list-all"); await fits("list");
+      await screen.getByTestId("payment-request-2").getByRole("button").first().click();
+      await screen.getByText(/لا يطابق المبلغ المسجّل/).first().waitFor();
+      await shot("06b-refused"); await fits("refused");
+      await screen.getByRole("button", { name: "رجوع إلى ما سدّدته", exact: true }).click();
       // An expense needs its details.
-      await screen.getByTestId("payment-request-form").scrollIntoViewIfNeeded();
-      await screen.getByTestId("payment-kind-expense").click();
+      await screen.getByTestId("payment-start-expense").click();
       await screen.getByTestId("payment-amount").fill("5000");
       await screen.getByTestId("payment-request-send").click();
       await screen.getByText("اكتب تفاصيل المصروف: ماذا اشتريت أو دفعت ولماذا").waitFor();

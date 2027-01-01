@@ -21,6 +21,8 @@ android {
 }
 dependencies {
   implementation project(':naturecare-diagnostics')
+  // The windows React Native opens over the page (PhoneBars).
+  implementation 'com.facebook.react:react-android'
   // The app manifest references our public Firebase service subclass. Export
   // its superclass so the app compiler and release lint can resolve the chain.
   api 'com.google.firebase:firebase-messaging:25.0.1'

@@ -58,16 +58,17 @@ export function useArea(code: string, view: View = false, user: string | null = 
   const { state, retry } = user ? privateRead : publicRead;
   const places = state.phase === "ready" ? state.value : undefined;
   const zones = privateRead.state.phase === "ready" ? privateRead.state.value : null;
+  const failed = state.phase === "failed" || (state.phase === "ready" && !!state.stale) || places === null;
   const province = stored && places?.provinces.find(p => p.id === stored.province);
-  const now = stored && places ? province?.areas.find(a => a.id === stored.area) ?? null : undefined;
+  const now = !failed && stored && places ? province?.areas.find(a => a.id === stored.area) ?? null : undefined;
   useEffect(() => {
     if (stored && province && now && choices.get(code) === stored) {
       choose({ province: province.id, provinceName: province.name, area: now.id, name: now.name });
     }
   }, [stored, province, now, code, choose]);
   return useMemo(() => ({
-    chosen: stored ?? null, places, zones, failed: state.phase === "failed" || places === null,
+    chosen: stored ?? null, places, zones, failed,
     now, gone: !!stored && now === null, choose, retry,
-  }), [stored, places, zones, state.phase, now, choose, retry]);
+  }), [stored, places, zones, failed, now, choose, retry]);
 }
 export type AreaApi = ReturnType<typeof useArea>;

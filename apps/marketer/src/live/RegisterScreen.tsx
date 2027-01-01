@@ -76,16 +76,16 @@ export function RegisterScreen({ kind, onKind, googleEnabled, onBack, onVerify, 
   const corners = useCorners();
   const provinceField = useRef<{ open: () => void }>(null);
   const inputs = useRef<Partial<Record<keyof RegisterForm, React.ComponentRef<typeof TextInput>>>>({});
-  const turn = useRef(0);
+  const turn = useRef({ sequence: 0 });
   const load = (retry = true) => {
-    const current = ++turn.current;
+    const current = ++turn.current.sequence;
     setLoadError("");
     if (retry) onProvinces(null);
     // Keep the selected chip visible while checking the current registration list.
     void service.provinces().then((rows) => {
-      if (turn.current === current) onProvinces(rows);
+      if (turn.current.sequence === current) onProvinces(rows);
     }).catch(() => {
-      if (turn.current === current) {
+      if (turn.current.sequence === current) {
         onProvinces(null);
         setLoadError("تعذّر تحميل المحافظات. تحققي من الإنترنت.");
       }
@@ -93,9 +93,11 @@ export function RegisterScreen({ kind, onKind, googleEnabled, onBack, onVerify, 
   };
   const fetchProvinces = useEffectEvent(() => load(false));
   useEffect(() => {
-    fetchProvinces();
+    const requests = turn.current;
+    let live = true;
+    void Promise.resolve().then(() => { if (live) fetchProvinces(); });
     const sub = AppState.addEventListener("change", (state) => { if (state === "active") fetchProvinces(); });
-    return () => { ++turn.current; sub.remove(); };
+    return () => { live = false; ++requests.sequence; sub.remove(); };
   }, []);
   useEffect(() => {
     if (!googleEnabled) return;

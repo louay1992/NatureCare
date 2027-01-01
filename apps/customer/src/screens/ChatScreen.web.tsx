@@ -4,6 +4,7 @@ import { useHoldKeyboardRoom, useWebKeyboard } from "@naturecare/ui/src/webKeybo
 import { isEmptyDraft } from "@naturecare/ui/src/chat/ChatComposer";
 import { MAX_BODY } from "@naturecare/ui/src/chat/thread";
 import { catalogOf, fold, type Entry } from "../catalog";
+import { visibleImage } from "../v3/imageLoading";
 import { questionCard, suggestionsFor } from "../chat";
 import { arDigits, money, storeTitle } from "../format";
 import { replyHoursText, type OpenStore } from "../model";
@@ -49,7 +50,7 @@ function Picker({ store, select, close }: { store: OpenStore; select: (entry: En
         const card = questionCard(store, entry);
         return <button key={card.product_id} className="ncm-option" data-testid={"chat-pick-" + card.product_id}
           onClick={() => entry.product.options.length ? setPicked(entry) : select(entry)}>
-          <img alt="" loading="lazy" src={card.image || "/v3/logo0.webp"} /><span className="grow">
+          <img ref={visibleImage} loading="lazy" decoding="async" width={49} height={56} alt="" src={card.image || "/v3/logo0.webp"} /><span className="grow">
             <b>{arDigits(entry.parts.short)}</b><small>{[entry.brand, entry.parts.size].filter(Boolean).join(" · ")}</small></span>
           {card.price != null && <span className="price">{card.from && "من "}{money(card.price)}</span>}
         </button>;

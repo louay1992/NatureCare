@@ -44,3 +44,10 @@ export function templateIndex(load: (signal: AbortSignal) => Promise<Template[]>
   }
   return { read, clear, deadline: () => until };
 }
+
+// Viewer identity stays stable while a new edition is being fetched.
+export function visibleTemplates(rows: { index: { scope: string; supervisor: boolean }; list: Template[] } | undefined,
+  scope: string, supervisor: boolean, now = Date.now()) {
+  if (!rows || rows.index.scope !== scope || rows.index.supervisor !== supervisor) return [];
+  return rows.list.every((t) => expires(t) > now) ? rows.list : rows.list.filter((t) => expires(t) > now);
+}

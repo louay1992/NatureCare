@@ -1,8 +1,10 @@
 import { sendTwice } from "./outside.ts";
 export type FcmAccount = { project_id: string; client_email: string; private_key: string };
 export type NativeTarget = { installation_id: string; fcm_token: string; binding_id: string; app_scope: string; live_tracking?: boolean; live_tracking_notes?: boolean };
-/** `signal`: a silent data-only message with nothing but its kind, the binding and the app scope (accessSignalMessage). */
-export type PushPayload = { title: string; body: string; tag?: string; url?: string; order_id?: string; pickup_id?: string; tracking?: Record<string, unknown>; signal?: "access_revoked"; ttl?: number };
+/** `signal`: a silent data-only message with nothing but its kind, the binding and the app scope (accessSignalMessage).
+ *  `data`: fields the app itself reads and decides what to show for (dataMessage); `collapse` names the one it replaces. */
+export type PushPayload = { title: string; body: string; tag?: string; url?: string; order_id?: string; pickup_id?: string; tracking?: Record<string, unknown>; signal?: "access_revoked";
+  data?: Record<string, string>; collapse?: string; ttl?: number };
 const DEFAULT_FCM_PROJECT_ID = "naturecare-a7173";
 
 export function parseFcmAccount(raw: string | undefined, expectedProjectId?: string): FcmAccount | null {
@@ -71,6 +73,13 @@ export function accessSignalMessage(device: NativeTarget, preview = false) {
     android: { priority: "HIGH", ttl: "3600s", restricted_package_name: packageFor(device.app_scope, preview) } };
 }
 
+/** The offer of a fast order and its end (express-ring.ts), for the captain app's own receiver. */
+export function dataMessage(device: NativeTarget, payload: PushPayload, preview = false) {
+  return { token: device.fcm_token, data: { ...payload.data, binding_id: device.binding_id, app_scope: device.app_scope },
+    android: { priority: "HIGH", ttl: (payload.ttl ?? 3600) + "s", ...(payload.collapse ? { collapse_key: payload.collapse } : {}),
+      restricted_package_name: packageFor(device.app_scope, preview) } };
+}
+
 export function createFcmSender(account: FcmAccount, http: typeof fetch = fetch, appOrigin?: string, preview = false) {
   let cached: { token: string; until: number } | null = null;
   let refreshing: Promise<string> | null = null;
@@ -106,7 +115,8 @@ export function createFcmSender(account: FcmAccount, http: typeof fetch = fetch,
     if (tracking && device.live_tracking_notes !== true) delete tracking.status_note;
     const response = await sendTwice(() => http("https://fcm.googleapis.com/v1/projects/" + encodeURIComponent(account.project_id) + "/messages:send", {
       method: "POST", headers: { authorization: "Bearer " + token, "content-type": "application/json" },
-      body: JSON.stringify({ message: payload.signal === "access_revoked" ? accessSignalMessage(device, preview) : { token: device.fcm_token,
+      body: JSON.stringify({ message: payload.signal === "access_revoked" ? accessSignalMessage(device, preview) :
+        payload.data ? dataMessage(device, payload, preview) : { token: device.fcm_token,
         // Data-only messages let Android reject a queued message after account changes.
         data: { title: payload.title, body: payload.body, tag: payload.tag || "", binding_id: device.binding_id,
           app_scope: device.app_scope, ...(device.live_tracking && payload.tracking ? { kind: "order_tracking", tracking: JSON.stringify(tracking) } : {}), url: notificationUrl(device.app_scope, payload, appOrigin) },

@@ -1345,8 +1345,8 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
 
   // An option's id (a notice, an order line) opens its family's card (options.ts).
   const studioScope = JSON.stringify([owner, supervisorSale, profile.role, profile.membership, profile.team, catalog.team_id,
-    profile.refs?.team, profile.refs?.studio ?? resumedAt]);
-  const templates = useTemplates(studioScope, !offline && (top?.k === "programme" || top?.k === "product" || (homeShown && ((Array.isArray(catalog.combos) && catalog.combos.length > 0) || !!catalog.daily_deals))), supervisorSale, profile.refs?.boundary);
+    profile.refs?.team]);
+  const templates = useTemplates(studioScope, !offline && (top?.k === "programme" || top?.k === "product" || (homeShown && ((Array.isArray(catalog.combos) && catalog.combos.length > 0) || !!catalog.daily_deals))), supervisorSale, profile.refs?.boundary, profile.refs?.studio ?? resumedAt);
   const [studio, setStudio] = useState<{ from: string; id?: string; profit?: string } | null>(null);
   const studioOrigin = JSON.stringify([owner, top?.k, top?.k === "product" ? top.id : tab]);
   if (studio && studio.from !== studioOrigin) setStudio(null);
@@ -1832,7 +1832,7 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
         {top?.k === "programme" && <IconButton icon={ChevronRight} label="رجوع" onPress={pop} />}
       </View>}
       <WebColumn>
-      {!top && tab === "home" && <UpdateNotice />}
+      {!top && (tab === "home" || (Platform.OS === "android" && tab === "orders")) && <UpdateNotice />}
       {!top && tab === "home" && !shownOffline && chats.unread > 0 && <View style={{ paddingHorizontal: space.md }} testID="home-chats">
         <ChatsNote unread={chats.unread} open={() => push({ k: "chats" })} /></View>}
       {((!top && tab === "products") || top?.k === "product" || top?.k === "cart") && <AvailabilityNotice offline={shownOffline} />}

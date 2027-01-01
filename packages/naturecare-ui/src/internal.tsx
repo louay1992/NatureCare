@@ -1,8 +1,9 @@
 // Small shared pieces of the kit: right-to-left rows, the kit's text, a chevron. Not exported from the package.
 import React from "react";
-import { Text, type TextProps, type ViewStyle } from "react-native";
+import { PixelRatio, Platform, StyleSheet, Text as NativeText, type TextProps, type ViewStyle } from "react-native";
 import Svg, { Path } from "react-native-svg";
 import { useUITheme } from "./theme";
+import { drawnFit, drawnStyle } from "./textRoom";
 
 export const touch = 44;
 export const rtlRow: ViewStyle = { flexDirection: "row-reverse", alignItems: "center" };
@@ -13,6 +14,18 @@ export function useType() {
   const theme = useUITheme();
   const k = theme.textScale ?? 1;
   return { theme, px: (n: number) => Math.round(n * k) };
+}
+
+/** React Native's text, with the room its letters need where the app's face goes past its line. Every text of the kit is drawn by it. */
+export function Text(props: TextProps) {
+  const { reach } = useUITheme().font;
+  if (!reach) return <NativeText {...props} />;
+  const style = StyleSheet.flatten(props.style);
+  const grown = props.allowFontScaling === false ? 1 : Math.min(PixelRatio.getFontScale(), props.maxFontSizeMultiplier || Infinity);
+  const size = (style?.fontSize ?? 14) * grown;
+  const line = style?.lineHeight ? style.lineHeight * grown : size * (reach.ascent + reach.descent);
+  const android = Platform.OS === "android", { boxed, fits } = drawnFit(props, android);
+  return <NativeText {...props} adjustsFontSizeToFit={fits} style={[props.style, drawnStyle(style, size, line, reach, android, boxed, grown)]} />;
 }
 
 /** Kit text: right-aligned, the theme's fonts, sized by the app's text scale (`fixed` keeps navigation labels at

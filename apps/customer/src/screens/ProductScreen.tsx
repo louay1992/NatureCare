@@ -103,7 +103,7 @@ function Body({ store, refreshStore, entry, cart, moves, area, openArea, openCar
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
   const wide = width >= 840;
-  const { product, phase, retry } = useDetails(store.store.code, entry.product, refreshStore);
+  const { product, phase, retry, stale } = useDetails(store.store.code, entry.product, refreshStore);
   const { parts, brand, brandKey } = entry;
   const only = product.options.length === 1 && product.options[0].available ? product.options[0].id : null;
   const [optionId, setOptionId] = useState<string | null>(() => cart.cart.lines.find((l) => l.product_id === product.id && l.option_id)?.option_id ?? only);
@@ -204,6 +204,7 @@ function Body({ store, refreshStore, entry, cart, moves, area, openArea, openCar
           {!!parts.place && <T size={13} color={far ? theme.warning : theme.inkSoft}>{far ? `كُتب أنه يوزَّع في ${parts.place}. اسأل قبل أن تطلب.` : `يوزَّع في ${parts.place}`}</T>}
         </View>
       </Pressable>}
+      {stale && <View style={{ gap: 8 }}><T size={14} color={theme.inkSoft}>هذه آخر تفاصيل محفوظة. تعذّر تحديث التحذيرات.</T><Press onPress={retry} label="أعد قراءة التفاصيل"><T size={14} bold color={theme.brand}>أعد المحاولة</T></Press></View>}
       {phase === "loading" ? <SkeletonRegion label="جارٍ تحميل تفاصيل المنتج" style={{ gap: 10 }} testID="product-details-loading">{[1, 0.92, 0.7].map((w) => <SkeletonBlock key={w} width={`${w * 100}%`} />)}</SkeletonRegion>
         : phase === "failed" ? <View style={[rtlRow, { gap: 12, justifyContent: "space-between" }]} testID="product-details-failed">
           <T size={14} color={theme.inkSoft} style={{ flex: 1 }}>تعذّر التحقّق من أحدث التفاصيل والتحذيرات.</T><Press onPress={retry} label="أعد قراءة التفاصيل"><T size={14} bold color={theme.brand}>أعد المحاولة</T></Press>

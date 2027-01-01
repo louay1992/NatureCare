@@ -31,6 +31,8 @@ export function canRestore(order: Order) {
 
 export interface CartLine {
   manual?: boolean;
+  /** The price he knew, while today's differs and he has not accepted it yet. */
+  was?: number;
   product: CatalogProduct;
   qty: number;
   profit: number;

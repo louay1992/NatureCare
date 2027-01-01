@@ -10,14 +10,26 @@ import { pictureOf, cardPrice, optionPrice } from "../model";
 import type { StoreScreenProps } from "../screens/StoreScreen";
 import { useStorePhoto } from "../ui";
 import { Grid, Picture } from "./Catalog";
+import { visibleImage } from "./imageLoading";
 import { I } from "./I";
 import { Art, Title, useTiles } from "./Listing";
 
 type Props = StoreScreenProps;
-function Poster({ ad }: { ad: Banner & { preview?: string } }) {
+// A store poster can be moved below several shelves. Keep the image's
+// original src, positioning and error handler intact when setting priority.
+function prioritizePoster(primary: boolean, content: React.ReactElement<{ children: React.ReactNode }>) {
+  return React.Children.map(content.props.children, (node) => {
+    if (!React.isValidElement<React.ComponentPropsWithRef<"img">>(node) || node.type !== "img") return node;
+    return React.cloneElement(node, {
+      ref: visibleImage, loading: primary ? "eager" : "lazy",
+      fetchPriority: primary ? "high" : "auto", decoding: "async",
+    });
+  });
+}
+function Poster({ ad, primary }: { primary: boolean; ad: Banner & { preview?: string } }) {
   const url = useStorePhoto(ad.path);
   const picture = ad.image === "upload" ? ad.preview || url : "/v3/" + ad.image + ".webp";
-  return (
+  return prioritizePoster(primary,
     <>
       {picture && <img alt="" src={picture} onError={() => void forgetPhoto(picture)} style={{ objectPosition: ad.x + "% " + ad.y + "%" }} />}
       {(!ad.plain || !picture) && (
@@ -113,7 +125,7 @@ function Posters({ store, openList, actions, marks }: Props) {
           else openList(ad.type === "category" ? { cat: ad.dest } : { sec: "b-" + ad.dest });
         }}
       >
-        <Poster ad={ad} />
+        <Poster ad={ad} primary={store.studio!.sections.find((section) => !section.hide)?.id === "ads"} />
       </button>
       {count > 1 && (
         <div className="posterDots">

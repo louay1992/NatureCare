@@ -391,6 +391,8 @@ laterConsoleFiles.push('20261231111000_team_challenge_switch.sql');
 laterConsoleFiles.push('20261231111500_pickup_custody_right.sql');
 // No reply to a captain's request over another one unseen (29 December 2026).
 laterConsoleFiles.push('20261231112000_decision_answer_once.sql');
+// The ring of a fast order patches Express (20261216190000) and asks for a captain's phones as the console's notices do.
+laterConsoleFiles.push('20261231113000_express_ring.sql');
 
 function productionMigrationPlan(files) {
   assert.equal(new Set(files.map(file => file.slice(0, 14))).size, files.length, 'Duplicate source migration version');

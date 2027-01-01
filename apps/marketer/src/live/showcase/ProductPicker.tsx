@@ -1,6 +1,7 @@
 // The one product picker of the store: an offer's product, its gift, a collection's products, a routine's steps. A list of
 // photo rows with the search and the categories over it; one choice closes it, several are counted in the button that adds
 // them and stay chosen through any search or category. Back leaves everything as it was.
+import { ImageWindow } from "@naturecare/ui/src/ImageWindow";
 import React, { useCallback, useDeferredValue, useMemo, useRef, useState } from "react";
 import { FlatList, StyleSheet, View } from "react-native";
 import { Check, ImageOff, Search } from "lucide-react-native";
@@ -68,7 +69,7 @@ export function ProductPicker({ title, note, rows, categories, stateOf, amountOf
           onPress={() => { setCategory(c.id); top(); }} />)}
       </RtlRail></View>}
       {full && <Txt kind="small" tone="warning" style={styles.full} accessibilityLiveRegion="polite">وصلتِ إلى الحد. أزيلي واحداً لتختاري غيره.</Txt>}
-      <FlatList ref={list} data={found} keyExtractor={r => r.id} style={styles.fill} contentContainerStyle={styles.list} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag"
+      <ImageWindow>{imageScroll => <FlatList onScroll={imageScroll} scrollEventThrottle={64} ref={list} data={found} keyExtractor={r => r.id} style={styles.fill} contentContainerStyle={styles.list} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag"
         initialNumToRender={10} maxToRenderPerBatch={10} windowSize={7}
         ListEmptyComponent={rows.length ? <Empty title="لا منتج بهذا الاسم" body={category ? "جرّبي البحث في كل التصنيفات." : "جرّبي كلمة أقصر أو جزءاً من الاسم."}
           action={{ title: category ? "البحث في كل التصنيفات" : "مسح البحث", onPress: () => category ? setCategory("") : setQuery("") }} />
@@ -77,7 +78,7 @@ export function ProductPicker({ title, note, rows, categories, stateOf, amountOf
           const inside = !!already?.has(item.id), state = inside ? { note: "مضاف", off: true } : stateOf(item);
           return <Row row={item} note={state.note} warn={state.warn} off={!!state.off || (full && !at.has(item.id))} inside={inside} amount={amountOf?.(item)}
             on={single ? chosen === item.id : at.has(item.id)} single={single} onPress={press} />;
-        }} />
+        }} />}</ImageWindow>
     </StorePage>
   );
 }

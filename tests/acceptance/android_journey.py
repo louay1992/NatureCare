@@ -479,6 +479,12 @@ def scroll_to(text, tries=8):
         if visible(text, timeout=2):
             return
         adb("shell", "input swipe 95 1450 95 600 300", check=False)
+    # A slow phone answers late: `find` moves a title that is cut at the edge, its time ends, and the next swipe carries the title past the top.
+    # So what was not met on the way down is looked for on the way back, in slow steps that do not fling.
+    for _ in range(tries * 2):
+        if any(text in label(n) and on_screen(n) for n in nodes(dump())):
+            return
+        adb("shell", "input swipe 95 800 95 1400 800", check=False)
     find(text, timeout=3)
 
 

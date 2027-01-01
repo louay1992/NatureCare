@@ -9,7 +9,7 @@ import { readStore, ReadError } from "./api";
 import { onOnline, onReturn, visible } from "./device";
 import type { StoreRead } from "./model";
 import { shelf } from "./shelf";
-import { holdCopy, keepCopy, lapsed, readCopy, soon } from "./storeCopy";
+import { holdCopy, keepCopy, lapsed, readCopy, SHOW_MS, soon } from "./storeCopy";
 
 export type StoreState =
   /** What this device kept is being looked for: a few milliseconds, with nothing drawn, so a kept store is the first thing she sees. */
@@ -27,13 +27,17 @@ const SLOW_MS = 6000;
 /** A page she comes back to asks again after this long. */
 const AGAIN_MS = 15 * 60 * 1000;
 const expired = (last: Held) => last.read.status === "open" && lapsed(last.read, last.asked, Date.now());
-const due = (last: Held) => Date.now() - last.asked >= AGAIN_MS || expired(last);
+const due = (last: Held) => Date.now() < last.asked || Date.now() - last.asked >= AGAIN_MS || expired(last);
 
 /** `quiet`: the page is not to be moved under her now (the checkout asks when it needs to). */
 export function useStore(code: string, quiet = false) {
   const [state, setState] = useState<StoreState>(() => {
     const now = held.get(code);
-    return now && !due(now) ? { phase: "ready", read: now.read, refreshing: false, kept: null } : { phase: "opening" };
+    if (now && !due(now)) return { phase: "ready", read: now.read, refreshing: false, kept: null };
+    if (now?.read.status === "open" && Date.now() >= now.asked && Date.now() - now.asked <= SHOW_MS && !expired(now)) {
+      return { phase: "ready", read: now.read, refreshing: true, kept: { at: new Date(now.asked).toISOString(), failed: null, slow: false } };
+    }
+    return { phase: "opening" };
   });
   const [attempt, setAttempt] = useState(0);
   const asking = useRef(false);

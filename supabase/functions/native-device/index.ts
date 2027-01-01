@@ -14,6 +14,7 @@ serveWithDiagnostics("native-device", nativeDeviceHandler({
   configured: !!serviceAccount,
   allowedOrigin: appOrigin,
   action: async params => await db.rpc("native_device_action", params),
+  answer: async params => await db.rpc("express_ring_answer", params),
   send,
   authenticate: async (jwt, scope) => {
     const { data: { user }, error } = await db.auth.getUser(jwt);

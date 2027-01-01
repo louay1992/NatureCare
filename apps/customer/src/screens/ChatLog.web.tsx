@@ -1,3 +1,4 @@
+import { visibleImage } from "../v3/imageLoading";
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { CAN_RETRY, hourLabel, priceWords, quoteOf, refusalWords, rowsOf, type ChatProduct, type ChatQuote } from "@naturecare/ui/src/chat/thread";
 import { nameParts } from "../catalog";
@@ -18,7 +19,7 @@ export function Product({ card, open, remove, id }: { card: ChatProduct; open: C
   const detail = [card.option, name.size].filter(Boolean).join(" · ");
   return <div className="ncm-attach" data-testid={id}>
     <button className="ncm-open" disabled={card.now?.state === "hidden"} onClick={() => open(card.product_id, card.option_id ?? undefined)}>
-      <img alt="" src={card.image || "/v3/logo0.webp"} onError={e => { if (!e.currentTarget.src.endsWith("/v3/logo0.webp")) e.currentTarget.src = "/v3/logo0.webp"; }} />
+      <img ref={visibleImage} loading="lazy" decoding="async" width={49} height={56} alt="" src={card.image || "/v3/logo0.webp"} onError={e => { if (!e.currentTarget.src.endsWith("/v3/logo0.webp")) e.currentTarget.src = "/v3/logo0.webp"; }} />
       <span className="grow">
         <b>{arDigits(name.short)}</b>
         {!!detail && <small><bdi>{arDigits(detail)}</bdi></small>}

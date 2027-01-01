@@ -43,7 +43,8 @@ export function GoogleAccount() {
   // so a retry that brings the row back never brings the sheet back with it.
   const leaveRow = (next: "failed" | "hidden") => { setConfirm(false); setUnlinked(false); setState(next); };
   const read = useCallback(async () => {
-    if (!(await googleAvailable())) { leaveRow("hidden"); return; }
+    const offered = await googleAvailable();
+    if (!offered) { leaveRow(offered === false ? "hidden" : "failed"); return; }
     setState((now) => (now === "checking" || now === "failed" ? "loading" : now));
     try {
       const linked = await googleIdentity();

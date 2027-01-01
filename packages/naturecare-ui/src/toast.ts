@@ -25,3 +25,20 @@ export function toastClock({ shownAt, total, now, drawn }: { shownAt: number; to
   const age = Math.max(0, now - shownAt);
   return { entered: drawn, remaining: total == null ? null : Math.max(0, total - age) };
 }
+
+// The captain's app says one word at a time, drawn as a leaf over the foot of the page: what was said last takes the place of the one before.
+type Said = { title: string; message?: string; meaning?: string; action?: unknown; durationMs?: number };
+/** What happened and what it means for him, as one sentence. */
+export const wordOf = ({ title, message, meaning }: Said) => ({ text: [title, message].filter(Boolean).join(". "), icon: !meaning || meaning === "done" ? "checkc" : "info", error: meaning === "problem" });
+/** One that offers a way back waits longer for his finger. */
+export const wordStays = ({ action, durationMs }: Said) => durationMs ?? (action ? 6500 : 3600);
+
+/** The feet of the pages that are drawn now, the one he reads last: while a page comes in, the one before it is still there. */
+export type Foot = { id: number; height: number };
+export const keepFoot = (feet: Foot[], id: number, height: number | null): Foot[] => {
+  const was = feet.find((foot) => foot.id === id);
+  if (height === null) return was ? feet.filter((foot) => foot !== was) : feet;
+  if (!was) return [...feet, { id, height }];
+  return was.height === height ? feet : feet.map((foot) => (foot === was ? { id, height } : foot));
+};
+export const footOf = (feet: Foot[]) => feet[feet.length - 1]?.height ?? 0;

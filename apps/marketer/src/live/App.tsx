@@ -885,7 +885,7 @@ function Home() {
     if (session) return;
     let active = true;
     const refresh = () => {
-      if (AppState.currentState !== "background") void googleAvailable().then((on) => { if (active) setGoogle(on); });
+      if (AppState.currentState !== "background") void googleAvailable().then((on) => { if (active && on !== undefined) setGoogle(on); });
     };
     refresh();
     const timer = setInterval(refresh, REFERENCE_MS);
@@ -906,7 +906,7 @@ function Home() {
       // Shown on the page itself: the form's error banner belongs to her last password attempt.
       if (!(e instanceof GoogleCancelled)) {
         forgetGoogleSettings();
-        void googleAvailable().then((on) => { if (!owner.current) setGoogle(on); });
+        void googleAvailable().then((on) => { if (!owner.current && on !== undefined) setGoogle(on); });
         setNotice({ tone: "danger", message: googleError((e as Error).message || "") });
       }
     } finally {

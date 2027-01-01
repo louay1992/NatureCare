@@ -93,10 +93,10 @@ export function CheckoutScreen({ store, cart, account, back, openCart, openSignI
   const managed = !!delivery && (!fixed || !!selected);
   const [picked, setPicked] = useState(fixed ? { province: fixed.province, area: fixed.area } : null);
   const destinationScope = selected ?? picked;
-  const { state: coverage } = useLinkedPlaces(code, linked && state.phase === "ready" ? state.user : null,
+  const { state: coverage, retry: retryPlaces } = useLinkedPlaces(code, linked && state.phase === "ready" ? state.user : null,
     JSON.stringify(["checkout", destinationScope?.province, destinationScope?.area]));
   const places = coverage.phase === "ready" ? coverage.value : null;
-  const placesError = coverage.phase === "failed" ? (coverage.error instanceof Error ? coverage.error.message : String(coverage.error)) : null;
+  const placesError = coverage.phase === "failed" || (coverage.phase === "ready" && coverage.stale) ? "تعذّر تحديث مناطق التوصيل والأجرة." : null;
   // The area she already gave in the store or the cart is not asked for twice, while the server still lists it.
   const { chosen } = useArea(code);
   const known = chosen && !!places?.provinces.find((p) => p.id === chosen.province)?.areas.some((a) => a.id === chosen.area && a.served);
@@ -176,7 +176,7 @@ export function CheckoutScreen({ store, cart, account, back, openCart, openSignI
   const destinationValid = (!managed || (!!selected && form.address.trim().length >= 3 && (!delivery.door || doorOn))) && !restricted.length;
 
   // A quote for exactly this cart, area and delivery: again whenever one of them changes (not when a name is typed).
-  const eligible = linked && !!area && !!province && items.length > 0 && !!areaInfo?.served && doorReady && destinationValid;
+  const eligible = !placesError && linked && !!area && !!province && items.length > 0 && !!areaInfo?.served && doorReady && destinationValid;
   const request = eligible ? quoteKey(province, area, items, doorOn, form.door, round) : "";
   const current = priced && priced.key === request ? priced : null;
   const quote = current?.reply ?? null;
@@ -509,7 +509,7 @@ export function CheckoutScreen({ store, cart, account, back, openCart, openSignI
     </View>}
   </>;
   if (Platform.OS === "web" && !gate && managed) {
-    return <CheckoutReview store={store} items={items} delivery={delivery} area={areaInfo} placesError={placesError}
+    return <CheckoutReview store={store} items={items} delivery={delivery} area={areaInfo} placesError={placesError} retryPlaces={retryPlaces}
       needsAddress={!destinationValid || !doorReady || !!places && !areaInfo?.served}
       back={() => { open.current = false; back(); }} edit={fixed ? back : openCart} form={form}
       invalid={!!Object.keys(errors).length} recipient={recipient} account={accountInfo} warnings={warnings}
@@ -529,16 +529,17 @@ export function CheckoutScreen({ store, cart, account, back, openCart, openSignI
             <Section title="إلى أين يصل الطلب؟" icon={<MapPin size={18} color={theme.brand} />}>
               {delivery && <PrimaryButton label={selected ? selected.label + " · " + selected.detail + " · تغيير" : "اختيار عنوان من عناويني"}
                 onPress={delivery.choose} tone="soft" testID="checkout-select-address" />}
-              {!managed && (placesError ? <Message tone="danger" text={placesError} /> : !places ? <T size={14} color={theme.inkSoft}>نحمّل مناطق التوصيل…</T> : <>
+              {placesError && <Message tone="danger" text={placesError} action={{ label: "أعد المحاولة", onPress: retryPlaces }} />}
+              {!managed && (!places ? !placesError && <T size={14} color={theme.inkSoft}>نحمّل مناطق التوصيل…</T> : <>
                 <View ref={place}><PlacePicker testID="checkout-place" province={province} area={area} labels={placeWords}
                   provinces={places.provinces.map((p) => ({ id: p.id, name: p.name }))}
                   areas={places.provinces.flatMap((p) => p.areas.map((a) => ({ id: a.id, name: a.name, province_id: p.id })))}
                   onChange={(p, a) => { setPicked({ province: p, area: a }); setNotice(null); }} bottomInset={insets.bottom} /></View>
                 {areaInfo && !areaInfo.served && <Message tone="danger" text={`لا يصل التوصيل إلى ${areaInfo.name} الآن. اختر منطقة أخرى.`} />}
-                {areaInfo?.served && <T size={13} color={theme.inkSoft}>
+                {!placesError && areaInfo?.served && <T size={13} color={theme.inkSoft}>
                   {shipping ? `يُشحن عبر ${areaInfo.shipping_company ?? "شركة الشحن"} · أجرة ${money(areaInfo.fee)}` : `أجرة المنطقة ${money(areaInfo.fee)}`}
                 </T>}
-                {areaInfo?.served && areaInfo.door && <Segmented label="طريقة التسليم" value={doorOn ? "door" : "street"} testID="checkout-mode" shape={segments}
+                {!placesError && areaInfo?.served && areaInfo.door && <Segmented label="طريقة التسليم" value={doorOn ? "door" : "street"} testID="checkout-mode" shape={segments}
                   onChange={(k) => setDoor(k === "door")}
                   options={[{ key: "street", label: "في الشارع" }, { key: "door", label: `إلى باب البيت +${money(places.door_fee)}` }]} />}
               </>)}

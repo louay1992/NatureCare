@@ -1,3 +1,5 @@
+import { date, money } from "./model.ts";
+import { toWhom } from "./money-view.ts";
 import type { Withdrawal, WithdrawalReceipt } from "./types.ts";
 
 export type PickupAttempt = Pick<Withdrawal, "id" | "revision" | "request_no" | "name" | "amount" | "fee" | "net">;
@@ -29,4 +31,9 @@ export function matchingReceipt(w: PickupAttempt, r: PostedPickup | null, recove
   if ((recovered || r.id !== undefined) && r.id !== w.id) return false;
   if (w.revision !== undefined && (recovered || r.revision !== undefined) && r.revision !== w.revision + 1) return false;
   return cents(r.custody_after) >= 0 && cents(r.custody_before) - cents(r.custody_after) === cents(w.amount);
+}
+
+/** The receipt as he shares it: whom, how much and when. His custody and his wage are his own. */
+export function pickupShareText(r: Pick<WithdrawalReceipt, "request_no" | "name" | "net" | "delivered_at">, currency: string) {
+  return ["NatureCare، إيصال دفع", `طلب القبض ${r.request_no}`, `دفعت ${toWhom(r.name)} ${money(r.net, currency)}`, date(r.delivered_at)].filter(Boolean).join("\n");
 }

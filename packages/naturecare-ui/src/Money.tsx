@@ -200,7 +200,7 @@ function QuickAction({ item }: { item: QuickActionItem & { expanded?: boolean } 
       onPressOut={() => pressTo(press, 1, duration.feedback, reduced)}
       style={{ flex: 1, minWidth: 0, alignItems: "center", gap: 6, minHeight: touch + 24, opacity: item.disabled ? 0.45 : 1 }}>
       <Animated.View style={{ width: 56, height: 56, borderRadius: 28, alignItems: "center", justifyContent: "center", backgroundColor: fill,
-        borderWidth: item.accent ? 0 : 1, borderColor: theme.line, transform: [{ scale: press }],
+        borderWidth: item.accent ? 0 : 1, borderColor: theme.frame ?? theme.line, transform: [{ scale: press }],
         boxShadow: item.accent ? kitShadow.action : kitShadow.actionQuiet }}>
         {item.icon(ink)}
         {!!item.badge && (

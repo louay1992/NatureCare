@@ -5,6 +5,8 @@ import android.content.pm.PackageManager
 import android.content.pm.Signature
 import android.net.Uri
 import android.os.Build
+import com.facebook.react.bridge.ReactContext
+import expo.modules.kotlin.functions.Queues
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
 import java.io.File
@@ -19,6 +21,7 @@ import org.json.JSONObject
 
 /** Retains the original host's package/version/certificate checks before install. */
 class CaptainInstallerModule : Module() {
+  private val bars = PhoneBars()
   override fun definition() = ModuleDefinition {
     Name("CaptainInstaller")
     // Occasion launcher icons: the activity-aliases written by plugins/occasion-icons.js. "default" is
@@ -38,6 +41,18 @@ class CaptainInstallerModule : Module() {
       CaptainPushService.setHideAmounts(requireNotNull(appContext.reactContext), hideAmounts)
       true
     }
+    AsyncFunction("keepStartTheme") { dark: Boolean ->
+      StartTheme.keep(requireNotNull(appContext.reactContext), dark)
+      true
+    }
+    // The clock and the phone's own keys over the page in front: every window of the app follows, also one that Android has just made again.
+    AsyncFunction("drawBars") { top: Boolean, foot: Boolean ->
+      bars.draw(appContext.currentActivity, top, foot)
+      true
+    }.runOnQueue(Queues.MAIN)
+    OnCreate { (appContext.reactContext as? ReactContext)?.addExtraWindowEventListener(bars) }
+    OnDestroy { (appContext.reactContext as? ReactContext)?.removeExtraWindowEventListener(bars) }
+    OnActivityEntersForeground { appContext.currentActivity?.run { runOnUiThread { bars.again(this) } } }
     AsyncFunction("clearPushBinding") {
       CaptainPushStore(requireNotNull(appContext.reactContext)).clear()
       true

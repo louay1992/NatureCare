@@ -32,5 +32,5 @@ export function useRewardPlaces(load: Loader, enabled: boolean) {
     return () => { live = false; };
   }, [enabled, epoch, load, attempt]);
   const current = enabled && result?.epoch === epoch && result.load === load ? result : undefined;
-  return { places: current?.places, failed: !!current && !current.places, retry: () => retry((n) => n + 1) };
+  return { places: current?.places, failed: enabled && (!rewardScope.available() || (!!current && !current.places)), retry: () => retry((n) => n + 1) };
 }

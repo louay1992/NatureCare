@@ -66,7 +66,7 @@ export function useBook(user: string | null, code: string, linked: boolean, area
       return false;
     } finally { if (guard.current === token) saving(false); }
   };
-  return { entries, selected, zones, chosenZone, busy, door, ready: !!current, commit,
+  return { entries, selected, zones, chosenZone, coverageFailed: area.failed, busy, door, ready: !!current, commit,
     error: error || (area.failed ? "تعذّر تحميل مناطق التوصيل. تحقّق من الاتصال وأعد المحاولة." : ""),
     reload: () => { if (area.failed) area.retry(); if (error || !current) return reload(); },
     pick: (id: string, useDoor: boolean) => select({ key, id, door: useDoor }) };

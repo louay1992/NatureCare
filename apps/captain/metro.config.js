@@ -15,6 +15,8 @@ if(tsaReview && (process.env.CONTEXT!=="deploy-preview" || process.env.CAPTAIN_W
   throw Error("TSA review is reserved for isolated web previews");
 const upstream=config.resolver.resolveRequest;
 config.resolver.resolveRequest=(context,moduleName,platform)=>{
+  // The kit with the parts of the leaf design, which the other apps leave out of their bundles.
+  if(moduleName==="@naturecare/ui")return {type:"sourceFile",filePath:path.resolve(__dirname,"../../packages/naturecare-ui/src/captain.ts")};
   if(!tsaReview && moduleName==="./src/review/TsaCaptain")return {type:"empty"};
   if(tsaReview && platform==="web" && ["expo-router/entry","./src/diagnostics","./src/services/push"].includes(moduleName))
     return {type:"empty"};

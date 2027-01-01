@@ -934,7 +934,7 @@ export function mountDraw(window, document, parent) {
   function art(z) {
     if (!z) return "";
     if (/^https:\/\//i.test(z.image || ""))
-      return '<img loading="lazy" referrerpolicy="no-referrer" src="' + esc(z.image) + '" alt="">';
+      return '<img decoding="async" loading="lazy" referrerpolicy="no-referrer" src="' + esc(z.image) + '" alt="">';
     const key =
       z.type === "gift" && !/هاتف|جوال|موبايل|phone|Galaxy|سامسونغ|آيفون|أيفون/i.test(z.name) ? "parcel" : z.type;
     return prizeArt(key, z.productId);
