@@ -11,7 +11,7 @@
 ```json
 {
   "protocol": "NC-CI/1",
-  "revision": 438,
+  "revision": 439,
   "frozen": false,
   "handshake": {
     "round": "NC-20261230-01",
@@ -2703,7 +2703,7 @@
     "previousHead": "0acb63faf6288e38eab6415029404ccec5580321",
     "head": "f83b15cd47e7ff79659a58f88816cab3a1068641",
     "action": "push",
-    "state": "running",
+    "state": "merged",
     "title": "إصلاح الضغط المطوّل في تطبيق الكابتن على الويب",
     "migration": null,
     "reservedAt": "2027-01-01T00:51:04Z",
@@ -2793,6 +2793,13 @@
         "pushedAt": "2027-01-01T01:42:47Z",
         "result": "انتهت كل التشغيلات العشرين: 18 نجحت، ومنها ring الأربع وacceptance (prepared). فشل Check notification flow 53070905911 (رقم البناء فيه 777، مصحح في f83b15cd) وSupervisor acceptance 53070905829 (device team API 35، ضغط حُسب لمسة على هاتف تجريبي بطيء، ليس من #672)."
       }
+    ],
+    "merge": "eebba4b9f6b7b59e9573eb3eeeca2e7384a7a65e",
+    "mergedAt": "2027-01-01T03:12:12Z",
+    "mainRuns": [
+      53080580385,
+      53080580284,
+      53080580270
     ]
   },
   "history": [
