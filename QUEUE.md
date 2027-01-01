@@ -11,7 +11,7 @@
 ```json
 {
   "protocol": "NC-CI/1",
-  "revision": 408,
+  "revision": 409,
   "frozen": false,
   "handshake": {
     "round": "NC-20261230-01",
@@ -2666,7 +2666,28 @@
     }
   ],
   "plan": [],
-  "active": null,
+  "active": {
+    "id": "NC-CAPTAIN-WEB-PRESS-01",
+    "session": "session_01FZihCWiKN2uG4Jsa7rskTz",
+    "orderId": "NC-ORDER-20270101-09",
+    "owner": "claude",
+    "pr": null,
+    "branch": "claude/tender-carson-t9zlnm",
+    "storageBranch": "claude/captain-design-1",
+    "base": "5ee50e85fbeff75743547fe1e2be2c9ee54cd481",
+    "previousHead": "b98cb089959fe29e8cda0dd6a86e190168c8274f",
+    "head": "e16abc73d3e0f426fd1b7580862e37c3f81b1759",
+    "action": "push",
+    "state": "reserved",
+    "title": "إصلاح الضغط المطوّل في تطبيق الكابتن على الويب",
+    "migration": null,
+    "reservedAt": "2027-01-01T00:51:04Z",
+    "runs": [],
+    "notes": [
+      "المرشح على main 5ee50e85 بعد #671. ستة ملفات، بلا ترحيل ولا دالة خادم ولا سير عمل. نجح عليه محلياً 799 فحص وحدات والأنواع والرحلة الكاملة بلمس الإصبع.",
+      "أجيب عن مراجعتكم: نقرة المتصفح المتأخرة لا تكرر التفعيل، واللمسة الملغاة لا تفتح شيئاً (فحص في الرحلة)، والحقول وما يُعرض للنسخ مستثناة. دفعة واحدة، ويُفتح الطلب من claude/tender-carson-t9zlnm."
+    ]
+  },
   "history": [
     {
       "owner": "claude",
