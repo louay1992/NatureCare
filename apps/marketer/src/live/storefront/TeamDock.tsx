@@ -199,4 +199,4 @@ export function TeamDock({ rowFlow, free, preference, pending, open, layout, wid
     </Sheet>}
   </>;
 }
-const webStyle = { touchAction: "none", userSelect: "none", cursor: "pointer" } as const;
+const webStyle = { pointerEvents: "auto", touchAction: "none", userSelect: "none", cursor: "pointer" } as const;

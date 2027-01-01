@@ -338,6 +338,9 @@ const server = http.createServer((q, r) => {
       return;
     }
     await signIn("أهلاً ليلى");
+    // This walk checks the original welcome and catalogue actions. New
+    // accounts start on Jasmine's daily summary, so use the real switch.
+    await require("./choose-original.cjs")(page);
     await shot("01-home");
 
     // The home carousel turns by itself (every 6.8 s) and offers its pause control; it used to stand still on the web.

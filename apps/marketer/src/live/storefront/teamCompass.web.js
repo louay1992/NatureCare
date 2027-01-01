@@ -56,7 +56,7 @@ export function mountCompass(root, initial, marks, jade) {
     (i === 2 ? '<i class="glow104"></i>' : "") +
     "</span>";
   const card = (k, i) =>
-    '<button type="button" class="tm103-option" data-k="' +
+    '<button type="button" role="button" class="tm103-option" data-k="' +
     i +
     '" aria-label="' +
     labels[i] +
@@ -66,7 +66,7 @@ export function mountCompass(root, initial, marks, jade) {
     titles[i] +
     "</b></span></button>";
   root.innerHTML =
-    '<div class="tm103-shade" aria-hidden="true"></div>' +
+    '<button type="button" role="button" class="tm103-shade" tabindex="-1" aria-label="إغلاق الاختصارات" aria-hidden="true"></button>' +
     '<div class="tm103-fan" aria-hidden="true"><div class="tm103-wash"></div><svg aria-hidden="true" class="tm103-wires" width="100%" height="100%">' +
     names.map(beam).join("") +
     '<path class="tw103-string"/><circle class="tw103-bead" r="3.3"/></svg>' +
@@ -230,6 +230,9 @@ export function mountCompass(root, initial, marks, jade) {
     return s.x;
   }
   function show(el, b) {
+    // Hidden absolute overlays still extend WebKit's scroll area while the
+    // screen slides away. Remove the box once the closing motion finishes.
+    if (el.hidden === b) el.hidden = !b;
     el.style.visibility = b ? "visible" : "hidden";
   }
   function setHubLabel() {
@@ -257,16 +260,11 @@ export function mountCompass(root, initial, marks, jade) {
     let key = [x, y, W, H, sign, opts.free].join(":");
     if (!force && key === stamp) return;
     stamp = key;
-    shade.style.inset =
-      -bounds.top -
-      1 +
-      "px " +
-      (bounds.right - innerWidth - 1) +
-      "px " +
-      (bounds.bottom - innerHeight - 1) +
-      "px " +
-      (-bounds.left - 1) +
-      "px";
+    // Mobile innerWidth can already include a transitioning layer's overflow.
+    // Size the dismiss target to the layout viewport, even during that frame.
+    shade.style.width = document.documentElement.clientWidth + "px";
+    shade.style.height = document.documentElement.clientHeight + "px";
+    shade.style.inset = -bounds.top + "px auto auto " + -bounds.left + "px";
     if (active && geo && Math.hypot(x - geo.x, y - geo.y) > 24) hide(true);
     let size = head ? 44 : corner ? 65 : clamp(48, W * 0.145, 57);
     root.classList.toggle("tm103-header", head);
@@ -341,9 +339,13 @@ export function mountCompass(root, initial, marks, jade) {
       (bw < 77 ? 11.8 : bw < 86 ? 12.5 : 14) + "px",
     );
     const first = coords[1];
-    wash.style.left = (x + first[0]) / 2 + "px";
-    wash.style.top = (y + first[1]) / 2 + "px";
-    hint.style.left = clamp(95, corner ? W / 2 : x, W - 95) + "px";
+    wash.style.setProperty("--wash-x", (x + first[0]) / 2 + "px");
+    wash.style.setProperty("--wash-y", (y + first[1]) / 2 + "px");
+    // Keep the layout box on screen before and after the springs run.
+    // A transform alone leaves the untransformed width in the scroll range.
+    const hintWidth = Math.min(322, W);
+    hint.style.left =
+      clamp(0, (corner ? W / 2 : x) - hintWidth / 2, W - hintWidth) + "px";
     const hy =
       up < 0
         ? Math.min(...coords.map((p) => p[1])) - bh / 2 - 42
@@ -494,7 +496,7 @@ export function mountCompass(root, initial, marks, jade) {
     wash.style.opacity = a;
     hint.style.opacity = Math.max(0, (a - 0.46) * 1.85);
     hint.style.transform =
-      "translate(-50%,-50%) translateY(" + -up * 9 * (1 - a) + "px)";
+      "translateY(-50%) translateY(" + -up * 9 * (1 - a) + "px)";
     const h = to(shine, active && hover >= 0 ? 1 : 0, 33, dt);
     let ddx = 0,
       ddy = 0;
@@ -645,6 +647,7 @@ export function mountCompass(root, initial, marks, jade) {
   function toggle(on) {
     hub.setAttribute("aria-expanded", String(on));
     root.classList.toggle("tm103-show", on);
+    shade.setAttribute("aria-hidden", String(!on));
     if (on) shade.dataset.testid = "orbit-dismiss";
     else delete shade.dataset.testid;
     fan.setAttribute("aria-hidden", String(!on));
@@ -923,7 +926,7 @@ export function mountCompass(root, initial, marks, jade) {
     if (e.detail !== 0 || busy) return;
 
     if (e.target === shade) {
-      hide();
+      hide(true);
       return;
     }
     const b = e.target.closest(".tm103-option");

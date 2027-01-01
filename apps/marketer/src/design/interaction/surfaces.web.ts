@@ -225,10 +225,10 @@ body.sales107{--time102:1}
 .tm103-corner .tm103-botany{background:none;border-color:#78c7a670}
 .tm103-corner .tm103-pending{top:-1px;right:-3px}
 .tm103-header .tm103-pending{height:19px;min-width:19px;font-size:10px;right:-6px}
-.tm103-shade{position:absolute;inset:0;background:#021f19d9;z-index:1;visibility:hidden;opacity:0;pointer-events:none;touch-action:none}
+.nct103 .tm103-shade{position:absolute;inset:0;background:#021f19d9;z-index:1;visibility:hidden;opacity:0;pointer-events:none;touch-action:none}
 .tm103-show .tm103-shade{pointer-events:auto}
 .tm103-fan{position:absolute;inset:0;z-index:3;visibility:hidden;pointer-events:none}
-.tm103-wash{position:absolute;width:420px;height:350px;border-radius:50%;transform:translate(-50%,-50%);background:radial-gradient(ellipse closest-side,#36865269 0%,#3e8c572d 55%,transparent 100%);pointer-events:none}
+.tm103-wash{position:absolute;inset:0;background:radial-gradient(ellipse 210px 175px at var(--wash-x) var(--wash-y),#36865269 0%,#3e8c572d 55%,transparent 100%);pointer-events:none}
 .tm103-wires{position:absolute;inset:0;overflow:visible;pointer-events:none;fill:none;z-index:1}
 .tm103-wires path{stroke-linecap:round}
 .tw103-line,.tw103-fire{stroke:var(--tstroke);stroke-dasharray:1;stroke-width:1.5}

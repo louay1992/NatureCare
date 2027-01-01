@@ -114,7 +114,9 @@ function createRail(first) {
   function paint() {
     const nodes = ref.current?.children;
     if (!nodes) return;
-    const scene = latest.current.style;
+    // Reduced motion still gives direct feedback under the finger. No tilt,
+    // depth or autonomous travel: spring() closes immediately on release.
+    const scene = latest.current.quiet ? "slide" : latest.current.style;
     const soft =
       !latest.current.quiet && !["slide", "dissolve"].includes(scene);
     if (soft && b.hand?.active && b.x) {
@@ -292,20 +294,16 @@ function createRail(first) {
       f.last = e.clientX;
       f.t = now;
       f.delta = dx / b.width;
-      if (!latest.current.quiet) {
-        let x = f.origin + f.delta;
-        b.x =
-          Math.abs(f.origin) <= 1
-            ? clamp(x)
-            : Math.max(-Math.abs(f.origin), Math.min(x, Math.abs(f.origin)));
-        const dir = Math.sign(b.x);
-        if (dir && b.near !== dir) {
-          b.near = dir;
-          update(latest.current);
-          return;
-        }
-        paint();
-      }
+      const x = f.origin + f.delta;
+      b.x =
+        Math.abs(f.origin) <= 1
+          ? clamp(x)
+          : Math.max(-Math.abs(f.origin), Math.min(x, Math.abs(f.origin)));
+      const dir = Math.sign(b.x);
+      if (dir && b.near !== dir) {
+        b.near = dir;
+        update(latest.current);
+      } else paint();
       if (e.cancelable) e.preventDefault();
     };
     const up = (e) => {
