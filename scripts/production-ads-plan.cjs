@@ -394,6 +394,12 @@ laterConsoleFiles.push('20261231112000_decision_answer_once.sql');
 // The ring of a fast order patches Express (20261216190000) and asks for a captain's phones as the console's notices do.
 laterConsoleFiles.push('20261231113000_express_ring.sql');
 
+// Sales management reads depend on the ledger, sales_profiles and the existing storefront.
+laterConsoleFiles.push('20270101160400_sales_manager_scope.sql');
+laterConsoleFiles.push('20270101160500_sales_manager_statement.sql');
+laterConsoleFiles.push('20270101160600_sales_manager_chat.sql');
+laterConsoleFiles.push('20270101160700_sales_manager_support.sql');
+
 function productionMigrationPlan(files) {
   assert.equal(new Set(files.map(file => file.slice(0, 14))).size, files.length, 'Duplicate source migration version');
   for (const file of adsFiles) assert.ok(files.includes(file), `Missing reviewed Ads migration: ${file}`);
