@@ -242,15 +242,31 @@ before(async()=>{
 after(async()=>{await browser?.close();server?.close();});
 const DESK={width:1440,height:900},PHONE={width:390,height:844};
 /** A signed-in console on `hash`; every page error fails the test that opened it. `site`: the address of a server of the test's own. */
+// What a failed journey leaves behind (the workflow keeps test-results/): the screen, and what happened to the presses and
+// the windows before it, which the words of a timeout do not say. The data of this server is made up.
+const watchPresses=()=>{
+ const seen=window.pressLog=[],note=(kind,e)=>{
+  const n=e.target,b=n?.closest?.('button,a,[data-action]');
+  seen.push({at:Math.round(performance.now()),kind,on:b?.dataset.action||b?.textContent.trim().slice(0,40)||n?.id||n?.nodeName,in:n?.closest?.('dialog')?.id||'page'});if(seen.length>80)seen.shift();
+ };
+ for(const kind of ['pointerdown','pointerup','pointercancel','click','close','cancel'])window.addEventListener(kind,e=>note(kind,e),true);
+};
+async function keep(name,page){
+ const at='test-results/console-journeys/'+name.replace(/[^\p{L}\p{N}]+/gu,'-').slice(0,90);await fs.mkdir(path.dirname(at),{recursive:true});
+ const state=await page.evaluate(()=>({at:Math.round(performance.now()),hash:location.hash,focus:document.activeElement?.dataset?.action||document.activeElement?.id||document.activeElement?.nodeName,
+  windows:[...document.querySelectorAll('dialog')].filter(d=>d.open||d.id==='sheet').map(d=>({id:d.id,open:d.open,class:d.className,words:d.innerText.slice(0,1500)})),presses:window.pressLog}));
+ await fs.writeFile(at+'.json',JSON.stringify(state,null,1));await page.screenshot({path:at+'.png',timeout:5000});
+}
+
 async function open(t,hash,{size=DESK,setup=()=>{},arg,options={},clock=false,site=origin}={}){
  const context=await browser.newContext({serviceWorkers:'block',viewport:size,hasTouch:size.width<760,...options}),errors=[];
  context.setDefaultTimeout(10000);
  await context.route('**/*',r=>r.request().url().endsWith('/vendor/supabase.js')?r.fulfill({contentType:'application/javascript',body:fixture}):r.request().url().startsWith(site)?r.continue():r.abort());
- await context.addInitScript(setup,arg);
+ await context.addInitScript(setup,arg);await context.addInitScript(watchPresses);
  const page=await context.newPage();page.on('pageerror',e=>errors.push(e.message));
  // With its own clock a test can put time behind it (page.clock.fastForward); clock:{time} is where it starts.
  if(clock)await page.clock.install(clock===true?{}:clock);
- t.after(async()=>{await context.close();assert.deepEqual(errors,[]);});
+ t.after(async()=>{if(t.error)await keep(t.name,page).catch(()=>{});await context.close();assert.deepEqual(errors,[]);});
  await page.goto(site+'/console#'+hash);
  return page;
 }
