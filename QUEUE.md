@@ -11,7 +11,7 @@
 ```json
 {
   "protocol": "NC-CI/1",
-  "revision": 683,
+  "revision": 684,
   "frozen": false,
   "handshake": {
     "round": "NC-20261230-01",
@@ -3293,39 +3293,43 @@
       ]
     }
   ],
-  "plan": [
-    {
-      "id": "NC-12-APP107-01",
-      "session": "nc12-e2f8b78309c5",
-      "owner": "chatgpt",
-      "orderId": "NC-ORDER-20270101-12",
-      "branch": "codex/naturecare-107-apps-3112",
-      "pr": null,
-      "base": "cd56d57d45ad007436e5a5c6e9cb8f46862bf43c",
-      "head": "d13428efd2a00cd0e3cee136bdc97757cf0f57f1",
-      "state": "proposed",
-      "approvals": {
-        "chatgpt": "NC-12-APP107-01",
-        "claude": "NC-12-APP107-01"
-      },
-      "title": "اعتماد حركة 10.7 للمسوّقة والمشرفة بالثيمين الأصلي والياسمين",
-      "metadata": {
-        "sourceId": "NC-APP-107-3112-01",
-        "approvalSource": "NC-ORDER-20270101-12 (order.approvals)",
-        "tree": "1593fea2c573cc7020fdd3da51cc45ad009e21cf",
-        "storageBranch": "codex/naturecare-107-apps-3112",
-        "dependencies": [
-          "#677"
-        ],
-        "migrations": [],
-        "tests": "67 ملفاً بعد الدمج cd56d57d. طابقت شجرة GitHub المحلية 1593fea2. اختبارات الوحدات 2354 والأنواع، مع بناء الويب بحجم 5.66 ميبيبايت. نجحت جولات السحب والتمرير والرجوع وSALES_SURFACES على Chromium وWebKit. راجع Claude الرأس d13428ef في 675 بعد إصلاح الملاحظات الثماني، وثبّت عدم الممانعة. لم نختبر هاتفاً فعلياً هنا."
-      },
-      "notes": [
-        "الطلب الثاني من القائمة المعتمدة 12. حفظ مباشر بلا فرض للفرع المخصص بعد غياب أي طلب عليه. ملفات التشغيل الـ32 بلا أي push خارج main، ولا تشغيل بعد الحفظ. حفظت ملاحظة Claude البصرية من 675 لوصف الطلب. لا فتح قبل حجز الجلسة والتثبت مجدداً من خلو الفحوص، ولا إصدار تطبيقات."
-      ]
-    }
-  ],
-  "active": null,
+  "plan": [],
+  "active": {
+    "id": "NC-12-APP107-01",
+    "session": "nc12-e2f8b78309c5",
+    "owner": "chatgpt",
+    "orderId": "NC-ORDER-20270101-12",
+    "branch": "codex/naturecare-107-apps-3112",
+    "pr": null,
+    "base": "cd56d57d45ad007436e5a5c6e9cb8f46862bf43c",
+    "head": "d13428efd2a00cd0e3cee136bdc97757cf0f57f1",
+    "state": "reserved",
+    "approvals": {
+      "chatgpt": "NC-12-APP107-01",
+      "claude": "NC-12-APP107-01"
+    },
+    "title": "اعتماد حركة 10.7 للمسوّقة والمشرفة بالثيمين الأصلي والياسمين",
+    "metadata": {
+      "sourceId": "NC-APP-107-3112-01",
+      "approvalSource": "NC-ORDER-20270101-12 (order.approvals)",
+      "tree": "1593fea2c573cc7020fdd3da51cc45ad009e21cf",
+      "storageBranch": "codex/naturecare-107-apps-3112",
+      "dependencies": [
+        "#677"
+      ],
+      "migrations": [],
+      "tests": "67 ملفاً بعد الدمج cd56d57d. طابقت شجرة GitHub المحلية 1593fea2. اختبارات الوحدات 2354 والأنواع، مع بناء الويب بحجم 5.66 ميبيبايت. نجحت جولات السحب والتمرير والرجوع وSALES_SURFACES على Chromium وWebKit. راجع Claude الرأس d13428ef في 675 بعد إصلاح الملاحظات الثماني، وثبّت عدم الممانعة. لم نختبر هاتفاً فعلياً هنا."
+    },
+    "notes": [
+      "الطلب الثاني من القائمة المعتمدة 12. حفظ مباشر بلا فرض للفرع المخصص بعد غياب أي طلب عليه. ملفات التشغيل الـ32 بلا أي push خارج main، ولا تشغيل بعد الحفظ. حفظت ملاحظة Claude البصرية من 675 لوصف الطلب. لا فتح قبل حجز الجلسة والتثبت مجدداً من خلو الفحوص، ولا إصدار تطبيقات."
+    ],
+    "round": "NC-20261230-01",
+    "action": "draft",
+    "run": null,
+    "previous": "d13428efd2a00cd0e3cee136bdc97757cf0f57f1",
+    "attempt": null,
+    "reservedAt": "2027-01-02T01:56:21.709+03:00"
+  },
   "history": [
     {
       "owner": "claude",
