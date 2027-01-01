@@ -158,6 +158,20 @@ async function journey(browser,original,role){
       await page.getByRole("radio",{name:"الأصلي",exact:true}).waitFor({state:"hidden"});
       await page.getByText("اعتُمدت التغييرات",{exact:true}).first().waitFor({state:"hidden"});
     }
+    // Restoring focus after changing theme used to shift the whole account by
+    // 9 CSS pixels. Verify the shell itself cannot scroll in either direction.
+    const viewport = id("sales-account-viewport");
+    await page.locator(".f8heroValue").evaluate(el=>{
+      for(let parent=el.parentElement;parent;parent=parent.parentElement){
+        if(parent.scrollTop)parent.scrollTop=0;
+      }
+    });
+    await page.waitForTimeout(500);
+    assert.deepEqual(await viewport.evaluate(root=>{
+      const offsets=[root.scrollLeft];
+      for(const x of [9,-9,74]){root.scrollLeft=x;offsets.push(root.scrollLeft);}
+      return [getComputedStyle(root).overflowX,...offsets];
+    }),["clip",0,0,0,0]);
     await assertDuration(".f8heroValue .f8cash",380,210);
     await shot("account");
     assert.equal(await button("فرقي").count()>0,!supervisor);

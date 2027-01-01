@@ -944,6 +944,11 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
     onChange: touchLanes, catalog, services: () => { void openWallet().catch(()=>{}); },
     personal: () => { void enterTeam(undefined, true); },
   });
+  // Clipping the outer account surface must not turn it into a horizontal scroll
+  // container when the browser focuses a control during the team emblem flight.
+  // The nested account list remains the sole vertical scroll surface.
+  const salesAccount = !!management.entry && tab === "account" && !top && !inTeam;
+  const clipAccount = salesAccount && typeof CSS !== "undefined" && CSS.supports("overflow","clip");
   const openTeamFromHome = useStableCallback(() => void enterTeam());
   /** A full refresh (pull to refresh, «إعادة المحاولة», after a change she made) reads the whole workspace and moves
    *  every lane; a light sync (an event, the safety cycle, a notification, the offline check) reads what workspaceSync.ts
@@ -1765,7 +1770,7 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
       {/* The animated return can write opacity 1 even while the team is active. Keep hiding on a
           separate native view so a retained storefront never covers the team or receives its taps. */}
       <View collapsable={false} style={inTeam ? parkedGallery : styles.flex} {...(inTeam && parkedProps)}>
-      <Animated.View ref={rootView} {...touchHandlers} accessibilityElementsHidden={inTeam} importantForAccessibility={inTeam ? "no-hide-descendants" : "auto"} collapsable={false} style={[{ flex: 1, backgroundColor: !top && tab==="products" ? collectionColor.ivory : color.ivory }, Platform.OS === "web" && styles.webClip, flip && face, !flip && teamReturn]}
+      <Animated.View ref={rootView} testID={salesAccount?"sales-account-viewport":undefined} {...touchHandlers} accessibilityElementsHidden={inTeam} importantForAccessibility={inTeam ? "no-hide-descendants" : "auto"} collapsable={false} style={[{ flex: 1, backgroundColor: !top && tab==="products" ? collectionColor.ivory : color.ivory }, Platform.OS === "web" && (clipAccount?styles.salesClip:styles.webClip), flip && face, !flip && teamReturn]}
       onTouchStart={Platform.OS === "web" ? undefined : (e) => { lastTap.current = { x: e.nativeEvent.pageX, y: e.nativeEvent.pageY, at: Date.now() }; }}>
       {/* The catalogue's entry draws its brand bar instead (options, logo and cart, with the product search inside it). */}
       {homeShown && <View onLayout={(e) => { const band = Math.round(e.nativeEvent.layout.height); if (band > 0) setTopBars((b) => (b.band === band ? b : { ...b, band })); }}>
@@ -2474,6 +2479,7 @@ const useStyles = themedStyles((color) => StyleSheet.create({
   // Nothing of the app reaches past the screen's edge in a browser: the Plus mark's resting word, placed before the mark
   // has a spot (a reload straight into a screen), would otherwise widen the page and let it pan sideways.
   webClip: { overflow: "hidden" },
+  salesClip: { overflow: "clip" as ViewStyle["overflow"] },
   // A wide browser window (web.nature-care.net on a laptop or a tablet): the header and the screens read in one centred
   // column, the width «إعلاناتي» and the product page use, instead of a title at one edge and its actions at the other.
   column: { width: "100%", maxWidth: WEB_COLUMN, alignSelf: "center" },
