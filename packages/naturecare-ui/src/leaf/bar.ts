@@ -50,3 +50,14 @@ export function litLeaves(delivered: number, all: number) {
   if (all <= 0) return 0;
   return Math.min(24, Math.max(delivered > 0 ? 1 : 0, Math.round((24 * delivered) / all)));
 }
+
+/** Past an end a thing still follows the finger, less and less, and never further than `most`. */
+export const band = (past: number, most: number) => (past * most) / (most + Math.abs(past));
+/** The light of the bar under a finger that slides along it: where its left edge stands, and which place it is nearest to. `mids` are the middles
+ *  of the places. */
+export function lensUnder(x: number, mids: readonly number[], lens: number) {
+  let near = 0;
+  mids.forEach((mid, i) => { if (Math.abs(mid - x) < Math.abs(mids[near] - x)) near = i; });
+  const low = Math.min(...mids) - lens / 2, high = Math.max(...mids) - lens / 2, left = x - lens / 2;
+  return { near, left: left < low ? low + band(left - low, 40) : left > high ? high + band(left - high, 40) : left };
+}

@@ -7,7 +7,7 @@ import { native } from "../motion";
 import { landRun } from "../readableFade";
 import { useReduceMotion } from "../theme";
 import { alpha, useLeaf } from "./colors";
-import { makeRest, makeTouch, type Spot } from "./held";
+import { SLIP, makeRest, makeTouch, type Spot } from "./held";
 import { leaf, type LeafSize } from "./shape";
 
 const BACK = Easing.bezier(0.25, 1.25, 0.4, 1);
@@ -78,23 +78,54 @@ const spotOf = (event: Finger): Spot | null => {
   return Number.isFinite(at.pageX) && Number.isFinite(at.pageY) && (at.pageX || at.pageY) ? { x: at.pageX, y: at.pageY } : null;
 };
 
-/** A button that opens the same when it is touched and when a finger rests on it: then it opens under the finger, and the finger's leaving presses
- *  nothing more. `onHeld` at that moment. */
-export function useRest(onPress: () => void, onHeld?: () => void): PressableProps {
-  const [rest] = useState(() => makeRest()), now = useRef({ onPress, onHeld });
-  useEffect(() => { now.current = { onPress, onHeld }; });
-  useEffect(() => () => rest.cancel(), [rest]);
+/** What opens under a finger that stays, and is moved in until the finger leaves. `open` says whether there was anything to open; `lost`: the phone
+ *  took the touch away, or it was only a slow tap. */
+export type Holding = { open: () => boolean; move: (finger: Spot) => void; end: (lost: boolean) => void };
+/** So long a finger that has not moved is still only slow, in milliseconds. */
+const SLOW = 500;
+/** A button that is touched, and that holds something of its own (`hold`) for a finger that rests on it. Where that has nothing to show, resting does
+ *  what touching does, at once. */
+export function useRest(onPress: () => void, hold?: Holding): PressableProps {
+  const [rest] = useState(() => makeRest()), now = useRef({ onPress, hold }), held = useRef<{ from: Spot; at: number; inside: boolean; slid: boolean } | null>(null);
+  useEffect(() => { now.current = { onPress, hold }; });
+  useEffect(() => () => { rest.cancel(); if (held.current?.inside) now.current.hold?.end(true); held.current = null; }, [rest]);
+  const end = (lost: boolean) => {
+    const was = held.current, opened = rest.up();
+    held.current = null;
+    if (!was?.inside) return opened;
+    const slow = !lost && !was.slid && Date.now() - was.at < SLOW;
+    now.current.hold?.end(lost || slow);
+    if (slow) now.current.onPress();
+    return true;
+  };
+  const down = (at: Spot | null, fingers = 1) => {
+    if (!at || fingers > 1) { end(true); rest.cancel(); return; }
+    const mine = held.current = { from: at, at: Date.now(), inside: false as boolean, slid: false };
+    rest.down(at, () => { mine.inside = now.current.hold?.open() ?? false; if (!mine.inside) now.current.onPress(); });
+  };
+  const move = (at: Spot | null) => {
+    const was = held.current;
+    if (!at || !was) return;
+    if (Math.hypot(at.x - was.from.x, at.y - was.from.y) > SLIP) was.slid = true;
+    if (was.inside) now.current.hold?.move(at); else rest.move(at);
+  };
+  const mouse = (event: PointerEvent) => event.nativeEvent.pointerType === "mouse";
   return {
     onPress: () => { if (rest.tap()) onPress(); },
-    onTouchStart: (event) => {
-      const at = spotOf(event);
-      if (!at || (event.nativeEvent.touches?.length ?? 1) > 1) return rest.cancel();
-      rest.down(at, () => { now.current.onHeld?.(); now.current.onPress(); });
-    },
-    onTouchMove: (event) => { const at = spotOf(event); if (at) rest.move(at); },
+    onTouchStart: (event) => down(spotOf(event), event.nativeEvent.touches?.length),
+    onTouchMove: (event) => move(spotOf(event)),
     // On the web a touch is followed by a click, which would land on what has just opened.
-    onTouchEnd: (event) => { if (rest.up() && Platform.OS === "web" && event.cancelable) event.preventDefault(); },
-    onTouchCancel: () => { rest.up(); },
+    onTouchEnd: (event) => { if (end(false) && Platform.OS === "web" && event.cancelable) event.preventDefault(); },
+    onTouchCancel: () => { end(true); },
+    onPointerDown: (event) => {
+      if (!mouse(event) || event.nativeEvent.button) return;
+      // What he drags with a mouse leaves the button: it still tells the button where it is.
+      (event.currentTarget as unknown as { setPointerCapture?: (id: number) => void }).setPointerCapture?.(event.nativeEvent.pointerId);
+      down(spotOf(event));
+    },
+    onPointerMove: (event) => { if (mouse(event) && event.nativeEvent.buttons) move(spotOf(event)); },
+    onPointerUp: (event) => { if (mouse(event)) end(false); },
+    onPointerCancel: (event) => { if (mouse(event)) end(true); },
   };
 }
 

@@ -35,7 +35,7 @@ export function makeTouch(later: (run: () => void, ms: number) => () => void = c
 }
 
 /** How long a finger rests on a button before what it holds opens under it, in milliseconds. */
-export const REST = 350;
+export const REST = 240;
 /** As far as a thumb rolls on a large button while it rests there, in points. */
 export const ROLL = 24;
 
