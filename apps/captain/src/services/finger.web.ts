@@ -44,7 +44,7 @@ window.addEventListener("touchmove", (event) => {
   const one = event.touches[0];
   if (finger && one && Math.hypot(one.clientX - finger.x, one.clientY - finger.y) > SLIP) lost();
 }, { capture: true, passive: true });
-window.addEventListener("scroll", () => { glided = Date.now(); lost(); }, { capture: true, passive: true });
+window.addEventListener("scroll", () => { glided = Date.now(); clearTimeout(late); lost(); }, { capture: true, passive: true });
 window.addEventListener("touchcancel", lost, { capture: true, passive: true });
 // The last to hear it, so that a line that has answered the finger itself (`Lit`) has already said so.
 window.addEventListener("touchend", (event) => {

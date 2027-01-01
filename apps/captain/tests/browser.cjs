@@ -1606,6 +1606,24 @@ const prefSteps = require("./pref-steps.cjs");
     await cdp.send("Input.dispatchTouchEvent", { type: "touchCancel", touchPoints: [] });
     await page.waitForTimeout(400);
     assert.equal(await pocket.count(), 0, "a touch that was taken away opened nothing");
+    // Nor does a finger that stops a page while it glides. These touches are told by the page itself, so the browser sends no click of its own
+    // after them, as Chrome on Android sends none after a long touch: what opens is opened by the app.
+    const told = (gliding) => page.getByTestId("bar-flower").evaluate(async (flower, gliding) => {
+      const box = flower.getBoundingClientRect(), at = { identifier: 1, target: flower, clientX: box.x + box.width / 2, clientY: box.y + box.height / 2 };
+      const tell = (type, touches) => flower.dispatchEvent(new TouchEvent(type, { bubbles: true, cancelable: true, composed: true, touches, targetTouches: touches, changedTouches: [new Touch(at)] }));
+      if (gliding) document.querySelector("[data-testid=orders-page]").dispatchEvent(new Event("scroll"));
+      tell("touchstart", [new Touch(at)]);
+      await new Promise((done) => setTimeout(done, 700));
+      tell("touchend", []);
+      await new Promise((done) => setTimeout(done, 500));
+    }, gliding);
+    await told(true);
+    assert.equal(await pocket.count(), 0, "a finger that stopped a gliding page opened nothing");
+    await told(false);
+    await pocket.waitFor({ timeout: 4000 });
+    assert.equal(await pocket.count(), 1, "the same finger on a page that rests opens it, once");
+    await closeSheet();
+    await pocket.waitFor({ state: "detached" });
     await cdp.send("Emulation.setTouchEmulationEnabled", { enabled: false });
     await orderCard.click({ delay: 900 });
     await menu.waitFor();

@@ -33,5 +33,7 @@ test("a finger that stops a gliding page, or moves it, presses nothing", async (
   await wait(150);
   down(0); tell("scroll"); assert.equal(await up(900), 0, "the page moved under the finger");
   await wait(150);
+  down(0); assert.equal(await up(900, () => tell("scroll")), 0, "the page moved before the press was made");
+  await wait(150);
   down(0); assert.equal(await up(900), 1, "a page that rests is pressed again");
 });
