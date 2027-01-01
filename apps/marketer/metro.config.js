@@ -41,6 +41,10 @@ if ((argv.includes("export") && argv.includes("web")) || process.env.NATURECARE_
 }
 // Split team screens from the initial web bundle. Native builds retain their direct import.
 if (argv.includes("export") && argv.includes("web") && process.env.EXPO_PUBLIC_APP_VARIANT !== "supervisor") {
+  // The unified web page is UTF-8. Emit Arabic directly instead of six ASCII
+  // characters per letter. Keep Metro's other settings and the native output.
+  const minifier = config.transformer.minifierConfig;
+  config.transformer.minifierConfig = { ...minifier, output: { ...minifier.output, ascii_only: false } };
   const app = path.join(__dirname, "src/live/App.tsx");
   const entry = path.join(__dirname, "src/live/supervisor/SupervisorEntry.web.tsx");
   // Keep the balance card available at boot. Load the investment stack, including its

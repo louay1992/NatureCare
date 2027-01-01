@@ -493,6 +493,14 @@ const prefSteps = require("./pref-steps.cjs");
         { id: "pay1", amount: 50000, note: "دفعة تجريبية", created_at: now() },
       ];
     else if (p.endsWith("/captain_balances")) result = balance;
+    else if (p.endsWith("/rpc/captain_reference_settings")) {
+      const revision = "captain-identity-1";
+      assert.ok(body.p_known === null || body.p_known === revision);
+      result = {
+        revision, checked_return: true, live: { captain_can_edit_price: "true" },
+        ...(body.p_known === revision ? {} : { display: { currency: "ل.س", business_name: "NatureCare", phone_country: "963" } }),
+      };
+    }
     else if (p.endsWith("/settings"))
       result = Object.entries({
         currency: "ل.س",

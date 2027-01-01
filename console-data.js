@@ -63,7 +63,7 @@ class ReadPool {
 // other field, even when the server omits names or versioned design specs.
 const DIRECTORIES={warehouses:'admin_inventory_warehouses',coverage:'admin_area_coverage_options',shipping:'admin_shipping_overview',design:'admin_design_studio',plans:'seller_pricing_plans'};
 function unpackDirectory(key,doc,prior){
-  const invalid=()=>{throw Error('تعذّر تحديث الدليل. أعد فتح القسم.');};
+  const invalid=()=>{throw Error('تعذّر تحديث الدليل. يلزم فتح القسم من جديد.');};
   if(key==='plans'){
     if(doc?.unchanged){
       if(!prior||prior.known!==doc.revision)invalid();

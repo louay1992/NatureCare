@@ -12,7 +12,7 @@ const sdk=`window.supabase={createClient:(_url,_key,options)=>{
  session={access_token:'fixture-token',user:{id:'user-'+email,email}};localStorage.setItem(key,JSON.stringify(session));return {data:{session},error:null}}};
  const table=name=>{let authUserId;const q={select:()=>q,eq:(key,value)=>{if(key==='auth_user_id')authUserId=value;return q},order:()=>q,limit:()=>q,range:()=>q,then:resolve=>Promise.resolve({data:name==='captains'&&authUserId&&authUserId===session?.user.id?[{id:'captain-1',auth_user_id:authUserId,email:'captain-profile@example.test',name:'كابتن تجريبي',active:true}]:[],error:null}).then(resolve)};return q};
  const channel={on:()=>channel,subscribe:()=>channel};
- return {auth,from:table,rpc:name=>name==='working_orders'?table('orders'):Promise.resolve({data:name==='subscription_access'?{schema:1,allowed:true,configured:false}:name==='my_access'?{role:'full'}:[],error:null}),channel:()=>channel,removeAllChannels:async()=>{}};
+ return {auth,from:table,rpc:name=>name==='captain_reference_settings'?Promise.resolve({data:null,error:{code:'PGRST202',message:'Could not find the function public.captain_reference_settings'}}):name==='working_orders'?table('orders'):Promise.resolve({data:name==='subscription_access'?{schema:1,allowed:true,configured:false}:name==='my_access'?{role:'full'}:[],error:null}),channel:()=>channel,removeAllChannels:async()=>{}};
 }};`;
 async function clickLogout(page,role){
  if(role==='admin'){

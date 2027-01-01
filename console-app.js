@@ -1882,9 +1882,9 @@ async function exportOrders(){
   const filtered=f.supervisor||f.manager||f.deputy;
   const leaders=filtered?await loadOrderLeaders():state.orders.leaders;
   if(!current())return;
-  if(filtered&&!leaders)throw Error('تعذّر تحديث أسماء القيادات. أعد محاولة التصدير.');
+  if(filtered&&!leaders)throw Error('تعذّر تحديث أسماء القيادات. يلزم تكرار محاولة التصدير.');
   const bytes=await excelReport('orders',data,f,labels,leaders);
-  if(filtered&&leaders!==state.orders.leaders)throw Error('تغيّرت أسماء القيادات. أعد محاولة التصدير.');
+  if(filtered&&leaders!==state.orders.leaders)throw Error('تغيّرت أسماء القيادات. يلزم تكرار محاولة التصدير.');
   if(!current())return;
   download(bytes,'طلبات-NatureCare-'+dayKey()+'.xlsx');
   notify(data.truncated?'صُدّر أحدث '+counted(data.orders.length,'طلب','',{after:true})+' من '+data.total+'؛ يلزم تضييق الفلاتر لتصدير الباقي.':'صُدّر '+counted(data.orders.length,'طلب')+' مع بنودها.',{kind:data.truncated?'info':'success',key:'orders-export'});
