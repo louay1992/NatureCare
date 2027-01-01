@@ -1,7 +1,8 @@
 // What the captain's goods pages share: a product's picture, the shape of a list that is on its way, a list that did not come, the parts of
 // «المخزون», and the window of the kinds.
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import { Animated, Easing, FlatList, Platform, ScrollView, View, type FlatListProps, type ImageSourcePropType, type StyleProp, type ViewStyle } from "react-native";
+import { Animated, Easing, type FlatList, Platform, ScrollView, View, type FlatListProps, type ImageSourcePropType, type StyleProp, type ViewStyle } from "react-native";
+import { ViewportList } from "@naturecare/ui/src/ImageWindow";
 import * as Haptics from "expo-haptics";
 import { GoodsKind, L, LeafButton, LeafIcon, PageScroll, PaperPage, Section, SkeletonBlock, Squeeze, Strip, landRun, leaf, useGutter, useKindWidth, useLeaf, usePageList, type PageRefresh, onFill, pictureOr } from "@naturecare/ui";
 import { kinds } from "../domain/goods";
@@ -146,7 +147,7 @@ export function ChipLine({ children, label, radios, testID }: { children: React.
 export function PageRows<T>({ contentContainerStyle, listRef, ...props }: FlatListProps<T> & { listRef?: React.RefObject<FlatList<T> | null> }) {
   const { attach, contentContainerStyle: room, ...list } = usePageList();
   const both = useCallback((node: FlatList<T> | null) => { attach(node); if (listRef) listRef.current = node; }, [attach, listRef]);
-  return <FlatList ref={both} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" showsVerticalScrollIndicator={false} {...props} {...list} contentContainerStyle={[room, contentContainerStyle]} />;
+  return <ViewportList ref={both} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" showsVerticalScrollIndicator={false} {...props} {...list} contentContainerStyle={[room, contentContainerStyle]} />;
 }
 
 const native = Platform.OS !== "web";

@@ -1,3 +1,4 @@
+import { ImageWindow } from "@naturecare/ui/src/ImageWindow";
 import { TeamPicker } from "../supervisor/TeamPicker";
 import { RewardAdvice, RewardVoucherEntry } from "../plus/RewardVoucherEntry";
 import { RewardVoucherReceipt } from "../plus/RewardVoucherReceipt";
@@ -950,7 +951,7 @@ export function PersonalShop({
       style={{ flex: 1 }}
       behavior={Platform.OS === "ios" ? "padding" : "height"}
     >
-      <FlashList
+      <ImageWindow>{imageScroll => <FlashList onScroll={imageScroll} scrollEventThrottle={64}
         data={entries}
         keyExtractor={(entry) => (entry.kind === "product" ? "p:" + entry.product.id : "o:" + entry.order.id)}
         getItemType={(entry) => entry.kind}
@@ -965,7 +966,7 @@ export function PersonalShop({
         contentContainerStyle={{ padding: space.md }}
         // Not a chat: a search or a change of view keeps her where the list puts her, never an anchor of its own.
         maintainVisibleContentPosition={{ disabled: true }}
-      />
+      />}</ImageWindow>
     </KeyboardRoom>
       )}
       {cancel && (

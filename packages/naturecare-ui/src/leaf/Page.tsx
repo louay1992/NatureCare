@@ -4,6 +4,7 @@
 // The shell says once, in PageFrame, how much room the phone's edges and the bottom bar take and whether the page is one of the places.
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { Animated, Platform, Pressable, ScrollView, StyleSheet, View, type LayoutChangeEvent, type NativeScrollEvent, type NativeSyntheticEvent, type ScrollViewProps, type StyleProp, type ViewStyle } from "react-native";
+import { ViewportScrollView } from "../ImageWindow";
 import { LinearGradient } from "expo-linear-gradient";
 import { rtlRow } from "../internal";
 import { native } from "../motion";
@@ -144,12 +145,12 @@ export function PageScroll({ children, contentContainerStyle, onScroll, onLayout
   const { contentContainerStyle: room, attach, ...list } = usePageList();
   const both = useCallback((node: React.ElementRef<typeof ScrollView> | null) => { attach(node); if (typeof ref === "function") ref(node); else if (ref) ref.current = node; }, [attach, ref]);
   return (
-    <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} {...props} {...list} ref={both}
+    <ViewportScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} {...props} {...list} ref={both}
       onScroll={(event) => { list.onScroll(event); onScroll?.(event); }} onLayout={(event) => { list.onLayout(event); onLayout?.(event); }} onContentSizeChange={(w, h) => { list.onContentSizeChange(w, h); onContentSizeChange?.(w, h); }}
       onScrollBeginDrag={(event) => { list.onScrollBeginDrag(); onScrollBeginDrag?.(event); }}
       style={[{ flex: 1 }, props.style]} contentContainerStyle={[room, { gap }, contentContainerStyle]}>
       {children}
-    </ScrollView>
+    </ViewportScrollView>
   );
 }
 /** For a list of the page's own kind: its margins, its room at the foot, what tells the page where it stands, and where he left it (give `attach` to its ref). */

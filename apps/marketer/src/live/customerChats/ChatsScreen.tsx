@@ -1,8 +1,9 @@
 // «محادثات الزبائن»: the customers who wrote to her store, the last one first, with a search and the unread ones alone;
 // then one conversation, answered in words or with a card of a product she publishes. The list stays where it was under an
 // open conversation. Only the customer's name is here: her phone and orders are not part of the chat.
+import { ImageWindow, ViewportImage as Image } from "@naturecare/ui/src/ImageWindow";
 import React, { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
-import { FlatList, Image, Keyboard, Platform, View } from "react-native";
+import { FlatList, Keyboard, Platform, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { randomUUID } from "expo-crypto";
 import { ArrowRight, MessageCircleMore, PackagePlus, Search } from "lucide-react-native";
@@ -211,7 +212,7 @@ function Products({ pick }: { pick: (product: ChatProduct) => void }) {
   }, [cards, query]);
   const choose = (product: ChatProduct) => { pick(product); leave?.(); };
   return (
-    <FlatList data={rows} keyExtractor={(c) => c.product.product_id} keyboardShouldPersistTaps="handled" style={{ flex: 1 }} initialNumToRender={10} testID="chat-products"
+    <ImageWindow>{imageScroll => <FlatList onScroll={imageScroll} scrollEventThrottle={64} data={rows} keyExtractor={(c) => c.product.product_id} keyboardShouldPersistTaps="handled" style={{ flex: 1 }} initialNumToRender={10} testID="chat-products"
       ListHeaderComponent={<View style={{ padding: space.md }}><View><Field label="ابحثي في معرضك" hideLabel placeholder="ابحثي في معرضك" icon={Search} value={query} onChangeText={setQuery} testID="chat-products-search" /><SearchClear query={query} clear={() => setQuery("")} /></View></View>}
       ListEmptyComponent={<View style={{ padding: space.md, gap: space.sm }}>{failed ? <Banner tone="warning" message="تعذّر تحميل منتجات معرضك." action={{ title: "إعادة المحاولة", onPress: load }} />
         : !cards ? <><Skeleton height={72} /><Skeleton height={72} /><Skeleton height={72} /></>
@@ -231,6 +232,6 @@ function Products({ pick }: { pick: (product: ChatProduct) => void }) {
           <Chip title="المنتج كله" active={false} onPress={() => choose(product)} />
           {choices.map((o) => <Chip key={o.option_id} title={o.option ?? ""} active={false} onPress={() => choose(o)} />)}
         </View>}
-      </View>} />
+      </View>} />}</ImageWindow>
   );
 }

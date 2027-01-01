@@ -1,3 +1,4 @@
+import { ImageSlot } from "@naturecare/ui/src/ImageWindow";
 import React from "react";
 import { Pressable, StyleSheet, View, type ViewProps } from "react-native";
 import { Image } from "expo-image";
@@ -62,7 +63,7 @@ export function Choice({ title, hint, icon: Icon = Package, photo, active, disab
   const s = useExchangeStyles(), color = usePalette();
   return <Pressable testID={testID} accessibilityRole={check ? "checkbox" : "radio"} accessibilityState={{ checked: active, disabled }}
     disabled={disabled} onPress={onPress} style={({ pressed }) => [s.option, active && s.chosen, pressed && { opacity: 0.74 }]}>
-    {!check && (photo ? <Image source={{ uri: photo }} contentFit="contain" style={s.thumbnail} /> :
+    {!check && (photo ? <ImageSlot uri={photo} style={s.thumbnail}><Image source={{ uri: photo }} contentFit="contain" style={s.thumbnail} /></ImageSlot> :
       <View style={s.badge}><Icon size={19} color={disabled ? color.inkSoft : color.brand} /></View>)}
     <View style={s.flex}>
       <Txt tone={disabled ? "soft" : active ? "brand" : "ink"} style={s.bold}>{title}</Txt>
