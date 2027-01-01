@@ -1593,32 +1593,74 @@ const prefSteps = require("./pref-steps.cjs");
     assert.equal(await orderPage.count(), 0);
     await closeSheet();
     await menu.waitFor({ state: "detached" });
-    // The flower of the bar, held and let go, opens what it opens when touched, and once.
-    assert.deepEqual(await rest(page.getByTestId("bar-flower"), 900), unseen, "a finger on the flower starts nothing of the browser's");
-    const pocket = page.getByTestId("pocket");
-    await pocket.waitFor({ timeout: 4000 });
-    assert.equal(await pocket.count(), 1);
-    await closeSheet();
-    await pocket.waitFor({ state: "detached" });
-    // A finger that slides away from it presses nothing.
-    const heart = await page.getByTestId("bar-flower").boundingBox(), fx = heart.x + heart.width / 2, fy = heart.y + heart.height / 2;
-    await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x: fx, y: fy }] });
-    await page.waitForTimeout(600);
-    for (const up of [20, 60, 120]) await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x: fx, y: fy - up }] });
-    await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
-    await page.waitForTimeout(400);
-    assert.equal(await pocket.count(), 0, "a finger that slid away opened nothing");
-    // Nor does a touch that the phone took away (a call, a gesture of the system).
-    await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x: fx, y: fy }] });
+    // The flower of the bar, held: it opens into the bags of his round, under the finger and before it leaves. Let go anywhere else, they close
+    // again, and nothing opened.
+    const pocket = page.getByTestId("pocket"), fan = page.getByTestId("bag-fan"), flower = page.getByTestId("bar-flower");
+    const touch = (type, at) => cdp.send("Input.dispatchTouchEvent", { type, touchPoints: at ? [at] : [] });
+    const heartOf = async () => { const box = await flower.boundingBox(); return { x: box.x + box.width / 2, y: box.y + box.height / 2 }; };
+    assert.deepEqual(await rest(flower, 900), unseen, "a finger on the flower starts nothing of the browser's");
+    await fan.waitFor({ state: "detached" });
+    assert.equal(await pocket.count(), 0, "a finger let go on the flower itself opened nothing");
+    await touch("touchStart", await heartOf());
+    await fan.waitFor({ timeout: 4000 });
     await page.waitForTimeout(700);
-    await cdp.send("Input.dispatchTouchEvent", { type: "touchCancel", touchPoints: [] });
-    await page.waitForTimeout(400);
+    const bags = fan.locator('[data-testid^="fan-"]'), bag = bags.first(), spot = await bag.boundingBox(), bagNo = (await bag.getAttribute("data-testid")).slice(4);
+    const said = await page.getByTestId("bag-fan-says").innerText();
+    await page.screenshot({ path: path.join(out, "flower-held.png") });
+    // Moving to a bag names its customer, and letting go opens that customer's page.
+    await touch("touchMove", { x: spot.x + spot.width / 2, y: spot.y + spot.height / 2 });
+    await page.waitForFunction((was) => document.querySelector('[data-testid="bag-fan-says"]')?.innerText !== was, said);
+    await touch("touchEnd");
+    await orderPage.waitFor({ timeout: 4000 });
+    assert.ok((await orderPage.innerText()).includes(bagNo), "the bag he let go on is the one that opened");
+    assert.equal(await page.getByTestId("face-customer").getAttribute("aria-selected"), "true", "at the customer, where he asks what to take");
+    await fan.waitFor({ state: "detached" });
+    await closeOrder();
+    // A touch that the phone took away (a call, a gesture of the system) closes it too.
+    await touch("touchStart", await heartOf());
+    await fan.waitFor({ timeout: 4000 });
+    await touch("touchCancel");
+    await fan.waitFor({ state: "detached" });
     assert.equal(await pocket.count(), 0, "a touch that was taken away opened nothing");
+    // A short touch, and one that is only slow, open «من الكيس».
+    for (const ms of [80, 300]) {
+      await touch("touchStart", await heartOf());
+      await page.waitForTimeout(ms);
+      await touch("touchEnd");
+      await pocket.waitFor({ timeout: 4000 });
+      await page.waitForTimeout(400);
+      assert.equal(await pocket.count(), 1);
+      await closeSheet();
+      await pocket.waitFor({ state: "detached" });
+    }
+    // A finger that slides away from it at once presses nothing.
+    const slid = await heartOf();
+    await touch("touchStart", slid);
+    await page.waitForTimeout(100);
+    for (const up of [20, 60, 120]) await touch("touchMove", { x: slid.x, y: slid.y - up });
+    await touch("touchEnd");
+    await page.waitForTimeout(600);
+    assert.equal(await pocket.count() + await fan.count(), 0, "a finger that slid away opened nothing");
+    // A finger that slides along the bar takes its light with it: the place under it is lit on the way, and he is in the one where he lets go.
+    const places = page.getByTestId("bottom-bar").getByRole("tab"), chosenTab = () => page.locator('[data-testid="bottom-bar"] [role="tab"][aria-selected="true"]').getAttribute("data-testid");
+    const fromTab = await chosenTab(), middle = async (tab) => { const box = await page.getByTestId(tab).boundingBox(); return { x: box.x + box.width / 2, y: box.y + box.height / 2 }; };
+    const names = await places.evaluateAll((all) => all.map((el) => el.getAttribute("data-testid"))), toTab = names.find((name) => name !== fromTab);
+    for (const [goal, lost] of [[toTab, true], [toTab, false], [fromTab, false]]) {
+      const a = await middle(await chosenTab()), b = await middle(goal), was = await chosenTab();
+      await touch("touchStart", a);
+      for (let i = 1; i <= 8; i++) await touch("touchMove", { x: a.x + ((b.x - a.x) * i) / 8, y: a.y });
+      await page.waitForTimeout(150);
+      assert.equal(await chosenTab(), was, "nothing is chosen while the finger is still on the bar");
+      await touch(lost ? "touchCancel" : "touchEnd");
+      await page.waitForFunction((tab) => document.querySelector(`[data-testid="${tab}"]`)?.getAttribute("aria-selected") === "true", lost ? was : goal);
+    }
+    assert.equal(await pocket.count() + await fan.count(), 0, "sliding over the flower opens nothing of its own");
     // Nor does a finger that stops a page while it glides. These touches are told by the page itself, so the browser sends no click of its own
     // after them, as Chrome on Android sends none after a long touch: what opens is opened by the app.
-    const told = (gliding) => page.getByTestId("bar-flower").evaluate(async (flower, gliding) => {
-      const box = flower.getBoundingClientRect(), at = { identifier: 1, target: flower, clientX: box.x + box.width / 2, clientY: box.y + box.height / 2 };
-      const tell = (type, touches) => flower.dispatchEvent(new TouchEvent(type, { bubbles: true, cancelable: true, composed: true, touches, targetTouches: touches, changedTouches: [new Touch(at)] }));
+    const place = page.getByTestId("tab-account"), there = () => place.getAttribute("aria-selected");
+    const told = (gliding) => place.evaluate(async (button, gliding) => {
+      const box = button.getBoundingClientRect(), at = { identifier: 1, target: button, clientX: box.x + box.width / 2, clientY: box.y + box.height / 2 };
+      const tell = (type, touches) => button.dispatchEvent(new TouchEvent(type, { bubbles: true, cancelable: true, composed: true, touches, targetTouches: touches, changedTouches: [new Touch(at)] }));
       if (gliding) document.querySelector("[data-testid=orders-page]").dispatchEvent(new Event("scroll"));
       tell("touchstart", [new Touch(at)]);
       await new Promise((done) => setTimeout(done, 700));
@@ -1626,12 +1668,11 @@ const prefSteps = require("./pref-steps.cjs");
       await new Promise((done) => setTimeout(done, 500));
     }, gliding);
     await told(true);
-    assert.equal(await pocket.count(), 0, "a finger that stopped a gliding page opened nothing");
+    assert.equal(await there(), "false", "a finger that stopped a gliding page pressed nothing");
     await told(false);
-    await pocket.waitFor({ timeout: 4000 });
-    assert.equal(await pocket.count(), 1, "the same finger on a page that rests opens it, once");
-    await closeSheet();
-    await pocket.waitFor({ state: "detached" });
+    assert.equal(await there(), "true", "the same finger on a page that rests presses what is under it");
+    await page.getByTestId("tab-orders").click();
+    await ordersPage.waitFor();
     await cdp.send("Emulation.setTouchEmulationEnabled", { enabled: false });
     await orderCard.click({ delay: 900 });
     await menu.waitFor();

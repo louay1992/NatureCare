@@ -3,10 +3,10 @@
 import React, { createContext, useContext, useMemo, useState } from "react";
 import { View, useWindowDimensions } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { LeafRail, RAIL_ROOM, TWO_PAGES, gutter, splitAt, useLetters, type BarStyle, type BarTab, type Frame } from "@naturecare/ui";
+import { LeafRail, RAIL_ROOM, TWO_PAGES, gutter, splitAt, useLetters, type BarStyle, type BarTab, type Frame, type Holding } from "@naturecare/ui";
 
-export type ShellFlower = { lit: number; delivered: number; all: number; cart: number; onPress: () => void };
-export const flowerOf = (f: ShellFlower, short: boolean) => ({ lit: f.lit, label: short ? "الكيس" : "من الكيس", name: `من الكيس: أي كيس في يدك؟ سُلّم ${f.delivered} من ${f.all}`, count: f.cart || undefined, onPress: f.onPress });
+export type ShellFlower = { lit: number; delivered: number; all: number; cart: number; onPress: () => void; hold?: Holding };
+export const flowerOf = (f: ShellFlower, short: boolean) => ({ lit: f.lit, label: short ? "الكيس" : "من الكيس", name: `من الكيس: أي كيس في يدك؟ سُلّم ${f.delivered} من ${f.all}`, count: f.cart || undefined, onPress: f.onPress, hold: f.hold });
 
 type Bar = { tabs: BarTab[]; active?: string; onTab: (key: string) => void; bar: BarStyle; flower: ShellFlower; insets: { top: number; bottom: number } };
 /** The bar of a wide screen. */
@@ -20,7 +20,7 @@ export const BesidePage = createContext<Bar | null>(null);
 export function BarOver({ leave, keep }: { leave: () => boolean; keep?: boolean }) {
   const bar = useContext(BesidePage);
   if (!bar) return null;
-  return <SideBar {...bar} onTab={(key) => { if (leave()) bar.onTab(key); }} flower={keep ? bar.flower : { ...bar.flower, onPress: () => { if (leave()) bar.flower.onPress(); } }} />;
+  return <SideBar {...bar} onTab={(key) => { if (leave()) bar.onTab(key); }} flower={keep ? bar.flower : { ...bar.flower, hold: undefined, onPress: () => { if (leave()) bar.flower.onPress(); } }} />;
 }
 
 /** How wide the app is: the window without what the phone keeps at its sides. */

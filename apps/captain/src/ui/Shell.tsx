@@ -12,11 +12,11 @@ import { useTheme } from "./base";
 /** The page that lies beside the list on an open phone. `opened`: he opened it, and there is a way back from it; else it is the one that belongs there. */
 export type Beside = { id: string; page: React.ReactNode; opened?: boolean; kept?: Kept };
 
-export function Shell({ id, place, kind, order, tabs, active, onTab, bar, flower, back, backLabel, kept, beside, over, insets, children }: {
+export function Shell({ id, place, kind, order, tabs, active, onTab, onSlide, bar, flower, back, backLabel, kept, beside, over, insets, children }: {
   /** The page that stands now, and whether it is one of the places of the bar. */
   id: string; place: boolean; kind: "fade" | "forward" | "back"; order: readonly string[];
   tabs: BarTab[]; /** The place he is in, or the one that the page over it was opened from. */ active?: string;
-  onTab: (key: string) => void; bar: BarStyle; flower: ShellFlower;
+  onTab: (key: string) => void; /** His finger slid along the bar to another place. */ onSlide?: () => void; bar: BarStyle; flower: ShellFlower;
   back: () => void; backLabel: string; kept: Kept; beside?: Beside;
   /** What floats over the pages and steps back with them (the cart of a sale). */ over?: React.ReactNode;
   insets: EdgeInsets; children: React.ReactNode;
@@ -37,7 +37,7 @@ export function Shell({ id, place, kind, order, tabs, active, onTab, bar, flower
         <View style={{ position: "absolute", top: 0, bottom: 0, right: 0, width: list }}><PageStack id={id} kind={kind} order={order} frame={frame} inPlace={two} testID="captain-screen-motion">{children}</PageStack></View>
         {beside && <View style={{ position: "absolute", top: 0, bottom: 0, left: 0, right: list }}><PageStack id={beside.id} kind="forward" order={[]} frame={other} inPlace testID="captain-page-beside">{beside.page}</PageStack></View>}
         {wide ? <SideBar tabs={tabs} active={active} onTab={onTab} bar={bar} flower={flower} insets={insets} /> : (
-          <LeafBar tabs={tabs} active={active} onChange={onTab} inset={insets.bottom} kind={bar} hidden={!place} flower={flowerOf(flower, width / letters < 340)} />
+          <LeafBar tabs={tabs} active={active} onChange={onTab} onSlide={onSlide} inset={insets.bottom} kind={bar} hidden={!place} flower={flowerOf(flower, width / letters < 340)} />
         )}
         {over}
         <StripOver rail={rail} testID="net-strip" />

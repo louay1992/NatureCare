@@ -8,7 +8,8 @@ import type { BarStyle, BarTab } from "./Bar";
 import { railPlan } from "./bar";
 import { alpha, useLeaf } from "./colors";
 import { DayFlower } from "./Flower";
-import { useSqueeze } from "./press";
+import { useRest, useSqueeze, type Holding } from "./press";
+import { dragSurface } from "../webTouch";
 import { Count } from "./Rows";
 import { leaf } from "./shape";
 import { springOf } from "./spring";
@@ -29,7 +30,7 @@ export function railFlower(kind: BarStyle, tabs: number, screen: { width: number
 
 export function LeafRail({ tabs, active, onChange, flower, top = 0, bottom = 0, kind = "classic", testID = "side-bar" }: {
   tabs: BarTab[]; active?: string; onChange: (key: string) => void;
-  flower: { lit: number; label: string; name: string; onPress: () => void; count?: number; testID?: string };
+  flower: { lit: number; label: string; name: string; onPress: () => void; /** What a finger that stays on it opens and moves in. */ hold?: Holding; count?: number; testID?: string };
   /** The phone's own edges. */ top?: number; bottom?: number; kind?: BarStyle; testID?: string;
 }) {
   const c = useLeaf(), reduced = useReduceMotion(), { height } = useWindowDimensions(), [measured, setRoom] = useState(0);
@@ -46,7 +47,7 @@ export function LeafRail({ tabs, active, onChange, flower, top = 0, bottom = 0, 
     run.start();
     return () => run.stop();
   }, [to, room, reduced, at]);
-  const press = useSqueeze(false, 0.94), ground = orb ? c.navy : c.bar, quiet = orb ? "rgba(255,255,255,0.82)" : c.muted, chosen = orb ? "#FFFFFF" : c.primary;
+  const press = useSqueeze(false, 0.94), rest = useRest(flower.onPress, flower.hold), ground = orb ? c.navy : c.bar, quiet = orb ? "rgba(255,255,255,0.82)" : c.muted, chosen = orb ? "#FFFFFF" : c.primary;
   const word = (text: string, on: boolean) => <L center selectable={false} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75} maxFontSizeMultiplier={1.25} size={12} weight={on ? 700 : 400} color={on ? chosen : quiet} style={{ lineHeight: undefined, alignSelf: "stretch" }}>{text}</L>;
   const places = tabs.map((tab, i) => {
     const on = tab.key === active;
@@ -71,8 +72,8 @@ export function LeafRail({ tabs, active, onChange, flower, top = 0, bottom = 0, 
           style={{ height: p.pad * 2 + tabs.length * step + p.heart, backgroundColor: ground, borderRadius: 32, borderBottomLeftRadius: 12, boxShadow: `0px 2px 5px ${alpha(c.shadow, 0.1)}, 0px 14px 18px ${alpha(c.shadow, 0.2)}` }}>
           {to !== null && <Animated.View pointerEvents="none" style={[{ position: "absolute", left: 6, right: 6, top: 0, height: p.tab, backgroundColor: orb ? "rgba(255,255,255,0.17)" : c.tint, transform: [{ translateY: at }] }, leaf("key")]} />}
           {places.slice(0, half)}
-          <Pressable testID={flower.testID ?? "bar-flower"} onPress={flower.onPress} onPressIn={press.onPressIn} onPressOut={press.onPressOut} accessibilityRole="button" accessibilityLabel={flower.name}
-            style={{ position: "absolute", left: 0, right: 0, top: p.pad + half * step, height: p.heart }}>
+          <Pressable {...rest} testID={flower.testID ?? "bar-flower"} onPressIn={press.onPressIn} onPressOut={press.onPressOut} accessibilityRole="button" accessibilityLabel={flower.name}
+            style={[{ position: "absolute", left: 0, right: 0, top: p.pad + half * step, height: p.heart }, dragSurface]}>
             <Animated.View style={{ flex: 1, alignItems: "center", justifyContent: p.words ? "space-between" : "center", paddingTop: p.words ? 2 : 0, paddingBottom: p.words ? 5 : 0, paddingHorizontal: 4, transform: [{ scale: press.scale }] }}>
               <DayFlower lit={flower.lit} size={p.flower} style={{ borderRadius: p.flower / 2 }} />
               {p.words && word(flower.label, false)}

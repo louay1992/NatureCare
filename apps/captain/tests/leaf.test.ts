@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { LEAF, leaf, gutter, isBig } from "../../../packages/naturecare-ui/src/leaf/shape.ts";
-import { barOutline, fromRight, litLeaves, railPlan } from "../../../packages/naturecare-ui/src/leaf/bar.ts";
+import { barOutline, fromRight, lensUnder, litLeaves, railPlan } from "../../../packages/naturecare-ui/src/leaf/bar.ts";
 import { SPRING, settled, springOf } from "../../../packages/naturecare-ui/src/leaf/spring.ts";
 import { amountParts, besideTools, tied } from "../../../packages/naturecare-ui/src/leaf/figures.ts";
 
@@ -128,4 +128,16 @@ test("a window ends its way in its place, without passing it", () => {
   for (let t = 0; t <= 1.0001; t += 0.01) { const now = settled(t); assert.ok(now >= before && now <= 1, String(t)); before = now; }
   assert.deepEqual([settled(0), settled(1), settled(1.4)], [0, 1, 1]);
   assert.ok(settled(0.25) > 0.45, "most of the way is behind it early");
+});
+
+test("the light of the bar goes with a finger that slides along it, and only leans past the two ends", () => {
+  const mids = [330, 260, 110, 40], lens = 70;
+  assert.deepEqual(lensUnder(260, mids, lens), { near: 1, left: 225 }, "under the finger, in the middle of its place");
+  assert.equal(lensUnder(200, mids, lens).near, 1, "over the flower it belongs to the nearer side");
+  assert.equal(lensUnder(170, mids, lens).near, 2);
+  const right = lensUnder(600, mids, lens), left = lensUnder(-300, mids, lens);
+  assert.equal(right.near, 0);
+  assert.ok(right.left > 295 && right.left < 335, "it leans past the last place and goes no further");
+  assert.equal(left.near, 3);
+  assert.ok(left.left < 5 && left.left > -35);
 });

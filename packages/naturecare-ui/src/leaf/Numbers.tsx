@@ -22,13 +22,13 @@ export const stubInk = (c: LeafColors, tone: NumberTone) => tone === "now" ? { g
 
 /** A name of which one part is what tells it from another customer's: that part is drawn with the gold of the leaf under it. */
 export type NameParts = readonly [string, string, string];
-export function Name({ parts, size, weight = 700, color, lines, style }: { parts: NameParts | string; size: number; weight?: 600 | 700 | 800; color?: string; lines?: number; style?: StyleProp<ViewStyle> }) {
+export function Name({ parts, size, weight = 700, color, lines, center, style }: { parts: NameParts | string; size: number; weight?: 600 | 700 | 800; color?: string; lines?: number; center?: boolean; style?: StyleProp<ViewStyle> }) {
   const c = useLeaf();
-  if (typeof parts === "string") return <L size={size} weight={weight} color={color} numberOfLines={lines} style={style as never}>{parts}</L>;
+  if (typeof parts === "string") return <L center={center} size={size} weight={weight} color={color} numberOfLines={lines} style={style as never}>{parts}</L>;
   const [before, own, after] = parts, big = size > 20;
   // The line stands clear of the letters and is not cut by their tails; a phone that cannot colour it draws it in the colour of the name.
   const line = Platform.OS === "web" ? { textDecorationThickness: big ? 3.5 : 3, textUnderlineOffset: big ? 8 : 6, textDecorationSkipInk: "none" } : null;
-  return <L size={size} weight={weight} color={color} numberOfLines={lines} style={style as never}>{before}<L size={size} weight={weight} color={color} style={{ ...line as object, textDecorationLine: "underline", textDecorationColor: c.accent, textDecorationStyle: "solid" }}>{own}</L>{after}</L>;
+  return <L center={center} size={size} weight={weight} color={color} numberOfLines={lines} style={style as never}>{before}<L size={size} weight={weight} color={color} style={{ ...line as object, textDecorationLine: "underline", textDecorationColor: c.accent, textDecorationStyle: "solid" }}>{own}</L>{after}</L>;
 }
 
 /** The leaf with a number. With `onPress` it is a way of its own, straight to the customer. */
