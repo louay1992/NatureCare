@@ -11,7 +11,7 @@
 ```json
 {
   "protocol": "NC-CI/1",
-  "revision": 627,
+  "revision": 628,
   "frozen": false,
   "handshake": {
     "round": "NC-20261230-01",
@@ -3213,7 +3213,27 @@
     }
   ],
   "plan": [],
-  "active": null,
+  "active": {
+    "id": "NC-CAPTAIN-MOTION-01",
+    "session": "session_01FZihCWiKN2uG4Jsa7rskTz",
+    "orderId": "NC-ORDER-20270101-12",
+    "owner": "claude",
+    "pr": null,
+    "branch": "claude/captain-design-motion",
+    "storageBranch": "claude/captain-design-motion",
+    "base": "89039fe122ff67d21b53587aa9a6c1ea4f61d202",
+    "previousHead": "62a9267eecd4622b8c851b7583e13c504ac8a2e4",
+    "head": "cc7cab75c0f45c609121f7114d31f61b57c695a7",
+    "action": "open",
+    "state": "reserved",
+    "title": "حركات تطبيق الكابتن الناقصة عن المعاينة المعتمدة",
+    "migration": null,
+    "reservedAt": "2027-01-01T20:52:57Z",
+    "runs": [],
+    "notes": [
+      "القراءة قبل الحجز: لا تشغيل يعمل أو ينتظر، ولا طلب مفتوح غير المسودة #660. الرأس والأساس ثابتان، وموافقة ChatGPT على الرأس مكتوبة في 20:52 UTC. يُفتح الطلب مرة واحدة من الفرع نفسه بلا دفع، بعد نتيجة جلسة المراجعة على الفرق 62a9267e..cc7cab75. تدمجه جلسة الكابتن بعد نجاح كل الفحوص. لم يُجرَّب هاتف حقيقي: السحب قرب مقبض التسليم ومنع تكبير المتصفح مكتوبان في ملف التسليم."
+    ]
+  },
   "history": [
     {
       "owner": "claude",
