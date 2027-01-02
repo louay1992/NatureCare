@@ -11,7 +11,7 @@
 ```json
 {
   "protocol": "NC-CI/1",
-  "revision": 809,
+  "revision": 810,
   "frozen": false,
   "handshake": {
     "round": "NC-20261230-01",
@@ -3784,7 +3784,27 @@
     }
   ],
   "plan": [],
-  "active": null,
+  "active": {
+    "id": "NC-CAPTAIN-MOTION-02",
+    "session": "session_01FZihCWiKN2uG4Jsa7rskTz",
+    "orderId": "NC-ORDER-20270102-14",
+    "owner": "claude",
+    "pr": null,
+    "branch": "claude/captain-design-motion-2",
+    "storageBranch": "claude/captain-design-motion-2",
+    "base": "6838a1d9b2c4b752ea56a7ae942a50749dbe49d1",
+    "previousHead": "1dc7a8d7ab25dcb112883c73d0212d004dea7049",
+    "head": "dfe48569be6b25bd5f3b409da458b5ad67bcd82b",
+    "action": "open",
+    "state": "reserved",
+    "title": "بقية حركات تطبيق الكابتن عن المعاينة المعتمدة، وحركة أخف على الويب",
+    "migration": null,
+    "reservedAt": "2027-01-02T13:40:20Z",
+    "runs": [],
+    "notes": [
+      "القراءة قبل الحجز: لا تشغيل يعمل أو ينتظر، ولا طلب مفتوح غير المسودة #660. الرأس والأساس ثابتان، وموافقة ChatGPT وجلسة المراجعة على الرأس مكتوبتان. يُفتح الطلب مرة واحدة من الفرع نفسه بلا دفع، وتدمجه جلسة الكابتن بعد نجاح كل الفحوص. لا ترحيل ولا خادم."
+    ]
+  },
   "history": [
     {
       "owner": "claude",
