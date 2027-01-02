@@ -49,7 +49,11 @@ export async function recoverPickup(
   let legacy = pending.length === 1;
   for (let offset = 0; offset < pending.length && active(); offset += 100) {
     const group = pending.slice(offset, offset + 100);
-    const receipts = legacy ? undefined : await batch(group.map(w => w.id));
+    // A failed remote read leaves the saved attempts intact for the next refresh.
+    // It neither proves payment nor means the local store was unreadable.
+    let receipts: PostedPickup[] | undefined;
+    try { if (!legacy) receipts = await batch(group.map(w => w.id)); }
+    catch { return null; }
     if (!active()) return null;
     // Only the known missing RPC on an older server returns undefined.
     if (receipts === undefined) legacy = true;

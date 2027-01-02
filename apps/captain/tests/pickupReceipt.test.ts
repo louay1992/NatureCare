@@ -60,10 +60,28 @@ test("recovery bounds batches, ignores late replies and never falls back to sing
   const found = await recoverPickup(pending, batch, single, () => true);
   assert.equal(found?.attempt.id, "100");
   assert.deepEqual(sizes, [100, 1]);
-  await assert.rejects(recoverPickup(pending, async () => { throw Error("offline"); }, single, () => true), /offline/);
+  assert.equal(await recoverPickup(pending, async () => { throw Error("offline"); }, single, () => true), null);
   let live = true;
   const inflight = recoverPickup(pending, async () => [{ ...posted, id: "1" }], single, () => live);
   live = false;
   assert.equal(await inflight, null);
   assert.deepEqual(await recoverPickup([w], async () => assert.fail("unexpected batch"), async () => posted, () => true), { attempt: w, posted });
+});
+
+test("a lost receipt batch keeps both local attempts available for the next refresh", async () => {
+  const pending = [w, { ...w, id: "other" }];
+  const saved = structuredClone(pending);
+  const batches: string[][] = [];
+  let singles = 0;
+  const single = async () => { singles++; return null; };
+  const result = await recoverPickup(pending, async ids => {
+    batches.push(ids);
+    throw Error("offline");
+  }, single, () => true);
+  assert.equal(result, null);
+  assert.deepEqual(pending, saved);
+  assert.deepEqual(batches, [["request", "other"]]);
+  assert.equal(singles, 0);
+  assert.deepEqual(await recoverPickup(pending, async () => [posted], single, () => true), { attempt: w, posted });
+  assert.equal(singles, 0);
 });
