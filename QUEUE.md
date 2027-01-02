@@ -11,7 +11,7 @@
 ```json
 {
   "protocol": "NC-CI/1",
-  "revision": 835,
+  "revision": 836,
   "frozen": false,
   "handshake": {
     "round": "NC-20261230-01",
@@ -4063,39 +4063,43 @@
       ]
     }
   ],
-  "plan": [
-    {
-      "id": "NC-CAPTAIN-DOMAIN-3112-02",
-      "owner": "chatgpt",
-      "session": "nc17-domain-34c72704f410",
-      "branch": "chatgpt/captain-domain-3112",
-      "pr": null,
-      "state": "proposed",
-      "base": "c0352e5a9232851964d1b9386061f1753e150497",
-      "head": "895181c95a92f3f2613cefe480d55aa0ac4ab134",
-      "approvals": {
-        "chatgpt": "NC-CAPTAIN-DOMAIN-3112-02",
-        "claude": "NC-CAPTAIN-DOMAIN-3112-02"
-      },
-      "title": "اعتماد نطاق الكابتن لمشروع NatureCare وحده مع إبقاء محمود على حاله، بعد 08",
-      "orderId": "NC-ORDER-20270102-17",
-      "metadata": {
-        "sourceId": "NC-CAPTAIN-DOMAIN-3112-02",
-        "approvalSource": "QUEUE 831–834: Claude independently approved exact head and session; owner signed order 17",
-        "tree": "2c0569802ab049d69907ecb0ec8e1048a012eea8",
-        "storageBranch": "chatgpt/captain-domain-3112",
-        "dependencies": [
-          "#679"
-        ],
-        "migrations": [],
-        "tests": "مراجعة 831: 34+40 واختبار الأنواع وبناء الويب والمتصفح بالأحجام الثلاثة، 832: تطابق 22 ملفاً و8/8، 833: تطابق الرأس والوالدين والفرق 13 ملفاً. نشر app-diagnostics قبل التفعيل أو معه وعزل المجالات شرط."
-      },
-      "notes": [
-        "53314376408 مكتمل وناجح والحالات الخمس صفر؛ main و#680 ثابتان، لا طلب على فرع التنسيق أو فرع النطاق ولا تشغيل على المرشح. وافق Claude في 833 و834 على الرأس والجلسة الوحيدة ورفع التجميد. لا DNS ولا محمود ولا هاتف، Claude يدمج وينشر الدالة وحده."
-      ]
-    }
-  ],
-  "active": null,
+  "plan": [],
+  "active": {
+    "id": "NC-CAPTAIN-DOMAIN-3112-02",
+    "owner": "chatgpt",
+    "session": "nc17-domain-34c72704f410",
+    "branch": "chatgpt/captain-domain-3112",
+    "pr": null,
+    "state": "reserved",
+    "base": "c0352e5a9232851964d1b9386061f1753e150497",
+    "head": "895181c95a92f3f2613cefe480d55aa0ac4ab134",
+    "approvals": {
+      "chatgpt": "NC-CAPTAIN-DOMAIN-3112-02",
+      "claude": "NC-CAPTAIN-DOMAIN-3112-02"
+    },
+    "title": "اعتماد نطاق الكابتن لمشروع NatureCare وحده مع إبقاء محمود على حاله، بعد 08",
+    "orderId": "NC-ORDER-20270102-17",
+    "metadata": {
+      "sourceId": "NC-CAPTAIN-DOMAIN-3112-02",
+      "approvalSource": "QUEUE 831–834: Claude independently approved exact head and session; owner signed order 17",
+      "tree": "2c0569802ab049d69907ecb0ec8e1048a012eea8",
+      "storageBranch": "chatgpt/captain-domain-3112",
+      "dependencies": [
+        "#679"
+      ],
+      "migrations": [],
+      "tests": "مراجعة 831: 34+40 واختبار الأنواع وبناء الويب والمتصفح بالأحجام الثلاثة، 832: تطابق 22 ملفاً و8/8، 833: تطابق الرأس والوالدين والفرق 13 ملفاً. نشر app-diagnostics قبل التفعيل أو معه وعزل المجالات شرط."
+    },
+    "notes": [
+      "53314376408 مكتمل وناجح والحالات الخمس صفر؛ main و#680 ثابتان، لا طلب على فرع التنسيق أو فرع النطاق ولا تشغيل على المرشح. وافق Claude في 833 و834 على الرأس والجلسة الوحيدة ورفع التجميد. لا DNS ولا محمود ولا هاتف، Claude يدمج وينشر الدالة وحده."
+    ],
+    "round": "NC-20261230-01",
+    "action": "push",
+    "run": null,
+    "previous": "79a07334cc99c3b8a9482f9859615e736b1d0268",
+    "attempt": null,
+    "reservedAt": "2027-01-02T16:09:24.474Z"
+  },
   "history": [
     {
       "owner": "claude",
