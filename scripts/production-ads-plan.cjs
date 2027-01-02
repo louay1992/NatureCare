@@ -400,7 +400,6 @@ laterConsoleFiles.push(
   '20270101081000_catalogue_read_cost.sql',
   '20270101082000_batch_order_marks_and_balances.sql',
   '20270101083000_admin_catalogue_stock_totals.sql',
-  '20270102143000_area_routes.sql',
 );
 
 function productionMigrationPlan(files) {
@@ -426,6 +425,10 @@ function productionMigrationPlan(files) {
     '20261231122300_captain_reference.sql',
   ];
   const releases = laterConsoleFiles.slice();
+  // Area routes follow the January N+1 batches even when those land independently.
+  const routes = '20270102143000_area_routes.sql';
+  const afterRoutes = releases.findIndex(file => file > routes);
+  releases.splice(afterRoutes < 0 ? releases.length : afterRoutes, 0, routes);
   const next = releases.findIndex(file => file > referenceFiles[0]);
   releases.splice(next < 0 ? releases.length : next, 0, ...referenceFiles);
   const throughAds = files.filter(file => !ownerAccessFiles.includes(file) && !consolePermissionFiles.includes(file) && !releases.includes(file)).sort();

@@ -4,6 +4,17 @@ const fs=require('node:fs');
 const {bootstrap,id,claims,seedAccount,userId}=require('./database-fixture.cjs');
 const {sql}=require('../scripts/import-area-coverage.cjs');
 
+test('area routes follow earlier console batches and are absent from older source sets',()=>{
+ const {sourceMigrationFiles,productionMigrationPlan}=require('../scripts/production-ads-plan.cjs');
+ const routes='20270102143000_area_routes.sql';
+ const older=sourceMigrationFiles.filter(f=>f<routes);
+ const prior=productionMigrationPlan(older).laterConsoleFiles;
+ assert.ok(prior.length && !prior.includes(routes));
+ const plan=productionMigrationPlan([routes,...older]);
+ assert.deepEqual(plan.laterConsoleFiles,[...prior,routes]);
+ assert.ok(!plan.productionFiles.includes(routes));
+});
+
 function fixture(){
  const plan={currency:'الليرة السورية الجديدة',fees_already_converted:true,governorates:Array.from({length:14},(_,i)=>
   ({name:'Province '+i,province_id:id(i+1),addresses:[]}))};
