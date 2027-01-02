@@ -43,6 +43,28 @@ function modeChoice(mode, selected, symbol) {
     ${icon(symbol)}<span>${coverageLabel(mode)}</span></label>`;
 }
 
+export const coverageWeek = [['6','السبت'],['7','الأحد'],['1','الاثنين'],['2','الثلاثاء'],['3','الأربعاء'],['4','الخميس'],['5','الجمعة']];
+
+function routeFields(area) {
+  const field = (key, title, size) => `<label class="field"><span>${title}</span>
+    <input name="${key}" maxlength="${size}" value="${E(area?.[key] ?? '')}"></label>`;
+  return `<div class="form-grid">${field('coverage_city','المدينة',80)}${field('coverage_route','المسار',80)}</div>
+    <label class="check-field"><input type="checkbox" name="city_only" ${area?.city_only ? 'checked' : ''}>
+      <span>التغطية ضمن هذه المدينة فقط</span></label>
+    ${field('delivery_note','ملاحظات التسليم',240)}`;
+}
+
+function scheduleFields(area, companies) {
+  return `<label class="field"><span>شركة التوصيل إن وجدت</span>
+      <select name="delivery_partner_id"><option value="">دون شركة</option>
+        ${companies.map(c=>`<option value="${E(c.id)}" ${area?.delivery_partner_id===c.id?'selected':''}>${E(c.name)}</option>`).join('')}
+      </select></label>
+    <fieldset><legend>أيام التوصيل</legend><div class="coverage-badges">
+      ${coverageWeek.map(([v,label])=>`<label class="check-field"><input type="checkbox" name="delivery_days"
+        value="${v}" ${area?.delivery_days?.includes(Number(v))?'checked':''}><span>${label}</span></label>`).join('')}
+    </div><p class="coverage-hint">اترك الأيام فارغة إذا لم يتحدد الموعد.</p></fieldset>`;
+}
+
 export function coverageEditor(context, data) {
   const {options, area, bulk, province} = context;
   const selectedMode = area ? coverageMode(area) : '';
@@ -61,6 +83,7 @@ export function coverageEditor(context, data) {
   return sheetHead(title) + `<form id="editor" class="coverage-editor" data-kind="${bulk ? 'area-bulk' : 'area'}">
     <div class="sheet-body">
       ${locations}
+      ${options.route_details && !bulk ? routeFields(area) : ''}
       <fieldset class="coverage-mode-picker"><legend>نوع التنفيذ</legend>
         ${modeChoice('delivery', selectedMode, 'map-pin')}${modeChoice('shipping', selectedMode, 'truck')}
       </fieldset>
@@ -70,6 +93,7 @@ export function coverageEditor(context, data) {
         <fieldset class="coverage-mode-fields" data-coverage-delivery>
           <legend class="sr-only">أجور التوصيل</legend>
           ${feeInput('delivery_fee', 'أجرة التوصيل على الزبون', selectedMode === 'delivery' ? area.delivery_fee : '')}
+          ${options.route_details && !bulk ? scheduleFields(area, options.companies.filter(c=>c.active || c.id===area?.delivery_partner_id)) : ''}
         </fieldset>
         <fieldset class="coverage-mode-fields" data-coverage-shipping>
           <legend class="sr-only">شركة الشحن والأجور</legend>
@@ -132,6 +156,11 @@ function paintSummary(form, context, data, mode) {
 
 export function updateCoverageEditor(form, context, data, changed) {
   const el = form.elements;
+  if (!context.bulk && context.options.route_details) {
+    const only = context.options.shipping_only_provinces.includes(el.province_id.value);
+    form.querySelector('[name=fulfillment_mode][value=delivery]').disabled = only;
+    if (only) el.fulfillment_mode.value = 'shipping';
+  }
   const mode = el.fulfillment_mode.value;
   const shipping = mode === 'shipping';
   if (changed === 'to') { paintShippingBandStarts(form); return; }
@@ -197,6 +226,18 @@ export function readCoverageEditor(form, context) {
       province_id: bulk ? row.province_id : el.province_id.value, active: bulk ? row.active : el.active.checked,
       fulfillment_mode: mode, captain_id: captain, delivery_fee: Number(shipping ? el.shipping_fee.value : el.delivery_fee.value)
     };
+    if (!bulk && options.route_details) {
+      target.coverage_city = el.coverage_city.value.trim() || null;
+      target.coverage_route = el.coverage_route.value.trim() || null;
+      target.delivery_note = el.delivery_note.value.trim() || null;
+      target.city_only = el.city_only.checked;
+      if (target.city_only && !target.coverage_city) throw Error('حدّد المدينة المشمولة بالتغطية.');
+      if (!shipping) {
+        const days = new FormData(form).getAll('delivery_days').map(Number);
+        target.delivery_days = days.length ? days : null;
+        target.delivery_partner_id = el.delivery_partner_id.value || null;
+      }
+    }
     if (!shipping) return target;
     const {exception, inherited} = applicableBands(options, row.id, captain, company);
     const tiers = override ?? (bulk ? exception : []);
