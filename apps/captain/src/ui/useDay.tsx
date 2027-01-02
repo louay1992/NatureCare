@@ -1,6 +1,6 @@
 // The captain's day, held in one place above its pages: the way through the round, the bags, the fast deliveries, what waits for him, and the
 // windows that belong to them. The round's page, the orders' page and «من الكيس» draw from here, so they never disagree about an order.
-import React, { useMemo, useRef, useState } from "react";
+import React, { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Linking, Share } from "react-native";
 import * as Clipboard from "expo-clipboard";
 import type { OrderReply } from "@naturecare/ui/src/orderConfirmation";
@@ -74,7 +74,7 @@ type Outside = {
 
 export function useDay(it: Outside) {
   const { data, work, fast, prefs, now, readonly, replies, open, go, currency } = it, tick = useTick(), hidden = prefs.hideBalance;
-  const money = (n: number) => amountWords(n, currency);
+  const money = useCallback((n: number) => amountWords(n, currency), [currency]);
   const byId = (o: Order) => (o.area_id ? it.areas.get(o.area_id)?.name : undefined);
   const area = (o: Order) => byId(o) || undefined;
   const mine = useMemo(() => work.filter((o) => !isPrivate(o) && !isShipping(o)), [work]);
@@ -120,7 +120,9 @@ export function useDay(it: Outside) {
     else if (key === "offer") open({ kind: "offer", id: o.id });
     else go.details(o);
   };
-  const on: TagActions = { onOpen: go.details, onCustomer: go.customer, onCall: go.dial, onMenu: (order) => open({ kind: "menu", order }), onAct: act, onResult: go.status };
+  const acts = useRef<TagActions | null>(null), on = useMemo<TagActions>(() => ({ onOpen: (o) => acts.current?.onOpen(o), onCustomer: (o) => acts.current?.onCustomer(o), onCall: (o) => acts.current?.onCall(o), onMenu: (o) => acts.current?.onMenu(o), onAct: (o, what) => acts.current?.onAct(o, what), onResult: (o) => acts.current?.onResult(o) }), []);
+  // The lines hold one set of acts that always does what the page would do now, so that they need not be drawn again for it.
+  useLayoutEffect(() => { acts.current = { onOpen: go.details, onCustomer: go.customer, onCall: go.dial, onMenu: (order) => open({ kind: "menu", order }), onAct: act, onResult: go.status }; });
   const line = (o: Order, extra: Partial<React.ComponentProps<typeof OrderTag>> = {}) => <OrderTag key={o.id} order={o} known={known(o)} money={money} name={names(o)} place={rowPlace(o, area(o), { short: false, withArea: true })} look={look} on={on} {...extra} />;
 
   // The part of the day he is in follows his work; one he chose himself stays until his work moves on.

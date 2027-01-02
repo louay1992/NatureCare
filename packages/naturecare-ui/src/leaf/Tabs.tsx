@@ -8,18 +8,20 @@ import { rtlRow } from "../internal";
 import { native } from "../motion";
 import { useReduceMotion } from "../theme";
 import { fromRight } from "./bar";
+import { calm } from "./calm";
 import { lift, mix, useLeaf } from "./colors";
 import { useRoom } from "./frame";
 import { useDew } from "./Ground";
 import { useOnGround, type Segment } from "./Rows";
 import { PANEL, isBig, leaf } from "./shape";
 import { besideTools, widthOf } from "./figures";
+import { AtSide, useNames } from "./Sides";
 import { springOf } from "./spring";
 import { L, useLetters } from "./text";
 
 /** Follows the box of the chosen part, from wherever it is. */
-function useFollow(box: { x: number; width: number } | undefined) {
-  const reduced = useReduceMotion(), x = useRef(new Animated.Value(0)).current, w = useRef(new Animated.Value(0)).current, placed = useRef(false);
+function useFollow(box: { x: number; width: number } | undefined, start?: { x?: number; w?: number } | null) {
+  const reduced = useReduceMotion(), [x] = useState(() => new Animated.Value(start?.x ?? 0)), [w] = useState(() => new Animated.Value(start?.w ?? 0)), placed = useRef(!!start?.w);
   const left = box?.x, width = box?.width;
   useEffect(() => {
     if (left === undefined || width === undefined) return;
@@ -82,15 +84,17 @@ export function Segments<K extends string>({ items, value, onChange, label, role
   );
 }
 
-export function Strip<K extends string>({ items, value, onChange, onLeaf, end, label, edge, inset = 18, fit, style, testID }: {
+function Names<K extends string>({ items, value, onChange, onLeaf, end, label, edge, inset = 18, fit, style, testID }: {
   items: Segment<K>[]; value: K; onChange: (key: K) => void; /** Stands on the green leaf. */ onLeaf?: boolean; end?: React.ReactNode; label?: string;
   /** What stands behind it, for the edges where more is hidden. */ edge?: string; /** The page's margin, which it runs through. */ inset?: number; /** Each name as wide as it is, from the right: beside a page's tools. */ fit?: boolean; style?: StyleProp<ViewStyle>; testID?: string;
 }) {
   const c = useLeaf(), dew = useDew(), scroll = useRef<React.ElementRef<typeof ScrollView>>(null), view = useRef(0), full = useRef(0), offset = useRef(0);
-  const [widths, setWidths] = useState<Record<string, number>>({}), [span, setSpan] = useState(0);
+  const group = useNames(), [widths, setWidths] = useState<Record<string, number>>(() => group?.names?.widths ?? {}), [span, setSpan] = useState(0);
   const [more, setMore] = useState({ left: false, right: false });
   const many = items.length + (end ? 1 : 0) >= 4, gap = many ? 2 : 4, at = items.findIndex((item) => item.key === value), width = widths[value], right = fromRight(items.map((item) => widths[item.key]), at, inset, gap);
-  const chosen = right !== undefined && width !== undefined, follow = useFollow(chosen ? { x: right, width } : undefined);
+  const chosen = right !== undefined && width !== undefined, [start] = useState(() => group?.names), follow = useFollow(chosen ? { x: right, width } : undefined, start);
+  // The names of the next page begin where these stand.
+  useEffect(() => { if (group && right !== undefined && width !== undefined) group.names = { widths, x: right, w: width }; }, [group, widths, right, width]);
   const wide = useRoom().width, tight = wide <= 374, letters = useLetters();
   const usual = { size: many ? 15 : 16, air: many ? (tight ? 8 : 10) : tight ? 11 : 14 }, { size, air } = fit ? besideTools(items.map((item) => item.label), wide, letters, usual.air) : usual;
   const measure = () => {
@@ -106,6 +110,7 @@ export function Strip<K extends string>({ items, value, onChange, onLeaf, end, l
   const ground = edge ?? (onLeaf ? undefined : c.bg);
   return (
     <View testID={testID} style={[rtlRow, { marginHorizontal: -inset }, style]}>
+      <AtSide at={at < 0 ? items.length : at} />
       <View style={{ flex: 1, minWidth: 0 }}>
         <ScrollView ref={scroll} horizontal showsHorizontalScrollIndicator={false} accessibilityRole="tablist" accessibilityLabel={label} scrollEventThrottle={32} keyboardShouldPersistTaps="handled"
           onScroll={(event) => { offset.current = event.nativeEvent.contentOffset.x; measure(); }}
@@ -133,6 +138,8 @@ export function Strip<K extends string>({ items, value, onChange, onLeaf, end, l
     </View>
   );
 }
+/** The page asks for it with every change of its own; it is drawn when a name, a count or the chosen one changed. */
+export const Strip = calm(Names as React.ComponentType<React.ComponentProps<typeof Names>>) as unknown as typeof Names;
 
 function Edge({ side, color }: { side: "left" | "right"; color: string }) {
   return <LinearGradient pointerEvents="none" colors={side === "left" ? [color, color + "00"] : [color + "00", color]} start={{ x: 0, y: 0.5 }} end={{ x: 1, y: 0.5 }} style={{ position: "absolute", top: 0, bottom: 0, [side]: 0, width: 36 }} />;

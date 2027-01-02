@@ -297,7 +297,7 @@ export function ShippingSection({
   const menuStep = menuOrder && nextStep(menuOrder, ctx);
   return (
     <PageFrameProvider value={listFrame}>
-      <PaperPage key={place} testID="shipping-screen" refresh={pull}
+      <PaperPage key={place} testID="shipping-screen" beside="title" refresh={pull}
         back={searching ? stopSearch : undefined} backLabel="رجوع إلى الشحن"
         middle={searching ? <SearchField testID="shipping-search" label="بحث في طلبات الشحن" placeholder="اسم، هاتف، رقم طلب أو بوليصة" value={query} onChange={setQuery} autoFocus={!first.searching} />
           : <TitlePair label="نوع الطلبات" value="shipping" onChange={onMode} items={[{ key: "delivery", label: "توصيل", dot: deliveryDot, testID: "mode-delivery" }, { key: "shipping", label: "شحن", testID: "mode-shipping" }]} />}

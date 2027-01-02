@@ -1,8 +1,9 @@
 // What the captain's goods pages share: a product's picture, the shape of a list that is on its way, a list that did not come, the parts of
 // «المخزون», and the window of the kinds.
-import React, { useCallback, useEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useRef } from "react";
 import { Animated, Easing, type FlatList, Platform, ScrollView, View, type FlatListProps, type ImageSourcePropType, type StyleProp, type ViewStyle } from "react-native";
 import { ViewportList } from "@naturecare/ui/src/ImageWindow";
+import { Drawn } from "./Drawn";
 import * as Haptics from "expo-haptics";
 import { GoodsKind, L, LeafButton, LeafIcon, PageScroll, PaperPage, Section, SkeletonBlock, Squeeze, Strip, landRun, leaf, useGutter, useKindWidth, useLeaf, usePageList, type PageRefresh, onFill, pictureOr } from "@naturecare/ui";
 import { kinds } from "../domain/goods";
@@ -87,17 +88,11 @@ export const askStock = (owner: string, what: typeof NO_ASK.what) => { ask = { o
 export const askedStock = (owner: string) => { const was = ask; ask = NO_ASK; return was.owner === owner ? was.what : ""; };
 
 export type StockTab = "stock" | "stock-transfers" | "stock-invoices";
-let stood: StockTab = "stock";
 /** «معي · الوارد · الفواتير» on the leaf, under the page's name. The light goes on from the part he came from, though each part is a page. */
 export function StockStrip({ value, incoming, onChange }: { value: StockTab; incoming?: number; onChange: (tab: StockTab) => void }) {
-  const [shown, setShown] = useState(stood), side = useGutter();
-  useEffect(() => {
-    if (shown === value) { stood = value; return; }
-    const next = setTimeout(() => { stood = value; setShown(value); }, 30);
-    return () => clearTimeout(next);
-  }, [value, shown]);
+  const side = useGutter();
   return (
-    <Strip onLeaf inset={side} label="أقسام المخزون" value={shown} onChange={onChange}
+    <Strip onLeaf inset={side} label="أقسام المخزون" value={value} onChange={onChange}
       items={[{ key: "stock", label: "معي" }, { key: "stock-transfers", label: "الوارد", count: incoming || undefined }, { key: "stock-invoices", label: "الفواتير" }]} />
   );
 }
@@ -134,20 +129,29 @@ export function KindChip({ name, onPress }: { name?: string | null; onPress: () 
 /** Chips on one line that runs through the page's margin, from its right edge. */
 export function ChipLine({ children, label, radios, testID }: { children: React.ReactNode; label?: string; radios?: boolean; testID?: string }) {
   const side = useGutter(), view = useRef(0), full = useRef(0), line = useRef<React.ElementRef<typeof ScrollView>>(null);
+  const places = useRef(new Map<number, { x: number; width: number }>()), parts = React.Children.toArray(children), on = parts.findIndex((part) => React.isValidElement<{ on?: boolean }>(part) && !!part.props.on);
+  // The one he chooses comes to the middle of the line, so that the next ones on both sides are in reach.
+  useEffect(() => {
+    const place = places.current.get(on), room = full.current - view.current;
+    if (place && view.current && room > 0) line.current?.scrollTo({ x: Math.max(0, Math.min(room, place.x + place.width / 2 - view.current / 2)), animated: true });
+  }, [on]);
   const start = () => { if (view.current && full.current > view.current) line.current?.scrollTo({ x: full.current - view.current, animated: false }); };
   return (
     <ScrollView ref={line} testID={testID} horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" accessibilityRole={radios ? "radiogroup" : undefined} accessibilityLabel={label}
       onLayout={(event) => { const first = !view.current; view.current = event.nativeEvent.layout.width; if (first) start(); }} onContentSizeChange={(width) => { const first = !full.current; full.current = width; if (first) start(); }}
       style={{ marginHorizontal: -side, flexGrow: 0 }} contentContainerStyle={{ flexGrow: 1, flexDirection: "row-reverse", gap: 8, paddingHorizontal: side }}>
-      {children}
+      {parts.map((part, n) => <View key={React.isValidElement(part) ? part.key : n} onLayout={(event) => { const { x, width } = event.nativeEvent.layout; places.current.set(n, { x, width }); }}>{part}</View>)}
     </ScrollView>
   );
 }
-/** A long list under a page's head. */
-export function PageRows<T>({ contentContainerStyle, listRef, ...props }: FlatListProps<T> & { listRef?: React.RefObject<FlatList<T> | null> }) {
+/** The lines of these lists draw no line between them. */
+const NONE = { highlight: () => {}, unhighlight: () => {}, updateProps: () => {} };
+/** A long list under a page's head. `onPlace` hears how far down it he is. */
+export function PageRows<T>({ contentContainerStyle, listRef, onPlace, renderItem, ...props }: FlatListProps<T> & { listRef?: React.RefObject<FlatList<T> | null>; onPlace?: (y: number) => void }) {
   const { attach, contentContainerStyle: room, ...list } = usePageList();
   const both = useCallback((node: FlatList<T> | null) => { attach(node); if (listRef) listRef.current = node; }, [attach, listRef]);
-  return <ViewportList ref={both} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" showsVerticalScrollIndicator={false} {...props} {...list} contentContainerStyle={[room, contentContainerStyle]} />;
+  const draw = useCallback((item: T, index: number) => renderItem?.({ item, index, separators: NONE }) ?? null, [renderItem]);
+  return <ViewportList ref={both} renderItem={({ item, index }) => <Drawn draw={draw} item={item} index={index} also={props.extraData} />} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" showsVerticalScrollIndicator={false} {...props} {...list} onScroll={(event) => { onPlace?.(event.nativeEvent.contentOffset.y); list.onScroll(event); }} contentContainerStyle={[room, contentContainerStyle]} />;
 }
 
 const native = Platform.OS !== "web";

@@ -52,7 +52,7 @@ export function StockTransfers({ owner, readonly, strip, tools, refresh, peers, 
   };
   return (
     <>
-      <PaperPage title="المخزون" titleTestID="page-title" testID="stock-transfers-screen" strip={strip} tools={tools} refresh={drawn}>
+      <PaperPage title="المخزون" titleTestID="page-title" testID="stock-transfers-screen" beside="strip" strip={strip} tools={tools} refresh={drawn}>
         <PageScroll>
           {readonly ? <Empty icon="inbox" title="الوارد يحتاج اتصالاً" detail="اتصل بالإنترنت لعرض المناقلات وتأكيد الاستلام." /> : <>
             {!list && !error && <LinesSkeleton count={5} label="جارٍ تحميل المناقلات" />}

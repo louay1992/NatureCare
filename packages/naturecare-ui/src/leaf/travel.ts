@@ -41,3 +41,9 @@ export const inView = (box: Box | null, room: { top: number; bottom: number }) =
 
 /** Only the same figures travel: one amount never turns into another on the way. */
 export const sameFigures = (a?: string, b?: string) => { const only = (text?: string) => (text ?? "").replace(/[^\d]/g, ""); return !!only(a) && only(a) === only(b); };
+
+/** When a piece that walks between the leaf and the paper passes the paper's edge, which moves in the same time: half way if it never does. */
+export function meets(from: { y: number; edge: number }, to: { y: number; edge: number }) {
+  const before = from.edge - from.y, after = to.edge - to.y;
+  return before * after < 0 ? before / (before - after) : 0.5;
+}

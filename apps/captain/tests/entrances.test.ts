@@ -21,6 +21,7 @@ const reviewed: Reviewed[] = [
   [captain + "Sheet.tsx", "Sheet", "openedOver", 1, "the list behind a page that opens out of it, a little smaller: lost, the page's own landing puts it back"],
   [captain + "Sheet.tsx", "Sheet", "a", 1, "a drag: the window the finger let go of comes back to its place, from where it is seen"],
   [captain + "primitives.tsx", "Motion", "a", 1, "has its own deadline (duration + 120 ms) and settles when the app comes back"],
+  ["apps/captain/src/services/steady.web.ts", "known", "value", 2, "nothing on the screen: started and stopped in the same moment, to read how the browser keeps its time"],
   ...leafPlays,
 ];
 /** His pages, and the leaf kit they are made of. */
