@@ -2508,9 +2508,11 @@ const prefSteps = require("./pref-steps.cjs");
       });
       document.dispatchEvent(new Event("visibilitychange"));
     });
+    // Coming back joins a refresh that is already reading, which may have asked for the access before the cutoff: then the
+    // next refresh, 20 seconds later, is the one that meets it.
     await Promise.race([
       renewing,
-      page.getByTestId("session-checking").waitFor({ timeout: 8000 }),
+      page.getByTestId("session-checking").waitFor({ timeout: 30000 }),
     ]);
     await page.getByTestId("session-checking").waitFor();
     assert.equal(
