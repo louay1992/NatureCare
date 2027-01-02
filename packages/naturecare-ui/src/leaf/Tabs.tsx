@@ -8,6 +8,7 @@ import { rtlRow } from "../internal";
 import { native } from "../motion";
 import { useReduceMotion } from "../theme";
 import { fromRight } from "./bar";
+import { calm } from "./calm";
 import { lift, mix, useLeaf } from "./colors";
 import { useRoom } from "./frame";
 import { useDew } from "./Ground";
@@ -83,7 +84,7 @@ export function Segments<K extends string>({ items, value, onChange, label, role
   );
 }
 
-export function Strip<K extends string>({ items, value, onChange, onLeaf, end, label, edge, inset = 18, fit, style, testID }: {
+function Names<K extends string>({ items, value, onChange, onLeaf, end, label, edge, inset = 18, fit, style, testID }: {
   items: Segment<K>[]; value: K; onChange: (key: K) => void; /** Stands on the green leaf. */ onLeaf?: boolean; end?: React.ReactNode; label?: string;
   /** What stands behind it, for the edges where more is hidden. */ edge?: string; /** The page's margin, which it runs through. */ inset?: number; /** Each name as wide as it is, from the right: beside a page's tools. */ fit?: boolean; style?: StyleProp<ViewStyle>; testID?: string;
 }) {
@@ -135,6 +136,8 @@ export function Strip<K extends string>({ items, value, onChange, onLeaf, end, l
     </View>
   );
 }
+/** The page asks for it with every change of its own; it is drawn when a name, a count or the chosen one changed. */
+export const Strip = calm(Names as React.ComponentType<React.ComponentProps<typeof Names>>) as unknown as typeof Names;
 
 function Edge({ side, color }: { side: "left" | "right"; color: string }) {
   return <LinearGradient pointerEvents="none" colors={side === "left" ? [color, color + "00"] : [color + "00", color]} start={{ x: 0, y: 0.5 }} end={{ x: 1, y: 0.5 }} style={{ position: "absolute", top: 0, bottom: 0, [side]: 0, width: 36 }} />;

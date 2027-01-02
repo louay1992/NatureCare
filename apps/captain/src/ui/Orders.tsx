@@ -2,8 +2,9 @@
 // moves it under his finger. Searching reads across every state and gives him back the place he left. The windows of the list (its states, its
 // view and order) and his own order of it stand at the end.
 import React, { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from "react";
-import { type FlatList, View, type LayoutChangeEvent, type StyleProp, type ViewStyle } from "react-native";
+import { type Animated as Core, type FlatList, View, type LayoutChangeEvent, type StyleProp, type ViewStyle } from "react-native";
 import { ViewportList } from "@naturecare/ui/src/ImageWindow";
+import { Drawn } from "./Drawn";
 import Animated, { FadeOut, ReduceMotion, useAnimatedStyle, useSharedValue, withSpring } from "react-native-reanimated";
 import Svg, { Rect } from "react-native-svg";
 import { Glide, GlideList, GlideMark,
@@ -12,6 +13,7 @@ import { Glide, GlideList, GlideMark,
 } from "@naturecare/ui";
 import type { AreaGroup } from "../domain/operations34";
 import type { OrderReply } from "@naturecare/ui/src/orderConfirmation";
+import { alike } from "../domain/alike";
 import { countAr, NEW_ORDERS, ORDERS } from "../domain/arabic";
 import { orderLayout, sortChoices, withLayout, type Lens, type LensKey, type OrderLayout } from "../domain/lens";
 import { openStatuses, type OrderFilter } from "../domain/model";
@@ -66,6 +68,14 @@ function Lighted({ on, children }: { on: boolean; children: React.ReactNode }) {
   const style = useAnimatedStyle(() => ({ opacity: light.get() }));
   return <View><Animated.View pointerEvents="none" style={[{ position: "absolute", top: 0, bottom: 0, left: -8, right: -8, backgroundColor: c.tint }, leaf("small"), style]} />{children}</View>;
 }
+
+type LineOf = { folding: Core.Value | null; at: number; of: number; id: string; on: boolean; block?: Block; line: React.ReactElement<object> };
+const lined = ({ line: a, ...was }: LineOf, { line: b, ...now }: LineOf) => alike(was, now, 1) && a.type === b.type && alike(a.props, b.props);
+/** One order with all that it stands in. Where nothing of it changed it is left as it is: a page that opens over the list does not draw the list. */
+const OrderLine = React.memo(function OrderLine({ folding, at, of, id, on, block, line }: LineOf) {
+  const lit = <Lighted on={on}>{line}</Lighted>;
+  return <FoldCell folding={folding} at={at} of={of} id={id}>{block === undefined ? lit : <InBlock block={block}>{lit}</InBlock>}</FoldCell>;
+}, lined);
 
 /** What lies under the search keeps the last thing it showed: no letter draws the whole list again, and closing the search does. */
 class Under extends React.Component<{ still: boolean; children: React.ReactNode }> {
@@ -146,9 +156,7 @@ export function OrdersPage({ day, prefs, switcher, filter, counts, onFilter, que
     );
     const o = row.order, gone = o.id === left, line = day.line(o, { now: o === lead && filter === "in_delivery", place: gone ? `صار في «${stateOf(o.status).label}»` : rowPlace(o, day.area(o), { short: !prefs.cardAddress, withArea: shape === "single" }), gone, look: shape === "joined" ? { ...day.look, items: false } : day.look });
     return (
-      <FoldCell folding={value} at={row.at} of={row.of} id={o.id}>
-        {shape === "joined" || shape === "dense" ? <InBlock block={row.block}><Lighted on={flash === o.id}>{line}</Lighted></InBlock> : <Lighted on={flash === o.id}>{line}</Lighted>}
-      </FoldCell>
+      <OrderLine folding={value} at={row.at} of={row.of} id={o.id} on={flash === o.id} block={shape === "joined" || shape === "dense" ? row.block : undefined} line={line} />
     );
   };
   const empty = emptyWords(filter, fresh), searching = query !== null;
@@ -176,7 +184,7 @@ export function OrdersPage({ day, prefs, switcher, filter, counts, onFilter, que
               {!!denseHint && orders.length > 9 && !dense && <DenseHint count={orders.length} onShow={denseHint.onShow} onHide={denseHint.onHide} />}
             </></Wide>}
             ListEmptyComponent={<Empty icon={empty.icon} title={empty.title} detail={empty.detail} testID="orders-empty">{empty.start && <LeafButton size="small" kind="second" label="اعرض الجديدة" onPress={() => onFilter("assigned")} />}</Empty>}
-            CellRendererComponent={Cell} renderItem={({ item, index }: { item: ListRow; index: number }) => <Glide id={item.key}>{draw(item, index)}</Glide>}
+            CellRendererComponent={Cell} renderItem={({ item, index }: { item: ListRow; index: number }) => <Glide id={item.key}><Drawn draw={draw} item={item} index={index} /></Glide>}
           />
         </PageList></GlideList></Under></Pinch>
         {!searching && waiting > 0 && <News key="news" count={waiting} onPress={onWaiting} slim={dense} />}

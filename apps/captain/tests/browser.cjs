@@ -2958,7 +2958,7 @@ const prefSteps = require("./pref-steps.cjs");
     await page.getByTestId("tab-orders").click(); await page.getByTestId("account-screen").waitFor({ state: "detached" });
     await page.getByTestId("tab-account").click();
     const askAgain = async () => {
-      await page.getByTestId("account-screen").getByText("تعذّر تحميل الحركات.").waitFor();
+      await page.getByTestId("account-screen").getByRole("alert").getByText("تعذّر تحميل الحركات.").waitFor();
       await page.getByTestId("account-screen").getByRole("button", { name: "أعد المحاولة", exact: true }).click();
     };
     const balanceBefore = balance.balance;

@@ -7,6 +7,7 @@ import { LinearGradient } from "expo-linear-gradient";
 import { native } from "../motion";
 import { useReduceMotion, useUITheme } from "../theme";
 import { barOutline, lensUnder } from "./bar";
+import { calm } from "./calm";
 import { alpha, useLeaf } from "./colors";
 import { DayFlower } from "./Flower";
 import { sizeWithin, widthOf } from "./figures";
@@ -32,7 +33,7 @@ export function flowerPlace(kind: BarStyle, width: number) {
 /** The room the bar takes at the foot of a page, without the phone's own edge: what is last on a page ends above it. */
 export const BAR_ROOM = 92;
 
-export function LeafBar({ tabs, active, onChange, flower, inset = 0, kind = "classic", hidden, picking, onSlide, testID = "bottom-bar" }: {
+function Bar({ tabs, active, onChange, flower, inset = 0, kind = "classic", hidden, picking, onSlide, testID = "bottom-bar" }: {
   tabs: BarTab[]; active?: string; onChange: (key: string) => void; /** A finger that slides along the bar has come to another place: a tick. */ onSlide?: () => void;
   flower: { lit: number; label: string; name: string; onPress: () => void; /** What a finger that stays on it opens and moves in. */ hold?: Holding; count?: number; testID?: string };
   /** The phone's own edge under it. */ inset?: number; kind?: BarStyle;
@@ -148,6 +149,8 @@ export function LeafBar({ tabs, active, onChange, flower, inset = 0, kind = "cla
     </Animated.View>
   );
 }
+/** The app asks for it with every change of its own; it is drawn when a word, a count or its place changed. */
+export const LeafBar = calm(Bar);
 
 /** What runs under the bar melts into the page's ground. `gone` at the end of the page: there is nothing left to melt. */
 export function BarMelt({ color, inset = 0, gone }: { color: string; inset?: number; gone?: boolean }) {

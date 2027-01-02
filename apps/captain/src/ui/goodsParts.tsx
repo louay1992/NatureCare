@@ -3,6 +3,7 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { Animated, Easing, type FlatList, Platform, ScrollView, View, type FlatListProps, type ImageSourcePropType, type StyleProp, type ViewStyle } from "react-native";
 import { ViewportList } from "@naturecare/ui/src/ImageWindow";
+import { Drawn } from "./Drawn";
 import * as Haptics from "expo-haptics";
 import { GoodsKind, L, LeafButton, LeafIcon, PageScroll, PaperPage, Section, SkeletonBlock, Squeeze, Strip, landRun, leaf, useGutter, useKindWidth, useLeaf, usePageList, type PageRefresh, onFill, pictureOr } from "@naturecare/ui";
 import { kinds } from "../domain/goods";
@@ -149,11 +150,14 @@ export function ChipLine({ children, label, radios, testID }: { children: React.
     </ScrollView>
   );
 }
+/** The lines of these lists draw no line between them. */
+const NONE = { highlight: () => {}, unhighlight: () => {}, updateProps: () => {} };
 /** A long list under a page's head. */
-export function PageRows<T>({ contentContainerStyle, listRef, ...props }: FlatListProps<T> & { listRef?: React.RefObject<FlatList<T> | null> }) {
+export function PageRows<T>({ contentContainerStyle, listRef, renderItem, ...props }: FlatListProps<T> & { listRef?: React.RefObject<FlatList<T> | null> }) {
   const { attach, contentContainerStyle: room, ...list } = usePageList();
   const both = useCallback((node: FlatList<T> | null) => { attach(node); if (listRef) listRef.current = node; }, [attach, listRef]);
-  return <ViewportList ref={both} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" showsVerticalScrollIndicator={false} {...props} {...list} contentContainerStyle={[room, contentContainerStyle]} />;
+  const draw = useCallback((item: T, index: number) => renderItem?.({ item, index, separators: NONE }) ?? null, [renderItem]);
+  return <ViewportList ref={both} renderItem={({ item, index }) => <Drawn draw={draw} item={item} index={index} also={props.extraData} />} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" showsVerticalScrollIndicator={false} {...props} {...list} contentContainerStyle={[room, contentContainerStyle]} />;
 }
 
 const native = Platform.OS !== "web";

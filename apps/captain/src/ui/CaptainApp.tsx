@@ -347,7 +347,8 @@ function AppContent() {
   const exchangeRequest = useRef(0);
   const setScreen = useCallback((to: Screen, kind?: ScreenMotionKind) => {
     if (to !== "exchanges") setExchangeTarget(undefined);
-    requestTransition(to === screen ? null : { from: screen, to, kind });
+    // Said only when it is not the usual way: a word that changes nothing would draw the whole app once more before the page comes.
+    requestTransition(to === screen || !kind ? null : { from: screen, to, kind });
     router.replace(to === "home" ? "/" : `/${to}`);
   }, [screen]);
   // The list of orders: what he opened last, and the order that has just left it.
@@ -570,11 +571,8 @@ function AppContent() {
   const known = baseline?.key === listKey ? baseline.known : null;
   const shownOrders = useMemo(() => (known ? filteredOrders.filter((o) => known.has(o.id)) : filteredOrders), [known, filteredOrders]);
   const freshOrders = useMemo(() => (known ? filteredOrders.filter((o) => !known.has(o.id)) : []), [known, filteredOrders]);
-  useEffect(() => {
-    if (!data || baseline?.key === listKey) return;
-    const ids = new Set(data.orders.map((o) => o.id));
-    queueMicrotask(() => setBaseline({ key: listKey, known: ids }));
-  }, [data, listKey, baseline?.key]);
+  // Known in the same drawing: a moment later it would draw the whole app a second time under the finger.
+  if (data && baseline?.key !== listKey) setBaseline({ key: listKey, known: new Set(data.orders.map((o) => o.id)) });
   // The launch copy gave way to the server's data: its new orders belong to the list, not behind «طلبات جديدة».
   const { opening } = model;
   useEffect(() => {
@@ -1731,6 +1729,8 @@ function AppContent() {
   };
   // «وضوح أعلى تحت الشمس»: for the order he stands at, until he leaves its page.
   const [sunFor, setSunFor] = useState(""), sunny = !!sunFor && stop?.order.id === sunFor;
+  // The same value while nothing in it changed: a new one would draw every page again, also the one that is leaving.
+  const uiHere = useMemo(() => ({ prefs, motion, blurTarget: null, narrow }), [prefs, motion, narrow]), uiOver = useMemo(() => ({ prefs: sunny ? { ...prefs, theme: "sun" as const } : prefs, motion, blurTarget, narrow }), [prefs, sunny, motion, blurTarget, narrow]);
   const openDay = (day: DayWindow | null) => setOverlay(day ? { kind: "day", day } : null);
   const toOrders = (to: OrderFilter) => { setOverlay(null); setQuery(null); setFilter(to); navigate("orders"); };
   const day = useDay({
@@ -2466,7 +2466,7 @@ function AppContent() {
     return { id: "choose", page: <ChooseHere /> };
   };
   return (
-    <UiContext.Provider value={{ prefs: sunny ? { ...prefs, theme: "sun" } : prefs, motion, blurTarget, narrow }}>
+    <UiContext.Provider value={uiOver}>
       <KitBridge topInset={insets.top} place={newsPlace} quiet={saying} onShow={hush}><FeetProvider value={feet}>
       <View
         ref={root}
@@ -2506,7 +2506,7 @@ function AppContent() {
               )}
             >
               {/* A sheet inside this target cannot use it as its Android blur backdrop. */}
-              <UiContext.Provider value={{ prefs, motion, blurTarget: null, narrow }}>
+              <UiContext.Provider value={uiHere}>
                 <Shell id={duo ? listId : pageId} place={duo || place} kind={seen.kind} order={placeOrder(myTabs)} {...bar} active={active} onTab={barHere.onTab} onSlide={tickOver}
                   back={headBack} backLabel={backLabelTo(before)} kept={duo ? listKept : kept} beside={duo ? besideList() : undefined} insets={{ ...insets, left: 0, right: 0 }}
                   over={model.opening && <View pointerEvents="none" style={{ position: "absolute", top: insets.top, left: 0, right: 0, height: 3 }}><RefreshStrip/></View>}>

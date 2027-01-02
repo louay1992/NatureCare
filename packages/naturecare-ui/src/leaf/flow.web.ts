@@ -43,7 +43,10 @@ function quiet(el: HTMLElement) {
 /** A part as it stands now, to be laid over its place once it has changed. */
 export function picture(el: HTMLElement): { node: HTMLElement; show: (host: HTMLElement) => void } {
   const node = el.cloneNode(true) as HTMLElement, rolled: [HTMLElement, number, number][] = [], box = { left: `${el.offsetLeft}px`, top: `${el.offsetTop}px`, width: `${el.offsetWidth}px`, height: `${el.offsetHeight}px` };
+  const going = new Set(el.getAnimations({ subtree: true }).map((one) => (one.effect as KeyframeEffect | null)?.target));
   const walk = (from: Element, to: Element) => {
+    // What is on its way stands in the picture where the eye has it: a copy takes what is written on a part, not what the browser carries.
+    if (going.has(from)) { const now = getComputedStyle(from), one = (to as HTMLElement).style; one.opacity = now.opacity; one.transform = now.transform; if (from !== el) one.translate = now.translate; }
     if (from.scrollTop || from.scrollLeft) rolled.push([to as HTMLElement, from.scrollTop, from.scrollLeft]);
     for (let a = from.firstElementChild, b = to.firstElementChild; a && b; a = a.nextElementSibling, b = b.nextElementSibling) walk(a, b);
   };

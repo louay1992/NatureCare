@@ -162,7 +162,7 @@ function FootRise({ on, moving, stands, children }: { on: boolean; moving: boole
   return <Animated.View ref={box as never} pointerEvents={on ? "auto" : "none"} aria-hidden={!on || undefined} style={moving ? { position: "absolute", left: 0, right: 0, bottom: 0, zIndex: 1, transform: [{ translateY: at.interpolate({ inputRange: [0, 1], outputRange: [0, high + 26] }) }] } : undefined}><PageFoot>{children}</PageFoot></Animated.View>;
 }
 
-const Ends = createContext<ReturnType<typeof usePageEnds> | null>(null);
+const Ends = createContext<ReturnType<typeof usePageEnds>["scroll"] | null>(null);
 /** The room a list leaves at its foot: the bar and the phone's edge, or only a breath over the page's own buttons. */
 export function usePageRoom() {
   const frame = usePageFrame(), foot = useContext(Foot);
@@ -185,7 +185,7 @@ export function PageScroll({ children, contentContainerStyle, onScroll, onLayout
 }
 /** For a list of the page's own kind: its margins, its room at the foot, what tells the page where it stands, and where he left it (give `attach` to its ref). */
 export function usePageList() {
-  const ends = useContext(Ends)?.scroll, side = useGutter(), room = usePageRoom(), frame = usePageFrame(), kept = useKeptPlace();
+  const ends = useContext(Ends), side = useGutter(), room = usePageRoom(), frame = usePageFrame(), kept = useKeptPlace();
   return { attach: kept.attach, contentOffset: kept.initial, scrollEventThrottle: 16, onScrollBeginDrag: kept.onTouch,
     onScroll: (event: Scrolled) => { ends?.onScroll(event); kept.onScroll(event); },
     onLayout: (event: LayoutChangeEvent) => { ends?.onLayout(event); kept.onLayout(event.nativeEvent.layout.height); },
@@ -223,7 +223,7 @@ export function PaperPage({ strip, fixed, foot, children, testID, refresh, ...he
     </OnLeafProvider>
   );
   const body = (
-    <Ends.Provider value={ends}>
+    <Ends.Provider value={ends.scroll}>
       <Foot.Provider value={!!foot}>
         {!!fixed && <View style={{ paddingHorizontal: side, paddingTop: frame.root ? 16 : 0, paddingBottom: 6 }}>{fixed}</View>}
         <View style={{ flex: 1, minHeight: 0, overflow: "hidden" }}>
