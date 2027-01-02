@@ -6,7 +6,7 @@
 //    migration needs its line here; until then the reader sees «حقل آخر», never a name in English;
 //  · CODES: the words of the choices a column keeps as a code.
 // Nothing here is live: the log is read when it is opened, filtered or turned (owner's decision).
-import {escapeHTML as E,number as N,amount,percent,dateTime,longDate,longDateTime,dayKey,counted,waiting,ORDER_STATES,MEMBER_STATES,ROUTES} from './console-model.js';
+import {escapeHTML as E,number as N,amount,percent,dateTime,longDate,longDateTime,counted,waiting,ORDER_STATES,MEMBER_STATES,ROUTES} from './console-model.js';
 import {icon,button,readError,listHead,noRows,clearButton} from './console-views.js';
 import {onPhone,phoneTools,phoneFilters,clearFilters,phoneSearch,phoneCards} from './console-phone-lists.js';
 import {missingFunction} from './console-errors.js';
@@ -243,30 +243,21 @@ export async function readAudit(backend,filters,offset,draw,{model={},wait=700}=
  if(!done)draw({...page,values:'loading'});
  draw(await values);
 }
-// The names of one product that are followed back.
-const RENAMES=5;
-/**
- * The history of a product, with the values of its own changes. admin_product_history gives no id of an entry, so they are
- * found in the log by their moment and their fields; what is not found keeps the names of its fields. `log`: the account may
- * read the activity log.
- */
-export async function productHistory(backend,id,name,{log=true}={}){
- const rows=await backend.productHistory(id)||[],own=rows.filter(r=>r.kind==='products'),key=r=>[r.at,r.action,[...(r.fields||[])].sort()].join('|');
- if(!log||!own.length)return rows;
- const from=dayKey(own.reduce((a,r)=>r.at<a?r.at:a,own[0].at)),left=[],names=[name];
- try{
-  // The log keeps the name an entry had then, so what came before a rename is looked for under the older name.
-  for(let n=0;n<names.length&&n<RENAMES&&left.length<own.length;n++){
-   const found=(await backend.rpc('admin_audit',{p_filters:{kind:'products',search:names[n],from},p_limit:100,p_offset:0}))?.rows?.filter(r=>!left.some(x=>x.id===r.id))||[];
-   if(!found.length)continue;
-   const values=new Map(((await backend.rpc('admin_audit_changes',{p_ids:found.map(r=>r.id)}))?.rows||[]).filter(r=>r.entity_id===id).map(r=>[r.id,r]));
-   for(const r of found)if(values.has(r.id))left.push({...r,...values.get(r.id),key:key(r)});
-   for(const r of values.values())for(const c of r.changes||[])if(c.field==='name'&&c.before&&!names.includes(c.before))names.push(c.before);
-  }
- }catch{/* What was found keeps its values; the others show the names of their fields. */}
+// History has at most 150 rows. The log accepts 100 ids per read and
+// checks visibility independently. Older servers still show the field names.
+export async function productHistory(backend,id,_name,{log=true}={}){
+ const rows=await backend.productHistory(id)||[];
+ if(!log)return rows;
+ const ids=rows.filter(r=>r.kind==='products'&&r.audit_id!=null).map(r=>r.audit_id),values=new Map();
+ for(let start=0;start<ids.length;start+=100){
+  try{
+   const page=await backend.rpc('admin_audit_changes',{p_ids:ids.slice(start,start+100)});
+   for(const r of page?.rows||[])if(r.entity_id===id)values.set(String(r.id),r);
+  }catch{/* The names of the fields remain when a page cannot be read. */}
+ }
  return rows.map(r=>{
-  const i=r.kind==='products'?left.findIndex(x=>x.key===key(r)):-1;if(i<0)return r;
-  const {changes,no_before,reason}=left.splice(i,1)[0];return {...r,changes,no_before,reason};
+  const value=values.get(String(r.audit_id));if(!value)return r;
+  const {changes,no_before,reason}=value;return {...r,changes,no_before,reason};
  });
 }
 export function historyView(rows){

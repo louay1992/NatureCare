@@ -10,7 +10,7 @@ import { blankChoice, type CheckoutOptions } from "../storefront/checkoutOptions
 import { copyReply } from "./Manual";
 import { amount, related, sellable, withinBudget } from "./followup";
 import { empty, type Selection } from "./message";
-import { saleService, type Calculation } from "./saleService";
+import { comparisonReads, saleService, type Calculation } from "./saleService";
 import { followupService } from "./followupService";
 import { publicSummary, replyFor, ReviewProblem } from "./review";
 import { Pick, Delivery, Destination } from "./SalesCards";
@@ -191,7 +191,6 @@ export function ProductDesk({
       lines: products.map((row) => ({ id: row.id, term: "", qty: 1, hints: [] })),
     };
   }
-  const quoteFor = (s: Selection) => io.calculate(s, index, choice, [], supervisor);
   const choices =
     action === "gift"
       ? rows
@@ -207,6 +206,8 @@ export function ProductDesk({
     t.run("sales", async (rule) => {
       if (!area || !province || !(await desk.lab.accepting(area)))
         throw new ReviewProblem("ما تأكّدنا إنو استقبال الطلبات مفتوح لهالمنطقة.");
+      const reads = comparisonReads(area, supervisor);
+      const quoteFor = (s: Selection) => io.calculate(s, index, choice, [], supervisor, reads);
       const comparing = action === "alternative" || action === "complement";
       const ref = comparing && p && sellable(p) ? await quoteFor(selection([p])).catch(() => null) : null;
       const output: Result[] = [];
@@ -243,7 +244,7 @@ export function ProductDesk({
     t.run("sales", async () => {
       if (
         !(await desk.lab.accepting(area)) ||
-        (await quoteFor(result.selection)).digest !== result.quote.digest
+        (await io.calculate(result.selection, index, choice, [], supervisor)).digest !== result.quote.digest
       )
         throw new ReviewProblem("تغيّر التوفّر أو الحساب. حدّثي العرض وراجعيه من جديد.");
       return done;

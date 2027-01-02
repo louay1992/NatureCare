@@ -114,3 +114,105 @@ test('the public release read has one upstream, no visitor data and no draft acc
   reply=()=>new Response(null,{status:503});
   assert.equal((await read()).status,503);
 });
+
+test('draft previews check the current session once per batch and keep each file private', async t => {
+  const {downloadRequest}=await import('../netlify/downloads/service.mjs');
+  const {initDownloadClient,downloadMediaURLs}=await import('../console-downloads-feed.js');
+  const {startDownloadPreview}=await import('../console-downloads.js');
+  const ids=Array.from({length:30},(_,i)=>randomUUID()+(i<23?'.png':'.mp4'));
+  const storage=mockStorage(), requests=[], checks=[], reads=[];
+  let active=0, peak=0, full=true, allowed=true;
+  const store={...storage, async get(key) {
+    reads.push(key);
+    active++;peak=Math.max(peak,active);
+    await new Promise(resolve=>setImmediate(resolve));
+    active--;
+    return storage.get(key);
+  }};
+  const deps={
+    production:true,storage:()=>store,
+    rpc:async name=>{
+      checks.push(name);
+      return name==='my_access'?{role:full?'full':'staff'}:{schema:1,allowed};
+    },
+  };
+  const submit=(body,origin=dashboard)=>downloadRequest(new Request(url,{
+    method:'POST',headers:{origin,'content-type':'application/json'},body:JSON.stringify(body),
+  }),deps);
+  const batch={mediaIds:ids};
+  for (const origin of [site,web,'https://unexpected.test']) assert.equal((await submit(batch,origin)).status,403);
+  full=false;assert.equal((await submit(batch)).status,403);
+  full=true;allowed=false;assert.equal((await submit(batch)).status,403);
+  allowed=true;
+  for (const mediaIds of [null,ids[0],[],[...ids,ids[0]],[ids[0],'../invalid.jpg'],[{}]]) {
+    assert.equal((await submit({mediaIds})).status,400);
+  }
+  assert.equal((await submit({...batch,media:ids[0]})).status,400);
+  assert.equal((await submit({...batch,p_action:'read'})).status,400);
+  assert.equal(reads.length,0);
+  for (const id of ids) storage.setJSON(id+'/ready',{size:16,key:randomUUID()});
+  const missing=await submit({mediaIds:[ids[0],randomUUID()+'.png']});
+  assert.equal(missing.status,404);
+  assert.equal((await missing.json()).links,undefined);
+  const repeated=await submit({mediaIds:[ids[0],ids[0]]});
+  assert.match(repeated.headers.get('cache-control'),/no-store/);
+  assert.deepEqual(Object.keys((await repeated.json()).links),[ids[0]]);
+  assert.equal(reads.length,3);
+  const client={auth:{getSession:async()=>({data:{session:{access_token:'fixture'}}})}};
+  initDownloadClient(client,async (path,options)=>{
+    assert.equal(path,'/api/download-page');
+    assert.equal(options.headers.authorization,'Bearer fixture');
+    const body=JSON.parse(options.body);requests.push(body);
+    return submit(body);
+  });
+  const popup={postMessage:(data,target)=>sent.push({data,target})}, sent=[];
+  const listener=new EventTarget();
+  listener.open=()=>popup;
+  global.window=listener;global.location={origin:dashboard};
+  t.after(()=>{delete global.window;delete global.location;});
+  const ready=(origin,source)=>listener.dispatchEvent(Object.assign(new Event('message'),{
+    origin,source,data:{type:'nc-download-ready'},
+  }));
+  const screens=['ads','assist','basket','browse','catalog','finance','finish','gift','invite','newgoal','orders','plus',
+    'price','protect','review','social','spf','switch','targets','team','test0','test1','wallet'];
+  for (const n of [0,1,6,12,30]) {
+    const content={
+      screens:Object.fromEntries(screens.slice(0,n).map((name,i)=>[name,ids[i]])),
+      founder:{id:n>23?ids[23]:''},stories:ids.slice(24,n).map(id=>({id})),
+    };
+    if (n===6) content.screens.orders=ids[0];
+    requests.length=checks.length=reads.length=sent.length=peak=0;
+    const finished=new Promise(resolve=>startDownloadPreview(content,resolve));
+    ready(site,{});ready(web,popup);
+    assert.equal(sent.length,0);
+    ready(site,popup);
+    assert.equal(await finished,'');
+    assert.deepEqual(requests,n?[{mediaIds:ids.slice(0,n)}]:[]);
+    assert.deepEqual(checks,n?['my_access','subscription_access']:[]);
+    assert.equal(reads.length,n);
+    assert.ok(peak<=4);
+    assert.equal(sent.length,1);
+    assert.equal(sent[0].target,site);
+    const {assets}=sent[0].data;
+    assert.deepEqual(Object.keys(assets),ids.slice(0,n));
+    for (const id of ids.slice(0,n)) {
+      const link=new URL(assets[id]);
+      assert.equal(link.origin,dashboard);
+      assert.equal(link.searchParams.get('media'),id);
+      assert.ok(link.searchParams.get('ticket'));
+    }
+  }
+  const link=new URL(sent[0].data.assets[ids[0]]);
+  const open=()=>downloadRequest(new Request(link,{method:'HEAD',headers:{origin:site}}),deps);
+  assert.equal((await open()).status,200);
+  link.searchParams.set('media',ids[1]);
+  assert.equal((await open()).status,403);
+
+  // Reopening the same preview requires fresh permission and never reuses prior URLs.
+  full=false;
+  await assert.rejects(downloadMediaURLs([ids[0]]), {status:403});
+  for (const links of [{}, {[ids[0]]:link.href}, {[ids[0]]:'https://unexpected.test'+link.pathname+link.search}]) {
+    initDownloadClient(client,async()=>Response.json({links}));
+    await assert.rejects(downloadMediaURLs([ids[0]]),/invalid_preview_link/);
+  }
+});

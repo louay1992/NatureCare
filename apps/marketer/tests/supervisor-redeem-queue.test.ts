@@ -130,3 +130,48 @@ test("a replayed request's answer stays on screen when the read after it fails o
   assert.equal(again.id, "A2", "A is answered: a new confirmation is her decision, made on the balance after A");
   assert.deepEqual([s.claims.size, s.balance(), s.credited()], [1, 1600, 50], "A charged once");
 });
+
+test("receipt lookup skips the current request, keeps unresolved claims, and shares one snapshot", async () => {
+  const store = phone().open(), a = claim("a", "gift", 20), b = claim("b", "book", 30);
+  const c = claim("c", "sold", 10), d = claim("d", "gift", 50);
+  let singles = 0, batches = 0;
+  const lookup = async (item: PendingClaim) => { singles++; return item.id === "c" ? null : { balance: 50 }; };
+  await store.write([a, b, c, d]);
+  const legacy = await reconcile(store, lookup, b.id);
+  assert.equal(singles, 3);
+  await store.write([a, b, c, d]);
+  const result = await reconcile(store, lookup, b.id, async claims => {
+    batches++;
+    assert.deepEqual(claims, [a, c, d]);
+    return { matched: ["a", null, "d"], points: { balance: 50 } };
+  });
+  assert.deepEqual(result, legacy);
+  assert.deepEqual(await store.read(), [b, c]);
+  assert.equal(singles, 3);
+  assert.equal(batches, 1);
+  assert.equal((await reconcile(store, lookup, undefined, async () => { throw { code: "PGRST202" }; })).settled, 1);
+  assert.equal(singles, 5);
+  assert.deepEqual(await store.read(), [c]);
+});
+
+test("incomplete, lost, foreign, reordered, duplicate or stale receipts never clear the queue", async () => {
+  const store = phone().open(), a = claim("a", "gift", 20), b = claim("b", "book", 30);
+  const lookup = async () => assert.fail("no fallback");
+  await store.write([a, b]);
+  const points = { balance: 5 };
+  for (const matched of [["a"], ["b", "a"], ["a", "a"], ["a", "z"], [null, null], ["a", "b", "c"]]) {
+    const result = await reconcile(store, lookup, undefined, async () => ({ matched, points }));
+    assert.equal(result.blocked, true);
+    assert.deepEqual(await store.read(), [a, b]);
+  }
+  for (const get of [async () => { throw Error("offline"); }, async () => ({ matched: ["a", "b"], points: null })]) {
+    assert.equal((await reconcile(store, lookup, undefined, get)).settled, 0);
+    assert.deepEqual(await store.read(), [a, b]);
+  }
+  const changed = { ...a, cost: 500 };
+  assert.equal((await reconcile(store, lookup, undefined, async () => {
+    await store.write([changed, b]);
+    return { matched: ["a", "b"], points };
+  })).settled, 0);
+  assert.deepEqual(await store.read(), [changed, b]);
+});

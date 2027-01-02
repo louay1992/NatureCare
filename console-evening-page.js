@@ -114,9 +114,16 @@ export function createEvening(ctx){
  // A payment that is no longer in the list says how it ended; one that is only past the first page of it still waits.
  async function endings(payments){
   const here=new Set(payments.rows.map(p=>p.id)),gone=(lists.payments||[]).filter(x=>!here.has(x.id)&&!PAID[x.row.status]);
-  await Promise.all(gone.slice(0,20).map(async x=>{
-   try{const now=await backend.rpc('admin_captain_payment_request',{p_id:x.id});if(now?.status==='pending')payments.rows.push(x.row);else if(PAID[now?.status])x.row={...x.row,status:now.status};}catch{/* its line says that it no longer waits, and it is asked for again */}
-  }));
+  const tracked=gone.slice(0,20);
+  if(!tracked.length)return;
+  try{
+   const states=await backend.rpc('admin_captain_request_statuses',{p_ids:tracked.map(x=>x.id)});
+   for(const x of tracked){
+    const status=states?.[x.id];
+    if(status==='pending')payments.rows.push(x.row);
+    else if(PAID[status])x.row={...x.row,status};
+   }
+  }catch{/* Unknown until the next successful read. Never infer approval from absence. */}
  }
  // The home page says the same as this one, from the moment she returns to it.
  function tell(said){

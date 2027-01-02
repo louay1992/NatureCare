@@ -37,3 +37,28 @@ export function matchingReceipt(w: PickupAttempt, r: PostedPickup | null, recove
 export function pickupShareText(r: Pick<WithdrawalReceipt, "request_no" | "name" | "net" | "delivered_at">, currency: string) {
   return ["NatureCare، إيصال دفع", `طلب القبض ${r.request_no}`, `دفعت ${toWhom(r.name)} ${money(r.net, currency)}`, date(r.delivered_at)].filter(Boolean).join("\n");
 }
+
+// Recovery never submits a payment. Walk the local attempts in their original
+// order, even when the server omits unposted IDs or answers in a different order.
+export async function recoverPickup(
+  pending: PickupAttempt[],
+  batch: (ids: string[]) => Promise<PostedPickup[] | undefined>,
+  single: (attempt: PickupAttempt) => Promise<PostedPickup | null>,
+  active: () => boolean,
+) {
+  let legacy = pending.length === 1;
+  for (let offset = 0; offset < pending.length && active(); offset += 100) {
+    const group = pending.slice(offset, offset + 100);
+    const receipts = legacy ? undefined : await batch(group.map(w => w.id));
+    if (!active()) return null;
+    // Only the known missing RPC on an older server returns undefined.
+    if (receipts === undefined) legacy = true;
+    const postedById = new Map(receipts?.map(row => [row.id, row]));
+    for (const attempt of group) {
+      const posted = legacy ? await single(attempt).catch(() => null) : postedById.get(attempt.id);
+      if (!active()) return null;
+      if (posted && matchingReceipt(attempt, posted, true)) return { posted, attempt };
+    }
+  }
+  return null;
+}

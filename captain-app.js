@@ -362,27 +362,39 @@ function livePatched(who){
   detectNotifs();render_if_idle();void offline.checkpoint(D);
 }
 async function liveBalance(who){const {data,error}=await sb.from("captain_balances").select("*").eq("captain_id",who).limit(1);if(!error&&me?.id===who)D.balance=(data||[])[0]||null;}
-async function liveOrder(who,id){
-  const [{data,error}]=await Promise.all([sb.from("orders").select(ORDER_SELECT).eq("id",id).eq("captain_id",who).maybeSingle(),liveBalance(who)]);
-  if(error)throw error;if(me?.id!==who)return;
-  D.orders=CaptainLive.ordersMerge(D.orders,[id],[data],null,{closed:closedStatus});
+// A short burst has at most ten distinct ids. A reassigned/deleted row has no result.
+async function liveRows(who,kind,ids){
+  if(!ids.length)return [];
+  const query=kind==="order"?sb.from("orders").select(ORDER_SELECT):
+    kind==="payment"?sb.from("captain_payments").select("id,amount,note,created_at,kind"):
+    kind==="price"?sb.from("price_requests").select(PR_SELECT):
+    sb.from("notifications").select("*").eq("audience","captain");
+  const {data,error}=await query.eq("captain_id",who).in("id",ids);
+  if(error)throw error;
+  if(!Array.isArray(data))throw Error("تعذّرت قراءة التحديثات.");
+  const byId=new Map();
+  for(const row of data){
+    if(!ids.includes(row?.id)||byId.has(row.id)||((kind==="order"||kind==="notice")&&row.captain_id!==who)||
+      (kind==="notice"&&row.audience!=="captain"))throw Error("بيانات غير متوافقة مع الحساب.");
+    byId.set(row.id,row);
+  }
+  return ids.map(id=>byId.get(id)??null);
 }
-async function liveSignal(kind,id){
+async function liveSignals(kind,ids){
+  if(!ids.length)return;
   const who=await liveOwner();if(!who)return;
-  if(kind==="order")await liveOrder(who,id);
-  else if(kind==="payment"){
-    const [{data,error}]=await Promise.all([sb.from("captain_payments").select("id,amount,note,created_at,kind").eq("id",id).eq("captain_id",who).maybeSingle(),liveBalance(who)]);
-    if(error)throw error;if(me?.id!==who)return;D.payments=upsertBy(D.payments,id,data);
-  }else if(kind==="price"){
-    const {data,error}=await sb.from("price_requests").select(PR_SELECT).eq("id",id).eq("captain_id",who).maybeSingle();
-    if(error)throw error;if(me?.id!==who)return;
-    D.pr=groupPr(upsertBy(Object.values(D.pr).flat(),id,data));
-  }else if(kind==="notice"){
-    const {data,error}=await sb.from("notifications").select("*").eq("id",id).eq("audience","captain").eq("captain_id",who).maybeSingle();
-    if(error)throw error;if(me?.id!==who)return;D.notifs=upsertBy(D.notifs||[],id,data,150);
-  }else if(kind==="express"){void refreshReplies();return;}
+  if(kind==="express"){void refreshReplies();return;}
+  if(!["order","payment","price","notice"].includes(kind))return;
+  const [rows]=await Promise.all([liveRows(who,kind,ids),kind==="order"||kind==="payment"?liveBalance(who):null]);
+  if(me?.id!==who)return;
+  const patch=(list,limit)=>ids.reduce((all,id,i)=>upsertBy(all,id,rows[i],limit),list);
+  if(kind==="order")D.orders=CaptainLive.ordersMerge(D.orders,ids,rows,null,{closed:closedStatus});
+  else if(kind==="payment")D.payments=patch(D.payments);
+  else if(kind==="price")D.pr=groupPr(patch(Object.values(D.pr).flat()));
+  else D.notifs=patch(D.notifs||[],150);
   livePatched(who);
 }
+async function liveSignal(kind,id){return liveSignals(kind,[id]);}
 // Each lane is read on its own: one that fails is named back to the controller, which reads it again within one
 // fallback period from the same cursor, and never stops the others.
 async function liveLanes(list,ctx){
@@ -402,8 +414,7 @@ async function liveLane(who,lane,ctx){
       const {data,error:e2}=await sb.rpc("working_orders",{p_history_limit:200,p_captain:who});if(e2)throw e2;
       if(me?.id===who){D.orders=data||[];await liveBalance(who);}
     }else{
-      const [rows]=await Promise.all([Promise.all(plan.stale.map(id=>sb.from("orders").select(ORDER_SELECT).eq("id",id).eq("captain_id",who).maybeSingle()
-        .then(({data,error})=>{if(error)throw error;return data}))),liveBalance(who)]);
+      const [rows]=await Promise.all([liveRows(who,"order",plan.stale),liveBalance(who)]);
       // An open order no longer among his open orders, and not just read, has left him (reassigned).
       if(me?.id===who)D.orders=CaptainLive.ordersMerge(D.orders,plan.stale,rows,delta.open,{closed:closedStatus});
     }
@@ -439,7 +450,7 @@ function liveController(){
     transport:CaptainLive.createTransport(sb),
     reads:{async digest(){const {data,error}=await sb.rpc("captain_live_digest");if(error)throw error;return data;}},
     apply:{
-      signal:liveSignal,lanes:liveLanes,full:()=>refresh(),
+      signal:liveSignal,signals:liveSignals,lanes:liveLanes,full:()=>refresh(),
       revision:(kind,id)=>kind==="order"?D.orders.find(o=>o.id===id)?.tracking_revision:undefined,
       loadedAt:()=>liveLoadedAt,
     },

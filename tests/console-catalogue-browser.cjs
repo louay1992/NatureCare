@@ -24,7 +24,7 @@ const catalogue={products:[p(1,'ورد',{collections:[PICKS]}),p(2,'زيت',{sum
 window.homeCards=[{id:uuid(900),name:'عرض الصيف',description:'',image_url:'https://assets.example/summer.jpg',target_type:'none',target_value:'',position:0,published:true}];window.upserts=[];
 window.programmeInstalled=false;
 // What the audit log keeps of a product's sale: a press that changes nothing leaves a line without «active».
-let saleLines=0;const saleLog=[{at:'2026-11-29T09:00:00Z',kind:'products',action:'UPDATE',actor:'admin@example.test',fields:['price','summary'],collection:null}];
+let saleLines=0;const saleLog=[{audit_id:'7',at:'2026-11-29T09:00:00Z',kind:'products',action:'UPDATE',actor:'admin@example.test',fields:['price','summary'],collection:null}];
 window.switchSale=(id,active)=>{const x=catalogue.products.find(p=>p.id===id),was=x.active;x.active=active;x.status=active?'published':'stopped';
  saleLog.unshift({at:'2026-11-29T10:00:'+String(++saleLines).padStart(2,'0')+'Z',kind:'products',action:'UPDATE',actor:'admin@example.test',fields:was===active?[]:['active'],collection:null});};
 window.appLogos=[{id:uuid(950),app:'marketer',name:'الشعار الدائم',image_url:'https://cdn.example/logo.png',starts_at:null,ends_at:null,published:true,created_at:'2026-11-01T00:00:00Z'}];

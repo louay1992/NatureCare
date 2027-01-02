@@ -1,3 +1,4 @@
+import type { PendingClaim, Receipts } from "./redeemQueue";
 // The supervisor's app reads and acts through these server functions only (supabase/migrations/20261214020100..0700).
 // Every one checks on the server that the team is the caller's; nothing here decides a permission or an amount. The
 // transport is passed in, so tests record exactly what each action sends (data.ts binds it to the app's rpc).
@@ -79,6 +80,23 @@ export function supervisorClient(rpc: Rpc) {
       rpc<SupervisorPoints>("supervisor_club_redeem", { p_claim: claim, p_reward: reward, p_expected: expected, p_recipient: recipient }),
     redemptionResult: (claim: string, reward: string, expected: number, recipient: RewardRecipient) =>
       rpc<SupervisorPoints | null>("supervisor_redemption_result", { p_claim: claim, p_reward: reward, p_expected: expected, p_recipient: recipient }),
+    redemptionResults: async (owner: string, claims: PendingClaim[]) => {
+      const result = await rpc<Receipts<SupervisorPoints> & { owner: string }>("supervisor_redemption_results", {
+        p_owner: owner, p_claims: claims,
+      });
+      const p = result?.points;
+      if (result?.owner !== owner || (p !== null && (!p || typeof p.redeem !== "boolean" ||
+        ![p.count, p.available, p.expected, p.expiring, p.level_points, p.level_days].every(Number.isFinite) ||
+        ![p.tiers, p.rows, p.rewards, p.claims].every(Array.isArray)))) throw Error("نتيجة الاستبدال غير مكتملة.");
+      // supervisor_points includes the latest 50 receipts. Older verified IDs may
+      // legitimately be outside that window, but visible rows must agree.
+      if (p && claims.some((claim, index) => {
+        if (result.matched?.[index] !== claim.id) return false;
+        const saved = p.claims!.find(row => row.id === claim.id);
+        return saved ? saved.cost !== claim.cost || !("reward_id" in saved) || saved.reward_id !== claim.reward : p.claims!.length < 50;
+      })) throw Error("نتيجة الاستبدال غير متطابقة.");
+      return result;
+    },
     rewardPlaces: () => rpc<RewardDeliveryContext>("supervisor_reward_delivery_context"),
     voucherLog: (team?: string, after?: Pick<VoucherReceipt, "at" | "id">) =>
       rpc<VoucherLog>("supervisor_voucher_log", { p_team: team ?? null, p_before: after?.at ?? null, p_before_id: after?.id ?? null, p_limit: PAGE }),

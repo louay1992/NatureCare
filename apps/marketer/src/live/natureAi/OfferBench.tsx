@@ -12,7 +12,7 @@ import { followupService } from "./followupService";
 import { sellable, validTitle } from "./followup";
 import { decodeSelection, normalize } from "./message";
 import { ReviewProblem } from "./review";
-import { saleService, type Calculation } from "./saleService";
+import { comparisonReads, saleService, type Calculation } from "./saleService";
 import {
   restore,
   stops,
@@ -269,11 +269,12 @@ export function OfferBench({ t }: { t: Tools }) {
       const pair = second ? [local, second] : [local];
       if (pair.some((r) => !r.area || r.area !== local.area || r.province !== local.province))
         throw new ReviewProblem("لازم الوجهة نفسها بالعرضين.");
+      const reads = comparisonReads(local.area ?? "", desk.supervisor);
       const result = await Promise.all(
         pair.map((r) => {
           const selection = restore(r, index);
           if (!selection) throw new ReviewProblem("في عبوة توقّفت. اختاري بديل قبل الحساب.");
-          return io.calculate(selection, index, choice, [], desk.supervisor);
+          return io.calculate(selection, index, choice, [], desk.supervisor, reads);
         }),
       );
       return () => {

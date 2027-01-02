@@ -1,3 +1,4 @@
+import { mergeSignalRows } from "./liveRows";
 import { staggeredPoll } from "../../../../packages/naturecare-ui/src/staggeredPoll";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { AppState } from "react-native";
@@ -50,13 +51,6 @@ const syncInterval = 20_000;
 // 20 s full refresh then stays off and returns only on an older server (legacy) or before a captain is known.
 const covered = (s: LiveState) => s === "live" || s === "fallback" || s === "joining" || s === "paused";
 const closed = (status: string) => status === "delivered" || status === "returned" || status === "cancelled";
-// A list patched with one row read by id: null removes it, a known id is replaced in place, a new one goes first.
-function upsert<T extends { id: string }>(list: T[], id: string, row: T | null | undefined, limit?: number) {
-  const at = list.findIndex((x) => x.id === id);
-  if (!row) return at < 0 ? list : list.filter((x) => x.id !== id);
-  const next = at < 0 ? [row, ...list] : list.map((x, i) => (i === at ? row : x));
-  return limit && next.length > limit ? next.slice(0, limit) : next;
-}
 function mergeNewest<T extends { id: string; created_at: string }>(list: T[], rows: T[], limit: number) {
   const by = new Map(list.map((x) => [x.id, x]));
   for (const r of rows) by.set(r.id, r);
@@ -535,7 +529,7 @@ export function useCaptain() {
       checkOrderBase(start.orders, current.current?.orders);
       return patchRef.current(token, (x) => ({ ...x, orders, balance: balance ?? x.balance }));
     }
-    const [rows, balance] = await Promise.all([Promise.all(plan.stale.map((id) => api.order(id, captain))), api.balance(captain)]);
+    const [rows, balance] = await Promise.all([api.orderRows(plan.stale, captain), api.balance(captain)]);
     if (!canRead(token)) return;
     checkOrderBase(start.orders, current.current?.orders);
     await patchRef.current(token, (x) => ({
@@ -544,36 +538,36 @@ export function useCaptain() {
       balance: balance ?? x.balance,
     }));
   };
-  const liveSignal = async (kind: SignalKind, id: string) => {
+  const liveSignals = async (kind: SignalKind, ids: string[]) => {
     const at = await liveContext();
-    if (!at || !canRead(at.token)) return;
+    if (!ids.length || !at || !canRead(at.token)) return;
     const { owner, captain, token } = at;
     if (kind === "order") {
-      const before = current.current?.orders.find(o => o.id === id);
-      const [row, balance] = await Promise.all([api.order(id, captain.id), api.balance(captain.id)]);
+      const before = current.current?.orders;
+      const [rows, balance] = await Promise.all([api.orderRows(ids, captain.id), api.balance(captain.id)]);
       if (!canRead(token)) return;
-      checkOrderBase(before, current.current?.orders.find(o => o.id === id));
-      await patchRef.current(token, (x) => ({ ...x, orders: ordersMerge(x.orders, [id], [row as Snapshot["orders"][number] | null], null, { closed }), balance: balance ?? x.balance }));
+      for (const id of ids) checkOrderBase(before?.find(o => o.id === id), current.current?.orders.find(o => o.id === id));
+      await patchRef.current(token, (x) => ({ ...x, orders: ordersMerge(x.orders, ids, rows, null, { closed }), balance: balance ?? x.balance }));
     } else if (kind === "payment") {
-      const [row, balance] = await Promise.all([api.payment(id, captain.id), api.balance(captain.id)]);
-      await patchRef.current(token, (x) => ({ ...x, payments: upsert(x.payments, id, row as Snapshot["payments"][number] | null), balance: balance ?? x.balance }));
+      const [rows, balance] = await Promise.all([api.paymentRows(ids, captain.id), api.balance(captain.id)]);
+      await patchRef.current(token, (x) => ({ ...x, payments: mergeSignalRows(x.payments, ids, rows), balance: balance ?? x.balance }));
     } else if (kind === "price") {
-      const row = await api.priceRequest(id, captain.id);
-      await patchRef.current(token, (x) => ({ ...x, prices: upsert(x.prices, id, row) }));
+      const rows = await api.priceRows(ids, captain.id);
+      await patchRef.current(token, (x) => ({ ...x, prices: mergeSignalRows(x.prices, ids, rows) }));
     } else if (kind === "notice") {
-      const row = await api.notice(id, captain.id);
+      const rows = await api.noticeRows(ids, captain.id);
       if (!canRead(token)) return;
-      const previous = current.current?.notifications.find(n => n.id === id);
-      await patchRef.current(token, (x) => ({ ...x, notifications: upsert(x.notifications, id, row, 150) }));
+      const previous = new Map(current.current?.notifications.map(n => [n.id, n]));
+      const changed = rows.filter(row => row && changedNotice(previous.get(row.id), row));
+      await patchRef.current(token, (x) => ({ ...x, notifications: mergeSignalRows(x.notifications, ids, rows, 150) }));
+      if (!canRead(token) || !changed.length) return;
+      if (changed.some(row => row && refersBeyondOrder(row as unknown as Record<string, unknown>))) await readExtras(owner, captain.id);
       if (!canRead(token)) return;
-      if (!row || !changedNotice(previous, row)) return;
-      if (refersBeyondOrder(row as unknown as Record<string, unknown>)) await readExtras(owner, captain.id);
-      if (!canRead(token)) return;
-      if (row.stock_transfer_id || row.inventory_invoice_id) {
+      if (changed.some(row => row?.stock_transfer_id || row?.inventory_invoice_id)) {
         const stock = await api.stockLane(captain);
         await patchRef.current(token, (x) => ({ ...x, stock }));
       }
-    } else if (kind === "express") liveBus.emit("express", id);
+    } else if (kind === "express") liveBus.emit("express", ids.length === 1 ? ids[0] : null);
   };
   // Each lane is read on its own: one that fails is named back to the controller, which reads it again within one
   // fallback period from the same cursor, and never stops the others.
@@ -618,12 +612,12 @@ export function useCaptain() {
       await patchRef.current(token, (x) => ({ ...x, stock }));
     } else if (lane === "express") liveBus.emit("express", null);
   };
-  const liveRef = useRef({ signal: liveSignal, lanes: liveLanes, readExtras, canRead });
+  const liveRef = useRef({ signals: liveSignals, lanes: liveLanes, readExtras, canRead });
   // The latest callbacks for the live controller and the async reads, kept after each render (never during it).
   useLayoutEffect(() => {
     refreshRef.current = refresh;
     patchRef.current = patch;
-    liveRef.current = { signal: liveSignal, lanes: liveLanes, readExtras, canRead };
+    liveRef.current = { signals: liveSignals, lanes: liveLanes, readExtras, canRead };
   });
   // The access check that renews the offline lease (token and 4-hour limit) without reloading every list: the live
   // channel keeps the lists current. Anything unexpected falls back to the full refresh, which gates the app.
@@ -674,7 +668,8 @@ export function useCaptain() {
         },
       },
       apply: {
-        signal: (kind, id) => liveRef.current.signal(kind, id),
+        signal: (kind, id) => liveRef.current.signals(kind, [id]),
+        signals: (kind, ids) => liveRef.current.signals(kind, ids),
         lanes: (list, ctx) => liveRef.current.lanes(list, ctx),
         full: () => refreshRef.current(),
         revision: (kind, id) => (kind === "order" ? current.current?.orders.find((o) => o.id === id)?.tracking_revision : undefined),

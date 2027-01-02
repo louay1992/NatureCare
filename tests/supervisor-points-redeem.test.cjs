@@ -63,6 +63,25 @@ test('she redeems cash, a product and a gift by the club rules, from her own poi
   await assert.rejects(c.redeem(id(7004),product,301,c.recipient()),{code:'22023'});
   await assert.rejects(c.redeem(id(7004),product,300,{...c.recipient(),address:'تغيّرت الوجهة'}),{code:'22023'});
   assert.deepEqual(await c.left(),[50,550,0]);
+  const owner=c.who('sup').uid;
+  const receipt=(role,claims,who=owner)=>c.call(role,'select supervisor_redemption_results($1,$2)',[who,JSON.stringify(claims)]);
+  const a={id:id(7001),reward:cash,cost:250,recipient:{}}, b={id:id(7004),reward:product,cost:300,recipient:c.recipient()};
+  const checked=[a,{...a,cost:251},{...a,reward:product},{...b,recipient:{...b.recipient,phone:'000'}},
+    {...b,recipient:{...b.recipient,area_id:'bad'}},{...a,id:id(7077)},{...a,id:'bad'},
+    {...a,recipient:{expected_cash:'bad'}},b];
+  const result=await receipt('sup',checked);
+  assert.deepEqual(result.matched,[a.id,null,null,null,null,null,null,null,b.id]);
+  assert.equal(result.owner,owner);
+  assert.deepEqual(result.points,await c.points());
+  assert.deepEqual(result.points.claims.map(x=>[x.id,x.cost,x.reward_id]),[[b.id,b.cost,b.reward],[a.id,a.cost,a.reward]]);
+  const [{allowed}]=await c.raw("select has_function_privilege('anon','public.supervisor_redemption_results(uuid,jsonb)','EXECUTE') allowed");
+  assert.equal(allowed,false);
+  assert.deepEqual(await receipt('supB',[a,b],c.who('supB').uid),{owner:c.who('supB').uid,matched:[null,null],points:null});
+  await assert.rejects(receipt('supB',[a]),{code:'42501'});
+  await assert.rejects(receipt('m1',[a],c.who('m1').uid),{code:'42501'});
+  await assert.rejects(receipt('sup',Array(101).fill(a)),{code:'22023'});
+  assert.equal(await c.balance('sup')-before,5000);
+  assert.deepEqual(await c.left(),[50,550,0]);
   const [f]=await c.raw('select stage,captain_id,recipient_name,product_id from naturecare_private.marketer_reward_fulfilment where claim_id=$1',[id(7004)]);
   assert.deepEqual([f.stage,f.captain_id,f.recipient_name,f.product_id],['with_captain',id(2),'هدى',id(4)],'the product goes to the captain of her area');
   assert.equal(await c.count('select qty n from stock_reservations where club_claim_id=$1',[id(7004)]),1,'and its piece is held');

@@ -89,6 +89,15 @@ export async function downloadMediaURL(id) {
   const {link} = await send({media:id});
   return new URL(link, location.origin).href;
 }
+export async function downloadMediaURLs(ids, signal) {
+  const {links} = await send({mediaIds:ids}, '', signal);
+  return Object.fromEntries(ids.map(id => {
+    const url = new URL(links?.[id], location.origin);
+    if (url.origin !== location.origin || url.pathname !== endpoint || url.searchParams.get('media') !== id ||
+        !url.searchParams.get('ticket') || !url.searchParams.get('until')) throw Error('invalid_preview_link');
+    return [id,url.href];
+  }));
+}
 export async function downloadUpload(id, file, onProgress = () => {}, signal) {
   const chunk = 3 * 1024 * 1024;
   for (let at = 0; at < file.size; at += chunk) {

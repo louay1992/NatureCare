@@ -6,6 +6,7 @@
 
 export type PendingClaim = { id: string; reward: string; cost: number; recipient: Record<string, unknown> };
 export type ClaimStore = { read(): Promise<PendingClaim[]>; write(list: PendingClaim[]): Promise<void> };
+export type Receipts<T> = { matched: (string | null)[]; points: T | null };
 export type Send<T> = (claim: PendingClaim) => Promise<T>;
 /** A refusal the server gave for good (the same id will never be accepted); anything else may have reached it. */
 export type Final = (error: unknown) => boolean;
@@ -22,10 +23,35 @@ async function drop(store: ClaimStore, id: string) {
 
 /** Look up receipts without authorising an award. An unavailable endpoint, missing receipt or network
  * failure never proves that a pending request was rejected. Only an explicit submit can do that. */
-export async function reconcile<T>(store: ClaimStore, lookup: Send<T | null>, skip?: string): Promise<{ blocked: boolean; settled: number; answer?: T }> {
+export async function reconcile<T>(store: ClaimStore, lookup: Send<T | null>, skip?: string,
+  batch?: (claims: PendingClaim[]) => Promise<Receipts<T>>): Promise<{ blocked: boolean; settled: number; answer?: T }> {
   let blocked = false, settled = 0, answer: T | undefined;
-  for (const claim of await store.read()) {
-    if (claim.id === skip) continue;
+  const saved = await store.read(), claims = saved.filter(c => c.id !== skip);
+  if (new Set(claims.map(c => c.id)).size !== claims.length) return { blocked: true, settled: 0 };
+  if (batch && claims.length > 1) {
+    const accepted = new Set<string>();
+    for (let i = 0; i < claims.length; i += 100) {
+      const group = claims.slice(i, i + 100);
+      let result: Receipts<T>;
+      try { result = await batch(group); } catch (error) {
+        if (i === 0 && (error as { code?: string } | null)?.code === "PGRST202")
+          return reconcile(store, lookup, skip);
+        return { blocked: true, settled: 0 };
+      }
+      const ids = result?.matched;
+      if (!Array.isArray(ids) || ids.length !== group.length ||
+        group.some((c, n) => ids[n] !== null && ids[n] !== c.id) ||
+        (ids.some(id => id !== null) ? result.points == null : result.points !== null))
+        return { blocked: true, settled: 0 };
+      if (result.points != null) answer = result.points;
+      for (const id of ids) if (id !== null) accepted.add(id);
+    }
+    // Never remove a request changed or queued while the lookup was in flight.
+    if (JSON.stringify(await store.read()) !== JSON.stringify(saved)) return { blocked: true, settled: 0 };
+    if (accepted.size) await store.write(saved.filter(c => !accepted.has(c.id)));
+    return { blocked: accepted.size !== claims.length, settled: accepted.size, answer };
+  }
+  for (const claim of claims) {
     try {
       const result = await lookup(claim);
       if (result == null) { blocked = true; continue; }

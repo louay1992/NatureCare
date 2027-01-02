@@ -1,4 +1,4 @@
-import { checkedLine, checkProvinces, matchingProvinces } from "../src/live/storefront/provinceInquiry.ts";
+import { checkedLine, checkProvinces, matchingProvinces, readProvinceInquiry } from "../src/live/storefront/provinceInquiry.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { availabilityBadge, etaDateWords, provinceScopeBadge, readAvailabilityLabel, soonLine } from "../../../packages/naturecare-ui/src/availability.ts";
@@ -221,4 +221,64 @@ test("inquiries preserve per-line delivery windows, tolerate partial failures an
   live = false;
   await pending;
   assert.equal(started, 3);
+});
+
+test("one product inquiry reads 14 provinces together, with the same validated results as single checks", async () => {
+  const ids = Array.from({ length: 14 }, (_, i) => String(i + 1));
+  const result = (province_id: string) => ({
+    province_id, transit_hours: 5, items: [{ product_id: "sku", qty: 3, state: "immediate" as const }],
+  });
+  const expected: Record<string, CheckLine | null> = {};
+  let oldReads = 0, batches = 0;
+  await checkProvinces(ids, async id => { oldReads++; return checkedLine(readCheck(result(id)), "sku"); },
+    () => true, (id, line) => { expected[id] = line; });
+  let actual = {};
+  await readProvinceInquiry([...ids, ids[0]], "sku", 3, async (group, product, qty) => {
+    batches++;
+    assert.deepEqual(group, ids);
+    assert.equal(product, "sku");
+    assert.equal(qty, 3);
+    return { data: group.map(result).reverse() };
+  }, async () => assert.fail("unexpected single read"), () => true, rows => { actual = rows; });
+  assert.equal(oldReads, 14);
+  assert.equal(batches, 1);
+  assert.deepEqual(actual, expected);
+});
+
+test("incomplete, stale, duplicated, rejected and mismatched province replies cannot invent availability or fan out", async () => {
+  const ids = ["ok", "missing", "dup", "other", "qty", "area"];
+  const good = { province_id: "ok", items: [{ product_id: "sku", qty: 2, state: "immediate" }] };
+  const duplicate = { ...good, province_id: "dup" };
+  const data = [good, duplicate, duplicate, { ...good, province_id: "other", items: [{ ...good.items[0], product_id: "other" }] },
+    { ...good, province_id: "qty", items: [{ ...good.items[0], qty: 1 }] }, { ...good, province_id: "area", area_id: "a" }];
+  let singles = 0;
+  const single = async () => { singles++; return null; };
+  const load = (batch: () => Promise<{ data: unknown }>, report: (r: Record<string, CheckLine | null>) => void) =>
+    readProvinceInquiry(ids, "sku", 2, batch, single, () => true, report);
+  await load(async () => ({ data }), rows => {
+    assert.equal(rows.ok?.state, "immediate");
+    for (const id of ids.slice(1)) assert.equal(rows[id], null);
+  });
+  await load(async () => { throw Error("offline"); }, rows => assert.deepEqual(Object.values(rows), ids.map(() => null)));
+  let live = true;
+  const stale = readProvinceInquiry(ids, "sku", 2, async () => ({ data }), single, () => live, () => assert.fail("stale"));
+  live = false;
+  await stale;
+  assert.equal(singles, 0);
+});
+
+test("the inquiry skips empty lists, chunks over 100, and uses the legacy pool only on a missing RPC", async () => {
+  const sizes: number[] = [];
+  const single = async () => { singles++; return null; };
+  let singles = 0;
+  const read = (ids: string[]) => readProvinceInquiry(ids, "sku", 2, async group => {
+    sizes.push(group.length);
+    return { data: [] };
+  }, single, () => true, () => {});
+  await read([]);
+  await read(Array.from({ length: 101 }, (_, i) => String(i)));
+  assert.deepEqual(sizes, [100, 1]);
+  assert.equal(singles, 0);
+  await readProvinceInquiry(["a", "b"], "sku", 2, async () => null, single, () => true, () => {});
+  assert.equal(singles, 2);
 });

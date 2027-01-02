@@ -161,11 +161,15 @@ async function runProductDetailsReview({ page, shot, out }) {
       if (r.request().method() === "OPTIONS") return r.fallback();
       const reply = (data) => r.fulfill({ json: data, headers: { "access-control-allow-origin": "*" } });
       if (r.request().url().endsWith("_catalogue")) return reply({ products: { pd1: { state: "available" } }, multi_provinces: [] });
-      const { p_province: province, p_area: area, p_items: items } = r.request().postDataJSON();
-      const state = province === "pr1" && !area ? "needs_area" : province === "pr5" ? "on_request" : province === "pr6" ? "unavailable" : "immediate";
-      return reply({ province_id: province, area_id: area, items: items.map((item) => ({ ...item, state, lead_days: 3 })) });
+      const { p_province, p_area, p_items, p_provinces, p_product, p_qty } = r.request().postDataJSON();
+      const check = (province, area, items) => {
+        const state = province === "pr1" && !area ? "needs_area" : province === "pr5" ? "on_request" : province === "pr6" ? "unavailable" : "immediate";
+        return { province_id: province, area_id: area, items: items.map((item) => ({ ...item, state, lead_days: 3 })) };
+      };
+      return reply(p_provinces ? p_provinces.map(id => check(id, null, [{ product_id: p_product, qty: p_qty }])) : check(p_province, p_area, p_items));
     };
     await page.route(server + "/**/marketer_availability_catalogue", route);
+    await page.route(server + "/**/marketer_availability_provinces", route);
     await page.route(server + "/**/marketer_availability_check", route);
   }
 

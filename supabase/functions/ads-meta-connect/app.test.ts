@@ -4,7 +4,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { adsMetaConnectHandler } from "./handler.ts";
-import { createMetaProvider, metaSettings } from "./provider.ts";
+import { createMetaProvider, metaSettings, type MetaAsset } from "./provider.ts";
 
 const base = "https://example.supabase.co/functions/v1/ads-meta-connect";
 const validJwt = "Bearer verified.business.session";
@@ -29,7 +29,7 @@ function post(payload: Record<string, unknown>) {
 
 type Rpc = (name: string, args: Record<string, unknown>) => Promise<unknown>;
 
-function appHandler(rpc: Rpc, discoverToken: (token: string) => Promise<typeof page[]> = async () => [page, instagram],
+function appHandler(rpc: Rpc, discoverToken: (token: string) => Promise<MetaAsset[]> = async () => [page, instagram],
   companyMayAdvertise: (asset: { platform: string; metaId: string }) => Promise<boolean> = async () => false) {
   return adsMetaConnectHandler({
     nativeRedirect: "naturecare-marketer-preview://ads-meta-callback",
@@ -143,8 +143,12 @@ test("a token Meta does not confirm fails the attempt and is never echoed back",
 
 test("one confirmation saves a Page and its linked Instagram account, each verified for advertising on its own", async () => {
   const attached: string[] = [];
+  const reads: unknown[] = [];
   const handler = appHandler(async (name, args) => {
-    if (name === "ads_meta_candidate") return [page, instagram, otherPage].find(asset => asset.key === args.p_asset_key) ?? null;
+    if (name === "ads_meta_candidates") {
+      reads.push(args);
+      return [page, instagram];
+    }
     if (name === "ads_meta_attach") {
       attached.push(`${args.p_asset_key}:${args.p_company_verified}`);
       return { pageId: args.p_asset_key === page.key ? "10000000-0000-4000-8000-000000000005" : "10000000-0000-4000-8000-000000000006",
@@ -157,12 +161,13 @@ test("one confirmation saves a Page and its linked Instagram account, each verif
     { key: page.key, pageId: "10000000-0000-4000-8000-000000000005", status: "verified" },
     { key: instagram.key, pageId: "10000000-0000-4000-8000-000000000006", status: "pending" },
   ] });
+  assert.deepEqual(reads, [{ p_owner: owner, p_attempt: attemptId, p_keys: [page.key, instagram.key] }]);
   assert.deepEqual(attached, [`${page.key}:true`, `${instagram.key}:false`]);
 });
 
 test("when the Instagram account cannot be saved after its Page, the Page stays saved and the reply names the account", async () => {
   const handler = appHandler(async (name, args) => {
-    if (name === "ads_meta_candidate") return [page, instagram].find(asset => asset.key === args.p_asset_key) ?? null;
+    if (name === "ads_meta_candidates") return [page, instagram];
     if (name === "ads_meta_attach") {
       // For example the account is already verified for another member, or its grant was withdrawn meanwhile.
       if (args.p_asset_key === instagram.key) throw Error("ADS_META_STATE");
@@ -181,7 +186,7 @@ test("when the Instagram account cannot be saved after its Page, the Page stays 
 test("an Instagram account is saved with a Page only when Meta linked it to that Page", async () => {
   const attached: string[] = [];
   const handler = appHandler(async (name, args) => {
-    if (name === "ads_meta_candidate") return [page, instagram, otherPage].find(asset => asset.key === args.p_asset_key) ?? null;
+    if (name === "ads_meta_candidates") return [otherPage, instagram];
     if (name === "ads_meta_attach") { attached.push(String(args.p_asset_key)); return { pageId: attemptId, status: "pending" }; }
     throw Error(name);
   });
@@ -190,6 +195,16 @@ test("an Instagram account is saved with a Page only when Meta linked it to that
   const twoPages = await handler(post({ action: "connect", attemptId, keys: [page.key, otherPage.key] }));
   assert.equal(twoPages.status, 400);
   assert.deepEqual(attached, []);
+});
+
+test("a missing or mismatched entry in the batch never saves the first Page", async () => {
+  for (const result of [null, [], [page], [instagram, page], [page, { ...instagram, metaId: "777777" }]]) {
+    const calls: string[] = [];
+    const handler = appHandler(async name => { calls.push(name); return result; });
+    const reply = await handler(post({ action: "connect", attemptId, keys: [page.key, instagram.key] }));
+    assert.equal(reply.status, 409);
+    assert.deepEqual(calls, ["ads_meta_candidates"]);
+  }
 });
 
 const appEnv: Record<string, string> = {

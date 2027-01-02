@@ -67,6 +67,7 @@ export function createController(deps: {
   reads: { digest(): Promise<Digest> };
   apply: {
     signal(kind: SignalKind, id: string, revision: number | null): Promise<unknown>;
+    signals?(kind: SignalKind, ids: string[]): Promise<unknown>;
     lanes(list: Lane[], context: LaneContext): Promise<LaneResult | void>;
     full(): Promise<unknown>;
     revision?(kind: SignalKind, id: string): number | undefined;

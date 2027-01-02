@@ -76,10 +76,12 @@ function evidenceForModel(reports, unavailable) {
 }
 
 async function compareOrders(rpc, refs, answer) {
-  const results = await Promise.allSettled(refs.map(ref => rpc('admin_ai_order_snapshot', { p_ref: ref, p_supply: false })));
-  const found = results.flatMap((item, index) => {
-    const row = item.status === 'fulfilled' ? item.value : null;
+  const results = await rpc('admin_ai_compare_orders', { p_refs: refs });
+  if (!Array.isArray(results) || results.length !== refs.length) throw Error('invalid_comparison');
+  const found = results.flatMap((row, index) => {
     if (!isUuid(row?.id) || !/^\d{1,19}$/.test(row?.number) || !Array.isArray(row.holds)) return [];
+    const ref = refs[index];
+    if (isUuid(ref) ? ref.toLowerCase() !== row.id.toLowerCase() : ref.replace(/^0+(?=\d)/, '') !== row.number) return [];
     return [{ row, view: explainOrder(row), label: `الطلب ${['الأول', 'الثاني', 'الثالث'][index]}` }];
   });
   if (!found.length) return response('analysis', 'مقارنة الطلبات', 'ما قدرت أقرأ أي سجل مطابق. راجع أرقام الطلبات.');

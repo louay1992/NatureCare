@@ -1,3 +1,4 @@
+import { liveRowReads, payColumns, priceColumns } from "./liveRows";
 import { checkExpressSnapshot } from "../domain/expressSnapshot";
 import { matchingReceipt, type PickupAttempt, type PostedPickup } from "../domain/pickupReceipt";
 import type { ExchangeTask, ExchangeCommand } from "../domain/exchanges";
@@ -199,10 +200,6 @@ function extraFields(extras: ExtraRows, captainId: string) {
     waitSupply: (() => { try { return validWaitGroups(optional<unknown>(extras[8])); } catch { return undefined; } })(),
   };
 }
-// The same columns as paymentHistory() above.
-const payColumns = "id,amount,note,created_at,kind,wallet_order_id";
-const priceColumns = "id,order_id,status,old_total,new_total,reason,admin_note,created_at,decided_at";
-const orderColumns = "*,order_items(id,product_id,qty,unit_price,list_price,offer,products(name,pack_of,pack_size))";
 /** The live controller's catch-up digest; null on a server without it (the app then keeps its 20 s refresh). */
 export class LiveMissing extends Error { code = "PGRST202"; }
 const missing = (e: any) => ["PGRST202", "42883", "404"].includes(String(e?.code)) || /could not find the function/i.test(e?.message || "");
@@ -244,6 +241,7 @@ async function loadSettings(scope: string) {
   return { data: Object.entries({ ...fields, ...live }).map(([key, value]) => ({ key, value })), error: null };
 }
 const methods = {
+  ...liveRowReads(client, unwrap),
   async orderReplies() {
     return unwrap<import("@naturecare/ui/src/orderConfirmation").ReplyList>(await client.rpc("express_replies",{p_captain:true}));
   },
@@ -861,9 +859,6 @@ const methods = {
   async balance(captain: string) {
     return unwrap(await client.from("captain_balances").select("*").eq("captain_id", captain).maybeSingle()) as Snapshot["balance"];
   },
-  async payment(id: string, captain: string) {
-    return unwrap(await client.from("captain_payments").select(payColumns).eq("id", id).eq("captain_id", captain).maybeSingle()) as Snapshot["payments"][number] | null;
-  },
   async paymentsSince(captain: string, since: string | null) {
     let q = client.from("captain_payments").select(payColumns).eq("captain_id", captain).order("created_at", { ascending: false }).limit(250);
     if (since) q = q.gt("created_at", since);
@@ -872,16 +867,10 @@ const methods = {
   async payments(captain: string) {
     return (unwrap(await paymentHistory(captain) as { data: any; error: any }) || []) as Snapshot["payments"];
   },
-  async priceRequest(id: string, captain: string) {
-    return unwrap(await client.from("price_requests").select(priceColumns).eq("id", id).eq("captain_id", captain).maybeSingle()) as Snapshot["prices"][number] | null;
-  },
   async pricesSince(captain: string, since: string | null) {
     let q = client.from("price_requests").select(priceColumns).eq("captain_id", captain).order("created_at", { ascending: false }).limit(300);
     if (since) q = q.or(`created_at.gt.${since},decided_at.gt.${since}`);
     return (unwrap(await q) || []) as Snapshot["prices"];
-  },
-  async notice(id: string, captain: string) {
-    return unwrap(await client.from("notifications").select("*").eq("id", id).eq("audience", "captain").eq("captain_id", captain).maybeSingle()) as Snapshot["notifications"][number] | null;
   },
   async noticesSince(captain: string, since: string | null) {
     let q = client.from("notifications").select("*").eq("audience", "captain").eq("captain_id", captain).order("created_at", { ascending: false }).limit(150);
@@ -898,27 +887,6 @@ const methods = {
   },
   async extrasLane(captain: string) {
     return extraFields(await extraReads(), captain);
-  },
-  async order(id: string, captain: string) {
-    const row = unwrap(
-      await client
-        .from("orders")
-        // offer: the line's time-limited discount as sold (20261207020000); pack_of and pack_size: a sachet's box
-        // (20261207090000).
-        .select(orderColumns)
-        .eq("id", id)
-        .eq("captain_id", captain)
-        .maybeSingle(),
-    ) as Order | null;
-    if (!row) return row;
-    // The repeat and the trusted customer (20261206110000) come with the working list; an order opened from outside it
-    // asks for them. An older server has no such read, and the order then opens without the marks.
-    const { data } = await client.rpc("order_marks", { p_orders: [id] });
-    const marks = Array.isArray(data)
-      ? (data as { order_id: string; duplicate_nos: number[] | null; trusted_customer: boolean | null }[]).find((d) => d.order_id === id)
-      : undefined;
-    if (!marks) return row;
-    return { ...row, duplicates: (marks.duplicate_nos ?? []).map((n) => ({ order_no: Number(n) })), trusted_customer: marks.trusted_customer === true };
   },
   async history(id: string) {
     return unwrap(
@@ -1065,6 +1033,13 @@ const methods = {
   },
   // With a revision (pickup workspace, #51) the delivery confirms the recipient the captain saw; a request the marketer
   // changed since then is refused instead of paid. Servers without it keep the original call.
+  async pickupReceipts(ids: string[]) {
+    const response = await client.rpc("captain_pickup_receipts", { p_ids: ids });
+    if (response.error?.code === "PGRST202") return undefined;
+    const rows = unwrap<PostedPickup[]>(response);
+    if (!Array.isArray(rows)) throw Error("تعذّرت قراءة الإيصالات");
+    return rows;
+  },
   async pickupReceipt(w: PickupAttempt) {
     const posted = unwrap<PostedPickup | null>(await client.rpc("captain_pickup_receipt", { p_id: w.id }));
     if (posted === null) return null;

@@ -61,6 +61,7 @@ window.supabase={createClient:()=>({
   if(name==='edit_order'){Object.assign(orders[0],{customer_phone:args.p_info.phone});Object.assign(details,{customer_phone:args.p_info.phone});return answer(null);}
   if(name==='set_order_note'){orders[0].note=args.p_note;details.note=args.p_note;return answer(null);}
   if(name==='admin_order_reassign'){if(!args.p_reason)return failure('اكتب سبب الإسناد');Object.assign(orders[0],{captain_id:C2,captain:'نور'});Object.assign(details,{captain_id:C2,captain:'نور'});return answer(null);}
+  if(name==='admin_marketers_by_phone')return answer({'0900000202':MEM2});
   if(name==='admin_user_directory')return answer({role:'marketer',total:2,offset:0,limit:10,rows:[{id:uuid(30),name:'ميرا',phone:'0900000201',status:'approved',team:'فريق الشام',team_code:'SHAM2026'},{id:MEM2,name:'رنا',phone:'0900000202',status:'approved',team:'فريق حلب',team_code:'HALAB2026',supervisor:'ريم'}],counts:{}});
   if(name==='admin_order_change_marketer'){Object.assign(orders[0],{marketer:'رنا',member_id:MEM2});Object.assign(details,{marketer:'رنا',member_id:MEM2});return answer(null);}
   if(name==='cancel_order'){const o=orders.find(x=>x.id===args.p_order);o.status='cancelled';o.cancelled_by='admin';if(o.id==='o1')Object.assign(details,{status:'cancelled',cancelled_by:'admin'});return answer(null);}

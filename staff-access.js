@@ -11,8 +11,8 @@ const client=supabase.createClient(DELIVERY_CONFIG.supabaseUrl,DELIVERY_CONFIG.s
 function login(){
   screen.innerHTML='<h1>دخول حساب المبيعات</h1><form id="login"><label class="field">رقم الموبايل<input required name="phone" type="tel" autocomplete="username" dir="ltr"></label><label class="field">كلمة المرور<input required name="password" type="password" autocomplete="current-password" dir="ltr"></label><button class="button primary">دخول</button></form>';
 }
-async function teamPanel(team){
-  const {data,error}=await client.rpc('commerce_team_console',{p_team:team.id});
+function teamPanel(team,data){
+  const error=!data;
   const requests=error?'<p>تعذّر تحميل طلبات العضوية. حدّثي الصفحة لإعادة المحاولة.</p>':
     (data?.members||[]).filter(member=>member.status==='pending').map(member=>
       `<form data-member="${E(member.id)}"><strong>${E(member.name)}</strong> <bdi>${E(member.phone)}</bdi>
@@ -28,7 +28,11 @@ async function profile(){
   const {data:p,error}=await client.rpc('staff_my_profile');
   if(error||!p)throw Error('تعذر فتح حساب المبيعات. تحقق من الحساب والاشتراك.');
   const team=p.role==='marketer'?'<p>'+E(p.team?p.team+' · '+(MEMBER_STATES[p.membership]||''):'بانتظار تحديد الفريق')+'</p>':'';
-  const forms=p.role==='supervisor'?(await Promise.all(p.teams.map(teamPanel))).join(''):'';
+  let forms='';
+  if(p.role==='supervisor'&&p.teams?.length){
+    const panels=await client.rpc('commerce_team_panels');
+    forms=p.teams.map(team=>teamPanel(team,panels.error?null:panels.data?.[team.id])).join('');
+  }
   screen.innerHTML=`<span class="badge green">${E(staffRoles[p.role])}</span><h1>${E(p.name)}</h1>${p.province?'<p>'+E(p.province)+'</p>':''}${team}${SALES_ROLES.includes(p.role)?getApp():''}${forms}<button id="logout" class="button secondary">خروج</button>`;
 }
 screen.addEventListener('submit',async event=>{

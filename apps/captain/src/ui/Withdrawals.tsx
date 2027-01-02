@@ -6,7 +6,7 @@ import { AccessibilityInfo, View } from "react-native";
 import { Hands, L, LeafButton, Note, PageScroll, PageTool, PaperPage, Row, Rows, Section, Strip, useLeaf } from "@naturecare/ui";
 import type { Refresh } from "./motion";
 import { outstandingPickups, rememberPickup } from "../services/pickupAttempts";
-import { pickupAttempt, sameAttempt, type PickupAttempt } from "../domain/pickupReceipt";
+import { pickupAttempt, recoverPickup, sameAttempt, type PickupAttempt } from "../domain/pickupReceipt";
 import { api } from "../services/api";
 import { type PickupPage, type PickupRow, type PickupState } from "../domain/operations34";
 import { money } from "../domain/model";
@@ -55,10 +55,11 @@ export function WithdrawalsScreen({ scope, book, currency, prefs, readonly, busy
     if (!live()) return;
     setAttempts(pending); setRecoveryError("");
     if (readonly) return;
-    for (const attempt of pending) {
-      const posted = await api.pickupReceipt(attempt).catch(() => null);
-      if (!live()) return;
-      if (posted) { setReceipt({ posted, attempt }); setRefusal(""); AccessibilityInfo.announceForAccessibility?.("الدفع مسجّل. لا تدفع مجدداً."); return; }
+    const match = await recoverPickup(pending, api.pickupReceipts, api.pickupReceipt, live);
+    if (live() && match) {
+      setReceipt(match);
+      setRefusal("");
+      AccessibilityInfo.announceForAccessibility?.("الدفع مسجّل. لا تدفع مجدداً.");
     }
   }, [scope, readonly]);
   const unread = useCallback(() => { setAttempts(null); setRecoveryError("تعذّرت قراءة المحاولات السابقة. لا تدفع مجدداً وراجع الإدارة."); }, []);

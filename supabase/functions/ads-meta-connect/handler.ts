@@ -402,12 +402,17 @@ export function adsMetaConnectHandler(deps: Dependencies) {
       if (keys.length === 2 && !(keys[0].startsWith("facebook:") && keys[1].startsWith("instagram:"))) {
         return reply({ error: "اختاري صفحة فيسبوك وحساب إنستغرام المرتبط بها." }, 400);
       }
-      const candidates: Data[] = [];
-      for (const key of keys as string[]) {
-        const candidate = valueAsData(await deps.rpc("ads_meta_candidate", { ...args, p_asset_key: key }));
+      const selected = keys.length === 1
+        ? [await deps.rpc("ads_meta_candidate", { ...args, p_asset_key: keys[0] })]
+        : await deps.rpc("ads_meta_candidates", { ...args, p_keys: keys });
+      if (!Array.isArray(selected) || selected.length !== keys.length) {
+        return reply({ error: "انتهت صلاحية الاختيار. أعيدي الربط." }, 409);
+      }
+      const candidates = selected.map(valueAsData);
+      for (const [index, candidate] of candidates.entries()) {
+        const key = keys[index];
         const asset = candidate.key === key ? identity(candidate) : null;
         if (!asset || key !== `${asset.platform}:${asset.metaId}`) return reply({ error: "انتهت صلاحية الاختيار. أعيدي الربط." }, 409);
-        candidates.push(candidate);
       }
       if (keys.length === 2 && candidates[1].pageKey !== keys[0]) return reply({ error: pairError }, 409);
       const pages: Data[] = [];

@@ -248,6 +248,27 @@ test('withdrawal delivery by the captain: fee snapshot, area captain, custody ru
    assert.equal(await custody(id(2)),before-10000,'replaying a successful revision debits once');
   });
 
+  await t.test('receipt recovery returns only this captain’s posted IDs and exactly the individual fields',async()=>{
+   const batch=ids=>one('select captain_pickup_receipts($1::uuid[])',[ids]);
+   const ids=[431,403,401,404,431,410,999].map(n=>id(n));
+   const before=await custody(id(2));
+   await as('cap1');
+   const expected=[];
+   for(const n of [401,431])expected.push(await one('select captain_pickup_receipt($1)',[id(n)]));
+   assert.ok(expected.every(Boolean));
+   assert.deepEqual(await batch(ids),expected,'only paid rows, no duplicates, including the saved and fallback names');
+   assert.deepEqual(await batch([]),[]);
+   assert.deepEqual(await batch([id(401)]),[expected[0]]);
+   await assert.rejects(batch(Array(101).fill(id(401))),/100/);
+   for(const role of ['cap2','Mira','sup','admin']){
+    await as(role);
+    assert.deepEqual(await batch(ids),[],role);
+   }
+   await db.exec('reset role;set role anon');
+   await assert.rejects(batch(ids),/permission denied/);
+   assert.equal(await custody(id(2)),before);
+  });
+
   await t.test('the design example reconciles the same request across the marketer, console and captain',async()=>{
    await as('Mira');
    const initial=await one('select earnings_my_statement()');

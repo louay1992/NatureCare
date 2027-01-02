@@ -28,11 +28,12 @@ export async function handlePractice(db,a,{admin=false}={}) {
   }
   const code=String(a.join_code||'').trim().toUpperCase(),name=String(a.name||'').trim();
   if(!uuid(a.id)||!name||name.length>120||!/^[A-Z0-9]{6,24}$/.test(code))fail('أدخل اسم الفريق وكوداً من 6 إلى 24 حرفاً إنكليزياً أو رقماً.');
-  for(const role of ['supervisor','manager','deputy']){
-   const id=a[role+'_id'];
-   if(!id&&role==='deputy')continue;
-   if(!uuid(id)||!await one('select id from practice_accounts where id=$1 and role=$2 and active for share',[id,role]))fail('الحساب المحدد غير متاح لهذا الدور.');
-  }
+  const members=[a.supervisor_id,a.manager_id,a.deputy_id||null];
+  if(!uuid(members[0])||!uuid(members[1])||(members[2]&&!uuid(members[2])))fail('الحساب المحدد غير متاح لهذا الدور.');
+  const assigned=await query(`select id from practice_accounts where active and
+    ((id=$1 and role='supervisor') or (id=$2 and role='manager') or (id=$3 and role='deputy'))
+    order by id for share`,members);
+  if(assigned.length!==(members[2]?3:2))fail('الحساب المحدد غير متاح لهذا الدور.');
   try {
    await db.query(`insert into practice_teams(id,name,join_code,supervisor_id,manager_id,deputy_id,active)
     values($1,$2,$3,$4,$5,$6,$7) on conflict(id) do update set name=excluded.name,join_code=excluded.join_code,

@@ -1,3 +1,4 @@
+import { uploadCardEvents, type CampaignEvent } from "./cardEvents";
 import { randomUUID } from "expo-crypto";
 import Constants from "expo-constants";
 import { Platform } from "react-native";
@@ -90,7 +91,6 @@ export function reportInstallationOnce(owner: string, cursors: InstallCursors, n
   return task;
 }
 
-type CampaignEvent = { id: string; card: string; kind: "open" | "click" };
 let analytics: Promise<unknown> = Promise.resolve();
 function upload(owner: string, event?: CampaignEvent) {
   const task = analytics.then(async () => {
@@ -99,12 +99,7 @@ function upload(owner: string, event?: CampaignEvent) {
     const queue = event ? [...pending, event].slice(-100) : pending;
     if (!queue.length) return;
     await vault.set(key, queue);
-    let sent = 0;
-    for (const item of queue) {
-      const result = await requestRpc("marketer_card_event", { p_id: item.id, p_card: item.card, p_kind: item.kind, p_owner: owner });
-      if (result.error) break;
-      sent++;
-    }
+    const sent = await uploadCardEvents(owner, queue, requestRpc);
     if (sent > 0) await vault.set(key, queue.slice(sent));
   });
   analytics = task.catch(() => {});

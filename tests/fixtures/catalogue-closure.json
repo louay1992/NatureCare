@@ -1,7 +1,7 @@
 {
-  "md5": "af07e7a44dcf0e17856a8f2e08e9ce0d",
+  "md5": "c843797f0cbc73d371fbac9ba95c0e99",
   "schema_epoch": 1,
   "decision": "identical",
-  "migration": "20270101081000_catalogue_read_cost.sql",
-  "note": "The same multi-warehouse provinces in UUID order, with a single scan. tests/catalogue-read-cost.test.cjs compares the full availability and sync results byte for byte."
+  "migration": "20270102100600_catalogue_band_batch.sql",
+  "note": "Tests in tests/nplus1-catalogue-bands.test.cjs compare full and subset catalogue JSON byte for byte. Each layer reads bands once, without changing cards."
 }

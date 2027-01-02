@@ -33,6 +33,7 @@ const world=more=>{
   admin_captain_payment_requests:answer('payments',args=>{const all=asked.filter(r=>r.status==='pending'),rows=all.filter(r=>!args.p_filter?.captain||r.captain_id===args.p_filter.captain),by={};
    for(const r of all){by[r.captain_id]??={count:0,total:0};by[r.captain_id].count++;by[r.captain_id].total+=r.amount;}
    return {rows:rows.slice(args.p_offset||0,(args.p_offset||0)+args.p_limit),counts:{pending:rows.length},pending_total:0,pending_by_captain:by,captains:[],can_decide:true};}),
+  admin_captain_request_statuses:args=>Object.fromEntries(window.asked.filter(r=>args.p_ids.includes(r.id)).map(r=>[r.id,r.status])),
   admin_captain_payment_request:args=>{const r=asked.find(x=>x.id===args.p_id);return {...r,others:[],recent:[],captain_balance:owes(r.captain_id).balance,can_decide:true};},
   admin_decide_captain_payment_request:args=>{const r=asked.find(x=>x.id===args.p_id);Object.assign(r,{status:args.p_approve?'approved':'rejected',decided_at:new Date().toISOString()});if(args.p_approve)owes(r.captain_id).balance-=r.amount;return r;},
   admin_decisions:answer('decisions',args=>({rows:pages(decisions.filter(d=>d.status===args.p_status),args),counts:{open:decisions.filter(d=>d.status==='open').length}})),
@@ -325,11 +326,13 @@ test('a payment that ended says how, and its amount stays',async t=>{
  const page=await go(t,'evening',{size:PHONE}),{row,ready}=parts(page);await ready();
  await page.evaluate(()=>{const base=window.asked[0];window.asked=[...window.asked,...[5103,5104].map(n=>({...base,id:'00000000-0000-4000-8000-00000000'+n}))];});await page.locator('.topbar [data-action=refresh]').click();await row('payments',5104).waitFor();
  for(const [n,status] of [[5101,'approved'],[5102,'rejected'],[5103,'cancelled'],[5104,'approved']])await change(page,'asked',n,{status});
- await page.evaluate(()=>{const real=window.replies.admin_captain_payment_request;window.replies.admin_captain_payment_request=a=>a.p_id.endsWith('5104')?Promise.reject(Error('Failed to fetch')):real(a);});
+ await page.evaluate(()=>{const real=window.replies.admin_captain_request_statuses;window.replies.admin_captain_request_statuses=a=>real({p_ids:a.p_ids.filter(id=>!id.endsWith('5104'))});});
  await minute(page);const green=await page.evaluate(()=>{const p=document.createElement('i');p.style.color='var(--nc-positive)';document.querySelector('.evening-page').append(p);const c=getComputedStyle(p).color;p.remove();return c;});
  for(const [n,said,good] of [[5101,'اعتُمدت',true],[5102,'رُفضت',false],[5103,'ألغاها الكابتن',false],[5104,'لم تعد تنتظر',false]]){
   const mark=row('payments',n).locator('.evening-ok');await mark.waitFor();assert.equal(await plain(mark),said);assert.equal(await mark.evaluate(e=>getComputedStyle(e).color)===green,good,said);assert.match(await plain(row('payments',n)),/ل\.س/,said);
  }
+ const reads=await page.evaluate(()=>window.calls.filter(([name])=>name==='admin_captain_request_statuses'||name==='admin_captain_payment_request'));
+ assert.equal(reads.length,1);assert.equal(reads[0][1].p_ids.length,4);
  assert.equal(await wide(page)<=0,true);assert.deepEqual(await weakText(page,'.evening-page'),[]);
 });
 

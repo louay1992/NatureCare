@@ -402,6 +402,13 @@ laterConsoleFiles.push(
   '20270101083000_admin_catalogue_stock_totals.sql',
 );
 
+// Read batches rely on the completed console access, Ads and catalogue chains.
+laterConsoleFiles.push('20270102100000_batch_console_reads.sql', '20270102100100_batch_api_reads.sql',
+  '20270102100200_availability_batches.sql', '20270102100300_showcase_chat_batches.sql',
+  '20270102100400_pickup_receipts_batch.sql', '20270102100500_batch_card_events.sql',
+  '20270102100600_catalogue_band_batch.sql', '20270102100700_redemption_receipts_batch.sql',
+  '20270102100800_batch_input_validation.sql', '20270102100900_address_book_batch.sql');
+
 function productionMigrationPlan(files) {
   assert.equal(new Set(files.map(file => file.slice(0, 14))).size, files.length, 'Duplicate source migration version');
   for (const file of adsFiles) assert.ok(files.includes(file), `Missing reviewed Ads migration: ${file}`);

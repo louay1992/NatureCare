@@ -40,6 +40,39 @@ test('shared supervisor storefront uses the real staff identity, sale ledger and
     assert.equal((await c.call('supB', 'select marketer_programme()')).preferences.garden, 'compact');
   });
 
+  await t.test('batched analytics enforce the same card visibility, ownership, replay and prefix rules', async () => {
+    const card = id(7330), m = c.who('m1').uid;
+    const batch = (role, owner, events) => c.call(role, 'select marketer_card_events_batch($1,$2)', [JSON.stringify(events), owner]);
+    const opened = { id: id(7380), card, kind: 'open' };
+    const clicked = { id: id(7381), card, kind: 'click' };
+    const events = [opened, { ...opened, kind: 'click' }, clicked,
+      { ...opened, id: id(7382), card: id(7331) }, { ...opened, id: id(7383), kind: 'other' }];
+    const read = () => c.raw('select id, member_id, supervisor_auth_id, kind from naturecare_private.marketer_card_events where id=any($1) order by id',
+      [[7380,7381,7382,7383,7384,7385].map(n=>id(n))]);
+    assert.equal(await batch('sup', other, events), 0);
+    assert.equal(await batch('sup', null, events), 0);
+    assert.equal(await batch('manager', c.who('manager').uid, events), 0);
+    await c.raw("update auth.sessions set not_after = now() - interval '1 minute' where id=$1", [me]);
+    try { assert.equal(await batch('sup', me, events), 0); }
+    finally { await c.raw('update auth.sessions set not_after = null where id=$1', [me]); }
+    for (const invalid of [{...opened, id: null}, {...opened, card: null}, {id: opened.id, kind: 'open'}, {card, kind: 'open'}]) {
+      assert.equal(await batch('sup', me, [invalid, opened]), 0);
+    }
+    assert.deepEqual(await read(), []);
+    assert.equal(await batch('sup', me, events), events.length);
+    assert.equal(await batch('sup', me, events), events.length);
+    const first = { ...opened, id: id(7384) };
+    assert.equal(await batch('m1', m, [first, { ...opened, id: 'bad' }, { ...clicked, id: id(7385) }]), 1);
+    assert.deepEqual(await read(), [
+      { id: id(7380), member_id: null, supervisor_auth_id: me, kind: 'open' },
+      { id: id(7381), member_id: null, supervisor_auth_id: me, kind: 'click' },
+      { id: id(7384), member_id: c.members.m1, supervisor_auth_id: null, kind: 'open' },
+    ]);
+    await assert.rejects(batch('m1', m, Array(101).fill(first)), /مئة/);
+    const [{ allowed }] = await c.raw("select has_function_privilege('anon','public.marketer_card_events_batch(jsonb,uuid)','EXECUTE') allowed");
+    assert.equal(allowed, false);
+  });
+
   await t.test('version reports follow the active account with no marketer stats, token or team access', async () => {
     const reportId = id(7361);
     const report = (role, version, build) => c.call(role, 'select marketer_report_installation($1,$2,$3)', [reportId, version, build]);

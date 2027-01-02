@@ -1935,24 +1935,38 @@ async function readImportFile(file){
 }
 async function runImport(){
  if(!importer||importer.stage==='running'||busy)return;
- const ready=importer.orders.filter(o=>!o.errors.length),members=new Map();busy=true;importer.stage='running';importer.progress=0;paintImportProgress();
+ const source=importer,session=generation,ready=source.orders.filter(o=>!o.errors.length),members=new Map();busy=true;importer.stage='running';importer.progress=0;paintImportProgress();
  try{
+  const current=()=>session===generation&&source===importer;
+  const phones=[...new Set(ready.map(o=>o.memberPhone).filter(Boolean))],failed=new Map();
+  for(let i=0;i<phones.length;i+=500){
+   if(!current())return;
+   const batch=phones.slice(i,i+500);
+   try{
+    const found=await backend.rpc('admin_marketers_by_phone',{p_phones:batch});
+    for(const phone of batch)if(found?.[phone])members.set(phone,found[phone]);
+   }catch(error){for(const phone of batch)failed.set(phone,error);}
+  }
   for(const o of ready){
+   if(!current())return;
    try{
     let member=null;
     if(o.memberPhone){
-     if(!members.has(o.memberPhone)){const found=await backend.users('marketer',o.memberPhone,0,5);members.set(o.memberPhone,(found?.rows||[]).find(r=>r.phone===o.memberPhone&&r.status==='approved')?.id||null);}
-     member=members.get(o.memberPhone);if(!member)throw Error('لا توجد مسوّقة معتمدة بهذا الموبايل');
+     if(failed.has(o.memberPhone))throw failed.get(o.memberPhone);
+     member=members.get(o.memberPhone);if(!member)throw Error('تعذّر تحديد مسوّقة معتمدة واحدة بهذا الموبايل');
     }
     const items=o.lines.map(l=>member?{product_id:l.product_id,qty:l.qty,profit:l.profit}:{product_id:l.product_id,qty:l.qty});
     const draft={mode:member?'member':'direct',member,province:o.province,area:o.area,customer:o.customer,items};
     const quote=await backend.quoteAdminOrder(draft);
-    await backend.submitAdminOrder(await importRequestId(importer.signature,o.ref),quote.revision,draft);
-    importer.results[o.ref]={ok:true};
-   }catch(e){importer.results[o.ref]={error:arabicError(e,'تعذّر')};}
+    const requestId=await importRequestId(source.signature,o.ref);
+    if(!current())return;
+    await backend.submitAdminOrder(requestId,quote.revision,draft);
+    if(!current())return;
+    source.results[o.ref]={ok:true};
+   }catch(e){if(!current())return;source.results[o.ref]={error:arabicError(e,'تعذّر')};}
    importer.progress++;paintImportProgress(o);
   }
- }finally{busy=false;if(importer){importer.stage='done';paintImportProgress();}}
+ }finally{if(session===generation){busy=false;if(source===importer){importer.stage='done';paintImportProgress();}}}
  await refreshAfterWrite('orders');
 }
 // ---- Audit log ----

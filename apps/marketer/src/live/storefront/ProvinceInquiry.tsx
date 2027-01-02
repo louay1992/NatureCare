@@ -17,7 +17,7 @@ import {
   useAvailabilityCheck,
   useAvailabilityPlace,
 } from "./availabilityService";
-import { matchingProvinces, checkedLine, checkProvinces } from "./provinceInquiry";
+import { matchingProvinces, checkedLine, readProvinceInquiry } from "./provinceInquiry";
 import { rtlRow, SearchClear, useSheetClose } from "./controls";
 
 const labels = {
@@ -153,11 +153,14 @@ export function ProvinceInquiry({ product, catalog, qty }: Inquiry) {
     let live = true;
     const read = async (id: string) =>
       checkedLine(await availabilityService.check(id, null, [{ product_id: product.id, qty }]), product.id);
-    void checkProvinces(
+    void readProvinceInquiry(
       ids ? ids.split("|") : [],
+      product.id,
+      qty,
+      availabilityService.checkProvinces,
       read,
       () => live,
-      (id, line) => setResults((before) => ({ ...before, [id]: line })),
+      (results) => setResults((before) => ({ ...before, ...results })),
     );
     return () => {
       live = false;

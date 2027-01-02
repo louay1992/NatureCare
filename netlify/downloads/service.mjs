@@ -1,4 +1,4 @@
-import {checkUploads, previewLink, serve, upload} from './media.mjs';
+import {checkUploads, previewLink, previewLinks, serve, upload} from './media.mjs';
 
 const page = 'https://downloads.nature-care.net';
 const web = 'https://web.nature-care.net';
@@ -62,6 +62,7 @@ async function handle(req,{db,storage,rpc,production}) {
   if (raw.length > 48000) return fail(413);
   const body = file ? {} : JSON.parse(raw);
   if (!body || typeof body !== 'object' || Array.isArray(body)) return fail(400);
+  if (body.mediaIds !== undefined && Object.keys(body).length !== 1) return fail(400);
   if (body.event !== undefined) {
     const {event,device,role='',id} = body;
     if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(id)
@@ -78,6 +79,7 @@ async function handle(req,{db,storage,rpc,production}) {
   const [access, subscription] = await Promise.all([rpc('my_access'),rpc('subscription_access')]);
   if (access?.role !== 'full' || subscription?.schema !== 1 || subscription.allowed !== true) return fail();
   if (file) return json(await upload(storage(),req,params));
+  if (body.mediaIds !== undefined) return json(await previewLinks(storage(),body.mediaIds));
   if (body.media) return json(await previewLink(storage(),body.media));
   const {p_action:action, p_expected:expected=null, p_content:content=null, p_version:version=null} = body;
   if (!['read','save','restore','publish'].includes(action) || [expected,version].some(n=>n!==null && (!Number.isSafeInteger(n) || n<0 || n>2147483647))) return fail(400);

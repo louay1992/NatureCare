@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { matchingReceipt, pickupAttempt, sameAttempt, pickupShareText } from "../src/domain/pickupReceipt.ts";
+import { matchingReceipt, pickupAttempt, recoverPickup, sameAttempt, pickupShareText } from "../src/domain/pickupReceipt.ts";
 
 const w = pickupAttempt({ id: "request", request_no: 13, revision: 3, name: "سلمى", amount: 110.25, fee: 10.1,
   net: 100.15, requested_at: "2026-12-13", phone: "private" });
@@ -31,4 +31,39 @@ test("the receipt he shares says whom, how much and when, and nothing of his cus
   assert.match(text, /طلب القبض 214/);
   assert.match(text, /دفعت لريم 84,000\sل\.س/);
   assert.doesNotMatch(text, /182,500|92,500|6,000|90,000/);
+});
+
+test("recovery preserves the first exact match even with out-of-order receipts and skips mismatches", async () => {
+  const pending = Array.from({ length: 10 }, (_, n) => ({ ...w, id: String(n) }));
+  const receipts = [{ ...posted, id: "9" }, { ...posted, id: "8" }, { ...posted, id: "0", revision: 3 }];
+  let individual = 0, batches = 0;
+  const single = async (attempt: typeof w) => { individual++; return receipts.find(row => row.id === attempt.id) ?? null; };
+  const expected = await recoverPickup(pending, async () => undefined, single, () => true);
+  assert.equal(individual, 9);
+  const actual = await recoverPickup(pending, async ids => {
+    batches++;
+    assert.deepEqual(ids, pending.map(x => x.id));
+    return receipts;
+  }, single, () => true);
+  assert.deepEqual(actual, expected);
+  assert.equal(actual?.attempt.id, "8");
+  assert.equal(individual, 9);
+  assert.equal(batches, 1);
+});
+
+test("recovery bounds batches, ignores late replies and never falls back to single reads on errors", async () => {
+  const pending = Array.from({ length: 101 }, (_, n) => ({ ...w, id: String(n) }));
+  const sizes: number[] = [];
+  const single = async () => assert.fail("unexpected single read");
+  const batch = async (ids: string[]) => { sizes.push(ids.length); return [{ ...posted, id: "100" }]; };
+  assert.equal(await recoverPickup([], batch, single, () => true), null);
+  const found = await recoverPickup(pending, batch, single, () => true);
+  assert.equal(found?.attempt.id, "100");
+  assert.deepEqual(sizes, [100, 1]);
+  await assert.rejects(recoverPickup(pending, async () => { throw Error("offline"); }, single, () => true), /offline/);
+  let live = true;
+  const inflight = recoverPickup(pending, async () => [{ ...posted, id: "1" }], single, () => live);
+  live = false;
+  assert.equal(await inflight, null);
+  assert.deepEqual(await recoverPickup([w], async () => assert.fail("unexpected batch"), async () => posted, () => true), { attempt: w, posted });
 });

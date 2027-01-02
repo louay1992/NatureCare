@@ -131,8 +131,8 @@ test("«حسابي» opens «نقاطي ومستواي»: she redeems with the c
   assert.match(screen, /supervisor\.redeem\(c\.id, c\.reward, c\.cost, c\.recipient as RewardRecipient\)/);
   assert.doesNotMatch(screen, /reconcile\(store, send/);
   assert.match(screen, /supervisor\.redemptionResult\(c\.id, c\.reward, c\.cost, c\.recipient as RewardRecipient\)/);
-  assert.match(screen, /reconcile\(store, lookup\)/);
-  assert.match(screen, /reconcile\(store, lookup, claim\.id\)/, "a request still waiting is asked again before a new one leaves (NC355-120)");
+  assert.match(screen, /reconcile\(store, lookup, undefined, lookupBatch\)/);
+  assert.match(screen, /reconcile\(store, lookup, claim\.id, lookupBatch\)/, "a request still waiting is asked again before a new one leaves (NC355-120)");
   assert.match(screen, /submit\(store, send, final, claim\)/, "each request is kept on the phone until the server answered for it");
   assert.match(screen, /useEffect\(\(\) => \{ void check\(\); \}, \[check\]\)/, "and asked again when the screen opens, after a restart too");
   assert.match(screen, /const p = shown\(first\.data, recovered\)/, "the answer of a replayed request stays shown until a newer read (NC355-120)");
@@ -153,4 +153,19 @@ test("the recipient number is the same number in any digits, for her and for mar
   assert.match(sheets, /export const recipientPhone = \(text: string\) => digits\(text\)\.replace\(\/\[\\s\(\)-\]\/g, ""\)/);
   assert.match(sheets, /\.test\(recipientPhone\(r\.phone\)\)/, "the form checks the number as the server reads it");
   assert.match(sheets, /phone: recipientPhone\(v\)/, "and keeps it so, for the gift, the product and the marketer form alike");
+});
+
+test("batch receipts require her own account and a complete points snapshot", async () => {
+  const claims = [{id: "a", reward: "r", cost: 10, recipient: {}}];
+  const get = (owner: string, points: unknown) => supervisorClient(async <T,>(name: string, args?: Record<string, unknown>) => {
+    assert.equal(name, "supervisor_redemption_results");
+    assert.deepEqual(args, { p_owner: "me", p_claims: claims });
+    return { owner, points, matched: ["a"] } as T;
+  }).redemptionResults("me", claims);
+  const complete = { ...base, claims: [{id: "a", reward_id: "r", cost: 10}] };
+  assert.equal((await get("me", complete)).points, complete);
+  await assert.rejects(get("me", base));
+  await assert.rejects(get("me", { ...base, claims: [{id: "a", reward_id: "r", cost: 11}] }));
+  await assert.rejects(get("other", base));
+  await assert.rejects(get("me", { available: 0 }));
 });

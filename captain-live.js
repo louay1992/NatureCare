@@ -45,7 +45,7 @@
     clock     {now, setTimeout, clearTimeout, random}
     transport {join(topic, {status(state, error), signal(payload)}) -> handle, leave(handle)}: a private channel
     reads     {digest() -> Promise<digest>}: public.captain_live_digest()
-    apply     {signal(kind, id, revision), lanes(list, context), full(), revision?(kind, id), loadedAt?()}
+    apply     {signal(kind, id, revision), signals?(kind, ids), lanes(list, context), full(), revision?(kind, id), loadedAt?()}
     onState   optional, called with the new state name */
  // PostgREST answers PGRST202 for a function it does not know; a plain 404 means the same.
  const isMissing=e=>core.isMissing(e,'captain_live_digest');
@@ -274,7 +274,19 @@
     else rows.push(item);
    }
    for(const lane of await readLanes([...lanes]))dirty.add(lane);
+   // Keep the exact ids for short bursts: even a changed old row outside a lane cursor must be read.
+   // Older consumers keep their original one-row callback.
+   const sent=new Set();
    for(const item of rows){
+    if(apply.signals&&perKind.get(item.kind)>1){
+     if(sent.has(item.kind))continue;
+     sent.add(item.kind);
+     const ids=rows.filter(r=>r.kind===item.kind).map(r=>r.id);
+     if(ids.length>1){
+      try{await apply.signals(item.kind,ids);}catch(e){dirty.add(LANE[item.kind]);}
+      continue;
+     }
+    }
     // A row that could not be read marks its lane: the next check, due within one fallback period, reads it.
     try{await apply.signal(item.kind,item.id,item.revision);}catch(e){dirty.add(LANE[item.kind]);}
    }

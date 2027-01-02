@@ -1,7 +1,7 @@
 // The editor is lazily imported by the full console. No draft or signed media URL is cached on disk.
 import {escapeHTML as E, number as N, shortDate, longDateTime, counted, fieldStamp} from './console-model.js';
 import {mountDownloadMedia} from './console-downloads-media.js';
-import {downloadReleases,downloadManage,downloadMediaURL,initDownloadClient} from './console-downloads-feed.js';
+import {downloadReleases,downloadManage,downloadMediaURLs,initDownloadClient} from './console-downloads-feed.js';
 
 const site = 'https://downloads.nature-care.net';
 const zones = {journeys:'التحدّيات',order:'أوّل طلب',bloom:'زهرة المزايا',apps:'شاشات التطبيقات',tools:'الأرباح والمكافآت',growth:'مسارك',voices:'حكايتنا',help:'المساعدة'};
@@ -91,9 +91,10 @@ export function startDownloadPreview(content,onFinish){
  if(!popup){onFinish('يلزم السماح بفتح نافذة المعاينة لهذا الموقع ثم إعادة المحاولة.');return;}
  const snapshot=structuredClone(content);
  const ids=[...new Set([...Object.values(snapshot.screens),snapshot.founder.id,...snapshot.stories.map(s=>s.id)].filter(Boolean))];
+ const controller=new AbortController();
  let stopped=false,ready=false,assets;
  const timer=setTimeout(()=>finish('تعذّر الاتصال بالمعاينة. يلزم التحقق من الشبكة وإعادة فتحها من لوحة الإدارة.'),18000);
- function cleanup(){stopped=true;clearTimeout(timer);window.removeEventListener('message',receive);}
+ function cleanup(){stopped=true;controller.abort();clearTimeout(timer);window.removeEventListener('message',receive);}
  function finish(msg){if(stopped)return;cleanup();onFinish(msg);}
  function send(){
   if(stopped||!ready||!assets)return;
@@ -107,17 +108,7 @@ export function startDownloadPreview(content,onFinish){
  }
  window.addEventListener('message',receive);
  (async()=>{
-  const pairs=[];
-  for(let start=0;start<ids.length;start+=4){
-   if(stopped)return;
-   const batch=await Promise.all(ids.slice(start,start+4).map(async id=>{
-    const url=await downloadMediaURL(id);
-    if(!url)throw Error();
-    return [id,url];
-   }));
-   pairs.push(...batch);
-  }
-  assets=Object.fromEntries(pairs);
+  assets=ids.length?await downloadMediaURLs(ids,controller.signal):{};
   send();
  })().catch(()=>finish('تعذّر تجهيز روابط الوسائط المؤقتة. يلزم مراجعة اتصالك بالإنترنت ثم إعادة المحاولة.'));
  return cleanup;

@@ -63,6 +63,19 @@ export async function previewLink(store,id) {
   const until = Date.now() + 600000;
   return {link:'/api/download-page?media='+id+'&until='+until+'&ticket='+mac(key,id,until)};
 }
+export async function previewLinks(store, ids) {
+  // The editor can contain 23 screens, the founder's video and six stories.
+  check(Array.isArray(ids) && ids.length > 0 && ids.length <= 30);
+  const unique = [...new Set(ids)];
+  unique.forEach(fileType);
+  const links = {};
+  for (let at = 0; at < unique.length; at += 4) {
+    await Promise.all(unique.slice(at, at + 4).map(async id => {
+      links[id] = (await previewLink(store, id)).link;
+    }));
+  }
+  return {links};
+}
 export async function serve(store, req, params, isLive) {
   const id = params.get('media'), type = fileType(id);
   const until = Number(params.get('until')), ticket = params.get('ticket');

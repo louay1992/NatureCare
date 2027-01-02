@@ -37,6 +37,9 @@ export const availabilityService = {
     if (!check || !completeCheck(check, province, area, items)) throw Error("نتيجة التوفّر غير مكتملة. أعيدي المحاولة.");
     return check;
   },
+  // null means that only the previous, one-province RPC exists. Other failures must not fan out.
+  checkProvinces: (provinces: string[], product: string, qty: number) =>
+    optionalRpc("marketer_availability_provinces", { p_provinces: provinces, p_product: product, p_qty: qty }),
   province: async (province: string) => { const r = await optionalRpc("marketer_province_availability", { p_province: province }); return r ? readProvinceAvailability(r.data) : null; },
   watch: async (product: string, province: string, area: string | null, qty: number) => {
     const r = await optionalRpc("marketer_watch_availability", { p_product: product, p_province: province, p_area: area || null, p_qty: qty });
