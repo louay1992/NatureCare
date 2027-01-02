@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { brandDeadline } from "../../../packages/naturecare-ui/src/brandClock.ts";
 import { cachedForm, iconNames, liveLogo, readBranding, wantedIcon } from "../src/live/branding.ts";
 
 test("the console logo is accepted only as an https image and expires with its occasion", () => {
@@ -30,4 +31,14 @@ test("the cached branding reads back unchanged", () => {
   assert.deepEqual(readBranding(JSON.parse(cachedForm(branding))), branding);
   const empty = readBranding(null);
   assert.deepEqual(readBranding(JSON.parse(cachedForm(empty))), empty);
+});
+
+
+test("the foreground logo clock picks the first boundary, independent of which image is rendered", () => {
+  const now = 60_000;
+  const brand = { logo: { endsAt: now + 21_000 }, icon: { endsAt: now + 17_000 } };
+  assert.equal(brandDeadline(now, brand), now + 17_000);
+  assert.equal(brandDeadline(now, brand, new Date(now + 2500).toISOString()), now + 2500);
+  assert.equal(brandDeadline(now + 20_000, brand), now + 21_000);
+  assert.equal(brandDeadline(now + 22_000, brand, "invalid"), now + 22_000 + 600_000);
 });

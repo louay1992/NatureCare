@@ -120,14 +120,14 @@ export function phone({ platform = "android", reduced = false, stands = {} }: { 
     return React.createElement(hostOf("FlatList") as never, rest as never, part(ListHeaderComponent) as never, ...(data ?? []).map((item, index) =>
       React.createElement(React.Fragment, { key: keyExtractor?.(item, index) ?? index }, renderItem?.({ item, index, separators: {} }) as never)), (data?.length ? null : part(ListEmptyComponent)) as never, part(ListFooterComponent) as never);
   };
-  const none = { remove() {} };
+  const none = { remove() {} }, keys = new Map<(event: unknown) => void, string>();
   const native: Record<string, unknown> = {
     Platform: { OS: platform, Version: 35, select: (o: Record<string, unknown>) => o[platform] ?? o.native ?? o.default }, Easing, Modal, FlatList: list, SectionList: list,
     Animated: new Proxy({ ...engine, createAnimatedComponent: (C: unknown) => C }, { get: (all, key: string) => key in all ? all[key as keyof typeof all] : key === "FlatList" ? list : /^[A-Z]/.test(key) ? hostOf(key) : undefined }),
     StyleSheet: { create: <T,>(s: T) => s, flatten, hairlineWidth: 1, absoluteFill: {}, absoluteFillObject: {}, compose: (a: unknown, b: unknown) => [a, b] },
     Dimensions: { get: () => ({ width: 360, height: 760, scale: 2, fontScale: 1 }), addEventListener: () => none }, useWindowDimensions: () => ({ width: 360, height: 760, scale: 2, fontScale: 1 }), PixelRatio: { get: () => 2, getFontScale: () => 1, roundToNearestPixel: (n: number) => n },
     AccessibilityInfo: { isReduceMotionEnabled: async () => reduced, isScreenReaderEnabled: async () => false, addEventListener: () => none, announceForAccessibility() {}, setAccessibilityFocus() {}, sendAccessibilityEvent() {} },
-    AppState: { currentState: "active", addEventListener: () => none }, BackHandler: { addEventListener: () => none }, Keyboard: { addListener: () => none, dismiss() {}, isVisible: () => false, metrics: () => undefined },
+    AppState: { currentState: "active", addEventListener: () => none }, BackHandler: { addEventListener: () => none }, Keyboard: { addListener: (name: string, heard: (event: unknown) => void) => { keys.set(heard, name); return { remove() { keys.delete(heard); } }; }, dismiss() {}, isVisible: () => false, metrics: () => undefined },
     LayoutAnimation: { configureNext() {}, create: () => ({}), Types: {}, Properties: {}, Presets: {} }, Vibration: { vibrate() {} }, Linking: { openURL: async () => {}, addEventListener: () => none }, Alert: { alert() {} }, Share: { share: async () => ({}) },
     PanResponder: { create: () => ({ panHandlers: {} }) }, InteractionManager: { runAfterInteractions: (f?: () => void) => { f?.(); return { cancel() {} }; } }, useColorScheme: () => "light", Appearance: { getColorScheme: () => "light", addChangeListener: () => none }, I18nManager: { isRTL: false },
     useAnimatedValue: (n: number) => React.useState(() => new (engine.Value as new (n: number) => unknown)(n))[0], findNodeHandle: () => 1, NativeModules: {}, UIManager: {}, processColor: (c: unknown) => c,
@@ -162,7 +162,8 @@ export function phone({ platform = "android", reduced = false, stands = {} }: { 
   const loaded = new Map<string, Record<string, unknown>>();
   const isFile = (p: string) => { try { return statSync(p).isFile(); } catch { return false; } };
   const find = (from: string, id: string) => {
-    const base = id === "@naturecare/ui" ? path.join(root, "packages/naturecare-ui/src/index.ts") : id.startsWith("@naturecare/ui/") ? path.join(root, "packages/naturecare-ui", id.slice("@naturecare/ui/".length)) : id.startsWith(".") ? path.resolve(path.dirname(from), id) : null;
+    // The captain app takes the kit with the parts of the leaf design, as its metro.config.js has it.
+    const base = id === "@naturecare/ui" ? path.join(root, "packages/naturecare-ui/src", from.includes(`${path.sep}apps${path.sep}captain${path.sep}`) ? "captain.ts" : "index.ts") : id.startsWith("@naturecare/ui/") ? path.join(root, "packages/naturecare-ui", id.slice("@naturecare/ui/".length)) : id.startsWith(".") ? path.resolve(path.dirname(from), id) : null;
     return base && ["", ".android.ts", ".android.tsx", ".native.ts", ".native.tsx", ".ts", ".tsx", "/index.ts", "/index.tsx", ".js", ".json"].map((end) => base + end).find(isFile);
   };
   const load = (file: string): Record<string, unknown> => {
@@ -206,19 +207,28 @@ export function phone({ platform = "android", reduced = false, stands = {} }: { 
     React, act, native: natives as Record<string, unknown>,
     /** A module of the repository, by its path from the root (without the extension it is searched as Metro does). */
     use: <T = Record<string, never>>(name: string) => load(find(path.join(root, "x"), "./" + name)!) as T,
-    kit: () => load(path.join(root, "packages/naturecare-ui/src/index.ts")),
+    /** The whole kit, the parts only the captain app takes included. */
+    kit: () => load(path.join(root, "packages/naturecare-ui/src/captain.ts")),
     show(node: unknown) { waiting = new Map(); body = new Item(1, "SCREEN"); over = new Item(1, "OVER"); at = createRoot(body); act(() => at!.render(node)); },
     render(node: unknown) { act(() => at!.render(node)); },
     leave() { act(() => at!.unmount()); },
     /** Everything read or pressed on screen, with the opacity it is seen at. */
     seen: () => { const out: Shown[] = []; walk(body, 1, "", out); walk(over, 1, "", out); return out; },
+    /** The style of a piece, by its testID, as the phone gets it. */
+    style: (testID: string) => flatten(find1((i) => i.rn?.props.testID === testID, body)?.rn?.props.style),
+    /** What the phone is given for every piece of a kind: "Image". */
+    props(kind: string) { const all: Record<string, unknown>[] = []; const gather = (i: Item) => { if (i.rn?.kind === kind) all.push(i.rn.props); i.childNodes.forEach(gather); }; gather(body); gather(over); return all; },
     /** Lets `ms` pass, frame by frame. `lost`: what was handed to the native side is never drawn and never reports. */
     pass(ms: number, tick: (step: number) => void, lost = false) {
       for (let at = 0; at < ms; at += 40) act(() => { tick(40); losing = lost; try { const due = [...waiting.values()]; waiting.clear(); due.forEach((run) => run(Date.now())); } finally { losing = false; } });
     },
     /** Calls `event` on every piece that listens for it. */
     fire(event: string, ...sent: unknown[]) { const all: Item[] = []; const gather = (i: Item) => { if (i.rn?.props[event]) all.push(i); i.childNodes.forEach(gather); }; gather(body); gather(over);
-      act(() => all.forEach((i) => (i.rn!.props[event] as (...sent: unknown[]) => void)(...sent))); },
+      // An event that the native side follows still tells those who listen for it.
+      type Heard = (...sent: unknown[]) => void;
+      act(() => all.forEach((i) => { const heard = i.rn!.props[event] as Heard | { __getHandler(): Heard }; (typeof heard === "function" ? heard : heard.__getHandler())(...sent); })); },
+    /** The phone's keyboard came, at this height of the screen, or left. */
+    keyboard(top: number | null) { act(() => keys.forEach((name, heard) => { if (name === (top === null ? "keyboardDidHide" : "keyboardDidShow")) heard(top === null ? null : { duration: 0, easing: "keyboard", endCoordinates: { screenX: 0, screenY: top, width: 360, height: 760 - top } }); })); },
     /** Tells every piece that asks for its size that it has one. */
     layout(height: number) { this.fire("onLayout", { nativeEvent: { layout: { x: 0, y: 0, width: 300, height } } }); },
     press(text: string) { const hit = find1((i) => !!i.rn?.props.onPress && (i.textContent.includes(text) || i.rn.props.testID === text || i.rn.props.accessibilityLabel === text), body) ?? find1((i) => !!i.rn?.props.onPress && (i.textContent.includes(text) || i.rn.props.testID === text || i.rn.props.accessibilityLabel === text), over);

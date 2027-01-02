@@ -6,6 +6,7 @@
 // While it is on its way it is read again every 30 s and on every return to the page; a newer state replaces the
 // shown one in place (nothing moves above it, focus stays), a screen reader hears one sentence, and the stage's mark
 // settles once. Reduced motion: the words fade, nothing scales.
+import { visibleImage } from "../v3/imageLoading";
 import React, { useEffect, useRef, useState } from "react";
 import { AccessibilityInfo, Animated, Linking, Platform, ScrollView, View, findNodeHandle, useWindowDimensions } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -359,7 +360,7 @@ function Items({ order, receipt, link, no }: { order: OrderDetail; receipt: bool
       {receipt && order.delivered_at && <T size={13} color={theme.inkSoft}>سُلِّم {damascusMoment(order.delivered_at)}، {order.payment.method_label ?? "الدفع عند الاستلام"}</T>}
       {Platform.OS === "web" ? <div dir="rtl" className="v3 nc-order-detail ord-sheet">
         {paid.map(line => <div key={line.key} className="ord-line" data-testid="receipt-line">
-          <img alt="" src={line.image || "/v3/logo0.webp"} onError={e => { if (!e.currentTarget.src.endsWith("/v3/logo0.webp")) e.currentTarget.src = "/v3/logo0.webp"; }} />
+          <img ref={visibleImage} loading="lazy" decoding="async" width={50} height={53} alt="" src={line.image || "/v3/logo0.webp"} onError={e => { if (!e.currentTarget.src.endsWith("/v3/logo0.webp")) e.currentTarget.src = "/v3/logo0.webp"; }} />
           <span className="grow"><b>{line.name}</b><small>{arDigits(String(line.qty))} × {line.free ? "هدية" : money(line.unit)}</small></span>
           <strong className="money">{line.free ? "مجاناً" : money(line.total)}</strong>
         </div>)}

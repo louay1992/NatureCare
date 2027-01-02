@@ -1,5 +1,7 @@
 // «معرض الزبائن» on the server (migrations 20261215170000 and 20261215210000): her store and draft, saved and published
 // by revision, and her own photo and cover photo in her folder of the private «showcase-photos» bucket.
+import { photoLinks } from "./photoLinks";
+import { photoScope } from "../referenceReads";
 import { client, rpc } from "../api";
 import type { ShowcaseDraft, ShowcaseState, ShowcaseSummary } from "@naturecare/ui/src/showcase";
 
@@ -37,28 +39,8 @@ export async function uploadShowcasePhoto(kind: ShowcasePhotoKind, bytes: Uint8A
   return path;
 }
 
-const signed = new Map<string, { url: string; until: number }>();
-/** A link to one of her photos for this app to draw (an hour; kept for 50 minutes). */
-export async function showcasePhotoUrl(path: string | null | undefined) {
-  if (!path) return undefined;
-  const cached = signed.get(path);
-  if (cached && cached.until > Date.now()) return cached.url;
-  const url = await signTogether(path);
-  if (url) signed.set(path, { url, until: Date.now() + 50 * 60 * 1000 });
-  return url;
-}
-
-let batch: { paths: Set<string>; links: Promise<Map<string, string>> } | undefined;
-/** The links asked for at once go in one request: a team's list draws a photo for every member. */
-function signTogether(path: string) {
-  if (!batch) {
-    const paths = new Set<string>();
-    batch = { paths, links: Promise.resolve().then(async () => {
-      batch = undefined;
-      const { data } = await client.storage.from(BUCKET).createSignedUrls([...paths], 60 * 60);
-      return new Map((data ?? []).flatMap((x) => (x.path && x.signedUrl ? [[x.path, x.signedUrl] as const] : [])));
-    }) };
-  }
-  batch.paths.add(path);
-  return batch.links.then((links) => links.get(path));
-}
+/** An hour on the server, kept here for at most 50 minutes and only for the current viewer. */
+export const showcasePhotoUrl = photoLinks(async (paths) => {
+  const { data } = await client.storage.from(BUCKET).createSignedUrls(paths, 60 * 60);
+  return new Map((data ?? []).flatMap((x) => (x.path && x.signedUrl ? [[x.path, x.signedUrl] as const] : [])));
+}, photoScope);

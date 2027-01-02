@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, type ReactNode } from "react";
-import { Animated, Image, Pressable, Text, View, type ViewStyle } from "react-native";
+import { Animated, Image, Pressable, View, type ViewStyle } from "react-native";
+import { Text } from "../internal";
 import Svg, { Path } from "react-native-svg";
 import { useUITheme, useReduceMotion } from "../theme";
 import { duration, ease, native } from "../motion";
@@ -202,7 +203,7 @@ export function Action({
                 ? t.surface
                 : "transparent",
         borderWidth: kind === "round" || active === false ? 1 : 0,
-        borderColor: t.line,
+        borderColor: t.frame ?? t.line,
         opacity: pressed ? 0.76 : 1,
         transform: [{ scale: pressed && !reduced ? 0.97 : 1 }],
       })}

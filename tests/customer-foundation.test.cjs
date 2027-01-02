@@ -284,6 +284,7 @@ test('no function open to signed-in accounts answers a customer, except the list
  const empty=v=>v===null||v===false||v===0||v===''||(Array.isArray(v)?v.every(empty):typeof v==='object'&&Object.values(v).every(empty));
  const answered=[];
  await as(customer);
+ assert.equal(await value('select captain_reference_settings(null)'),null);
  await db.exec('begin');
  for(const f of functions){
   await db.exec('savepoint probe');

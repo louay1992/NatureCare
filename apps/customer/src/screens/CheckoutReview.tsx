@@ -1,5 +1,6 @@
 // The web review of a confirmed saved address. Prices, gifts and delivery are exclusively from the quote.
 // The caller owns contact validation, changed prices, cross-tab guards and the one-shot submission.
+import { visibleImage } from "../v3/imageLoading";
 import React, { useEffect, useRef } from "react";
 import type { Area, QuoteReply } from "../account";
 import type { CheckoutDelivery } from "../cartDelivery";
@@ -15,7 +16,7 @@ import { Page } from "../v3/Page";
 
 type Quote = Extract<QuoteReply, { status: "ok" }>;
 type Props = {
-  store: OpenStore; items: ServerItem[]; delivery: CheckoutDelivery; area: Area | null; placesError: string | null;
+  store: OpenStore; items: ServerItem[]; delivery: CheckoutDelivery; area: Area | null; placesError: string | null; retryPlaces: () => void;
   needsAddress: boolean; back: () => void; edit: () => void; form: ContactForm; invalid: boolean;
   recipient: React.ReactNode; account: React.ReactNode; warnings: React.ReactNode;
   invoice: React.ReactNode; quote: Quote | null; priceChange: React.ReactNode;
@@ -64,6 +65,7 @@ export function CheckoutReview(props: Props) {
                 </span>
                 <span className="nc-edit">{x ? "تغيير" : "اختيار"}</span>
               </button>
+              {placesError && <button type="button" className="textlink" onClick={props.retryPlaces}>أعد المحاولة</button>}
             </section>
             <details className="nc-address" ref={details}>
               <summary className="split">
@@ -121,7 +123,7 @@ function Products({ quote, store, items }: Props) {
     const parts = nameParts(product?.name || line.name);
     const original = line.regular_unit_price;
     return <div className="row" key={line.product_id + "-" + i}>
-      <img src={picture || "/v3/logo0.webp"} alt="" onError={(e) => {
+      <img ref={visibleImage} loading="lazy" decoding="async" width={50} height={53} src={picture || "/v3/logo0.webp"} alt="" onError={(e) => {
         if (!e.currentTarget.src.endsWith("/v3/logo0.webp")) e.currentTarget.src = "/v3/logo0.webp";
       }} />
       <div className="grow">

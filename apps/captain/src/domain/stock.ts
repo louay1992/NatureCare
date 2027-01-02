@@ -55,10 +55,6 @@ export type StockMovement = {
 export type ProductInvoice = { id:string; invoice_no:number; source:string; reference:string; submitted_by_admin:boolean;
   received_on:string; status:import("./inventory.ts").InvoiceStatus; qty:number; decision_note?:string };
 export type HistoryFilter = {mode:"moves"|"invoices";aspect:string;status:string;reference:string;from:string;to:string};
-export function validPeriod(from:string, to:string) {
-  const valid=(v:string)=>/^\d{4}-\d{2}-\d{2}$/.test(v)&&Number.isFinite(Date.parse(v))&&new Date(v).toISOString().slice(0,10)===v;
-  return valid(from)&&valid(to)&&from<=to;
-}
 export type MovementPage = { page_size: number; offset: number; total: number; on_hand: number | null; rows: StockMovement[] };
 
 /** The key of a category chip or group: id on the server, name in the snapshot, "none" without a category. */
@@ -72,11 +68,6 @@ export function normalizeBarcode(raw: string) {
 }
 export function validBarcode(raw: string) {
   return BARCODE.test(normalizeBarcode(raw));
-}
-/** True when a search box holds a code rather than a name: digits and code symbols only. */
-export function looksLikeBarcode(raw: string) {
-  const code = normalizeBarcode(raw);
-  return code.length >= 4 && /^[0-9._/+-]+$/.test(code);
 }
 
 // ───────── The snapshot as a page ─────────
@@ -93,6 +84,13 @@ export function rowFromStock(s: Stock, low: number): StockRow {
     state: stockState(available, low), image: s.image ?? null,
   };
 }
+/** What another page (the sale) knows of a product when it asks for its page in the stock. */
+export type NamedProduct = { id: string; name: string; category?: string | null; image?: string | null; barcode?: string | null };
+/** His own row of it. The saved stock lists what is with him, so a product that is not there is not with him. */
+export function productRow(stock: Stock[], low: number, product: NamedProduct): StockRow {
+  const own = stock.find((x) => x.product_id === product.id), row = rowFromStock(own ?? { product_id: product.id, qty: 0, products: { name: product.name } }, low);
+  return { ...row, barcode: row.barcode ?? product.barcode ?? null, category: row.category ?? product.category ?? null, image: row.image ?? product.image ?? null };
+}
 function matches(r: StockRow, f: StockFilters) {
   const code = f.barcode ? normalizeBarcode(f.barcode) : "";
   if (code && r.barcode !== code) return false;
@@ -106,11 +104,26 @@ function matches(r: StockRow, f: StockFilters) {
  * still finds a product, filters and groups exactly as online.
  */
 export function localStockPage(stock: Stock[], low: number, f: StockFilters = {}, offset = 0, size = STOCK_PAGE): StockPage {
-  const all = stock.map((s) => rowFromStock(s, low));
+  return pageOfRows(stock.map((s) => rowFromStock(s, low)), low, f, offset, size);
+}
+/**
+ * What the server is about to answer, from what the phone already knows: his saved stock holds every product he has, and a row the server has
+ * read since (`known`) says more of it. A filter he touches shows its products in the same moment, each in its place; the answer then
+ * replaces them, and nearly always changes nothing.
+ */
+export function expectedPage(stock: Stock[], known: ReadonlyMap<string, StockRow>, categories: readonly StockCategory[], low: number, f: StockFilters = {}, size = STOCK_PAGE): StockPage {
+  const ids = new Map(categories.flatMap((c) => (c.name ? [[c.name, c.id] as const] : []))), rows = stock.map((s) => {
+    const row = rowFromStock(s, low);
+    return known.get(row.product_id) ?? { ...row, category_id: (row.category && ids.get(row.category)) ?? row.category_id };
+  });
+  const own = new Set(rows.map((r) => r.product_id));
+  return pageOfRows([...rows, ...[...known.values()].filter((r) => !own.has(r.product_id))], low, f, 0, size);
+}
+function pageOfRows(all: StockRow[], low: number, f: StockFilters, offset: number, size: number): StockPage {
   const searched = all.filter((r) => matches(r, f));
   // A category this list does not have (remembered from the server's ids) filters nothing, as on the server.
-  const category = f.category && (f.category === "none" || all.some((r) => r.category === f.category)) ? f.category : null;
-  const inCategory = searched.filter((r) => !category || (category === "none" ? !r.category : r.category === category));
+  const category = f.category && (f.category === "none" || all.some((r) => r.category_id === f.category)) ? f.category : null;
+  const inCategory = searched.filter((r) => !category || (category === "none" ? !r.category_id : r.category_id === category));
   const state = f.state || "all";
   const shown = inCategory.filter((r) => state === "all" || (state === "reserved" ? r.reserved > 0 : r.state === state));
   const byCategory = (a: StockRow, b: StockRow) =>
@@ -120,7 +133,7 @@ export function localStockPage(stock: Stock[], low: number, f: StockFilters = {}
     const map = new Map<string, StockGroup>();
     for (const r of rows) {
       const key = r.category ?? "";
-      const g = map.get(key) || { id: r.category ?? null, name: r.category ?? null, total: 0, attention: 0 };
+      const g = map.get(key) || { id: r.category_id ?? null, name: r.category ?? null, total: 0, attention: 0 };
       g.total++;
       if (r.state !== "ok") g.attention++;
       map.set(key, g);
@@ -141,19 +154,10 @@ export function localStockPage(stock: Stock[], low: number, f: StockFilters = {}
     rows: shown.slice(offset, offset + size),
   };
 }
-/**
- * While the server answers a new filter, the rows already shown are narrowed to it at once, so the list never shows
- * what the captain just filtered out; the server's page then replaces them (with the rows of later pages too).
- */
-export function narrowRows(rows: StockRow[], f: StockFilters) {
-  const state = f.state || "all";
-  const out = rows.filter((r) => matches(r, f)
-    && (!f.category || (f.category === "none" ? !r.category_id : r.category_id === f.category))
-    && (state === "all" || (state === "reserved" ? r.reserved > 0 : r.state === state)));
-  if (!f.grouped) return out;
-  const byCategory = (a: StockRow, b: StockRow) =>
-    !a.category && !b.category ? 0 : !a.category ? 1 : !b.category ? -1 : a.category.localeCompare(b.category, "ar");
-  return out.map((r, i) => [r, i] as const).sort((a, b) => byCategory(a[0], b[0]) || a[1] - b[1]).map(([r]) => r);
+/** What he cannot give any more and what is about to end, by name, as his stock lists them: the day's page says it in one line. */
+export function shortOf(stock: Stock[], low: number) {
+  const { rows } = localStockPage(stock, low, {}, 0, stock.length), of = (state: StockState) => rows.filter((r) => r.state === state).map((r) => r.name);
+  return { out: of("out"), low: of("low") };
 }
 /** A server page is trusted only when it has the expected shape; anything else falls back to the snapshot. */
 export function validStockPage(p: unknown): p is StockPage {
@@ -163,10 +167,6 @@ export function validStockPage(p: unknown): p is StockPage {
 }
 
 // ───────── Movements ─────────
-export type MovementTone = "in" | "out" | "neutral";
-export function movementTone(m: Pick<StockMovement, "qty">): MovementTone {
-  return m.qty > 0 ? "in" : m.qty < 0 ? "out" : "neutral";
-}
 /** What happened, in the captain's words. */
 export function movementTitle(m: StockMovement) {
   const peer = m.peer_no != null;
@@ -178,8 +178,8 @@ export function movementTitle(m: StockMovement) {
     case "transfer_in": return peer ? "استلام من كابتن" : "مناقلة واردة";
     case "transfer_out": return peer ? "تسليم إلى كابتن" : "مناقلة صادرة";
     // A box opened into sachets, or sachets put back into a box (both rows of the pair move).
-    case "unpack": return "تفكيك";
-    case "pack": return "تجميع";
+    case "unpack": return "فتح علبة";
+    case "pack": return "تجميع علبة";
     default: return m.qty >= 0 ? "إضافة" : "خصم";
   }
 }
@@ -194,12 +194,9 @@ export function movementReference(m: StockMovement) {
 /** The movement's note, unless the title or the reference already says it. */
 export function movementNote(m: StockMovement) {
   const note = m.note?.trim();
-  return note && note !== movementTitle(m) && !movementReference(m) ? note : null;
-}
-export function movementIcon(m: StockMovement) {
-  if (m.kind === "unpack" || m.kind === "pack") return m.kind;
-  return m.kind === "invoice" ? "receipt" : m.kind === "sale" ? "cart" : m.kind === "return" ? "undo"
-    : m.kind === "adjust" ? "sliders" : m.peer_no != null ? "user" : m.kind.startsWith("transfer") ? "truck" : "box";
+  // The server names the two actions on boxes by one word, and the title says it already.
+  const named = (m.kind === "unpack" && note === "تفكيك") || (m.kind === "pack" && note === "تجميع");
+  return note && !named && note !== movementTitle(m) && !movementReference(m) ? note : null;
 }
 /** «+12» / «−3»: the sign is part of the number, with a real minus sign. */
 export function signedQty(qty: number) {

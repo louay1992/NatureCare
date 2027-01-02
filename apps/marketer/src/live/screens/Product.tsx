@@ -1,3 +1,4 @@
+import {Count} from "../../design/interaction/Count";
 import { usePriceRules, usePriceCheck } from "../storefront/PriceAdvice";
 import { assess } from "../storefront/priceGuidance";
 import {PointCampaign} from "../storefront/PointCampaign";
@@ -181,8 +182,8 @@ function QuantityControl({ value, max, change }: { value: number; max: number; c
         style={({ pressed }) => [quantityButton, { opacity: value >= max ? 0.4 : pressed ? 0.65 : 1 }]}>
         <Plus size={19} color={color.brand} />
       </Pressable>
-      <Landing key={value} ms={200} from={{ y: 4 }} start={0.45}>
-        <Txt numeric kind="heading" style={{ minWidth: 31, textAlign: "center", color: color.brand }}>{value}</Txt>
+      <Landing ms={200} from={{ y: 4 }} start={0.45}>
+        <Count><Txt numeric kind="heading" style={{ minWidth: 31, textAlign: "center", color: color.brand }}>{value}</Txt></Count>
       </Landing>
       <Pressable accessibilityRole="button" accessibilityLabel="إنقاص الكمية" accessibilityState={{ disabled: value <= 1 }}
         disabled={value <= 1} onPress={() => adjust(-1)}

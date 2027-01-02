@@ -19,6 +19,7 @@ const fs=require('node:fs');
 const path=require('node:path');
 const crypto=require('node:crypto');
 const {stripTypeScriptTypes}=require('node:module');
+const {referenceScope}=require('../../apps/marketer/src/live/referenceReads.ts');
 const merge=require('../../apps/marketer/src/live/catalogueSync/merge.ts');
 const drv=require('../../apps/marketer/src/live/catalogueSync/sync.ts');
 const load=require('../../apps/marketer/src/live/workspaceLoad.ts');
@@ -211,7 +212,11 @@ function launch({user,supervisor=false,clock,net,vault,storage,server,random,wat
  const unknown=[];
  const store=storage?{get:k=>storage.get(k),set:async(k,v)=>{if(app.alive)await storage.set(k,v,()=>app.alive);},remove:async k=>{if(app.alive)await storage.remove(k);}}:{get:async k=>(vault.has(k)?JSON.parse(vault.get(k)):null),set:async(k,v)=>{if(app.alive)vault.set(k,JSON.stringify(v));},remove:async k=>{if(app.alive)vault.delete(k);}};
  const shown={catalog:null};
+ // Each simulated phone owns the same two independent scopes the mounted application creates.
+ const photoScope=referenceScope(),rewardScope=referenceScope();
  const scope={
+  server:{url:'https://simulated.invalid'},photoScope,rewardScope,
+  resetSalesReferences(){photoScope.update();rewardScope.update();},
   unknown,AppState,Date:PhoneDate,Math:phoneMath,setTimeout:setTimer,clearTimeout:clearTimer,
   // Run the actual timing wrapper. This virtual phone has no Supabase client to bind, so no real timers or uploads.
   appTiming:createAppTiming('sales','android'),

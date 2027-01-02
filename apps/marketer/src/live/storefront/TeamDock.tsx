@@ -1,3 +1,4 @@
+import { RowLayer } from "../plus/portal/RowLayer";
 import { JasmineIcon } from "../../design/JasmineIcon";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { AppState, BackHandler, Platform, Pressable, StyleSheet, View, type GestureResponderEvent } from "react-native";
@@ -6,7 +7,7 @@ import { ChevronLeft, ChevronRight, UserPlus, UsersRound, Wallet } from "lucide-
 import { endTouchHere } from "@naturecare/ui";
 import { Button, Txt } from "../../design/kit";
 import { font } from "../../design/tokens";
-import { usePalette } from "../../design/Theme";
+import { useJasmine, usePalette } from "../../design/Theme";
 import { useFeedback } from "../../design/Feedback";
 import { EASE_OUT, useReducedMotionSetting } from "../../design/motion";
 import { useWebBack } from "../web/history";
@@ -14,6 +15,7 @@ import { Sheet } from "./controls";
 import { leafAction, orbitHit, satelliteScale, satelliteWidth, teamSize, type TeamLayout, type TeamAccess, type TeamShortcut } from "./teamAccess";
 
 export type DockProps = {
+  rowFlow?: import("../plus/portal/rowFlow").RowFlow;
   free?:boolean;
   preference: TeamAccess;
   pending: number;
@@ -31,39 +33,39 @@ function Satellite({ index, layout, hot, choose }: {
   index: number; layout: TeamLayout; hot: boolean; choose: () => void;
 }) {
   const c = usePalette();
-  const reduced = useReducedMotionSetting();
+  const reduced = useReducedMotionSetting(),jasmine=useJasmine();
   const progress = useSharedValue(reduced ? 1 : 0);
   const emphasis = useSharedValue(1);
   const { x, y } = layout.offsets[index];
   useEffect(() => {
-    emphasis.set(reduced ? 1 : withTiming(hot ? satelliteScale : 1, { duration: 115, easing: EASE_OUT }));
-  }, [hot, reduced, emphasis]);
+    emphasis.set(reduced ? 1 : withTiming(hot ? satelliteScale : 1, { duration: jasmine?132:100, easing: EASE_OUT }));
+  }, [hot, reduced, emphasis,jasmine]);
   useEffect(() => {
-    progress.set(reduced ? 1 : withTiming(1, { duration: 185 + index * 25, easing: EASE_OUT }));
-  }, [progress, reduced, index]);
+    progress.set(reduced ? 1 : withTiming(1, { duration: (jasmine?244:196) + index * 23, easing: EASE_OUT }));
+  }, [progress, reduced, index,jasmine]);
   const style = useAnimatedStyle(() => ({
     opacity: progress.get(),
     transform: [{ translateX: x * (progress.get() - 1) }, { translateY: y * (progress.get() - 1) },
       { scale: (0.6 + 0.4 * progress.get()) * emphasis.get() }],
   }));
-  const { Icon, title, label, key } = actions[index];
-  return <Animated.View style={[circle, style, { width: satelliteWidth, left: layout.x + x - satelliteWidth / 2, top: layout.y + y - teamSize / 2,
-    backgroundColor: hot ? c.brandSoft : c.surface, borderColor: hot ? c.brand : c.line }]}>
+  const { title, label, key } = actions[index];
+  return <Animated.View testID={`satellite-${key}${hot ? "-hot" : ""}`} style={[circle, style, { width: satelliteWidth, left: layout.x + x - satelliteWidth / 2, top: layout.y + y - teamSize / 2,
+    height:80,borderRadius:21,backgroundColor: hot ? c.brandSoft : c.surface, borderColor: hot ? c.brand : c.gold }]}>
     <Pressable testID={`orbit-${key}`} accessibilityRole="button" accessibilityLabel={label} onPress={choose}
       style={({ pressed }) => [StyleSheet.absoluteFill, center, { opacity: pressed ? 0.58 : 1 }]}>
-      <Icon color={c.brand} size={21} aria-hidden />
+      <JasmineIcon name={index===0?"useradd":index===1?"people":"wallet"} size={39}/>
       <Txt kind="caption" numberOfLines={1} maxFontSizeMultiplier={1.1} style={{ fontFamily: font.bold }}>{title}</Txt>
     </Pressable>
   </Animated.View>;
 }
 
 // The responder owns only the visible handle. Its siblings never intercept list scrolling while closed.
-export function TeamDock({ free, preference, pending, open, layout, width, onExpand }: DockProps & {
+export function TeamDock({ rowFlow, free, preference, pending, open, layout, width, onExpand }: DockProps & {
   layout: TeamLayout; width: number; onExpand: (active: boolean) => void;
 }) {
   const c = usePalette();
   const tick = useFeedback();
-  const reduced = useReducedMotionSetting();
+  const reduced = useReducedMotionSetting(),jasmine=useJasmine();
   const leaf = preference.mode === "leaf";
   const [menu, setMenu] = useState<"orbit" | "preview" | null>(null);
   const [hot, setHot] = useState(-1);
@@ -108,7 +110,7 @@ export function TeamDock({ free, preference, pending, open, layout, width, onExp
       if (pointer.current !== point) return;
       point.expanded = true;
       expand();
-    }, 285);
+    }, jasmine?330:295);
   }
   function update(e: GestureResponderEvent, end: boolean) {
     const point = pointer.current;
@@ -148,6 +150,7 @@ export function TeamDock({ free, preference, pending, open, layout, width, onExp
   }
   const Chevron = layout.sign === -1 ? ChevronLeft : ChevronRight;
   const preview = () => { if (menu) clear(); else if (leaf) expand(); else choose(); };
+  const diameter=rowFlow?Math.min(57,Math.max(48,width*.145)):44;
   const label = pending ? `فريقي، ${pending} طلب انضمام` : "فريقي";
   return <>
     {menu === "orbit" && <>
@@ -155,6 +158,7 @@ export function TeamDock({ free, preference, pending, open, layout, width, onExp
         style={({ pressed }) => [StyleSheet.absoluteFill, { backgroundColor: "rgba(13,32,47,0.46)", opacity: pressed ? 0.74 : 1 }]} />
       {actions.map((a, i) => <Satellite key={a.key} index={i} hot={hot === i} layout={layout} choose={() => choose(a.key)} />)}
     </>}
+    <RowLayer flow={rowFlow} free={!!menu} reduced={reduced}>
     <Animated.View testID="supervisor-team-entry" accessible accessibilityRole="button" accessibilityLabel={menu ? "إغلاق الاختصارات" : label}
       accessibilityHint={leaf ? "اسحبي للداخل للمعاينة أو أبعد لفتح فريقي" : "اضغطي مطوّلاً لاختصارات الفريق"}
       accessibilityState={{ expanded: !!menu }}
@@ -174,9 +178,9 @@ export function TeamDock({ free, preference, pending, open, layout, width, onExp
         elevation: 5, shadowColor: c.ink, shadowRadius: 6, shadowOpacity: 0.18, shadowOffset: { width: 0, height: 3 } },
         leaf && { width: 52, left: layout.x - 26, borderTopRightRadius: layout.sign === -1 ? 9 : 32,
           borderTopLeftRadius: layout.sign === -1 ? 32 : 9, borderBottomLeftRadius: layout.sign === -1 ? 9 : 32,
-          borderBottomRightRadius: layout.sign === -1 ? 32 : 9 }, free && {top:layout.y-23,left:layout.x-23,width:46,height:46,backgroundColor:"transparent",borderWidth:0,elevation:0,shadowOpacity:0}, slide, Platform.OS === "web" && webStyle]}>
+          borderBottomRightRadius: layout.sign === -1 ? 32 : 9 }, free && {top:layout.y-diameter/2,left:layout.x-diameter/2,width:diameter,height:diameter,backgroundColor:c.surface,borderColor:c.gold,borderWidth:1.6,elevation:0,shadowOpacity:0}, slide, Platform.OS === "web" && webStyle]}>
       <View pointerEvents="none" style={[StyleSheet.absoluteFill, center]}>
-        {free ? <JasmineIcon name="team" size={40} /> : <>
+        {free ? <JasmineIcon name="people" size={diameter*.8} /> : <>
         {!leaf && <View style={[StyleSheet.absoluteFill, { margin: -5, borderWidth: 1, borderStyle: "dashed", borderColor: c.brand, borderRadius: 37 }]} />}
         <UsersRound size={23} color={c.brand} aria-hidden />
         {leaf ? <Chevron size={17} color={c.brand} aria-hidden /> :
@@ -187,6 +191,7 @@ export function TeamDock({ free, preference, pending, open, layout, width, onExp
         </View>}
       </View>
     </Animated.View>
+    </RowLayer>
     {menu === "preview" && <Sheet title="فريقي" onClose={clear}>
       <Txt tone="soft">{pending ? `طلبات الانضمام بانتظاركِ في فرقكِ · ${pending}` : "لا توجد طلبات انضمام معلّقة حالياً."}</Txt>
       {actions.map(({ key, label, Icon }) => <Button key={key} title={label} testID={`peek-${key}`} variant="secondary" icon={Icon} onPress={() => choose(key)} />)}
@@ -194,4 +199,4 @@ export function TeamDock({ free, preference, pending, open, layout, width, onExp
     </Sheet>}
   </>;
 }
-const webStyle = { touchAction: "none", userSelect: "none", cursor: "pointer" } as const;
+const webStyle = { pointerEvents: "auto", touchAction: "none", userSelect: "none", cursor: "pointer" } as const;

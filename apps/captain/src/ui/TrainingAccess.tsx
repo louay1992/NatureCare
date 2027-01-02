@@ -1,15 +1,12 @@
+// The place where he learns the work: another server, no real order and no money. The same gestures as the real ones, and it says so on every
+// page of it. What the server knows of a trial order is its pieces and where it stands.
 import React, { useEffect, useRef, useState } from "react";
-import {
-  ActivityIndicator,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
-  TextInput,
-  View,
-} from "react-native";
+import { KeyboardAvoidingView, Platform, View } from "react-native";
+import { CodeField, Field, HoldButton, L, LeafButton, Note, PageScroll, PaperPage, Quantity, RoundButton, Row, Rows, Section, StateWord, useLeaf } from "@naturecare/ui";
+import { PIECES, countAr } from "../domain/arabic";
+import { EdgeFrame } from "./Stops";
 
-const endpoint = "https://dashboard.nature-care.net/api/training";
+const endpoint = Platform.OS === "web" ? "/api/training" : "https://dashboard.nature-care.net/api/training";
 const labels: Record<string, string> = {
   marketer: "مسوّقة",
   supervisor: "مشرفة فريق",
@@ -40,39 +37,18 @@ const digits = (v: string) =>
 async function call(input: Record<string, unknown>): Promise<Result> {
   const response = await fetch(endpoint, {
     method: "POST",
+    ...(Platform.OS === "web" ? { credentials: "omit" as const } : {}),
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(input),
   });
   const result = await response.json();
   if (!response.ok)
-    throw Object.assign(Error(result.error || "تعذر الاتصال بالتدريب."), {
+    throw Object.assign(Error(result.error || "تعذّر الاتصال بالتدريب."), {
       status: response.status,
     });
   return result;
 }
-function Action({
-  label,
-  onPress,
-  disabled = false,
-  secondary = false,
-}: {
-  label: string;
-  onPress: () => void;
-  disabled?: boolean;
-  secondary?: boolean;
-}) {
-  return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityState={{ disabled }}
-      disabled={disabled}
-      onPress={onPress}
-      style={[S.button, secondary && S.secondary, disabled && S.disabled]}
-    >
-      <Text style={[S.buttonText, secondary && S.secondaryText]}>{label}</Text>
-    </Pressable>
-  );
-}
+const clockNow = () => Date.now();
 export default function TrainingAccess({ onExit }: { onExit: () => void }) {
   const [phone, setPhone] = useState(""),
     [password, setPassword] = useState(""),
@@ -81,10 +57,11 @@ export default function TrainingAccess({ onExit }: { onExit: () => void }) {
     [expiry, setExpiry] = useState(0),
     [now, setNow] = useState(0);
   const [model, setModel] = useState<Model | null>(null),
-    [quantity, setQuantity] = useState("1");
+    [quantity, setQuantity] = useState(1);
   const [busy, setBusy] = useState(false),
     [message, setMessage] = useState("");
-  const [sessionReady, setSessionReady] = useState(false);
+  const [sessionReady, setSessionReady] = useState(false), [visible, setVisible] = useState(false), [missing, setMissing] = useState(false);
+  const c = useLeaf();
   const token = useRef(""),
     lock = useRef(false),
     request = useRef<{ request: string; quantity: number } | null>(null);
@@ -107,7 +84,7 @@ export default function TrainingAccess({ onExit }: { onExit: () => void }) {
         setModel(null);
         setChallenge("");
       }
-      setMessage(e instanceof Error ? e.message : "تعذرت العملية.");
+      setMessage(e instanceof Error ? e.message : "تعذّرت العملية.");
     } finally {
       lock.current = false;
       setBusy(false);
@@ -128,8 +105,9 @@ export default function TrainingAccess({ onExit }: { onExit: () => void }) {
     setCode("");
     setPassword("");
     setChallenge(data.challenge);
-    setNow(Date.now());
-    setExpiry(Date.now() + data.expiresIn * 1000);
+    const at = clockNow();
+    setNow(at);
+    setExpiry(at + data.expiresIn * 1000);
   }
   async function verify() {
     const data = await call({
@@ -149,7 +127,7 @@ export default function TrainingAccess({ onExit }: { onExit: () => void }) {
     await show();
   }
   async function order() {
-    const q = Number(digits(quantity));
+    const q = quantity;
     if (!Number.isInteger(q) || q < 1 || q > 20)
       throw Error("اختر كمية بين 1 و20.");
     if (!request.current) {
@@ -158,7 +136,7 @@ export default function TrainingAccess({ onExit }: { onExit: () => void }) {
         action: "request-id",
         session: token.current,
       })) as { request?: string };
-      if (!r.request) throw Error("تعذر تجهيز طلب التدريب.");
+      if (!r.request) throw Error("تعذّر تجهيز طلب التدريب.");
       request.current = { request: r.request, quantity: q };
     }
     await call({ action: "order", session: token.current, ...request.current });
@@ -167,264 +145,76 @@ export default function TrainingAccess({ onExit }: { onExit: () => void }) {
   }
   const seconds = Math.max(0, Math.ceil((expiry - now) / 1000)),
     wait = Math.max(0, seconds - 270);
-  const input = (
-    label: string,
-    value: string,
-    set: (v: string) => void,
-    kind: "phone" | "password" | "code" | "quantity",
-  ) => (
-    <View style={S.field}>
-      <Text style={S.label}>{label}</Text>
-      <TextInput
-        accessibilityLabel={label}
-        style={[S.input, kind === "code" && S.otp]}
-        value={value}
-        onChangeText={set}
-        editable={!busy}
-        keyboardType={kind === "password" ? "default" : "number-pad"}
-        secureTextEntry={kind === "password"}
-        maxLength={
-          kind === "phone"
-            ? 10
-            : kind === "code"
-              ? 6
-              : kind === "quantity"
-                ? 2
-                : 128
-        }
-        autoComplete={
-          kind === "code"
-            ? "one-time-code"
-            : kind === "password"
-              ? "password"
-              : "off"
-        }
-      />
-    </View>
-  );
+  const leave = () => void run(async () => {
+    if (token.current) await call({ action: "logout", session: token.current });
+    token.current = "";
+    onExit();
+  });
+  const again = () => { setChallenge(""); setCode(""); setMessage(""); };
+  const ask = () => {
+    if (digits(phone).length !== 10 || !password) { setMissing(true); return; }
+    setMissing(false);
+    void run(() => begin());
+  };
+  const clock = (n: number) => Math.floor(n / 60) + ":" + String(n % 60).padStart(2, "0");
+  const role = model ? labels[model.user.role] ?? model.user.role : "";
+  const step = model ? "work" : challenge ? "code" : sessionReady ? "reload" : "enter";
+  const title = { work: "تتدرّب بدور " + role, code: "رمز الدخول", reload: "دخول التدريب", enter: "دخول التدريب" }[step];
+  const foot = {
+    enter: <LeafButton label="اطلب الرمز" busy={busy} soft={digits(phone).length !== 10 || !password} onPress={ask} />,
+    code: <>
+      <LeafButton label="ادخل إلى التدريب" busy={busy} disabled={!seconds} soft={code.length !== 6} onPress={() => { if (code.length === 6) void run(verify); }} />
+      <LeafButton kind="text" size="small" label="غيّر الرقم" disabled={busy} onPress={again} style={{ alignSelf: "center" }} />
+    </>,
+    reload: <LeafButton label="أعد تحميل الحساب" icon="refresh" busy={busy} onPress={() => void run(show)} />,
+    work: <LeafButton kind="second" label="اخرج من التدريب" busy={busy} onPress={leave} />,
+  }[step];
   return (
-    <ScrollView
-      keyboardShouldPersistTaps="handled"
-      contentContainerStyle={S.canvas}
-    >
-      <View style={S.card}>
-        <Text style={S.brand}>NatureCare</Text>
-        <Text style={S.tag}>بيئة التدريب</Text>
-        <Text style={S.title}>
-          {model
-            ? model.user.name
-            : challenge
-              ? "تحقّق من الدخول"
-              : "دخول حساب التجربة"}
-        </Text>
-        {model ? (
-          <>
-            <Text style={S.label}>{labels[model.user.role]}</Text>
-            {model.user.role === "supervisor" && (
-              <>
-                <Text style={S.label}>مسوّقات فريقي</Text>
-                {model.members?.map((m) => (
-                  <View style={S.row} key={m.id}>
-                    <Text style={S.label}>{m.name}</Text>
-                    {m.approved ? (
-                      <Text>عضوية معتمدة</Text>
-                    ) : (
-                      <Action
-                        label="موافقة"
-                        disabled={busy}
-                        onPress={() =>
-                          void run(() =>
-                            mutate({ action: "approve", id: m.id }),
-                          )
-                        }
-                      />
-                    )}
+    <EdgeFrame back={step === "code" ? again : leave} backLabel={step === "code" ? "رجوع إلى الرقم" : "اخرج من التدريب"}>
+      <KeyboardAvoidingView style={{ flex: 1 }} behavior="padding" enabled={Platform.OS !== "web"}>
+        <PaperPage testID="training" title={title} foot={foot}
+          fixed={<Note icon="info" tone="info">بيئة تدريب. لا طلب حقيقي ولا مال هنا.</Note>}
+          tools={step === "work" ? <RoundButton icon="refresh" label="حدّث التدريب" disabled={busy} onPress={() => void run(show)} /> : undefined}>
+          <PageScroll gap={16} contentContainerStyle={{ paddingTop: 14 }}>
+            {!!message && <Note alert icon="unavailable" tone="bad">{message}</Note>}
+            {step === "enter" && <>
+              <Field label="الرقم التجريبي" ltr value={phone} onChangeText={setPhone} editable={!busy} keyboardType="number-pad" maxLength={10} autoComplete="off"
+                help="تعطيك الإدارة رقماً وكلمة مرور للتدريب" error={missing && digits(phone).length !== 10 ? "الرقم التجريبي 10 أرقام." : undefined} />
+              <Field label="كلمة المرور" ltr value={password} onChangeText={setPassword} editable={!busy} secureTextEntry={!visible} maxLength={128} autoComplete="password" onSubmitEditing={ask} error={missing && !password ? "اكتب كلمة مرور التدريب." : undefined}
+                end={<RoundButton quiet icon={visible ? "eyeoff" : "eye"} label={visible ? "أخفِ كلمة المرور" : "أظهر كلمة المرور"} onPress={() => setVisible(!visible)} style={{ marginLeft: -13 }} />} />
+            </>}
+            {step === "code" && <>
+              <L>رمز التجربة ثابت: <L weight={800} size={19}>246810</L></L>
+              <CodeField label="رمز التحقق" length={6} value={code} onChange={(next) => setCode(digits(next))} editable={!busy} help={seconds ? "صالح " + clock(seconds) : "انتهت صلاحية الرمز. غيّر الرقم أو اطلب رمزاً جديداً."} />
+              <LeafButton kind="text" size="small" label={wait ? "إعادة الإرسال بعد " + clock(wait) : "أعد إرسال الرمز"} disabled={busy || !!wait || !seconds} onPress={() => void run(() => begin(true))} style={{ alignSelf: "flex-end", marginRight: -10 }} />
+            </>}
+            {step === "reload" && <L color={c.muted}>أنت داخل التدريب، ولم تصل بيانات الحساب بعد.</L>}
+            {model && <>
+              {model.user.role === "supervisor" && <View>
+                <Section title="مسوّقات فريقي" first />
+                <Rows>{model.members?.map((m) => <Row key={m.id} icon="user" title={m.name} note={m.approved ? "عضوية معتمدة" : "تنتظر موافقتك"} tone={m.approved ? undefined : "warn"}
+                  end={m.approved ? undefined : <LeafButton kind="second" size="small" label="وافق" name={"وافق على " + m.name} disabled={busy} onPress={() => void run(() => mutate({ action: "approve", id: m.id }))} />} />)}</Rows>
+              </View>}
+              {model.user.role === "marketer" && (model.user.approved ? <View style={{ gap: 12 }}>
+                <Section title="أرسل طلباً تجريبياً" first />
+                <Quantity value={quantity} onChange={setQuantity} min={1} max={20} label="عدد القطع" busy={busy} />
+                <LeafButton label="أرسله للكابتن" busy={busy} onPress={() => void run(order)} />
+              </View> : <Note icon="clock" tone="warn">تنتظر موافقة مشرفة الفريق.</Note>)}
+              {!!model.orders?.length && <View style={{ gap: 18 }}>
+                {model.orders.map((o, i) => (
+                  <View key={o.id} style={{ gap: 10 }}>
+                    <Row icon="bag" title={"طلب تجريبي " + (i + 1)} note={countAr(o.quantity, PIECES)} style={{ minHeight: 56, paddingVertical: 0 }}
+                      end={<StateWord icon={o.status === "delivered" ? "checkc" : o.status === "in_delivery" ? "motorcycle" : "bag"} tone={o.status === "delivered" ? "good" : "plain"} label={stages[o.status] ?? o.status} />} />
+                    {model.user.role === "captain" && o.status === "assigned" && <LeafButton icon="motorcycle" label="ابدأ التوصيل" busy={busy} onPress={() => void run(() => mutate({ action: "advance", id: o.id, to: "in_delivery" }))} />}
+                    {model.user.role === "captain" && o.status === "in_delivery" && <HoldButton label="سلّمت للزبون" busyLabel="نسجّل التسليم" busy={busy} onDone={() => void run(() => mutate({ action: "advance", id: o.id, to: "delivered" }))} />}
                   </View>
                 ))}
-              </>
-            )}
-            {model.user.role === "marketer" &&
-              (model.user.approved ? (
-                <>
-                  {input(
-                    "عدد قطع طلب التدريب",
-                    quantity,
-                    setQuantity,
-                    "quantity",
-                  )}
-                  <Action
-                    label="إرسال للكابتن"
-                    disabled={busy}
-                    onPress={() => void run(order)}
-                  />
-                </>
-              ) : (
-                <Text style={S.label}>بانتظار موافقة مشرفة الفريق.</Text>
-              ))}
-            {model.orders?.map((o) => (
-              <View style={S.row} key={o.id}>
-                <Text style={S.label}>
-                  {o.quantity} قطعة · {stages[o.status]}
-                </Text>
-                {model.user.role === "captain" && o.status !== "delivered" && (
-                  <Action
-                    disabled={busy}
-                    label={
-                      o.status === "assigned" ? "بدء التوصيل" : "تأكيد التسليم"
-                    }
-                    onPress={() =>
-                      void run(() =>
-                        mutate({
-                          action: "advance",
-                          id: o.id,
-                          to:
-                            o.status === "assigned"
-                              ? "in_delivery"
-                              : "delivered",
-                        }),
-                      )
-                    }
-                  />
-                )}
-              </View>
-            ))}
-            <Action
-              secondary
-              label="تحديث الحالة"
-              disabled={busy}
-              onPress={() => void run(show)}
-            />
-          </>
-        ) : challenge ? (
-          <>
-            <Text style={S.label}>رمز التجربة 246810</Text>
-            {input("رمز التحقق", code, setCode, "code")}
-            <Text style={S.tag}>
-              {seconds
-                ? "الصلاحية " +
-                  Math.floor(seconds / 60) +
-                  ":" +
-                  String(seconds % 60).padStart(2, "0")
-                : "انتهت الصلاحية"}
-            </Text>
-            <Action
-              label="تأكيد الدخول"
-              disabled={busy || !seconds || code.length !== 6}
-              onPress={() => void run(verify)}
-            />
-            <Action
-              secondary
-              label={wait ? "إعادة الإرسال بعد " + wait + " ث" : "إعادة إرسال"}
-              disabled={busy || !!wait || !seconds}
-              onPress={() => void run(() => begin(true))}
-            />
-            <Action
-              secondary
-              label="تغيير الرقم"
-              disabled={busy}
-              onPress={() => {
-                setChallenge("");
-                setCode("");
-                setMessage("");
-              }}
-            />
-          </>
-        ) : sessionReady ? (
-          <Action
-            label="إعادة تحميل الحساب"
-            disabled={busy}
-            onPress={() => void run(show)}
-          />
-        ) : (
-          <>
-            {input("الرقم التجريبي", phone, setPhone, "phone")}
-            {input("كلمة المرور", password, setPassword, "password")}
-            <Action
-              label="متابعة"
-              disabled={busy || phone.length !== 10 || !password}
-              onPress={() => void run(() => begin())}
-            />
-          </>
-        )}
-        {busy && <ActivityIndicator color="#285b47" />}
-        {!!message && (
-          <Text accessibilityLiveRegion="polite" style={S.error}>
-            {message}
-          </Text>
-        )}
-        <Action
-          secondary
-          label="خروج من التدريب"
-          disabled={busy}
-          onPress={() =>
-            void run(async () => {
-              if (token.current)
-                await call({ action: "logout", session: token.current });
-              token.current = "";
-              onExit();
-            })
-          }
-        />
-      </View>
-    </ScrollView>
+              </View>}
+              {!model.orders?.length && !["supervisor", "marketer"].includes(model.user.role) && <L color={c.muted}>لا طلبات تجريبية بعد. اضغط زر التحديث في الأعلى بعد أن تُرسل المسوّقة طلباً.</L>}
+            </>}
+          </PageScroll>
+        </PaperPage>
+      </KeyboardAvoidingView>
+    </EdgeFrame>
   );
 }
-const S = StyleSheet.create({
-  canvas: {
-    flexGrow: 1,
-    justifyContent: "center",
-    alignItems: "center",
-    backgroundColor: "#f5f6f1",
-    paddingHorizontal: 18,
-    paddingVertical: 50,
-  },
-  card: {
-    width: "100%",
-    maxWidth: 480,
-    borderRadius: 22,
-    padding: 22,
-    gap: 13,
-    backgroundColor: "#fff",
-    borderWidth: 1,
-    borderColor: "#dae3d9",
-  },
-  brand: { fontSize: 23, color: "#173f36", fontWeight: "700" },
-  tag: { textAlign: "right", color: "#596c5d", fontSize: 14 },
-  title: {
-    textAlign: "right",
-    color: "#173f36",
-    fontWeight: "700",
-    fontSize: 25,
-  },
-  label: { textAlign: "right", color: "#314939", fontSize: 16 },
-  field: { gap: 6 },
-  input: {
-    padding: 12,
-    borderWidth: 1,
-    borderColor: "#b8c8b7",
-    borderRadius: 10,
-    fontSize: 18,
-    color: "#173f36",
-    backgroundColor: "#fff",
-  },
-  otp: { textAlign: "center", letterSpacing: 6, fontSize: 27 },
-  button: {
-    backgroundColor: "#214b3d",
-    borderRadius: 10,
-    minHeight: 44,
-    alignItems: "center",
-    justifyContent: "center",
-    padding: 8,
-  },
-  secondary: { backgroundColor: "#eaf0e7" },
-  buttonText: { color: "#fff", fontWeight: "700", fontSize: 16 },
-  secondaryText: { color: "#214b3d" },
-  disabled: { opacity: 0.55 },
-  error: { color: "#933e31", textAlign: "right" },
-  row: {
-    gap: 8,
-    paddingVertical: 10,
-    borderBottomColor: "#e3e8df",
-    borderBottomWidth: 1,
-  },
-});

@@ -1,327 +1,200 @@
-import { useLiveRevision } from "../services/liveBus";
-import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Pull } from "./motion";
-import { BackHandler, Image, Pressable, ScrollView, TextInput, useWindowDimensions, View } from "react-native";
+// «الفواتير»: goods that came into his warehouse on paper, his own invoices and the administration's. He chooses what arrived and how many; it
+// is saved as he writes, sent only when he says so, and enters his stock when the administration approves it.
+import React, { useCallback, useEffect, useRef, useState } from "react";
+import { View } from "react-native";
 import { randomUUID } from "expo-crypto";
-import { api } from "../services/api";
+import { Facts, GoodsRow, Ground, L, LeafButton, LeafPage, LeafSay, Note, PageScroll, PaperPage, Row, Rows, Section, useLeaf, useToast } from "@naturecare/ui";
+import { api, NetworkError } from "../services/api";
+import { useLiveRevision } from "../services/liveBus";
 import { vault } from "../services/vault";
-import {
-  digits, inventoryDate, invoicePayload, invoiceStatusLabels, selfInvoiceSource,
-  type InvoiceDraft, type InvoiceProduct, type StockInvoice, type StockInvoiceDetails,
-} from "../domain/inventory";
-import { Button, Card, Empty, Icon, RtlStrip, Sheet, Text, useTheme } from "./primitives";
+import { dayWord, kinds, pieces } from "../domain/goods";
+import { inventoryDate, invoicePayload, selfInvoiceSource, type InvoiceDraft, type StockInvoice, type StockInvoiceDetails } from "../domain/inventory";
 import type { CatalogProduct } from "../domain/types";
-import { ListLoading } from "./Loading";
-import { BarcodeScanner, type ScanOutcome } from "./BarcodeScanner";
-import { normalizeBarcode } from "../domain/stock";
+import type { ScanOutcome } from "./BarcodeScanner";
+import { askedStock, GoodsSkeleton, LinesSkeleton, NotLoaded, NotMore, pictureById, rememberPictures, said, useDrawn } from "./goodsParts";
+import { InnerPage, Win } from "./InnerPage";
+import { invoiceWord } from "./invoiceWords";
+import type { Refresh } from "./motion";
+import { GoodsPicker, type PickItem } from "./Picker";
+import { Empty } from "./primitives";
 
-const SIZE = 50;
-const message = (e: unknown) => e instanceof Error ? e.message : "تعذر إكمال العملية. حاول مجدداً.";
-const originLabel = (invoice: StockInvoice) =>
-  invoice.submitted_by_admin ? "من الإدارة" : "أرسلتها أنت";
-// A self invoice has no supplier to show; older ones the captain typed keep their source.
-const sourceLabel = (invoice: StockInvoice) =>
-  invoice.source === selfInvoiceSource ? invoice.received_on : invoice.source + " · " + invoice.received_on;
-const invoiceTitle = (invoice: StockInvoice) =>
-  invoice.invoice_no ? "فاتورة #" + invoice.invoice_no : "فاتورة " + invoice.reference;
+const nameOf = (x: Pick<StockInvoice, "invoice_no" | "reference">) => `الفاتورة ${x.invoice_no || x.reference}`;
+const fromOf = (x: StockInvoice) => (x.submitted_by_admin ? "من الإدارة" : "أرسلتها أنت");
+const blank = (): InvoiceDraft => ({ id: randomUUID(), reference: "", source: "", receivedOn: inventoryDate(), note: "", items: [] });
+const sum = (draft: InvoiceDraft) => draft.items.reduce((n, x) => n + (Number(x.quantity) || 0), 0);
+export const invoiceDraftKey = (owner: string, warehouse: string) => "private:" + owner + ":stock-invoice:" + warehouse;
 
-export function StockInvoices({ owner, warehouse, readonly, header, stamp }: {
-  owner: string; warehouse: string; readonly: boolean; header?: React.ReactNode; stamp?: number;
+export function StockInvoices({ owner, warehouse, readonly, strip, tools, refresh, stamp, onHand }: {
+  owner: string; warehouse: string; readonly: boolean; strip: React.ReactNode; tools?: React.ReactNode; refresh?: Refresh; stamp?: number; /** What he has of each product now. */ onHand?: Record<string, number>;
 }) {
-  const { colors, s } = useTheme();
-  const [result, setResult] = useState<{ rows: StockInvoice[]; total: number; offset: number }>();
-  const [error, setError] = useState("");
-  const [loading, setLoading] = useState(true);
-  const [draft, setDraft] = useState<InvoiceDraft>();
-  const [detail, setDetail] = useState<StockInvoiceDetails>();
-  const [opening, setOpening] = useState(false);
-  const [notice, setNotice] = useState("");
-  const version = useRef(0);
-  const submitting = useRef(false);
-  const cancelRead = useCallback(()=>{version.current++;},[]);
-  const draftKey = "private:" + owner + ":stock-invoice:" + warehouse;
-  const loaded = useCallback(async (offset=0) => {
-    const revision = ++version.current;
-    setLoading(true);
-    setError("");
+  const c = useLeaf();
+  const [asked] = useState(() => askedStock(owner) === "invoice" && !readonly), [list, setList] = useState<{ rows: StockInvoice[]; total: number }>(), [error, fail] = useState(""), [more, wait] = useState(false);
+  const [draft, setDraft] = useState<InvoiceDraft | null>(null), [writing, write] = useState<InvoiceDraft | null>(null), [open, setOpen] = useState<StockInvoice | null>(null), [clash, setClash] = useState<InvoiceDraft | null>(null);
+  const version = useRef(0), drawn = useDrawn(refresh), key = invoiceDraftKey(owner, warehouse);
+  const load = useCallback(async (offset = 0) => {
+    const at = ++version.current;
+    wait(offset > 0); fail("");
     try {
-      const next = await api.stockInvoices(offset);
-      if (revision===version.current) setResult({...next,offset});
-    } catch (e) {
-      if (revision===version.current) setError(message(e));
-    } finally {
-      if (revision===version.current) setLoading(false);
-    }
-  },[]);
+      const page = await api.stockInvoices(offset);
+      if (at === version.current) setList((was) => ({ rows: offset && was ? [...was.rows, ...page.rows.filter((x) => !was.rows.some((y) => y.id === x.id))] : page.rows, total: page.total }));
+    } catch (e) { if (at === version.current) fail(said(e)); }
+    finally { if (at === version.current) wait(false); }
+  }, []);
+  // Read again when the page is drawn down (a new snapshot) and when the server says that invoices changed.
+  const fresh = `${stamp}:${useLiveRevision("invoices", !readonly)}`;
   useEffect(() => {
-    let active = true;
-    if (!readonly) queueMicrotask(() => { if (active) void loaded(); });
-    return () => { active=false; cancelRead(); };
-  },[loaded,readonly,cancelRead]);
-  // The header's refresh reloads this list too, at the page the captain is on.
-  const liveTick=useLiveRevision("invoices",!readonly);
-  const freshness=String(stamp)+":"+liveTick;
-  const offset=useRef(0), stamped=useRef(freshness);
-  useEffect(()=>{offset.current=result?.offset??0;},[result]);
-  useEffect(()=>{
-    if(stamped.current===freshness)return;
-    stamped.current=freshness;
-    if(!readonly)queueMicrotask(()=>void loaded(offset.current));
-  },[freshness,readonly,loaded]);
-  useEffect(()=>{
-    if(!draft&&!detail)return;
-    const backHandler=BackHandler.addEventListener("hardwareBackPress",()=>{
-      if(!submitting.current){setDraft(undefined);setDetail(undefined);}
-      return true;
-    });
-    return ()=>backHandler.remove();
-  },[draft,detail]);
-
-  async function start() {
-    if (opening || readonly) return;
-    setOpening(true);
-    try {
-      setDraft(await vault.get<InvoiceDraft>(draftKey) || {
-        id:randomUUID(), reference:"", source:"", receivedOn:inventoryDate(), note:"", items:[],
-      });
-    } catch(e) { setError(message(e)); }
-    finally { setOpening(false); }
-  }
-  async function show(id: string) {
-    if (opening || readonly) return;
-    setOpening(true);
-    try { setDetail(await api.stockInvoice(id)); }
-    catch(e) { setError(message(e)); }
-    finally { setOpening(false); }
-  }
-  return <View style={{flex:1}} testID="stock-invoice-screen">
-    <Pull refresh={readonly?undefined:{refreshing:loading&&!!result,onRefresh:()=>void loaded(result?.offset)}}>
-    <ScrollView contentContainerStyle={s.content}>
-    {header}
-    <Card style={{gap:10}}>
-      <Text style={s.heading}>فواتير المنتجات</Text>
-      <Text style={s.muted}>أضف بضاعة وصلت إلى مستودعك. يظهر أثرها في الجرد بعد اعتماد الإدارة.</Text>
-      <Button label="إضافة فاتورة منتجات" disabled={readonly||opening} onPress={()=>void start()} />
-    </Card>
-    {notice?<Text accessibilityLiveRegion="polite" style={{color:colors.green}}>{notice}</Text>:null}
-    {readonly ? <Text style={s.muted}>اتصل بالإنترنت لعرض الفواتير أو إرسالها.</Text> :
-      <>
-        {!!error&&<Text accessibilityRole="alert" style={{color:colors.red}}>{error}</Text>}
-        <Text style={s.heading}>فواتيري</Text>
-        {loading&&!result?<ListLoading label="جارٍ تحميل الفواتير" />:null}
-        {!loading&&!error&&!result?.rows.length?<Empty title="لا توجد فواتير بعد" detail="تظهر هنا فواتيرك وفواتير الإدارة لمستودعك." />:null}
-        {result?.rows.map(row=><Card key={row.id} style={{gap:6}}>
-          <View style={s.row}><Text style={[s.heading,{flex:1}]}>{invoiceTitle(row)}</Text>
-            <Text style={{color:row.status==="approved"?colors.green:row.status==="rejected"?colors.red:colors.warning}}>{invoiceStatusLabels[row.status]}</Text></View>
-          <Text style={s.muted}>{originLabel(row)} · {row.warehouse_name} · {row.lines} صنف</Text>
-          {!!row.invoice_no&&<Text style={s.muted}>مرجع الفاتورة {row.reference}</Text>}
-          <Text style={s.muted}>{sourceLabel(row)}</Text>
-          {!!row.decision_note&&<Text>سبب الرفض: {row.decision_note}</Text>}
-          <Button label="تفاصيل الفاتورة" outline disabled={opening} onPress={()=>void show(row.id)} />
-        </Card>)}
-        {!!result&&result.total>SIZE&&<View style={s.row}>
-          <Button label="السابق" outline disabled={loading||result.offset===0}
-            onPress={()=>void loaded(Math.max(0,result.offset-SIZE))} />
-          <Text style={s.muted}>{Math.min(result.total,result.offset+SIZE)} / {result.total}</Text>
-          <Button label="التالي" outline disabled={loading||result.offset+SIZE>=result.total}
-            onPress={()=>void loaded(result.offset+SIZE)} />
-        </View>}
-      </>}
-    </ScrollView>
-    </Pull>
-    {draft&&<InvoiceForm initial={draft} warehouse={warehouse} draftKey={draftKey} readonly={readonly}
-      setBusyState={value=>{submitting.current=value;}}
-      close={()=>setDraft(undefined)} saved={(reference,sent)=>{
-        setDraft(undefined);
-        setNotice(sent?"أُرسلت الفاتورة "+reference+" للمراجعة.":"حُفظت مسودة الفاتورة.");
-        if(sent)void loaded();
-      }} />}
-    {detail&&<Sheet title={invoiceTitle(detail)} onClose={()=>setDetail(undefined)}>
-      <Text style={s.heading}>{invoiceStatusLabels[detail.status]}</Text>
-      <Text style={s.muted}>{originLabel(detail)}</Text>
-      {!!detail.invoice_no&&<Text style={s.muted}>مرجع الفاتورة {detail.reference}</Text>}
-      <Text style={s.muted}>{detail.warehouse_name} · {sourceLabel(detail)}</Text>
-      {detail.items.map(item=><View key={item.product_id} style={s.row}>
-        <Text style={{flex:1}}>{item.name}</Text><Text>{item.qty} قطعة</Text>
-      </View>)}
-      {!!detail.note&&<Text>{detail.note}</Text>}
-      {!!detail.decision_note&&<Text style={{color:colors.red}}>سبب الرفض: {detail.decision_note}</Text>}
-    </Sheet>}
-  </View>;
+    if (readonly) return;
+    const sequence = version, timer = setTimeout(() => void load(0), 0);
+    return () => { clearTimeout(timer); sequence.current++; };
+  }, [load, readonly, fresh]);
+  // What he had written and not sent is the first line; «أدخل فاتورة وصلتك» goes on from it.
+  useEffect(() => {
+    let live = true;
+    vault.get<InvoiceDraft>(key).then((x) => { if (!live) return; setDraft(x?.items.length ? x : null); if (asked) write(x ?? blank()); }).catch(() => { if (live && asked) write(blank()); });
+    return () => { live = false; };
+  }, [key, asked]);
+  const start = () => write(draft ?? blank());
+  // A refused one is sent again as a new invoice with the same lines, after he puts the numbers right.
+  const again = (x: StockInvoiceDetails) => {
+    const next: InvoiceDraft = { ...blank(), items: x.items.map((item) => ({ id: item.product_id, name: item.name, code: "", quantity: String(item.qty) })) };
+    setOpen(null);
+    if (draft) setClash(next); else write(next);
+  };
+  const line = (x: StockInvoice) => {
+    const word = invoiceWord(x);
+    return <Row key={x.id} testID={"invoice-row-" + x.id} icon={word.icon} tone={word.tone} title={nameOf(x)} label={`تفاصيل الفاتورة ${x.invoice_no || x.reference}، ${word.title}`} onPress={() => setOpen(x)}>
+      <L size={13} weight={x.status === "rejected" ? 700 : 400} color={x.status === "rejected" ? c.red : c.muted} style={{ marginTop: 3, lineHeight: undefined }}>{x.status === "rejected" && !x.submitted_by_admin ? "مرفوضة، تستطيع تصحيحها" : word.title}</L>
+      <L size={13} color={c.muted} style={{ lineHeight: undefined }}>{`${kinds(x.lines)}، ${fromOf(x)} ${dayWord(x.received_on)}`}</L>
+    </Row>;
+  };
+  return (
+    <>
+      <PaperPage title="المخزون" titleTestID="page-title" testID="stock-invoice-screen" beside="strip" strip={strip} tools={tools} refresh={drawn}
+        foot={<LeafButton testID="invoice-new" icon="plus" label="أدخل فاتورة وصلتك" name="إضافة فاتورة منتجات" disabled={readonly} onPress={start} />}>
+        <PageScroll>
+          {readonly ? <Empty icon="receipt" title="الفواتير تحتاج اتصالاً" detail="اتصل بالإنترنت لعرض الفواتير أو إرسالها." /> : <>
+            {!!draft && <View style={{ paddingBottom: 10 }}><Rows><Row testID="invoice-draft" icon="edit" tone="warn" title="مسودة لم تُرسل" note={`${kinds(draft.items.length)}، ${pieces(sum(draft))}. أكملها من حيث وقفت`} onPress={start} /></Rows></View>}
+            {!list && !error && <LinesSkeleton count={5} label="جارٍ تحميل الفواتير" />}
+            {!list && !!error && <NotLoaded what="الفواتير" why={error} onRetry={() => void load()} />}
+            {!!list && !!error && <NotMore why={error} onRetry={() => void load(0)} />}
+            {!!list && !list.rows.length && <Empty icon="receipt" title="لا فواتير بعد" detail="حين تصلك بضاعة أدخلها هنا، فتدخل مخزونك بعد اعتماد الإدارة." />}
+            {!!list?.rows.length && <Rows>{list.rows.map(line)}</Rows>}
+            {!!list && list.rows.length < list.total && (more ? <LinesSkeleton count={2} label="جارٍ تحميل فواتير أقدم" /> : <LeafButton kind="text" label={`فواتير أقدم، ${list.total - list.rows.length}`} onPress={() => void load(list.rows.length)} />)}
+          </>}
+        </PageScroll>
+      </PaperPage>
+      {open && <InvoicePage key={open.id} row={open} readonly={readonly} onAgain={again} onClose={() => setOpen(null)} />}
+      {writing && <InvoiceForm key={writing.id} initial={writing} warehouse={warehouse} draftKey={key} readonly={readonly} onHand={onHand} onClose={(left) => { write(null); setDraft(left.items.length ? left : null); }} onSent={() => { write(null); setDraft(null); void load(); }} />}
+      {clash && draft && (
+        <Win title="عندك فاتورة لم ترسلها" detail={`${kinds(draft.items.length)}، ${pieces(sum(draft))}`} onClose={() => setClash(null)} footer={<><LeafButton label="أكمل الفاتورة التي بدأتها" onPress={() => { setClash(null); write(draft); }} /><LeafButton kind="dangerQuiet" label="امسحها وابدأ من المرفوضة" onPress={() => { setClash(null); write(clash); }} /></>}>
+          <Note icon="info">تُحفظ فاتورة واحدة لم تُرسل. إن بدأت غيرها مُسحت هذه.</Note>
+        </Win>
+      )}
+    </>
+  );
 }
 
-function InvoiceForm({ initial, warehouse, draftKey, readonly, close, saved, setBusyState }: {
-  initial: InvoiceDraft; warehouse: string; draftKey: string; readonly: boolean;
-  close: () => void; saved: (reference: string, sent: boolean) => void;
-  setBusyState: (value: boolean) => void;
-}) {
-  const { colors, s } = useTheme();
-  const { width } = useWindowDimensions();
-  const [form, setForm] = useState(initial);
-  const [query, setQuery] = useState("");
-  const [category, setCategory] = useState<string | null>(null);
-  const [catalog, setCatalog] = useState<CatalogProduct[] | null>(null);
-  const [catalogError, setCatalogError] = useState("");
-  const [attempt, setAttempt] = useState(0);
-  const [error, setError] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [scanning, setScanning] = useState(false);
-  const inFlight = useRef(false);
-  const formRef = useRef(form);
-  useEffect(() => { formRef.current = form; }, [form]);
-  // The captain picks what arrived from the product gallery, by picture as much as by name (owner, 3.3.0).
+/** One invoice and what became of it. */
+function InvoicePage({ row, readonly, onAgain, onClose }: { row: StockInvoice; readonly: boolean; onAgain: (x: StockInvoiceDetails) => void; onClose: () => void }) {
+  const [invoice, set] = useState<StockInvoiceDetails>(), [error, fail] = useState(""), [turn, retry] = useState(0), x = invoice ?? row, away = useRef<(() => void) | null>(null);
   useEffect(() => {
-    let active = true;
-    (async () => {
-      try {
-        const rows = await api.catalog();
-        if (active) { setCatalog(rows); setCatalogError(""); }
-      } catch (e) {
-        if (active) setCatalogError(message(e));
-      }
-    })();
-    return () => { active = false; };
-  }, [attempt]);
-  const categories = useMemo(() => [...new Set((catalog || []).map(p => p.category).filter(Boolean) as string[])], [catalog]);
-  const q = digits(query.trim()).toLowerCase();
-  const typedCode = normalizeBarcode(q);
-  const matches = (catalog || []).filter(p => (!category || p.category === category)
-    && (!q || p.name.toLowerCase().includes(q) || (p.code || "").toLowerCase().includes(q)
-      || (!!typedCode && (p.barcode || "").toLowerCase().includes(typedCode))));
-  const shown = matches.slice(0, 60);
-  const columns = width >= 600 ? 4 : 3;
-  const tile = Math.floor((Math.min(width - 24, 760) - 32 - 10 * (columns - 1)) / columns);
-  const count = (id: string) => Number(form.items.find(line => line.id === id)?.quantity || 0);
-  const pieces = form.items.reduce((n, line) => n + (Number(line.quantity) || 0), 0);
-  function setQuantity(product: InvoiceProduct, quantity: string) {
-    setForm(old => {
-      const has = old.items.some(line => line.id === product.id);
-      if (!has) return old.items.length >= 200 ? old : { ...old, items: [...old.items, { ...product, quantity }] };
-      return { ...old, items: old.items.map(line => line.id === product.id ? { ...line, quantity } : line) };
-    });
-  }
-  function add(p: CatalogProduct) {
-    setQuantity({ id: p.id, name: p.name, code: p.code || "", image: p.image ?? null, category: p.category ?? null },
-      String(Math.min(2147483647, count(p.id) + 1)));
-  }
-  function step(id: string, delta: number) {
-    setForm(old => ({ ...old, items: old.items.flatMap(line => {
-      if (line.id !== id) return [line];
-      const next = (Number(line.quantity) || 0) + delta;
-      return next < 1 ? [] : [{ ...line, quantity: String(next) }];
-    }) }));
-  }
-  // Scanning adds one piece of the product per read and keeps the camera open for the next pack.
-  async function scanned(code: string): Promise<ScanOutcome> {
-    if (!catalog) return { kind: "missing", title: "المعرض لم يُحمَّل بعد", detail: catalogError || "انتظر لحظة ثم امسح مرة أخرى." };
-    const p = catalog.find(x => x.barcode === code);
-    if (!p) return { kind: "missing", title: "لا منتج بهذا الباركود", detail: "تأكد من الرقم أو اختر المنتج من المعرض." };
-    const current = Number(formRef.current.items.find(line => line.id === p.id)?.quantity || 0);
-    if (!current && formRef.current.items.length >= 200) return { kind: "missing", title: "الفاتورة ممتلئة", detail: "الحد 200 صنف في الفاتورة الواحدة." };
-    add(p);
-    return { kind: "added", title: "أُضيف " + p.name, detail: "المختار الآن " + (current + 1) + " · امسح المنتج التالي" };
-  }
-  async function save(send: boolean) {
-    if(inFlight.current||(send&&readonly))return;
-    inFlight.current=true;
-    setBusyState(true);
-    setBusy(true);
-    setError("");
-    try {
-      const payload = send ? invoicePayload(form,warehouse) : null;
-      await vault.set(draftKey,form);
-      if(payload){
-        await api.submitStockInvoice(payload);
-        await vault.remove(draftKey).catch(()=>{});
-      }
-      saved(payload?.p_reference ?? "",send);
-    } catch(e) { setError(message(e)); }
-    finally { inFlight.current=false; setBusyState(false); setBusy(false); }
-  }
-  const thumb = (image: string | null | undefined, name: string, size: number) => (
-    <View style={{ width: size, height: size, borderRadius: 12, overflow: "hidden", backgroundColor: colors.soft }}>
-      {image ? <Image source={{ uri: image }} style={{ width: size, height: size }} resizeMode="cover" accessibilityIgnoresInvertColors />
-        : <View style={{ flex: 1, alignItems: "center", justifyContent: "center" }}>
-          <Text style={{ fontWeight: "700", color: colors.primary, fontSize: size / 3 }}>{name.slice(0, 1)}</Text>
-        </View>}
-    </View>
+    let live = true;
+    api.stockInvoice(row.id).then((next) => { if (live) set(next); }).catch((e) => { if (live) fail(said(e)); });
+    return () => { live = false; };
+  }, [row.id, turn]);
+  const total = invoice?.items.reduce((n, item) => n + item.qty, 0) ?? 0;
+  const says = x.status === "approved" ? { word: total ? `دخلت ${pieces(total)} إلى مخزونك` : "دخلت مخزونك", sentence: "المخزون محدّث، ولا شيء مطلوب منك." }
+    : x.status === "rejected" ? { word: "رفضتها الإدارة", sentence: x.submitted_by_admin ? "لم يتغيّر مخزونك." : "لم يتغيّر مخزونك. صحّح العدد وأرسلها من جديد." }
+      : { word: "بانتظار اعتماد الإدارة", sentence: "لم تدخل القطع مخزونك بعد، ويصلك الخبر حين تُعتمد." };
+  return (
+    <InnerPage testID="invoice-page" light onClose={onClose} closeRef={away} label="رجوع إلى الفواتير">
+      <LeafPage ground tone={x.status === "approved" ? "done" : x.status === "rejected" ? "stop" : "wait"} title={nameOf(x)} sub={`${fromOf(x)} ${dayWord(x.received_on)}`} lead={<LeafSay word={says.word} sentence={says.sentence} />}
+        foot={x.status === "rejected" && !x.submitted_by_admin && invoice ? <LeafButton testID="invoice-again" icon="edit" disabled={readonly} label="صحّحها وأرسلها من جديد" onPress={() => onAgain(invoice)} /> : undefined}>
+        <View>
+          {!!x.decision_note && <Note icon="msg" tone={x.status === "rejected" ? "bad" : undefined} title={x.status === "rejected" ? "سبب الرفض" : "ملاحظة الإدارة"}>{x.decision_note}</Note>}
+          {!!invoice?.note && <Note icon="note" title="ملاحظة" style={{ marginTop: 10 }}>{invoice.note}</Note>}
+          {error ? <NotMore why={error} onRetry={() => { fail(""); retry(turn + 1); }} /> : !invoice ? <GoodsSkeleton count={Math.min(6, row.lines || 3)} label="جارٍ تحميل الفاتورة" /> : <>
+            <Section title={kinds(invoice.items.length)} end={pieces(total)} />
+            {invoice.items.map((item) => <GoodsRow key={item.product_id} title={item.name} block={{ image: pictureById(item.product_id, item.name), figure: item.qty, times: true }} />)}
+            {(x.submitted_by_admin || (!!x.source && x.source !== selfInvoiceSource)) && <View style={{ marginTop: 16 }}><Facts items={[!!x.source && { label: "المصدر", value: x.source, words: true }, { label: "المستودع", value: x.warehouse_name, words: true }, { label: "رقمها عند المورد", value: x.reference, words: true }]} /></View>}
+          </>}
+        </View>
+      </LeafPage>
+    </InnerPage>
   );
-  const footer = <>
-    {!!error&&<Text accessibilityRole="alert" style={{color:colors.red}}>{error}</Text>}
-    <Text testID="invoice-summary" style={s.muted}>
-      {form.items.length ? form.items.length + " صنف · " + pieces + " قطعة" : "لم تختر منتجات بعد"}
-    </Text>
-    <View style={[s.row,{gap:10}]}>
-      <View style={{flex:1}}><Button label="إرسال للإدارة للمراجعة" disabled={busy||readonly||!form.items.length} onPress={()=>void save(true)} /></View>
-      <Button label="مسودة" outline disabled={busy} onPress={()=>void save(false)} />
-    </View>
-  </>;
-  return <>
-  <Sheet title="إضافة فاتورة منتجات" onClose={close} closeDisabled={busy} footer={footer}>
-    <Text style={s.muted}>اختر من المعرض ما وصلك من بضاعة وحدّد عدده. تُرسل الفاتورة باسمك وتعتمدها الإدارة.</Text>
-    {form.items.length>0&&<View style={{gap:8}} testID="invoice-lines">
-      <Text style={s.heading}>المختارة · {form.items.length}</Text>
-      {form.items.map(item=><View key={item.id} style={[s.row,{gap:10}]}>
-        {thumb(item.image,item.name,44)}
-        <Text style={{flex:1,minWidth:0}} numberOfLines={2}>{item.name}</Text>
-        <Pressable accessibilityRole="button" accessibilityLabel={"إنقاص "+item.name} disabled={busy}
-          onPress={()=>step(item.id,-1)} style={[s.iconButton,{width:44,height:44}]}>
-          <Icon name={Number(item.quantity)>1?"minus":"x"} size={18} />
-        </Pressable>
-        <TextInput style={[s.input,{width:64,textAlign:"center",paddingHorizontal:6}]} accessibilityLabel={"كمية "+item.name}
-          keyboardType="number-pad" value={item.quantity} editable={!busy} selectTextOnFocus
-          onChangeText={text=>setQuantity(item,digits(text).replace(/\D/g,"").slice(0,9))}/>
-        <Pressable accessibilityRole="button" accessibilityLabel={"زيادة "+item.name} disabled={busy}
-          onPress={()=>step(item.id,1)} style={[s.iconButton,{width:44,height:44}]}>
-          <Icon name="plus" size={18} />
-        </Pressable>
-      </View>)}
-    </View>}
-    <View style={[s.row,{gap:10}]}>
-      <TextInput accessibilityLabel="بحث عن منتج" placeholder="ابحث بالاسم أو الرمز أو الباركود"
-        placeholderTextColor={colors.muted} style={[s.input,{flex:1,minWidth:0}]} value={query} maxLength={120}
-        editable={!busy&&!readonly} onChangeText={setQuery}/>
-      <Pressable accessibilityRole="button" accessibilityLabel="مسح باركود" testID="invoice-scan" disabled={busy||readonly}
-        onPress={()=>setScanning(true)}
-        style={({pressed})=>[s.iconButton,{width:52,height:52,borderRadius:16,backgroundColor:pressed?colors.border:colors.soft,
-          transform:[{scale:pressed?0.94:1}],opacity:busy||readonly?0.45:1}]}>
-        <Icon name="scan" size={24} color={colors.action} />
-      </Pressable>
-    </View>
-    {categories.length>1&&<RtlStrip fade={colors.card} contentContainerStyle={[s.row,{paddingBottom:2}]}>
-      {[null,...categories].map(c=><Pressable key={c||"all"} accessibilityRole="radio" accessibilityState={{checked:category===c}}
-        onPress={()=>setCategory(c)}
-        style={[s.chip,{backgroundColor:category===c?colors.action:colors.card}]}>
-        <Text style={{color:category===c?"#fff":colors.text,fontSize:14}}>{c||"الكل"}</Text>
-      </Pressable>)}
-    </RtlStrip>}
-    {!catalog&&!catalogError&&<ListLoading label="جارٍ تحميل المعرض" count={3} lines={1} amount={false} />}
-    {!!catalogError&&<View style={{gap:8}}>
-      <Text accessibilityRole="alert" style={{color:colors.red}}>{catalogError}</Text>
-      <Button label="إعادة المحاولة" outline onPress={()=>{setCatalogError("");setAttempt(n=>n+1);}} />
-    </View>}
-    {!!catalog&&!matches.length&&<Text style={s.muted}>لا يوجد منتج مطابق.</Text>}
-    <View testID="invoice-gallery" style={{flexDirection:"row-reverse",flexWrap:"wrap",gap:10}}>
-      {shown.map(p=>{
-        const n=count(p.id);
-        return <Pressable key={p.id} accessibilityRole="button"
-          accessibilityLabel={n?p.name+"، المختار "+n+"، أضف قطعة":"إضافة "+p.name}
-          disabled={busy||readonly||(!n&&form.items.length>=200)} onPress={()=>add(p)}
-          style={({pressed})=>({width:tile,gap:6,padding:6,borderRadius:16,borderWidth:n?2:1,
-            borderColor:n?colors.action:colors.border,backgroundColor:pressed?colors.soft:colors.card,
-            transform:[{scale:pressed?0.97:1}]})}>
-          {thumb(p.image,p.name,tile-14)}
-          <Text numberOfLines={2} style={{fontSize:13,lineHeight:20,textAlign:"center"}}>{p.name}</Text>
-          {n>0&&<View style={{position:"absolute",top:4,left:4,minWidth:26,height:26,borderRadius:13,paddingHorizontal:6,
-            backgroundColor:colors.action,alignItems:"center",justifyContent:"center"}}>
-            <Text style={{color:"#fff",fontWeight:"700",fontSize:13,lineHeight:20}}>{n}</Text>
-          </View>}
-        </Pressable>;
-      })}
-    </View>
-    {matches.length>shown.length&&<Text style={s.muted}>يظهر {shown.length} من {matches.length}. اكتب في البحث أو اختر تصنيفاً لتصل للباقي.</Text>}
-  </Sheet>
-  {/* Over the form, not inside its scroll: the scanner is its own window and the form waits underneath. */}
-  {scanning&&<BarcodeScanner title="إضافة بالباركود" hint="كل مسح يضيف قطعة من المنتج إلى الفاتورة." onCode={scanned} onClose={()=>setScanning(false)} />}
-  </>;
+}
+
+const MOST = 2147483647, LINES = 200;
+type Send = { is: "idle" | "saving" } | { is: "refused" | "unknown"; why: string };
+function InvoiceForm({ initial, warehouse, draftKey, readonly, onHand, onClose, onSent }: { initial: InvoiceDraft; warehouse: string; draftKey: string; readonly: boolean; onHand?: Record<string, number>; onClose: (left: InvoiceDraft) => void; onSent: () => void }) {
+  const toast = useToast(), [form, setForm] = useState(initial), [catalog, setCatalog] = useState<CatalogProduct[] | null>(null), [error, fail] = useState(""), [turn, retry] = useState(0), [review, showReview] = useState(false), [op, set] = useState<Send>({ is: "idle" });
+  const busy = useRef(false), last = useRef(form), sent = useRef(false), kept = useRef(initial.items.length > 0), away = useRef<(() => void) | null>(null), saving = op.is === "saving", total = sum(form);
+  useEffect(() => {
+    let live = true;
+    api.catalog().then((rows) => { if (!live) return; rememberPictures(rows); setCatalog(rows); }).catch((e) => { if (live) fail(said(e)); });
+    return () => { live = false; };
+  }, [turn]);
+  // Kept as he writes: what he chose is there again however he left the page. An emptied one is forgotten.
+  useEffect(() => {
+    last.current = form;
+    if (sent.current || (!form.items.length && !kept.current)) return;
+    const timer = setTimeout(() => { if (sent.current) return; kept.current = form.items.length > 0; void (form.items.length ? vault.set(draftKey, form) : vault.remove(draftKey)).catch(() => {}); }, 250);
+    return () => clearTimeout(timer);
+  }, [form, draftKey]);
+  const leave = () => { const left = last.current; if (!sent.current) void (left.items.length ? vault.set(draftKey, left) : kept.current ? vault.remove(draftKey) : Promise.resolve()).catch(() => {}); onClose(left); };
+  const count = (id: string) => Number(form.items.find((x) => x.id === id)?.quantity || 0);
+  const put = (p: PickItem, n: number) => {
+    if (op.is === "refused") set({ is: "idle" });
+    setForm((was) => {
+      const has = was.items.some((x) => x.id === p.id);
+      if (n < 1) return { ...was, items: was.items.filter((x) => x.id !== p.id) };
+      if (!has) return was.items.length >= LINES ? was : { ...was, items: [...was.items, { id: p.id, name: p.name, code: p.code || "", image: p.image ?? null, category: p.category ?? null, quantity: String(n) }] };
+      return { ...was, items: was.items.map((x) => (x.id === p.id ? { ...x, quantity: String(n) } : x)) };
+    });
+  };
+  const add = (p: PickItem, n: number) => {
+    if (n > 0 && !count(p.id) && form.items.length >= LINES) { toast.show({ title: "الفاتورة ممتلئة", message: "الحد 200 صنف في الفاتورة الواحدة.", meaning: "attention" }); return; }
+    put(p, n);
+  };
+  // Each read adds one piece and the camera stays open for the next pack.
+  const onCode = async (code: string): Promise<ScanOutcome> => {
+    const p = catalog?.find((x) => x.barcode === code);
+    if (!p) return { kind: "missing", title: "لا منتج بهذا الباركود", detail: "تأكد من الرقم، أو اختر المنتج من القائمة." };
+    const now = Number(last.current.items.find((x) => x.id === p.id)?.quantity || 0);
+    if (!now && last.current.items.length >= LINES) return { kind: "missing", title: "الفاتورة ممتلئة", detail: "الحد 200 صنف في الفاتورة الواحدة." };
+    put(p, Math.min(MOST, now + 1));
+    return { kind: "added", title: "أُضيف " + p.name, detail: `صار ${pieces(now + 1)}. امسح التالي` };
+  };
+  // The draft's id is the invoice's: sending it again after a lost answer gives the same invoice, never a second one.
+  const send = async () => {
+    if (busy.current || readonly) return;
+    busy.current = true; set({ is: "saving" });
+    try {
+      const payload = invoicePayload(form, warehouse);
+      await vault.set(draftKey, form);
+      await api.submitStockInvoice(payload);
+      sent.current = true;
+      await vault.remove(draftKey).catch(() => {});
+      toast.show({ title: "أُرسلت الفاتورة للاعتماد", message: "تدخل القطع مخزونك حين تعتمدها الإدارة.", meaning: "done" });
+      onSent();
+    } catch (e) {
+      set(e instanceof NetworkError ? { is: "unknown", why: "الفاتورة محفوظة على جهازك. أعد إرسالها حين يعود الاتصال، ولن تتكرر." } : { is: "refused", why: said(e) });
+    } finally { busy.current = false; }
+  };
+  return (
+    <InnerPage testID="invoice-form" onClose={leave} closeRef={away} onBack={() => busy.current} label="رجوع إلى الفواتير">
+      <GoodsPicker title="فاتورة وصلتك" sub="تُحفظ وأنت تكتب، ولا تُرسل إلا بأمرك" listID="invoice-gallery" items={catalog} error={error} onRetry={() => { fail(""); retry(turn + 1); }} loading="جارٍ تحميل المنتجات" locked={saving}
+        count={count} onCount={add} chosen={form.items} max={() => MOST} bits={(x) => [onHand?.[x.id] ? `عندك ${onHand[x.id]}` : "ليس عندك منه"]} scan={{ title: "أضف إلى الفاتورة", onCode, testID: "invoice-scan" }}
+        foot={<LeafButton testID="invoice-review" soft={!form.items.length} label={form.items.length ? `راجع الفاتورة: ${kinds(form.items.length)}، ${pieces(total)}` : "اختر ما وصلك"} onPress={() => { if (form.items.length) return showReview(true); toast.show({ title: "اختر ما وصلك أولاً", message: "المس + بجانب كل صنف وصلك، أو امسح رقمه.", meaning: "attention" }); }} />} />
+      {review && (
+        <Win title="راجع الفاتورة قبل إرسالها" detail={`${kinds(form.items.length)}، ${pieces(total)}`} closeDisabled={saving} onClose={() => { showReview(false); if (op.is !== "saving") set({ is: "idle" }); }} footer={<>
+          {(op.is === "refused" || op.is === "unknown") && <Note testID="invoice-error" alert icon={op.is === "unknown" ? "hourglass" : "unavailable"} tone={op.is === "unknown" ? "warn" : "bad"} title={op.is === "unknown" ? "لم يصل جواب الخادم" : "لم تُرسل الفاتورة"}>{op.why}</Note>}
+          <LeafButton testID="invoice-send" icon="check" busy={saving} disabled={readonly} label={op.is === "unknown" ? "أعد الإرسال" : `أرسل ${pieces(total)} للاعتماد`} name="إرسال للإدارة للمراجعة" onPress={() => void send()} />
+        </>}>
+          <Ground testID="invoice-lines">{form.items.map((x) => <GoodsRow key={x.id} title={x.name} block={{ image: pictureById(x.id, x.name), figure: Number(x.quantity) || 0, times: true }} />)}</Ground>
+          <Note icon="info" title="لا يزيد مخزونك الآن">تدخل القطع مخزونك حين تعتمد الإدارة الفاتورة، ويصلك الخبر.</Note>
+        </Win>
+      )}
+    </InnerPage>
+  );
 }

@@ -18,6 +18,7 @@ import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import * as Haptics from "expo-haptics";
 import { useReduceMotion } from "./theme";
 import { T } from "./internal";
+import { L, LeafIcon } from "./leaf/text";
 import { swipeOffset, swipeRelease, swipeThreshold, type SwipeSide } from "./swipeActions";
 
 export type SwipeAction = {
@@ -26,6 +27,8 @@ export type SwipeAction = {
   /** The fill behind the card; the label and icon are white on it. */
   color: string;
   onAction: () => void;
+  /** The leaf design: a drop of a pale colour grows out from under the line, and takes the full one with its word once letting go acts. */
+  drop?: { icon: string; fill: string; ink: string; ready: string; onReady: string };
 };
 
 const native = Platform.OS !== "web";
@@ -57,14 +60,16 @@ export function SwipeActions({
   children: React.ReactNode;
 }) {
   const reduce = useReduceMotion();
-  const [width, setWidth] = useState(0);
+  // What lies behind the card is drawn once it is pulled: a list of many cards is not made to draw it for each.
+  const [pulled, setPulled] = useState(false);
+  const draw = () => setPulled(true);
   const x = useSharedValue(0);
   const start = useSharedValue(0);
   const armed = useSharedValue(0);
   const guarded = useSharedValue(false);
   const w = useSharedValue(0);
   const sides = { forward: !!forward, back: !!back };
-  const live = enabled && (sides.forward || sides.back) && width > 0;
+  const live = enabled && (sides.forward || sides.back);
 
   const tick = () => { if (native && haptics) void Haptics.selectionAsync().catch(() => undefined); };
   const commit = (side: SwipeSide) => {
@@ -104,15 +109,16 @@ export function SwipeActions({
         e.absoluteY >= rect.pageY && e.absoluteY <= rect.pageY + rect.height
       ));
     })
+    .onStart(() => { if (!pulled) scheduleOnRN(draw); })
     .onUpdate((e) => {
-      if (guarded.value) return;
+      if (guarded.value || !w.value) return;
       if(Math.abs(e.translationY)>16 && Math.abs(e.translationY)>Math.abs(e.translationX)){
         guarded.value=true;home();return;
       }
       x.value = swipeOffset(start.value + e.translationX, w.value, sides);
     })
     .onEnd((e, success) => {
-      if (!success || guarded.value) return;
+      if (!success || guarded.value || !w.value) return;
       const side = swipeRelease(x.value, quick || Math.abs(x.value)>=swipeThreshold(w.value) ? e.velocityX / 1000 : 0, w.value, sides);
       home(e.velocityX);
       if (side) scheduleOnRN(commit, side);
@@ -141,13 +147,32 @@ export function SwipeActions({
   const fillForward = useAnimatedStyle(() => ({ opacity: x.value < -2 ? 1 : 0 }));
   const fillBack = useAnimatedStyle(() => ({ opacity: x.value > 2 ? 1 : 0 }));
 
-  const onLayout = (e: LayoutChangeEvent) => { setWidth(e.nativeEvent.layout.width); w.value = e.nativeEvent.layout.width; };
+  const dropBox = useAnimatedStyle(() => { const d = Math.max(0, Math.abs(x.value) - 10); return { width: d, height: Math.min(56, d), marginTop: -Math.min(56, d) / 2 }; });
+  const dropIcon = useAnimatedStyle(() => ({ transform: [{ scale: 0.45 + 0.55 * Math.min(1, Math.abs(x.value) / swipeThreshold(w.value)) }] }));
+  const waiting = useAnimatedStyle(() => ({ opacity: Math.abs(x.value) >= swipeThreshold(w.value) ? 0 : 1 }));
+  const drop = (side: SwipeSide, action: SwipeAction) => {
+    const look = action.drop!, call = side === "back", corners = call ? { borderBottomLeftRadius: 10, borderBottomRightRadius: 28 } : { borderBottomLeftRadius: 28, borderBottomRightRadius: 10 };
+    const inside = (ink: string, word: boolean) => <>
+      <Animated.View style={word ? undefined : dropIcon}><LeafIcon name={look.icon} size={24} color={ink} /></Animated.View>
+      {word && <L selectable={false} numberOfLines={1} weight={700} color={ink}>{action.label}</L>}
+    </>;
+    return (
+      <Animated.View key={side} style={[{ position: "absolute", top: "50%", overflow: "hidden", borderTopLeftRadius: 28, borderTopRightRadius: 28, backgroundColor: look.fill }, call ? { left: 5 } : { right: 5 }, corners, call ? fillBack : fillForward, dropBox]}>
+        <Animated.View style={[StyleSheet.absoluteFill, { alignItems: "center", justifyContent: "center" }, waiting]}>{inside(look.ink, false)}</Animated.View>
+        <Animated.View style={[StyleSheet.absoluteFill, { flexDirection: "row-reverse", gap: 8, alignItems: "center", justifyContent: "center", backgroundColor: look.ready }, readiness]}>{inside(look.onReady, true)}</Animated.View>
+      </Animated.View>
+    );
+  };
+
+  const onLayout = (e: LayoutChangeEvent) => { w.value = e.nativeEvent.layout.width; };
 
   return (
     <View testID={testID} onLayout={onLayout}>
-      {live && (
+      {live && pulled && (
         <View pointerEvents="none" style={[StyleSheet.absoluteFill, { borderRadius: radius, overflow: "hidden" }]} importantForAccessibility="no-hide-descendants" accessibilityElementsHidden>
-          {forward && (
+          {forward?.drop && drop("forward", forward)}
+          {back?.drop && drop("back", back)}
+          {forward && !forward.drop && (
             <Animated.View style={[StyleSheet.absoluteFill, { backgroundColor: forward.color, alignItems: "flex-end", justifyContent: "center", paddingHorizontal: 14 }, fillForward]}>
               <Animated.View style={[{ alignItems: "center", gap: 4 }, forwardStyle]}>
                 {forward.icon}
@@ -156,7 +181,7 @@ export function SwipeActions({
               </Animated.View>
             </Animated.View>
           )}
-          {back && (
+          {back && !back.drop && (
             <Animated.View style={[StyleSheet.absoluteFill, { backgroundColor: back.color, alignItems: "flex-start", justifyContent: "center", paddingHorizontal: 14 }, fillBack]}>
               <Animated.View style={[{ alignItems: "center", gap: 4 }, backStyle]}>
                 {back.icon}

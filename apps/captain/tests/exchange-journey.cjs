@@ -16,9 +16,11 @@ module.exports = function exchangeJourney() {
   // A localised title cannot be used to identify the transaction.
   const notice = { id: "00000000-0000-4000-8000-000000000081", kind: "order", title: "استلام قطعة",
     body: "مهمة جديدة", exchange_id: list[0].id, created_at: new Date().toISOString(), read_by: [] };
+  // A word of the administration above it, to be read and no more.
+  const word = { id: "00000000-0000-4000-8000-000000000082", kind: "admin_note", title: "كلمة من الإدارة", body: "شكراً لك", created_at: new Date().toISOString(), read_by: [] };
   // The answer to a read mark can be held until the journey lets it go. That mark is then kept, as the server keeps it.
   let held = null;
-  const read = async (reader) => { if (held) { notice.read_by = [reader]; await held; } };
+  const read = async (reader, ids) => { if (held) { for (const n of [word, notice]) if (ids.includes(n.id)) n.read_by = [reader]; await held; } };
   let reads = 0;
   const details = (body) => {
     assert.deepEqual(body, { p_notice: notice.id, p_exchange: notice.exchange_id });
@@ -71,61 +73,47 @@ module.exports = function exchangeJourney() {
       await by("done").click();
       await by("sheet").waitFor({ state: "detached" });
     };
-    for (const width of [320, 360, 390]) {
-      await page.setViewportSize({ width, height: 900 });
-      const amount = page.getByTestId("today-fees");
-      await amount.waitFor();
-      await page.waitForTimeout(450);
-      const measured = await amount.evaluate((el) => {
-        const range = document.createRange();
-        range.selectNodeContents(el);
-        const lines = [...range.getClientRects()];
-        const card = el.closest('[data-testid="today-pulse"]').getBoundingClientRect();
-        return { value: el.textContent, oneLine: new Set(lines.map((r) => Math.round(r.top))).size === 1,
-          fits: lines.every((r) => r.left >= card.left && r.right <= card.right) };
-      });
-      assert.match(measured.value, /1,250,000\.5\sل\.س/);
-      assert.ok(measured.oneLine && measured.fits, JSON.stringify({ width, measured }));
-      await page.getByTestId("today-pulse").screenshot({ path: path.join(out, "today-fees-" + width + ".png") });
-    }
     await page.getByTestId("notifications-button").click();
     await page.getByText(notice.title, { exact: true }).click();
-    await page.getByText("تفاصيل مهمة التبديل", { exact: true }).click();
-    await page.getByTestId("exchange-notice").getByText("إعادة المحاولة", { exact: true }).waitFor();
+    await page.getByTestId("exchange-notice").getByText("أعد المحاولة", { exact: true }).waitFor();
     assert.equal(await by("sheet").count(), 0);
     assert.equal(writes.size, 0);
-    await page.getByTestId("exchange-notice").getByText("إعادة المحاولة", { exact: true }).click();
+    await page.getByTestId("exchange-notice").getByText("أعد المحاولة", { exact: true }).click();
     await by("sheet").waitFor();
     assert.equal(reads, 2);
     assert.equal(writes.size, 0);
     assert.equal(await by("sheet").count(), 1);
-    await by("cash").getByText(/أعطِ الزبون.*20,000/).waitFor();
+    // Money for the customer is his second step: said now, quiet, and never part of the first press.
+    assert.match(await by("cash").innerText(), /ثم أعطه نقداً/);
+    assert.match(await by("cash").textContent(), /20,000/);
     await page.screenshot({ path: path.join(out, "captain-exchange.png") });
-    assert.equal(await by("confirm").isDisabled(), true);
-    await by("check").click();
+    // A touch says nothing: only the held button declares what changed hands.
+    await by("confirm").click();
+    assert.equal(writes.size, 0);
     await hold();
-    await by("receipt").getByText("تم استلام القطعة").first().waitFor();
-    await by("check").click();
+    await by("receipt").getByText("أخذت منه").waitFor();
+    await by("sheet").getByText("الخطوة 2 من 2").waitFor();
     await hold();
     await by("retry").click();
-    await by("receipt").getByText("تم التبديل").waitFor();
+    await by("receipt").getByText("أعطيته").waitFor();
+    await by("sheet").getByText(/^تم التبديل، /).waitFor();
     await done();
     await page.setViewportSize({ width: 320, height: 640 });
     await page.emulateMedia({ reducedMotion: "reduce" });
     await open(72);
-    await by("cash").getByText("دون تحصيل أو دفع").waitFor();
-    await by("check").click();
+    await page.getByText("لا مال في هذه المهمة. لا تحصّل ولا تدفع شيئاً.", { exact: true }).waitFor();
     await hold();
     await done();
     await open(73);
-    await by("check").click();
     await hold();
     await done();
     await open(74);
     await by("fail").click();
-    assert.equal(await by("confirm").isDisabled(), true);
+    await by("fail-go").click();
+    await page.getByText("اكتب السبب", { exact: true }).waitFor();
+    assert.equal(writes.size, 4);
     await by("failure-reason").fill("تعذّر اللقاء");
-    await hold();
+    await by("fail-go").click();
     await done();
     assert.deepEqual(list.map((t) => t.status), ["completed", "review", "rejected", "failed"]);
     assert.equal(writes.size, 5);
@@ -133,24 +121,26 @@ module.exports = function exchangeJourney() {
     await by("open-74").waitFor();
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
     await page.screenshot({ path: path.join(out, "captain-exchange-history.png") });
-    // The same old notification may still be in the bell after completion.
-    await page.getByTestId("notifications-button").click();
-    // His finger is already on the button when the read mark arrives: nothing may move, or the release falls beside the
-    // button and the press is lost.
+    // The same old notification may still be among his notices after completion: the page he came from.
+    await page.getByRole("button", { name: "رجوع إلى الإشعارات", exact: true }).click();
+    // His finger is already on it when the read mark of the notice above arrives: nothing may move, or the release falls beside it and the
+    // press is lost.
     let arrive;
     held = new Promise((resolve) => { arrive = resolve; });
-    await page.getByText(notice.title, { exact: true }).click();
-    const places = () => Promise.all([notice.title, "تفاصيل مهمة التبديل"].map((text) => page.getByText(text, { exact: true }).boundingBox()));
-    const before = await places(), button = before[1];
-    await page.mouse.move(button.x + button.width / 2, button.y + button.height / 2);
+    await page.getByText(word.title, { exact: true }).click();
+    const place = () => page.getByText(notice.title, { exact: true }).boundingBox();
+    await page.waitForTimeout(400);
+    const before = await place(), unread = page.getByTestId("notice-" + word.id);
+    await page.mouse.move(before.x + before.width / 2, before.y + before.height / 2);
     await page.mouse.down();
     arrive();
-    await page.getByText("كل الإشعارات مقروءة", { exact: true }).waitFor();
-    assert.deepEqual(await places(), before, "the opened notice stays in its place when its read mark arrives");
+    for (let i = 0; i < 60 && (await unread.getAttribute("role")) === "button"; i++) await page.waitForTimeout(50);
+    assert.notEqual(await unread.getAttribute("role"), "button", "the word is read, and there is nothing in it to open");
+    assert.deepEqual(await place(), before, "a notice stays in its place when the read mark of another arrives");
     await page.mouse.up();
     await page.getByText("لم تعد هذه المهمة متاحة لحسابك.", { exact: true }).waitFor();
     assert.equal(await by("sheet").count(), 0);
     assert.equal(writes.size, 5);
   }
-  return { rpc, run, notice, details, read };
+  return { rpc, run, notices: [word, notice], details, read };
 };

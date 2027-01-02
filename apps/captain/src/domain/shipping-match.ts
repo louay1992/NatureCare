@@ -19,6 +19,13 @@ export function itemsKey(o: Pick<Order, "order_items">): string | null {
 const atCompany = (o: Order) => o.fulfillment_type === "shipping" && o.status === "in_delivery" && !!o.shipping_stage && atCompanyStages.includes(o.shipping_stage);
 const waiting = (o: Order) => o.fulfillment_type === "shipping" && o.status === "assigned" && o.shipping_stage === "awaiting_handoff";
 
+const pairKey = (o: Order) => { const items = o.shipping_company_id ? itemsKey(o) : null; return items && JSON.stringify([o.shipping_company_id, o.captain_id, o.province_id ?? null, items]); };
+/** The orders one parcel could change places with: those that wait for one, or the parcels at the company that nobody took. */
+export function matchesOf(o: Order, orders: Order[]): Order[] {
+  const other = atCompany(o) ? waiting : waiting(o) ? atCompany : null, key = other && pairKey(o);
+  return other && key ? orders.filter((x) => x.id !== o.id && other(x) && pairKey(x) === key).sort((a, b) => a.order_no - b.order_no) : [];
+}
+
 /** Identify cards with a possible replacement without building every possible pair. */
 export function findReassignableOrders(orders: Order[]): ReadonlySet<string> {
   const groups = new Map<string, { parcels: Set<string>; waiting: Set<string> }>();
@@ -63,12 +70,13 @@ export const normalizeReminded = (raw: unknown): string =>
 
 // ---- search inside «طلبات الشحن» ----
 
-/** True when every word of `query` is in the customer's name or phone, the order number, the waybill or the company's name
- *  (Arabic and Persian digits count as Latin; case ignored). An empty query matches everything. */
-export function shippingSearchMatches(o: Pick<Order, "customer_name" | "customer_phone" | "order_no" | "waybill_no">, query: string, company?: string | null): boolean {
-  const latin = (v: string) => v.replace(/[٠-٩]/g, (c) => String(c.charCodeAt(0) - 1632)).replace(/[۰-۹]/g, (c) => String(c.charCodeAt(0) - 1776)).toLowerCase();
-  const words = latin(query).split(/\s+/).filter(Boolean);
+/** One search over a shipping order: name, phone, number, waybill, company and place. Digits in any script, and the letters people write in
+ *  more than one way (ا and أ, ه and ة, ي and ى) are the same. Every word he typed must be in it. */
+export function shippingSearchMatches(o: Pick<Order, "customer_name" | "customer_phone" | "order_no" | "waybill_no">, query: string, company?: string | null, place?: string | null): boolean {
+  const plain = (v: string) => v.replace(/[٠-٩]/g, (c) => String(c.charCodeAt(0) - 1632)).replace(/[۰-۹]/g, (c) => String(c.charCodeAt(0) - 1776)).toLowerCase()
+    .replace(/[\u0640\u064B-\u065F\u0670]/g, "").replace(/[أإآٱ]/g, "ا").replace(/ة/g, "ه").replace(/ى/g, "ي");
+  const words = plain(query).split(/\s+/).filter(Boolean);
   if (!words.length) return true;
-  const hay = latin([o.customer_name, o.customer_phone, "#" + o.order_no, o.waybill_no, company].filter(Boolean).join(" ")) + " " + latin(o.customer_phone || "").replace(/\D/g, "");
+  const hay = plain([o.customer_name, o.customer_phone, "#" + o.order_no, o.waybill_no, company, place].filter(Boolean).join(" ")) + " " + plain(o.customer_phone || "").replace(/\D/g, "");
   return words.every((w) => hay.includes(w));
 }

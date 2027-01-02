@@ -187,7 +187,7 @@ function previewBlock(m,product,provinces){
  const blocked=l.blocked||(l.mode==='auto'&&l.state==='out'&&!l.on_request),hidden=l.visibility==='hide';
  return `<section class="av-block av-preview-block"><div class="av-block-head"><h3>${icon('device-mobile')} معاينة بطاقة المسوّقة</h3>${l.mode==='manual'?badge('يدوي','blue'):badge('تلقائي','green')}</div>
   <div class="av-phone" aria-live="polite"><article class="av-card${hidden?' is-hidden':''}">
-   <span class="av-card-img">${thumb?`<img src="${E(thumb)}" alt="" loading="lazy" referrerpolicy="no-referrer">`:icon('leaf')}</span>
+   <span class="av-card-img">${thumb?`<img decoding="async" width="88" height="88" src="${E(thumb)}" alt="" loading="lazy" referrerpolicy="no-referrer">`:icon('leaf')}</span>
    <div class="av-card-body"><b class="av-card-name">${E(product?.name||m.name||'')}</b>${product?.price!=null?`<span class="av-card-price">${E(M(product.price))}</span>`:''}
     <span class="av-label ${toneOf(l)}" data-av-label="${E(l.state+'|'+labelText(l))}"><i></i><span>${E(labelText(l))}</span></span>
     ${l.soon&&l.state!=='soon'?`<span class="av-card-line">${icon('clock-counter-clockwise')}سيتوفر قريبًا</span>`:''}

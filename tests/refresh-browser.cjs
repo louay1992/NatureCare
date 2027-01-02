@@ -4,15 +4,15 @@ const sdk=`window.fixtureApi={counts:{},fail:false,hold:false};window.supabase={
  const role=location.pathname.includes('admin')?'admin':'captain';const id='00000000-0000-0000-0000-000000000001';
  const order={id,order_no:921,order_source:'marketer_app',fulfillment:'delivery',status:role==='admin'?'new':'assigned',captain_id:'captain-1',customer_name:'زبون تجريبي',customer_phone:'0944000000',customer_address:'دمشق، المزة',created_at:'2026-11-25T09:00:00Z',status_at:'2026-11-25T09:00:00Z',total:30000,items_total:25000,list_total:25000,delivery_fee:5000,order_items:[{id:'item-1',product_id:'p1',qty:1,unit_price:25000,list_price:25000,products:{name:'منتج تجريبي'}}]};
  const captain={id:'captain-1',auth_user_id:'fixture-user',email:'fixture@example.test',name:'كابتن تجريبي',active:true,warehouse_id:'warehouse-1'};
- const table=name=>{let signal,shipping=false;const q={select:()=>q,eq:(k,v)=>{if(k==='fulfillment')shipping=true;return q},order:()=>q,limit:()=>q,range:()=>q,abortSignal:s=>{signal=s;return q},maybeSingle:async()=>({data:captain,error:null}),then:resolve=>{
+ const table=(name,known)=>{let signal,shipping=false;const q={select:()=>q,eq:(k,v)=>{if(k==='fulfillment')shipping=true;return q},order:()=>q,limit:()=>q,range:()=>q,abortSignal:s=>{signal=s;return q},maybeSingle:async()=>({data:captain,error:null}),then:resolve=>{
    fixtureApi.counts[name]=(fixtureApi.counts[name]||0)+1;
-   const result=()=>({data:name==='orders'?(shipping?[]:[order]):name==='captains'?[captain]:name==='settings'?[{key:'business_name',value:'متجر تجريبي'},{key:'currency',value:'ل.س'}]:[],error:fixtureApi.fail?{message:'fixture network failure'}:null});
+   const result=()=>({data:name==='orders'?(shipping?[]:[order]):name==='captains'?[captain]:name==='settings'?(known===undefined?[{key:'business_name',value:'متجر تجريبي'},{key:'currency',value:'ل.س'}]:{revision:'r1',live:{},...(known==='r1'?{}:{display:{business_name:'متجر تجريبي',currency:'ل.س'}})}):[],error:fixtureApi.fail?{message:'fixture network failure'}:null});
    if(fixtureApi.hold)return new Promise(done=>signal?.addEventListener('abort',()=>done({data:null,error:{message:'aborted'}}),{once:true})).then(resolve);
    return new Promise(done=>setTimeout(done,fixtureApi.delay||0)).then(result).then(resolve);
  }};return q};
  const channel={on:()=>channel,subscribe:()=>channel};
  return {auth:{getSession:async()=>({data:{session:{user:{id:'fixture-user',email:'fixture@example.test'},access_token:'fixture-jwt'}}})},from:table,
- rpc:name=>name==='working_orders'?table('orders'):Promise.resolve({data:name==='subscription_access'?{schema:1,allowed:true,configured:false}:name==='my_access'?{role:'full'}:name==='dashboard_stats'?{}:[],error:null}),channel:()=>channel,removeAllChannels:async()=>{}};
+ rpc:(name,args)=>name==='captain_reference_settings'?table('settings',args.p_known):name==='working_orders'?table('orders'):Promise.resolve({data:name==='subscription_access'?{schema:1,allowed:true,configured:false}:name==='my_access'?{role:'full'}:name==='dashboard_stats'?{}:[],error:null}),channel:()=>channel,removeAllChannels:async()=>{}};
 }};`;
 (async()=>{
  const root=process.cwd(),versions={admin:'a'.repeat(64),captain:'a'.repeat(64)};let browser;

@@ -140,6 +140,8 @@ export type Order = {
 // One return receipt: when, the pieces by product, and her own profit and points that went with them.
 export type OrderReturn = { id: string; at: string; pieces: number; items: { name: string; qty: number }[]; profit: number; points: number };
 export type Profile = {
+  /** Optional for an older server. Tokens from the same authorized profile snapshot. */
+  refs?: { home: string; places: string; studio: string; boundary: number | null; photos?: string; team?: string };
   /** Active assignment only in the independently authenticated supervisor build. */
   supervision?: import("./supervisor/data").SupervisorSession;
   name: string;

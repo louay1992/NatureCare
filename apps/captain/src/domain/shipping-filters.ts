@@ -2,7 +2,7 @@
 // area, and offers the filters that fit it. Pure, so it is tested without a screen.
 import type { Order } from "./types.ts";
 import type { ShippingDueMap, ShippingSectionKey } from "./shipping.ts";
-import { groupByArea, type AreaName } from "./operations34.ts";
+import { type AreaName } from "./operations34.ts";
 
 export type SectionFilter = { area?: string; company?: string; chip?: string };
 export type FilterContext = {
@@ -75,10 +75,3 @@ export function applySectionFilter(key: ShippingSectionKey, orders: Order[], f: 
   return orders.filter((o) => (!byArea || o.area_id === f.area) && (!byCompany || o.shipping_company_id === f.company) && (!chip || chip.test(o, ctx)));
 }
 
-/** The section's orders under one heading per area, by province then area; each keeps the section's own order inside. */
-export function sectionAreaGroups(orders: Order[], ctx: Pick<FilterContext, "areas" | "provinces">) {
-  return groupByArea(orders, ctx.areas, ctx.provinces).map((g) => ({
-    // An area whose name is not known yet (the names arrive with captain_operations) reads as its province alone.
-    key: g.key, label: g.key === "none" ? g.province || g.area : g.province ? `${g.province} · ${g.area}` : g.area, orders: g.orders,
-  }));
-}

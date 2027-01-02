@@ -138,13 +138,6 @@ export function windowLabel(from: string, to?: string | null, now: Date | number
   if (!to || to === from) return when(from, now);
   return `${when(from, now)}–${clock(to)}`;
 }
-/** «بعد 12 دقيقة» · «متأخر 45 دقيقة» · «بعد 3 ساعات». */
-export function relative(at: string | number | Date, now: number = Date.now()) {
-  const diff = Math.round((new Date(at).getTime() - now) / 60_000), abs = Math.abs(diff);
-  const text = abs < 1 ? "الآن" : abs < 60 ? `${abs} دقيقة` : abs < 1440 ? `${Math.round(abs / 60)} ساعة` : `${Math.round(abs / 1440)} يوم`;
-  if (abs < 1) return "الآن";
-  return diff > 0 ? `بعد ${text}` : `متأخر ${text}`;
-}
 
 // ───────── Quick choices ─────────
 export function callChoices(now: number = Date.now()) {
@@ -180,15 +173,6 @@ export function reminderChoices(from: Date, now: number = Date.now()) {
     { key: "day", label: "قبل الموعد بيوم", at: new Date(from.getTime() - 86400_000) },
   ];
   return list.map((c) => ({ ...c, valid: c.at.getTime() > now + 60_000 }));
-}
-export function validatePostpone(from: Date | null, to: Date | null, remind: Date | null, now: number = Date.now()) {
-  if (!from || !to) return "اختر موعد التوصيل";
-  if (from.getTime() <= now) return "موعد التوصيل في الماضي؛ اختر موعداً لاحقاً";
-  if (to.getTime() < from.getTime()) return "نهاية الفترة قبل بدايتها";
-  if (!remind) return "اختر موعد التذكير بالتواصل";
-  if (remind.getTime() <= now) return "موعد التذكير في الماضي";
-  if (remind.getTime() > from.getTime()) return "التذكير يجب أن يسبق بداية فترة التوصيل";
-  return "";
 }
 export function validateCall(at: Date | null, now: number = Date.now()) {
   if (!at || Number.isNaN(at.getTime())) return "اختر الوقت";
@@ -236,27 +220,6 @@ export function customerAsked(f: Followup | undefined, now: number = Date.now())
     suits,
   };
 }
-export type PostponedGroup = "call_now" | "today" | "upcoming" | "late";
-export function postponedGroups(f: Followup, now: number = Date.now()): PostponedGroup[] {
-  const g: PostponedGroup[] = [];
-  if (isDue(f, now)) g.push("call_now");
-  const from = f.deliver_from ? new Date(f.deliver_from).getTime() : 0;
-  if (from && from <= now) g.push("late");
-  else if (from && damascusDay(from) === damascusDay(now)) g.push("today");
-  else g.push("upcoming");
-  return g;
-}
-export const postponedGroupLabels: Record<PostponedGroup, string> = {
-  call_now: "تحتاج اتصالاً الآن", today: "توصيل اليوم", upcoming: "القادمة", late: "حان موعدها",
-};
-
-/** Due call reminders rise to the top of «لم يتم الرد», the oldest due first; the rest keep their order. */
-export function sortWithDue<T extends Order>(orders: T[], byOrder: Map<string, { call?: Followup }>, now: number = Date.now()) {
-  const due = orders.filter((o) => isDue(byOrder.get(o.id)?.call, now))
-    .sort((a, b) => new Date(byOrder.get(a.id)!.call!.due_at).getTime() - new Date(byOrder.get(b.id)!.call!.due_at).getTime());
-  const ids = new Set(due.map((o) => o.id));
-  return [...due, ...orders.filter((o) => !ids.has(o.id))];
-}
 
 /** Groups by the real area and province ids: same-named areas in two provinces stay apart; missing → «منطقة غير محددة». */
 export interface AreaGroup<T> { key: string; area: string; province: string | null; showProvince: boolean; orders: T[]; pieces: number }
@@ -283,38 +246,6 @@ export function groupByArea<T extends Order & { area_id?: string | null; provinc
     || (a.province || "").localeCompare(b.province || "", "ar") || a.area.localeCompare(b.area, "ar"));
 }
 
-/**
- * New orders wait behind «طلبات جديدة (N)»: only unique orders that would show in the current filter count, minus
- * any that were cancelled or moved away meanwhile. Changes to orders already shown apply at once.
- */
-export function pendingNew(shownIds: Set<string>, latest: Order[], eligible: (o: Order) => boolean) {
-  const seen = new Set<string>(), out: Order[] = [];
-  for (const o of latest) {
-    if (shownIds.has(o.id) || seen.has(o.id) || !eligible(o)) continue;
-    seen.add(o.id);
-    out.push(o);
-  }
-  return out;
-}
-
-/** After an order leaves the list, the card that takes its place: the next one, else the previous one. */
-export function successor(ids: string[], removed: string): string | null {
-  const i = ids.indexOf(removed);
-  if (i < 0) return null;
-  return ids[i + 1] ?? ids[i - 1] ?? null;
-}
-
-// ───────── Revisions ─────────
-export function changeSummary(changes: Change[], currency: string, money: (n: number, c: string) => string) {
-  const total = changes.find((c) => c.field === "total");
-  if (total && typeof total.before === "number" && typeof total.after === "number")
-    return `المطلوب صار ${money(total.after, currency)} بدل ${money(total.before, currency)}`;
-  if (changes.some((c) => c.field === "address" || c.field === "map_url" || c.field === "area" || c.field === "province"))
-    return "تغيّر العنوان — اعرض الجديد";
-  if (changes.some((c) => c.field === "items")) return "تغيّرت المنتجات — اعرض التفاصيل";
-  if (changes.some((c) => c.field === "delivery_fee")) return "تغيّرت الأجرة — اعرض التفاصيل";
-  return "تغيّر الطلب — اعرض التفاصيل";
-}
 export function unseen(alert?: RevisionAlert) {
   return !!alert && alert.revision > (alert.seen ?? 0) && alert.changes.length > 0;
 }
@@ -592,10 +523,6 @@ export interface Round {
 
 // ───────── Pickups ─────────
 export type PickupState = "new" | "in_progress" | "no_answer" | "closed" | "other" | "cancelled" | "delivered";
-export const pickupStates: [PickupState | "all", string][] = [
-  ["all", "الكل"], ["new", "جديد"], ["in_progress", "قيد التنفيذ"], ["no_answer", "لم يتم الرد"], ["closed", "مغلق"],
-  ["other", "ملاحظة"], ["cancelled", "ملغى"], ["delivered", "مسلَّم"],
-];
 export interface PickupRow {
   id: string;
   request_no: number;

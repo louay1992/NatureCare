@@ -1,3 +1,4 @@
+import { visibleImage } from "./imageLoading";
 import { Benefit, OfferBadge } from "./Benefits";
 import React, { memo, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useReduceMotion } from "@naturecare/ui/src/theme";
@@ -30,7 +31,7 @@ export function Picture({ uri, alt = "", eager = false, className }: { uri?: str
     window.addEventListener("online", retry);
     return () => window.removeEventListener("online", retry);
   }, [failed]);
-  return <img alt={alt} loading={eager ? "eager" : "lazy"} className={[className, ok && uri !== loaded && "waitingImage"].filter(Boolean).join(" ")} onLoad={() => { if (ok) setLoaded(uri); }} draggable={false} data-testid={ok ? undefined : "picture-placeholder"} src={ok ? uri : wholeMark}
+  return <img ref={visibleImage} alt={alt} loading={eager ? "eager" : "lazy"} className={[className, ok && uri !== loaded && "waitingImage"].filter(Boolean).join(" ")} onLoad={() => { if (ok) setLoaded(uri); }} draggable={false} data-testid={ok ? undefined : "picture-placeholder"} src={ok ? uri : wholeMark}
     decoding="async" onError={() => { if (ok) setFailed(uri); }} style={ok ? undefined : { objectFit: "contain", padding: "20%" }} />;
 }
 export function Money({ value }: { value: number }) {
@@ -76,11 +77,11 @@ export function Variants({ store, product, selected, pick, sheet }: {
     })}</div></div>;
 }
 type CardProps = {
-  store: OpenStore; entry: Entry; width?: number; qty: number; saved: boolean; actions: CardActions; first?: boolean;
+  store: OpenStore; entry: Entry; width?: number; qty: number; saved: boolean; actions: CardActions;
   savedOption?: string; position?: number; single?: "pin" | "promo"; note?: string; openCart?: () => void;
 };
 const tints = ["#f3f6eb", "#fcf3f0", "#eff6fa", "#fbefec", "#f5f4ed", "#edf3f9", "#fbf3e7", "#f4f3f1"];
-export const ProductCard = memo(function ProductCard({ store, entry, width, qty, saved, actions, first, savedOption, position, single, note, openCart }: CardProps) {
+export const ProductCard = memo(function ProductCard({ store, entry, width, qty, saved, actions, savedOption, position, single, note, openCart }: CardProps) {
   const { product: p, parts } = entry;
   const { id } = p, name = arDigits(parts.short);
   const ref = useRef<HTMLDivElement>(null);
@@ -121,7 +122,7 @@ export const ProductCard = memo(function ProductCard({ store, entry, width, qty,
   </div>;
   return <article className="card" data-id={id} data-testid={"tile-" + id} style={width ? { width } : undefined}>
     <div className="photoWrap" data-testid={"card-" + id}>
-      <div ref={ref} className="photo" style={{ "--tint": tints[(position ?? entry.index) % tints.length], opacity: available ? 1 : 0.6 } as React.CSSProperties}><Picture uri={uri} eager={first} /></div>
+      <div ref={ref} className="photo" style={{ "--tint": tints[(position ?? entry.index) % tints.length], opacity: available ? 1 : 0.6 } as React.CSSProperties}><Picture uri={uri} /></div>
       {controls}{offer && <OfferBadge offer={offer} test={"offer-of-tile-"+id}/>}
     </div>
     <div className="meta"><bdi>{entry.brand ?? entry.type ?? store.categories.find((c) => c.id === p.category_id)?.name}</bdi>
@@ -137,5 +138,5 @@ export type Shop = { store: OpenStore; cart: CartApi; marks: MarksApi; actions: 
 export function Grid({ entries, store, cart, marks, actions, test, offset = 0 }: Shop & { entries: Entry[]; test?: string; offset?: number }) {
   const counts = useInCart(cart);
   return <div className="grid" data-testid={test}>{entries.map((entry, i) => <ProductCard key={entry.product.id} entry={entry} store={store} qty={counts.get(entry.product.id) ?? 0}
-    saved={marks.isSaved.has(entry.product.id)} savedOption={marks.options?.[entry.product.id]} actions={actions} first={i < 2 && offset === 0} position={offset + i} />)}</div>;
+    saved={marks.isSaved.has(entry.product.id)} savedOption={marks.options?.[entry.product.id]} actions={actions} position={offset + i} />)}</div>;
 }

@@ -94,14 +94,14 @@ export function PumpCounter({ value, color, size = 40, hidden = false, currency 
       : shown.slots.map((slot) => <Slot key={slot.key} slot={slot} direction={shown.direction} turn={shown.turn} moving={moving} look={look} widths={widths} onGone={gone} />)}
   </>;
   if (Platform.OS !== "web") {
-    return <View testID={testID} accessible={accessible} accessibilityLabel={accessible ? label : undefined} style={[styles.row, style]}>{face}</View>;
+    return <View testID={testID} accessible={accessible} accessibilityLabel={accessible ? label : undefined} style={[styles.row, LTR, style]}>{face}</View>;
   }
   // The browser: every wheel's 0-9 strip is real text in the page. The figure is named once (an image with its label,
   // which WebKit reads; a role-less label may be ignored), the wheels are hidden from assistive tech and from selection,
   // and a visually hidden copy of the figure keeps the amount selectable as «120,000 ل.س» (QA, 8 December 2026).
   return (
-    <View testID={testID} role={accessible ? "img" : undefined} aria-label={accessible ? label : undefined} style={[styles.row, style]}>
-      <View aria-hidden style={styles.face}>{face}</View>
+    <View testID={testID} role={accessible ? "img" : undefined} aria-label={accessible ? label : undefined} style={[styles.row, LTR, style]}>
+      <View aria-hidden style={[styles.face, LTR]}>{face}</View>
       {accessible && !hidden && <Text style={styles.copy}>{label}</Text>}
     </View>
   );
@@ -224,12 +224,13 @@ function Wheel({ digit, place, direction, turn, entering, moving, look, onWidth 
   );
 }
 
+// Figures read left to right inside the right-to-left layouts. Not in the sheet below: a browser's style sheet does not know the word and says so.
+const LTR = { direction: "ltr" } as const;
 const styles = StyleSheet.create({
-  // Figures read left to right inside the right-to-left layouts.
-  row: { flexDirection: "row", alignItems: "flex-end", justifyContent: "center", direction: "ltr" },
+  row: { flexDirection: "row", alignItems: "flex-end", justifyContent: "center" },
   currency: { marginRight: 6, opacity: 0.85 },
   // The web only: the drawn figure as one unselectable block, and its plain copy, there for selection and copying.
-  face: { flexDirection: "row", alignItems: "flex-end", direction: "ltr", userSelect: "none" },
+  face: { flexDirection: "row", alignItems: "flex-end", userSelect: "none" },
   copy: { position: "absolute", left: 0, bottom: 0, width: 1, height: 1, overflow: "hidden", opacity: 0 },
   separator: { opacity: 0.7 },
   shadeTop: { position: "absolute", left: 0, right: 0, top: 0 },

@@ -96,6 +96,34 @@ test('console grants take effect through activation, individual sections, update
    assert.equal(await rpc('commerce_save',"select commerce_save('province',$1,$2)",[id(202),{name:'محافظة الاختبار'}]),id(202));
    await assert.rejects(rpc('commerce_save',"select commerce_save('category',$1,$2)",[id(203),{name:'صنف آخر'}]),denied);
   });
+  await t.test('conditional console reads keep the same grants and only omit matching display fields',async()=>{
+   const save=(company,name,days)=>rpc('admin_save_shipping_company','select admin_save_shipping_company($1,$2::jsonb)',[company,{name,remit_days:days}]);
+   const shipping=revision=>rpc('admin_shipping_overview','select admin_shipping_overview(p_known=>$1)',[revision]);
+   const coverage=revision=>rpc('admin_area_coverage_options','select admin_area_coverage_options(p_known=>$1)',[revision]);
+   await as(full);
+   const id=await save(null,'شركة للمراجعة',4);
+   const a=await shipping(null),map=await coverage(null);
+   assert.equal(a.companies.find(c=>c.id===id).name,'شركة للمراجعة');
+   await save(id,'شركة للمراجعة',8);
+   for(const doc of [await shipping(a.names_revision),await coverage(map.names_revision)]){
+    const c=doc.companies.find(c=>c.id===id);
+    assert.equal(c.name,undefined);assert.equal(c.remit_days,8);
+   }
+   await save(id,'الاسم الجديد',8);
+   const fresh=await shipping(a.names_revision);
+   assert.notEqual(fresh.names_revision,a.names_revision);
+   assert.equal(fresh.companies.find(c=>c.id===id).name,'الاسم الجديد');
+   const warehouses=revision=>rpc('admin_inventory_warehouses','select admin_inventory_warehouses(p_known=>$1)',[revision]);
+   const list=await warehouses(null),counts=await warehouses(list.names_revision);
+   assert.deepEqual(counts.warehouses,list.warehouses.map(({name,province,captains,...rest})=>rest));
+   const plans=revision=>rpc('seller_pricing_plans','select seller_pricing_plans(p_known=>$1)',[revision]);
+   const book=await plans(null);
+   assert.deepEqual(await plans(book.revision),{unchanged:true,revision:book.revision});
+   assert.deepEqual(await rpc('admin_design_studio',"select admin_design_studio(p_known=>'{}'::jsonb)"),await rpc('admin_design_studio','select admin_design_studio()'));
+   await as(reader);
+   await assert.rejects(shipping(fresh.names_revision),/غير مسموح/);
+   assert.equal((await coverage(map.names_revision)).companies.find(c=>c.id===id).name,'الاسم الجديد');
+  });
   await t.test('a downgrade immediately applies to the same authenticated identity and legacy ads rights stay valid',async ()=>{
    await as(owner);
    const changed=await query('select owner_save_console_permissions($1,$2,$3,$4)',[email(reader),'custom',['console:catalogue:read'],readGrants]);

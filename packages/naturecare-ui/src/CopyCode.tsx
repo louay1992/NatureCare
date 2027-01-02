@@ -10,6 +10,7 @@ import React, { useEffect, useRef, useState } from "react";
 import { Animated, Pressable, View } from "react-native";
 import Svg, { Path, Rect } from "react-native-svg";
 import { T, rtlRow, touch } from "./internal";
+import { evenShare } from "./leaf/frame";
 import { duration, ease, native, pressTo } from "./motion";
 import { useReduceMotion, useUITheme } from "./theme";
 
@@ -53,7 +54,7 @@ export function CopyCode({ label, code, exact, onCopy, mode = "copy", copyLabel 
       <View style={[long ? { alignItems: "stretch" } : rtlRow, { gap: long ? 6 : 10, borderRadius: theme.radius.md, borderWidth: 1, borderColor: copied ? theme.success : theme.fieldLine ?? theme.line, backgroundColor: theme.surface,
         paddingLeft: long ? 14 : 6, paddingRight: 14, paddingVertical: long ? 10 : 6 }]}>
         <T selectable testID={testID ? testID + "-value" : undefined} size={19} bold accessibilityLabel={`${label}: ${code.split("").join(" ")}`}
-          style={[long ? null : { flex: 1, minWidth: 0 }, { textAlign: "left", writingDirection: "ltr", letterSpacing: 0.6, lineHeight: 30 }]}>{shown}</T>
+          style={[long ? null : evenShare(), { textAlign: "left", writingDirection: "ltr", letterSpacing: 0.6, lineHeight: 30 }]}>{shown}</T>
         <Pressable testID={testID ? testID + "-copy" : undefined} accessibilityRole="button" accessibilityLabel={copied ? copiedLabel : `${copyLabel} ${label}`} accessibilityLiveRegion="polite"
           onPress={() => void copy()} hitSlop={4}
           onPressIn={() => pressTo(press, 0.96, duration.press, reduced)}

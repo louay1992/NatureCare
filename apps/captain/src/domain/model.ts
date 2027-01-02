@@ -1,4 +1,5 @@
 import type { Balance, Order, Payment, PaymentMethod, Status, Snapshot } from "./types";
+import { titled } from "./where.ts";
 export type Tone = "info" | "success" | "warning" | "danger" | "neutral";
 /** Four meanings only (Design Motion): info, success, warning, danger. Colours come from the active theme. */
 export const statuses: Record<Status, { label: string; tone: Tone; icon: string }> = {
@@ -83,7 +84,7 @@ export function paymentAction(o: OrderPayment) {
 }
 export function adminPaymentNote(o: OrderPayment) {
   if (o.tsa_review && o.payment_status !== "paid") return "الحوالة قيد مراجعة الإدارة. لا تُعد التحويل ولا تدفع نقداً.";
-  return o.payment_status === "paid" ? "دُفع للإدارة عبر شام كاش. لا تحصيل عند الباب." :
+  return o.payment_status === "paid" ? "دُفع للإدارة عبر شام كاش، ولا مبلغ عند الاستلام." :
     "الدفع عبر شام كاش للإدارة مباشرة. إذا أُرسل المبلغ فلا تُعد التحويل.";
 }
 /** An electronic order has a price but never adds to the captain's collectible amount, even while under review. */
@@ -130,7 +131,7 @@ export type PaymentPill = { key: string; label: string; tone: "info" | "warning"
 /** Door delivery and the payment method with its state, for cards and details (nothing for street cash). */
 export function paymentPills(o: OrderPayment & Partial<Pick<Order, "delivery_mode">>): PaymentPill[] {
   const out: PaymentPill[] = [];
-  if (o.delivery_mode === "door") out.push({ key: "door", label: "لباب المنزل", tone: "info", icon: "home" });
+  if (o.delivery_mode === "door") out.push({ key: "door", label: "توصيل إلى المنزل", tone: "info", icon: "home" });
   if (adminPayment(o)) out.push(o.payment_status === "paid"
     ? { key: "paid", label: "مدفوع للإدارة · لا تحصيل", tone: "success", icon: "checkc" }
     : { key: "awaiting", label: o.tsa_review ? "قيد المراجعة · لا تحصّل" : "شام كاش للإدارة", tone: "warning", icon: "hourglass" });
@@ -143,7 +144,7 @@ export function paymentPills(o: OrderPayment & Partial<Pick<Order, "delivery_mod
 /** The home address of a door order as one line for the captain. */
 export function doorLine(d: Order["door_address"]) {
   if (!d) return "";
-  return [d.street, d.building && "بناء " + d.building, d.floor && "الطابق " + d.floor, d.apartment && "شقة " + d.apartment].filter(Boolean).join("، ")
+  return [d.street, titled("بناء", d.building ?? ""), titled("الطابق", d.floor ?? ""), titled("شقة", d.apartment ?? "")].filter(Boolean).join("، ")
     + (d.landmark ? " — " + d.landmark : "");
 }
 /** A wallet order's fee recorded against the captain's due: never a cash payment to the administration. */
@@ -166,7 +167,7 @@ export function orderShareText(order: Pick<Order, "order_no" | "customer_name" |
   if (adminPayment(order)) return `طلب #${order.order_no}\n${order.customer_name}\n${order.order_items.map((i) => i.products.name + " × " + i.qty).join("\n")}\nالإجمالي: ${money(order.total, currency)}\n${adminPaymentNote(order)}`;
   return `طلب #${order.order_no}\n${order.customer_name}\n${order.order_items.map((i) => i.products.name + " × " + i.qty).join("\n")}\nالمطلوب: ${money(cashDue(order), currency)}`
     + (walletPaid(order) ? "\nمدفوع من الرصيد شاملاً التوصيل؛ لا تحصيل نقدي من المستلمة." : "")
-    + (prepaidPaid(order) ? "\nمدفوع مسبقاً بشام كاش؛ لا تحصيل عند الباب." : order.payment_method === "shamcash_cod" ? "\nالدفع بشام كاش عند الاستلام." : "");
+    + (prepaidPaid(order) ? "\nمدفوع مسبقاً بشام كاش، ولا مبلغ عند الاستلام." : order.payment_method === "shamcash_cod" ? "\nالدفع بشام كاش عند الاستلام." : "");
 }
 export function money(value: unknown, currency = "ل.س") {
   return (
@@ -195,7 +196,7 @@ export function whatsapp(
   currency: string,
   country: string,
 ) {
-  const text = adminPayment(order) ? `السلام عليكم ${order.customer_name}، أنا ${captain}، كابتن توصيل طلبك رقم #${order.order_no}. إجمالي الطلب ${money(order.total, currency)}. ${adminPaymentNote(order)}` : `السلام عليكم ${order.customer_name}، أنا ${captain}${business ? " من " + business : ""}، كابتن توصيل طلبك رقم #${order.order_no}. المبلغ المطلوب: ${money(cashDue(order), currency)}.${order.order_source === "personal_wallet" ? " الطلب مدفوع من الرصيد شاملاً التوصيل، لا تدفعي نقداً." : prepaidPaid(order) ? " الطلب مدفوع مسبقاً بشام كاش، لا مبلغ عند الباب." : order.payment_method === "shamcash_cod" ? " الدفع بشام كاش عند الاستلام." : ""}`;
+  const text = adminPayment(order) ? `السلام عليكم ${order.customer_name}، أنا ${captain}، كابتن توصيل طلبك رقم #${order.order_no}. إجمالي الطلب ${money(order.total, currency)}. ${adminPaymentNote(order)}` : `السلام عليكم ${order.customer_name}، أنا ${captain}${business ? " من " + business : ""}، كابتن توصيل طلبك رقم #${order.order_no}. المبلغ المطلوب: ${money(cashDue(order), currency)}.${order.order_source === "personal_wallet" ? " الطلب مدفوع من الرصيد شاملاً التوصيل، لا تدفعي نقداً." : prepaidPaid(order) ? " الطلب مدفوع مسبقاً بشام كاش، ولا مبلغ عند الاستلام." : order.payment_method === "shamcash_cod" ? " الدفع بشام كاش عند الاستلام." : ""}`;
   return (
     "https://wa.me/" +
     phone(order.customer_phone, country) +
@@ -247,16 +248,6 @@ export function filterOrders(
 /** «ملاحظة» and cancelling need a written note (owner, 2 December 2026: a cancellation always says why). */
 export function statusNoteRequired(status: Status): boolean {
   return status === "other" || status === "cancelled";
-}
-export function primaryAction(status: Status): Status | null {
-  return status === "assigned" ||
-    ["no_answer", "closed", "other"].includes(status)
-    ? "in_delivery"
-    : status === "in_delivery"
-      ? "delivered"
-      : status === "cancelled"
-        ? "assigned"
-        : null;
 }
 export function validatePriceRequest(
   order: Order,
@@ -340,20 +331,6 @@ export function leaseAge(
 ) {
   return Math.max(0, monotonic - clock.start) + clock.elapsed;
 }
-export function subscriptionTitle(reason?: string) {
-  return reason === "maintenance"
-    ? "توقف مؤقت لصيانة البيانات"
-    : reason === "session_refresh"
-      ? "يلزم تسجيل دخول جديد"
-      : reason === "upcoming"
-        ? "لم يبدأ اشتراك الشركة بعد"
-        : "انتهى اشتراك الشركة";
-}
-
-const stageWord: Partial<Record<Status, string>> = {
-  new: "أُسند", assigned: "أُسند", in_delivery: "بدأ التوصيل", no_answer: "لم يتم الرد", closed: "الهاتف مغلق",
-  other: "حالة أخرى", delivered: "سُلّم", cancelled: "أُلغي", returned: "أُرجع",
-};
 /** A time on a card: the time alone today, the short date and time before. */
 export function cardTime(value: string | undefined, now = Date.now()) {
   if (!value) return "";
@@ -362,18 +339,6 @@ export function cardTime(value: string | undefined, now = Date.now()) {
   return d.toDateString() === new Date(now).toDateString()
     ? d.toLocaleTimeString("ar-SY-u-nu-latn", { hour: "numeric", minute: "2-digit" })
     : date(value);
-}
-/** The card's times, each named (owner's review, 8 December 2026: «أُنشئ 12:28 · 12:28» said nothing about the second).
- *  A status set within two minutes of the creation is said once. */
-export function cardTimes(o: Pick<Order, "created_at" | "status_at" | "status">, now = Date.now()) {
-  const created = new Date(o.created_at).getTime(), changed = new Date(o.status_at || "").getTime();
-  const word = stageWord[o.status] || "آخر تغيير";
-  if (!Number.isFinite(changed) || Math.abs(changed - created) < 120_000)
-    return [{ label: word === "أُسند" ? "أُنشئ وأُسند" : "أُنشئ", text: cardTime(o.created_at, now) }];
-  return [
-    { label: "أُنشئ", text: cardTime(o.created_at, now) },
-    { label: word, text: cardTime(o.status_at, now) },
-  ];
 }
 /** How old an order is on its card: «الآن», «منذ 14 د» within the hour, then its time (and date before today). */
 export function cardAge(value: string | undefined, now = Date.now()) {

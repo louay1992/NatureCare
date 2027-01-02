@@ -1,5 +1,6 @@
 import { JasmineIcon } from "../design/JasmineIcon";
 import { useJasmine , ThemeProvider, usePalette, themedStyles } from "../design/Theme";
+import { flight as teamFlight } from "./storefront/teamFlight";
 import { DockSlot, useJasmineAnchors } from "./plus/portal/anchors";
 import { cataloguePreference, directSale } from "./collection/selling";
 import { prepareProduct } from "./screens/ProductRoute";
@@ -19,6 +20,7 @@ import { TeamDashboard } from "./supervisor/teamDashboard";
 import { server, ServerError } from "./api";
 import type { Launch } from "./natureAi/SalesAssistant";
 import { Studio } from "./studio/StudioEntry";
+import { REFERENCE_MS, reuseReferences } from "./referenceReads";
 import { useTemplates } from "./studio/useTemplates";
 import { ExchangeHub } from "./exchanges/ExchangeRoute";
 import { diagnosticContext } from "../diagnostics";
@@ -30,7 +32,7 @@ import React, { useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo
 import { AdviceProvider } from "./storefront/PriceAdvice";
 import { deliveredCustomers } from "./storefront/orderHistory";
 import { LiveBrandMark } from "./BrandLogo";
-import { AccessibilityInfo, AppState, BackHandler, Linking, Platform, Pressable, StyleSheet, TextInput, useWindowDimensions, View, type StyleProp, type ViewStyle } from "react-native";
+import { AccessibilityInfo, AppState, BackHandler, Linking, PixelRatio, Platform, Pressable, StyleSheet, TextInput, useWindowDimensions, View, type GestureResponderEvent, type StyleProp, type ViewStyle } from "react-native";
 import { ArrowLeftRight, ClipboardList, RefreshCw, ArrowLeft, X, ChevronRight, UsersRound, Gift, Heart, LayoutGrid, Menu, ReceiptText, Settings, ShoppingBag, SlidersHorizontal, Store, Tag, type LucideIcon } from "lucide-react-native";
 import Animated, { FadeIn, FadeInLeft, FadeInRight, FadeInUp, FadeOut, FadeOutDown, FadeOutLeft, FadeOutRight, Keyframe, ReduceMotion } from "react-native-reanimated";
 import { installBackHandlerBridge, useWebBack, webBack } from "./web/history";
@@ -250,7 +252,9 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
   // Only her own Back out of the team space (controls.close) plays the shop's return from the right (plan 032). A close
   // on the way to something else (a new order, the wallet, rewards) leaves the motion to what opens.
   const teamBack = useRef(false);
+  useEffect(()=>teamFlight.listen(),[]);
   const closeTeam = useCallback((options?: { back?: boolean }) => {
+    teamFlight.back(options?.back===true);
     teamBack.current = options?.back === true;
     setTeamRequested(false);
     void reload({ keepSnapshot: true, background: true, light: true }).catch(() => {});
@@ -432,6 +436,10 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
   const [personal, setPersonal] = useState(defaultHomeLayout);
   const [personalRead, setPersonalRead] = useState<SavedCardsRead>("loading");
   const personalRevision = useRef(0);
+  const personalReadAt = useRef(0);
+  // A changed account revision is checked on the existing profile sync. An older server still rechecks on return.
+  const personalKey = JSON.stringify([owner, profile.role, profile.refs?.home ?? resumedAt]);
+  const checkedPersonal = useRef<string | undefined>(undefined);
   const [personalOpen, setPersonalOpen] = useState(false);
   const [appearanceOpen, setAppearanceOpen] = useState(false);
   const [storefrontOpen, setStorefrontOpen] = useState(false);
@@ -473,7 +481,6 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
       ? null : Math.ceil(bottom / space.sm) * space.sm);
   });
   const reportOfferBottom = useCallback((bottom: number | null) => { offerRailBottom.current = bottom; updateOfferFooter(); }, [updateOfferFooter]);
-  const trackHomeScroll = useCallback((offset: number) => { homeOffset.current = offset; updateOfferFooter(); }, [updateOfferFooter]);
   useEffect(() => { updateOfferFooter(); }, [contentArea?.height, updateOfferFooter]);
   const [topBars, setTopBars] = useState({ header: 0, band: 0 });
   // The product page's name has scrolled under the header: the header shows it in place of «تفاصيل المنتج».
@@ -611,7 +618,12 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
   const dockPage = jasmine ? inTeam ? "team" : tab !== "products" && (!top || top.k === "programme") ? tab : undefined : undefined;
   const portalPrefsAccess = useMemo(() => portalSettings(portal.memory, portal.update, dockPage),
     [portal.memory, portal.update, dockPage]);
-  const anchors = useJasmineAnchors(dockPage);
+  const anchors = useJasmineAnchors(dockPage,contentView);
+  const trackHomeScroll = useCallback((offset: number) => {
+    homeOffset.current = offset;
+    anchors.scroll(offset);
+    updateOfferFooter();
+  }, [anchors,updateOfferFooter]);
   const portalArea = useMemo(() => {
     const box = portalFramed?.area;
     return box && dockPage ? {...box,y:0,height:box.y+box.height} : box ?? null;
@@ -722,14 +734,26 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
   }, [owner]);
   // A newer read replaces the one before it, whichever answers first.
   const readPersonal = useCallback(() => {
+    checkedPersonal.current = personalKey;
     const revision = ++personalRevision.current;
     const latest = () => mounted.current && revision === personalRevision.current;
     setPersonalRead("loading");
     void homePreferences().then((saved) => {
-      if (latest()) { setPersonal(saved); setPersonalRead("ready"); }
+      if (latest()) { personalReadAt.current = Date.now(); setPersonal(saved); setPersonalRead("ready"); }
     }, () => { if (latest()) setPersonalRead("failed"); });
-  }, []);
-  useEffect(() => { void Promise.resolve().then(readPersonal); }, [owner, readPersonal]);
+  }, [personalKey]);
+  useEffect(() => {
+    // Defer a remote edit while she reviews a draft. Closing the sheet checks the missed revision.
+    if (personalOpen || checkedPersonal.current === personalKey) return;
+    let active = true;
+    void Promise.resolve().then(() => { if (active) readPersonal(); });
+    return () => { active = false; };
+  }, [personalKey, personalOpen, readPersonal]);
+  const openPersonal = () => {
+    const age = Date.now() - personalReadAt.current;
+    if (personalRead === "ready" && (!reuseReferences || age < 0 || age >= REFERENCE_MS || checkedPersonal.current !== personalKey)) readPersonal();
+    setPersonalOpen(true);
+  };
   useEffect(() => {
     let current = true;
     void pendingPricing().then((rows) => {
@@ -1327,7 +1351,9 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
   }, [portalFramed, columnArea, portal.ready, portalSpot, accessReady, flip, dockPage]);
 
   // An option's id (a notice, an order line) opens its family's card (options.ts).
-  const templates = useTemplates(owner, top?.k === "programme" || top?.k === "product" || (homeShown && ((Array.isArray(catalog.combos) && catalog.combos.length > 0) || !!catalog.daily_deals)), lanes.walletAt, supervisorSale);
+  const studioScope = JSON.stringify([owner, supervisorSale, profile.role, profile.membership, profile.team, catalog.team_id,
+    profile.refs?.team]);
+  const templates = useTemplates(studioScope, !offline && (top?.k === "programme" || top?.k === "product" || (homeShown && ((Array.isArray(catalog.combos) && catalog.combos.length > 0) || !!catalog.daily_deals))), supervisorSale, profile.refs?.boundary, profile.refs?.studio ?? resumedAt);
   const [studio, setStudio] = useState<{ from: string; id?: string; profit?: string } | null>(null);
   const studioOrigin = JSON.stringify([owner, top?.k, top?.k === "product" ? top.id : tab]);
   if (studio && studio.from !== studioOrigin) setStudio(null);
@@ -1659,7 +1685,11 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
   const ask = (context: Launch) => personalLab ? (
     <Button title={server.production ? (supervisorSale ? "اسألي وَردة · NatureCare AI" : "اسألي زَهرة · NatureCare AI") : "اسألي مساعدتك · NatureCare AI"} variant="secondary" testID="nature-ai-open" onPress={() => setAssistant({ scope: scopeKey, context })} />
   ) : null;
-  const portalLayer = (<View ref={anchors.ref("root")} onLayout={anchors.measure} collapsable={false} pointerEvents="box-none" style={[!inTeam && !top && tab==="products" && {display:"none"}, styles.portalLayer, portalArea && { top: portalArea.y, height: portalArea.height }, columnLeft > 0 && { left: columnLeft, right: columnLeft }]}>
+  const portalLayer = (<View ref={anchors.ref("root")} onLayout={anchors.measure} collapsable={false} pointerEvents="box-none"
+    {...(process.env.EXPO_PUBLIC_ACCEPTANCE_LOCAL === "1" && Platform.OS === "android" ? {
+      onTouchStart: () => console.info("[portal-layer]", "start", tab, inTeam, !!top),
+    } : {})}
+    style={[!inTeam && !top && tab==="products" && {display:"none"}, styles.portalLayer, portalArea && { top: portalArea.y, height: portalArea.height }, columnLeft > 0 && { left: columnLeft, right: columnLeft }]}>
         <PortalHost ref={portalHost} anchors={anchors} dock={accessReady && (dockPage || (!flip && !inTeam && !busy)) && teamSpace ? {
             preference: dockPage ? {mode:"orbit",side:"right"} : teamAccess, pending: teamSpace.pending,
             open: target => { if(inTeam) {setTeamVisit(v=>v+1);setTeamRequested(target ?? true);} else void enterTeam(target); },
@@ -1729,6 +1759,13 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
           separate native view so a retained storefront never covers the team or receives its taps. */}
       <View collapsable={false} style={inTeam ? parkedGallery : styles.flex} {...(inTeam && parkedProps)}>
       <Animated.View ref={rootView} {...touchHandlers} accessibilityElementsHidden={inTeam} importantForAccessibility={inTeam ? "no-hide-descendants" : "auto"} collapsable={false} style={[{ flex: 1, backgroundColor: !top && tab==="products" ? collectionColor.ivory : color.ivory }, Platform.OS === "web" && styles.webClip, flip && face, !flip && teamReturn]}
+      {...(process.env.EXPO_PUBLIC_ACCEPTANCE_LOCAL === "1" && Platform.OS === "android" && tab === "home" && !top && !inTeam ? {
+        onTouchStartCapture: ({ nativeEvent: { target, pageX, pageY } }: GestureResponderEvent) => {
+          touchHandlers?.onTouchStartCapture();
+          const tag = typeof target === "number" ? "#" + target.toString(16) : "unknown";
+          console.info("[home-window]", "capture", tag, "page", pageX, pageY, "density", PixelRatio.get());
+        },
+      } : {})}
       onTouchStart={Platform.OS === "web" ? undefined : (e) => { lastTap.current = { x: e.nativeEvent.pageX, y: e.nativeEvent.pageY, at: Date.now() }; }}>
       {/* The catalogue's entry draws its brand bar instead (options, logo and cart, with the product search inside it). */}
       {homeShown && <View onLayout={(e) => { const band = Math.round(e.nativeEvent.layout.height); if (band > 0) setTopBars((b) => (b.band === band ? b : { ...b, band })); }}>
@@ -1837,7 +1874,7 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
             jasminePlus={jasmine ? <DockSlot anchors={anchors} name="homeplus"/> : undefined}
             jasmineTeam={jasmine && teamSpace ? <DockSlot anchors={anchors} name="hometeam"/> : undefined}
             jasmineHide={prefsRead !== prefKey || protection.locks.wallet ? undefined : ()=>savePrefs({...prefs,hideAmounts:!prefs.hideAmounts})}
-            jasmineCustomize={()=>setPersonalOpen(true)} jasmineMotion={homeMotion} openPlus={openPlusFromHome} openTeam={teamSpace ? openTeamFromHome : undefined} onJasmineScroll={anchors.measure} limitedOffers={<HomeLimitedOffers catalog={shownCatalog} cart={sales.cart} favorites={prefs.favorites} profits={profits}
+            jasmineCustomize={openPersonal} jasmineMotion={homeMotion} openPlus={openPlusFromHome} openTeam={teamSpace ? openTeamFromHome : undefined} onJasmineScroll={anchors.measure} limitedOffers={<HomeLimitedOffers catalog={shownCatalog} cart={sales.cart} favorites={prefs.favorites} profits={profits}
             hideAmounts={prefsRead !== prefKey || prefs.hideAmounts || protection.locks.wallet} priceDisplay={prefs.storefront.priceDisplay} open={openProduct}
             quickAdd={quickFromHome} toggleFavorite={toggleFav} openAll={openHomeOffers} frame={frameCard} reportBottom={reportOfferBottom}
             here={!inTeam && tab === "home" && !top && !quick && !notificationVisible && !personalOpen && !appearanceOpen && !storefrontOpen} />}
@@ -1915,7 +1952,7 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
             secured={protection.locks.app || protection.locks.wallet || protection.locks.payout} appliedTheme={appearance.theme} leaving={leaving}
             openSettings={(view) => push(view ? { k: "settings", view } : { k: "settings" })} openCustomers={() => push({ k: "customers" })} openShowcase={() => push({ k: "showcase" })}
             openChats={chats.phase === "ready" || chats.phase === "failed" ? () => push({ k: "chats" }) : undefined} chatsUnread={chats.unread}
-            openPersonalShop={personalShop && !personalMarketer ? () => push({ k: "personalShop" }) : undefined} openWallet={() => void openWallet().catch(() => {})} openPickups={() => void run(async () => { await openWallet("pickups"); })} openProgramme={() => push({ k: "programme" })} openRewards={() => push({ k: "programme", focus: { tab: "rewards", section: "store", at: Date.now() } })} customize={() => setPersonalOpen(true)} appearance={() => setAppearanceOpen(true)}
+            openPersonalShop={personalShop && !personalMarketer ? () => push({ k: "personalShop" }) : undefined} openWallet={() => void openWallet().catch(() => {})} openPickups={() => void run(async () => { await openWallet("pickups"); })} openProgramme={() => push({ k: "programme" })} openRewards={() => push({ k: "programme", focus: { tab: "rewards", section: "store", at: Date.now() } })} customize={openPersonal} appearance={() => setAppearanceOpen(true)}
             openStorefrontSettings={() => setStorefrontOpen(true)} storefront={prefs.storefront} revised={lanes.walletAt} />
         </TabPane>
         {top && top.k !== "activity" && (
@@ -2116,7 +2153,12 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
         ))}
       </Sheet>}
       {personalOpen && <HomeCardSettings current={personal} read={personalRead} reload={readPersonal} close={() => setPersonalOpen(false)}
-        onSaved={(settings: HomeLayout) => setPersonal(settings)} />}
+        onSaved={(settings: HomeLayout) => {
+          ++personalRevision.current;
+          personalReadAt.current = Date.now();
+          setPersonal(settings);
+          setPersonalRead("ready");
+        }} />}
       {appearanceOpen && <Appearance current={appearance} preview={previewAppearance} cartShape={prefs.storefront.cartIcon}
         close={() => { previewAppearance(undefined); setAppearanceOpen(false); }}
         save={saveAppearance} />}
@@ -2256,7 +2298,8 @@ function plusMarkEstimate(width: number) {
   };
 }
 /** The portal's word «Plus» above a logo rectangle. */
-const wordAbove = (logo: Rect): Rect => ({
+const wordAbove = (logo: Rect): Rect => logo.width<PORTAL_FRAME.logo-.01 ?
+  {x:logo.x+logo.width/2-16,y:logo.y+logo.height/2-20.35-32/7,width:32,height:64/7} : ({
   x: logo.x + logo.width / 2 - PORTAL_FRAME.wordWidth / 2, y: logo.y - PORTAL_FRAME.gap - PORTAL_FRAME.word, width: PORTAL_FRAME.wordWidth, height: PORTAL_FRAME.word,
 });
 

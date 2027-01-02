@@ -278,7 +278,10 @@ test('ring | everything new is private, and the way back leaves the functions as
   union all select 't '||c.oid::regclass::text from pg_class c join pg_namespace n on n.oid=c.relnamespace where n.nspname in ('public','naturecare_private') and c.relkind='r'
   union all select 'g '||tgname from pg_trigger where not tgisinternal order by 1`;
  let before,had;
- await bootstrap(db,{beforeMigration:async file=>{if(file===MIGRATION){before=await rows(patched);had=(await rows(objects)).map(r=>r.o);}}});
+ // Isolate this rollback test at the exact ring migration. All other tests still load the full chain.
+ const migrationFiles=fs.readdirSync(path.join(__dirname,'../supabase/migrations')).sort().filter(file=>file<=MIGRATION);
+ assert.equal(migrationFiles.at(-1),MIGRATION);
+ await bootstrap(db,{migrationFiles,beforeMigration:async file=>{if(file===MIGRATION){before=await rows(patched);had=(await rows(objects)).map(r=>r.o);}}});
  assert.ok(before,'the migration is in the chain');
  const added=(await rows(objects)).map(r=>r.o).filter(o=>!had.includes(o));
  assert.deepEqual(added,['f captain_enable_ring(uuid,uuid)','f express_ring_answer(uuid,text,uuid,uuid,bigint,text)','f express_ring_devices(uuid,uuid)','f express_ring_reach(uuid,uuid)',

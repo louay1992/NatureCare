@@ -53,13 +53,6 @@ export const peerStatus: Record<PeerStatus, { label: string; icon: string; tone:
   cancelled: { label: "ملغاة", icon: "x", tone: "neutral" },
   reversed: { label: "معكوسة بقيد", icon: "undo", tone: "neutral" },
 };
-export const peerActionLabel: Record<string, string> = {
-  send: "إرسال وحجز", handover: "تسليم فعلي", accept: "تأكيد الاستلام", dispute: "إبلاغ عن اختلاف",
-  reject: "رفض قبل الاستلام", cancel: "إلغاء قبل التسليم", correct: "تصحيح وإعادة المراجعة",
-  admin_return: "إثبات الإرجاع", admin_accept: "مطابقة الإدارة", reverse: "عكس موثق",
-  remind: "تذكير", escalate: "تصعيد للإدارة",
-};
-
 /** Fixed decimal parsing: never silently accepts exponent notation, mixed separators or fractions beyond cents. */
 export function peerAmount(value: string): string {
   const raw = digits(value.trim()).replace(/٫/g, ".");
@@ -146,9 +139,6 @@ export type StockRequestDetails = StockRequestRow & {
   events: { action: string; actor: string; date: string; note?: string | null; revision: number; payload?: { actual_amount?: number | string; items?: { product_id: string; qty: number }[] } | null }[];
 };
 export type StockRequestPage = { rows: StockRequestRow[]; total: number; incoming_count: number };
-export const stockRequestStatus: Record<StockRequestStatus, string> = {
-  requested: "بانتظار الكابتن المزوّد", fulfilled: "حُوّل إلى مناقلة", rejected: "مرفوض", cancelled: "ملغى",
-};
 export const stockRequestDraftKey = (owner: string) => `private:${owner}:peer-stock-request-draft`;
 export function peerStockRequestPayload(draft: PeerDraft, context: StockRequestContext) {
   if (!context.enabled) throw Error("طلب البضاعة غير مفعّل حالياً.");

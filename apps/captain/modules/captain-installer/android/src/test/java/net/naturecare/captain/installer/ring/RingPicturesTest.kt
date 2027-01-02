@@ -77,6 +77,7 @@ class RingPicturesTest {
     Scene("k-sun", look = Look(plain = true), hide = false).shot()
     Scene("l-late", left = 40_000).shot()
     Scene("m-struck").apply { page.leaf.strike(0) }.shot(after = 130)
+    Scene("o-keys").apply { page.leaf.run { isFocusableInTouchMode = true; requestFocus() } }.shot() // a keyboard stands on the leaf
   }
   @Test fun `the first moments`() {
     val scene = Scene("n-first"); scene.page.leaf.arrive(); for (at in 1..8) scene.shot("-$at", 110)

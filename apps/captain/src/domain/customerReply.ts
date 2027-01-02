@@ -1,7 +1,8 @@
-import type { OrderReply } from "@naturecare/ui/src/orderConfirmation";
+import { followTasks, type OrderReply } from "../../../../packages/naturecare-ui/src/orderConfirmation.ts";
+import { openStatuses } from "./model.ts";
+import { clock as hour, dayLabel } from "./operations34.ts";
 import type { Order } from "./types";
 
-export type ReplyMode = "log" | "whats" | "page";
 export type ReplySummary = {
   number: number;
   total: number;
@@ -9,6 +10,8 @@ export type ReplySummary = {
   area?: string | null;
   order?: Order;
   currency?: string;
+  /** A fast order: its products and its price change at the administration only. */
+  locked?: boolean;
 };
 export type WatchedOrder = {
   readonly: true;
@@ -87,6 +90,11 @@ export function whatsappBlock(r: OrderReply, order?: Order) {
     return "تجهيز رابط التأكيد متاح للطلبات الجديدة فقط.";
   return r.can_share ? "" : "لا يمكن تجهيز رابط التأكيد حالياً. حدّث الطلب وتحقّق من المهلة.";
 }
+/** What stands first in the menu of an order its customer has not confirmed yet: the act he chose, or his reply and its log where that act cannot be done now. */
+export function firstAct(order: Order, r: OrderReply | undefined, quick: "log" | "whatsapp" | "page") {
+  if (!r || r.approval !== "pending" || r.decision_at || r.review || !openStatuses.includes(order.status)) return undefined;
+  return (quick === "page" && whatsappBlock(r, order)) || (quick === "whatsapp" && !order.customer_phone) ? "log" : quick;
+}
 
 export function validReminder(reason: string) {
   const n = Array.from(reason.trim()).length;
@@ -144,7 +152,7 @@ const names: Record<string, string> = {
   nearby: "تقدير الوصول",
   door: "وصول",
   located: "مشاركة الموقع",
-  upgrade: "ترقية Express",
+  upgrade: "صار توصيلاً سريعاً",
   verified: "تحقّق الاستلام",
   resolved: "تم حل الاعتراض",
   help_admin: "تصعيد للإدارة",
@@ -187,3 +195,30 @@ export function timeline(r: OrderReply) {
   }
   return rows.sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
 }
+export type ReplySaying = { icon: string; tone: "bad" | "warn" | "good" | "plain"; title: string; text: string };
+/** The customer's answer on its page: what he said, and what the captain does now. */
+export function replySay(r: OrderReply, order?: Pick<Order, "status">): ReplySaying {
+  const at = replyClock(r.resolved_at || r.decision_at, true);
+  if (r.approval === "unknown") return { icon: "unavailable", tone: "bad", title: "قال إن الطلب لا يخصّه", text: "القرار للإدارة وحدها. لا تسلّم ولا تحصّل أي مبلغ." };
+  if (r.approval === "dispute") return { icon: "unavailable", tone: "bad", title: replyStamp(r).title, text: r.can_settle ? "لا تسلّم ولا تحصّل الآن. اتصل بالزبون واتفق معه، ثم سجّل كيف حُلّ." : "تراجعه الإدارة. لا تسلّم ولا تحصّل قبل ردها." };
+  if (r.review) return { icon: "unavailable", tone: "bad", title: "الطلب قيد المراجعة", text: "تراجعه الإدارة. لا تسلّم ولا تحصّل قبل ردها." };
+  if (r.approval === "resolved") return { icon: "checkc", tone: "good", title: "حُلّ الاعتراض", text: at ? `سُجّل الحل ${at}، والتسليم متاح.` : "سُجّل الحل، والتسليم متاح." };
+  if (r.approval === "confirmed" || r.decision_at) return { icon: "checkc", tone: "good", title: r.approval === "confirmed" ? "أكّد الزبون الطلب" : "تأكيد هاتفي موثّق", text: ["المنتجات والكميات والمبلغ", at].filter(Boolean).join("، ") + "." };
+  const late = order && order.status !== "new" && order.status !== "assigned" ? " رابط الطلب يُرسل قبل بدء التوصيل فقط." : "";
+  return { icon: r.first_opened || r.last_opened ? "eye" : "replyPage", tone: "plain", title: r.first_opened || r.last_opened ? "فتح صفحة الطلب ولم يؤكد" : "لم يفتح صفحة الطلب بعد", text: "التأكيد اختياري، ولا يمنع عدمه التسليم." + late };
+}
+
+export type Ask = "issue" | "call" | "ready" | "later";
+/** The one thing he asks for that nobody has answered. */
+export function askOf(reply?: OrderReply): Ask | undefined {
+  const tasks = followTasks(reply);
+  return (["issue", "call", "ready", "later"] as const).find((key) => tasks.includes(key) && !(key === "later" && reply?.ready_seen) && !(key === "ready" && reply?.ready_seen && reply.readiness !== "now"));
+}
+/** In his own words, as they stand on the round's page. */
+export function askWords(reply: OrderReply, now: number): string {
+  const day = reply.ready_at ? dayLabel(reply.ready_at, now) : "";
+  return reply.readiness === "call" ? "الزبون يريد اتصالاً منك" : reply.readiness === "now" ? "الزبون جاهز لاستلامه الآن" : reply.readiness === "waiting" ? "الزبون بانتظارك" : reply.readiness === "hour" ? `الزبون يريده بعد ساعة${reply.ready_at ? `، قرابة ${hour(reply.ready_at)}` : ""}`
+    : reply.readiness === "schedule" && reply.ready_at ? `الزبون يطلبه ${day} ${hour(reply.ready_at)}` : "الزبون يحتاج وقتاً إضافياً";
+}
+/** Why the order may not be handed over, in the fewest words: what he objects to, or that the administration decides. */
+export const objection = (reply?: OrderReply) => (reply?.approval === "dispute" && reply.issue ? replyStamp(reply).title : "القرار عند الإدارة");

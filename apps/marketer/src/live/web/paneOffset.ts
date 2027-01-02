@@ -1,27 +1,55 @@
-// A tab's screen stays mounted while hidden (TabPane), but on the web the pane hides with display:none and the browser
-// forgets a hidden scroller's offset: Back from an order or a product came back somewhere else in the list (QA on
-// WebKit, 8 December 2026). The list reports its scroll and its layout here; a layout of zero height is the pane hiding,
-// and the next real layout puts the last offset back on the following frame, without animating. Pure (the scheduler
-// is passed in), so tests/pane-offset.test.ts reads it; the phones keep their native scroll and never call it.
-
+// A pane can disappear and come back without a zero-height ResizeObserver
+// delivery. WebKit then reports its own offset (e.g. 432 instead of 800)
+// before the first layout. Freeze the last real scroll at the visibility
+// change. Wait for both visibility and a usable viewport, in either order.
 export function createPaneOffset(schedule: (run: () => void) => void = (run) => { requestAnimationFrame(run); }) {
   let kept = 0;
-  let hidden = false;
-  let restoring = false;
+  let visible = true;
+  let measured = true;
+  let pending = false;
+  let scheduled = false;
+  let visit = 0;
+
+  function pause() {
+    visit++;
+    measured = false;
+    pending = kept > 0;
+    scheduled = false;
+  }
+
+  function restore(scrollTo: (offset: number) => void) {
+    if (!visible || !measured || !pending || scheduled) return;
+    scheduled = true;
+    const current = visit;
+    schedule(() => {
+      if (current !== visit) return;
+      scheduled = false;
+      pending = false;
+      scrollTo(kept);
+    });
+  }
+
   return {
-    /** The list's offset as she scrolls. Ignored while hidden and until the kept offset is back. */
     scrolled(offset: number) {
-      if (!hidden && !restoring && Number.isFinite(offset)) kept = Math.max(0, offset);
+      if (visible && measured && !pending && Number.isFinite(offset)) kept = Math.max(0, offset);
     },
-    /** The list's height from its onLayout; `scrollTo` puts an offset back (scrollToOffset, animated false). */
+    visibility(shown: boolean, scrollTo: (offset: number) => void, readHeight?: () => number) {
+      if (visible === shown) return;
+      // Quick add and a parked gallery leave the viewport intact. The
+      // browser keeps scrolling it, including the last throttled event.
+      // Replaying an older offset when the sheet closes would jump back.
+      if (!shown && readHeight && readHeight() > 0) return;
+      visible = shown;
+      if (!shown) { pause(); return; }
+      // Read the actual viewport once on returning in case the resize
+      // was coalesced and no other layout notification follows.
+      if (!measured && readHeight) measured = readHeight() > 0;
+      restore(scrollTo);
+    },
     laidOut(height: number, scrollTo: (offset: number) => void) {
-      if (!(height > 0)) { hidden = true; return; }
-      if (!hidden) return;
-      hidden = false;
-      if (kept <= 0) return;
-      const target = kept;
-      restoring = true;
-      schedule(() => { restoring = false; scrollTo(target); });
+      if (!(height > 0)) { pause(); return; }
+      measured = true;
+      restore(scrollTo);
     },
     get offset() { return kept; },
   };

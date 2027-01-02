@@ -70,6 +70,7 @@ internal class LeafView(context: Context, private val still: Boolean, private va
   private val rim = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; color = 0xFFF5CF7A.toInt(); strokeWidth = 3f; strokeJoin = Paint.Join.ROUND }
   private val thread = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; color = 0xFFEBC36B.toInt(); strokeWidth = 1.7f; strokeCap = Paint.Cap.ROUND }
   private val wave = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; color = 0xFFFFDF9A.toInt(); strokeWidth = 1.6f }
+  private val stands = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; color = -1; strokeWidth = 3f }
   private val bright = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply { colorFilter = light(1.5f, 0.7f) }
   private val dull = light(1f, 0.4f)
   private fun light(by: Float, colour: Float) = ColorMatrixColorFilter(ColorMatrix().apply { setSaturation(colour); postConcat(ColorMatrix().apply { setScale(by, by, by, 1f) }) })
@@ -353,6 +354,7 @@ internal class LeafView(context: Context, private val still: Boolean, private va
     canvas.drawBitmap(gold, null, box, picture)
     picture.colorFilter = null; picture.alpha = 255
     sheen.at(now)?.let { bright.alpha = (255 * seen * (if (still) 0.35f else 0.6f) * (1 - out(it))).roundToInt(); canvas.drawBitmap(gold, null, box, bright) }
+    if (isFocused) { canvas.translate(-w / 2, -h / 2); canvas.drawPath(outline, stands) } // the keys of a keyboard stand on it
     canvas.restore()
   }
 

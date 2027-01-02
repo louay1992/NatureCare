@@ -33,7 +33,7 @@ async function withConsole(run,site='dist'){
  let browser;
  try{
   browser=await chromium.launch({executablePath:process.env.BROWSER_BINARY||undefined,headless:true});
-  await run(async({viewport={width:1440,height:900},before=null}={})=>{
+  await run(async({viewport={width:1440,height:900},before=null,time=null}={})=>{
    const phone=viewport.width<=760,context=await browser.newContext({serviceWorkers:'block',viewport,isMobile:phone,hasTouch:phone,reducedMotion:'reduce'});
    const reply=route=>{const name=route.request().url().split('/rpc/')[1]||'';return mode.answers[name]??ACCESS[name]??BOOT[name]??[];},mode={fail:null,access:true,answers:{},sent:[],reply};let flying=0;
    await context.addInitScript(()=>{
@@ -59,7 +59,8 @@ async function withConsole(run,site='dist'){
    // aborted or never ends: a person cannot be that quick, so the step ends first.
    const reload=page.reload.bind(page);
    page.reload=async options=>{await page.waitForTimeout(250);await page.evaluate(()=>0);return reload(options);};
-   await page.clock.install();
+   // A journey that lasts long on this clock names the moment it starts at, so that it never crosses into another day or month.
+   await page.clock.install(time?{time}:{});
    // The client asks for a failed read three more times, one, two and four seconds apart: the clock is moved over them.
    const settle=async()=>{for(const ms of [0,1100,2100,4100,300]){if(ms)await page.clock.fastForward(ms);await page.waitForTimeout(60);for(let i=0;flying&&i<40;i++)await page.waitForTimeout(25);}
     // A weight of the font that only the new content uses may still be on its way, and the lines change their height with it.

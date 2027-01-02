@@ -1,3 +1,4 @@
+import { visibleImage } from "../v3/imageLoading";
 import React, { useLayoutEffect, useRef, useState } from "react";
 import { WifiOff } from "lucide-react-native";
 import { StateGlyph } from "@naturecare/ui/src/StateGlyph";
@@ -36,7 +37,7 @@ function Ticket({ order, open, index }: { order: OrderCard; open: () => void; in
       <OrderTag order={order} testID={`card-stage-${id}`} /></div>
     <OrderProgress order={order} testID={`card-steps-${id}`} />
     <div className="ord-info">
-      <div className="ord-photos">{tiles.map(({ uri }, i) => <img loading="lazy" alt="" key={i} src={uri || "/v3/logo0.webp"}
+      <div className="ord-photos">{tiles.map(({ uri }, i) => <img ref={visibleImage} loading="lazy" decoding="async" width={50} height={53} alt="" key={i} src={uri || "/v3/logo0.webp"}
         onError={e => { if (!e.currentTarget.src.endsWith("/v3/logo0.webp")) e.currentTarget.src = "/v3/logo0.webp"; }} />)}
         {!!tiles.at(-1)?.more && <bdi data-testid="card-more">+{arDigits(String(tiles.at(-1)?.more))}</bdi>}
       </div>

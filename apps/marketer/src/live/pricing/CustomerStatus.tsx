@@ -67,7 +67,7 @@ export function CustomerStatus({ owner, catalog, offline, onOpen, onProfits, sup
   return <PricingEntry waiting={waiting}>{afterClose => {
   const open: OpenPricing = (start, origin) => afterClose(() => onOpen(start, origin));
   const show = (e: GestureResponderEvent) => open(waiting || !high ? waiting || !pinned ? "waiting" : "pinned" : "high", { x: e.nativeEvent.pageX, y: e.nativeEvent.pageY });
-  return <View style={{gap:space.sm}}>
+  return <View testID="customer-tools" style={{gap:space.sm}}>
     <Tool testID="customer-help" icon={Sparkles} title="ساعدني بالتسعير" label="ساعدني بتسعير منتجات زبائني" tone="solid" onPress={at => open("desk", at)} />
     <Tool testID="customer-templates" icon={BookMarked} title="قوالبي" label="قوالبي، قوالب أسعار زبائني" onPress={at => open("library", at)} />
     {data?.undo && left > 0 ? <Landing key={data.undo.ticket} from="fade" ms={duration.feedback}>

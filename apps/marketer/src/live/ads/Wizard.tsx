@@ -2,8 +2,9 @@
 // who and how much); advanced runs the same fields over four stages. Every change is saved quietly to the same draft
 // and the step she was on comes back when she reopens it. Money is priced by the server only (ads_member_price), and
 // the one submit button sends the request with her approval of the cap shown above it.
+import { ViewportImage as Image } from "@naturecare/ui/src/ImageWindow";
 import React, { useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { Dimensions, Image, Keyboard, Platform, Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from "react-native";
+import { Dimensions, Keyboard, Platform, Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from "react-native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { Film, ImagePlus, Images, Link2, MessageCircle, MousePointerClick, Radio, RefreshCw, Sparkles, ThumbsUp, Type, UserPlus, Video, ShoppingBag } from "lucide-react-native";
 import { ChoiceCards, RangeSlider, Segmented } from "@naturecare/ui";

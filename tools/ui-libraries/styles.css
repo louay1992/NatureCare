@@ -1,0 +1,11 @@
+/* Test tokens scoped to this development directory. */
+@import "tailwindcss";
+@source "./.components";
+@theme {
+  --color-primary: #10543e;
+  --color-primary-foreground: #fff;
+  --color-foreground: #13382b;
+  --color-ring: #206847;
+  --color-background: #fff;
+  --color-input: #dce5df;
+}

@@ -21,7 +21,8 @@ test('one low-stock rule for the home, the warehouse header, the list and the ru
  const names=r=>r.rows.map(x=>x.name);
  try{
   const definitions=async()=>(await db.query(`select p.oid::regprocedure::text name,pg_get_functiondef(p.oid) body,p.proacl::text acl
-    from pg_proc p where p.proname in ('attention_base','admin_inventory_warehouses','admin_inventory_page_before_packs') order by 1`)).rows;
+    from pg_proc p where p.proname in ('attention_base','admin_inventory_page_before_packs')
+      or p.oid = 'public.admin_inventory_warehouses()'::regprocedure order by 1`)).rows;
   let before;
   await bootstrap(db,{beforeMigration:async file=>{if(file.endsWith('_stock_low_rule.sql'))before=await definitions();}});
   for(const email of [admin,stock,orders,stranger])await seedAccount(db,email);

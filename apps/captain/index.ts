@@ -1,4 +1,7 @@
 import "react-native-url-polyfill/auto";
+import "./src/services/finger";
+import "./src/services/back";
+import "./src/services/steady";
 /* eslint-disable @typescript-eslint/no-require-imports -- The two entries must stay mutually exclusive at runtime. */
 
 // The fixture review renders the real feature, but never boots production push, routing or account data.

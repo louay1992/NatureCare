@@ -7,8 +7,9 @@ import { actualCount, followupReview } from "./round-review.ts";
 import { isShipping } from "./shipping.ts";
 import type { Order, Withdrawal } from "./types.ts";
 
-/** The notes he counts by, the largest first. */
-export const cashNotes = [5000, 2000, 1000, 500, 200, 100, 50] as const;
+/** The notes he counts by, the largest first: those of the new Syrian pound (owner, 31 December 2026). A statement that was closed with
+ *  other notes still shows them. */
+export const cashNotes = [500, 200, 100, 50, 25, 10] as const;
 const NOTES_MAX = 100000;
 const cents = (n: number) => Math.round(Number(n) * 100);
 
@@ -157,13 +158,6 @@ export function pendingCount(p: NonNullable<RoundSummary["pendingPeer"]>[number]
 /** Closed today, and nothing happened since: his day is done until something new comes. */
 export function closedToday(round: Pick<RoundSummary, "delivered" | "money" | "operations_count" | "previous">, now: number = Date.now()) {
   return !!round.previous && !round.delivered.length && !moved(round) && damascusDay(round.previous.at) === damascusDay(now);
-}
-/** The day's end on «اليوم»: how many orders he delivered today, once none is left to deliver and one of them came after his last
- *  closing; 0 while there is nothing to offer. */
-export function dayToClose(orders: Order[], closedAt: string | null, now: number = Date.now()) {
-  if (orders.some((o) => o.status === "assigned" || o.status === "in_delivery")) return 0;
-  const today = orders.filter((o) => o.status === "delivered" && o.delivered_at && damascusDay(o.delivered_at) === damascusDay(now));
-  return !closedAt || today.some((o) => Date.parse(o.delivered_at!) > Date.parse(closedAt)) ? today.length : 0;
 }
 /** Nothing happened in it and nothing must be with him: there is no statement to keep yet. */
 export function nothingToClose(round: Pick<RoundSummary, "delivered" | "money" | "operations_count" | "cash">) {

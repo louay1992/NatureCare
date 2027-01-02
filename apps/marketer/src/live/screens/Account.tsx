@@ -1,3 +1,5 @@
+import {RewardRing} from "../../design/interaction/RewardRing";
+import {rewardProgress} from "../../design/interaction/values";
 import React, { useEffect, useMemo, useReducer, useRef, useState } from "react";
 import { usePortalInset } from "../plus/portal/PortalHost";
 import { ActivityIndicator, AppState, Platform, Pressable, StyleSheet, View } from "react-native";
@@ -191,6 +193,10 @@ export function AccountScreen({ teamAccess, owner = "", active = true, openLevel
     void marketerAccount().then((account) => avatarUrl(account.avatar_path)).then((url) => { if (active) setPhoto(url); }).catch(() => {});
     return () => { active = false; };
   }, [revised]);
+  const target=overview.programme?.target;
+  const earned=overview.programme?.available??Number.NaN;
+  const showRing=!!target && !!rewardProgress(earned,target.points,!!target.available_now&&!hideAmounts&&!amountsLocked);
+  const nativeRoom=showRing && Platform.OS!=="web"?{paddingLeft:80}:undefined;
   const hide = (n: number) => (hideAmounts || amountsLocked ? "••••" : formatMoney(n));
   const shortcutsFirst = storefront.accountLayout === "shortcuts";
   const earnings = (
@@ -215,7 +221,15 @@ export function AccountScreen({ teamAccess, owner = "", active = true, openLevel
       <ProfileCard profile={profile} photo={photo} overview={overview} options={storefront.accountCard} rank={rankView}
         hidden={hideAmounts} locked={amountsLocked} expected={expected} wallet={openWallet} points={openRewards ?? openProgramme}
         customize={() => setCardOpen(true)} toggleHidden={setHideAmounts && (() => setHideAmounts(!hideAmounts))} />
-      {overview.programme?.preferences?.account_target && overview.programme.target && <Card><Txt kind="caption" tone="brand">مكافأتي القادمة</Txt><Txt kind="heading">{rewardLabel(overview.programme.target.name, overview.programme.target.kind, hideAmounts || amountsLocked)}</Txt><Txt kind="small" tone="soft" numeric>{overview.programme.target.available_now?`المتبقي ${Math.max(0,overview.programme.target.points-overview.programme.available)} نقطة`:"الجائزة غير متاحة حالياً"}</Txt><Button title="متابعة هدفي" small variant="secondary" onPress={openRewards ?? openProgramme}/></Card>}
+      {overview.programme?.preferences?.account_target && target && <Card>
+        {showRing && <RewardRing have={earned} want={target.points}/>}
+        <Txt kind="caption" style={nativeRoom} tone="brand">مكافأتي القادمة</Txt>
+        <Txt kind="heading" style={nativeRoom}>{rewardLabel(target.name,target.kind,hideAmounts||amountsLocked)}</Txt>
+        <Txt kind="small" style={nativeRoom} tone="soft" numeric>{target.available_now?
+          hideAmounts||amountsLocked ? "المتبقي •••• نقطة" : `المتبقي ${Math.max(0,target.points-earned)} نقطة`
+          :"الجائزة غير متاحة حالياً"}</Txt>
+        <Button title="متابعة هدفي" small variant={nativeRoom?"primary":"secondary"} onPress={openRewards??openProgramme}/>
+      </Card>}
       {(overview.walletError || overview.pointsError) && <Banner tone="warning" message="تعذّر تحديث بعض الأرصدة؛ قد تكون القيم المعروضة من آخر تحديث." action={{ title: "إعادة المحاولة", onPress: onRefresh }} />}
       {!shortcutsFirst && earnings}
       <DeputySpaceSection active={active} hidden={hideAmounts || amountsLocked} refreshKey={overview} />
@@ -418,4 +432,3 @@ function WebNotifications({ state, alerts, busy, error, turnOff, retry }: {
     </View>
   );
 }
-
