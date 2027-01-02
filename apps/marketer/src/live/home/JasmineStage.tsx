@@ -5,6 +5,7 @@ import { Platform, Pressable, StyleSheet, useWindowDimensions, View } from "reac
 import { ChevronLeft, ChevronRight, Pause, Play } from "lucide-react-native";
 import { LinearGradient } from "expo-linear-gradient";
 import Animated, { useAnimatedStyle } from "react-native-reanimated";
+import { SalesTrack } from "../home/SalesTrack";
 import { HeroStage, type StageControls, type HeroStageProps, type StageTransition } from "@naturecare/ui/src/HeroStage";
 import { stageHeight, STAGE_FOOTER } from "@naturecare/ui/src/stage";
 import { PumpCounter } from "@naturecare/ui/src/PumpCounter";
@@ -132,7 +133,7 @@ export function JasmineStage({ panels, data, actions, index, autoplay, onStep, .
     };
   });
   return <>
-    <HeroStage {...stage} index={index} panels={decorated} height={height} transition={transition}
+    <HeroStage track={SalesTrack} {...stage} index={index} panels={decorated} height={height} transition={transition}
       autoplay={autoplay && !sheet && !projecting} onStep={onStep}
       footer={controls => <ControlStrip controls={controls} panel={panels[index]} open={setSheet} canPlay={autoplay && !projecting} />} />
     {sheet === "index" ? <Sheet title="فهرس البطاقات" onClose={close}>

@@ -1,3 +1,4 @@
+import {Choice} from "../../design/interaction/Choice";
 import { TeamBloom } from "./TeamMotion";
 // Shared pieces of the supervisor's screens: the screen header with Back, money, the status badge, the loading and
 // problem states, and the list card. NatureCare's palette and type only (design/tokens through usePalette).
@@ -64,7 +65,11 @@ export function TeamHeading({ title, icon: Icon, count, children }: {
 
 /** The first Arabic choice starts on the right, and an external selection (e.g. «طلبات الانضمام» from home)
  * reveals its chip even before the first scroll. Measure again when the server adds each count. */
-export function FilterRail<K extends string>({ options, value, onChange, prefix }: {
+export function FilterRail<K extends string>(props:{options:{key:K;label:string}[];value:K;onChange:(choice:K)=>void;prefix:string}){
+ const label=({"orders-state":"حالة الطلبات","reward-kind":"نوع المكافأة وحالتها","reward-time":"مدة العرض"} as Record<string,string>)[props.prefix]
+ return label?<Choice {...props} title={label}/>:<OtherFilters {...props}/>
+}
+function OtherFilters<K extends string>({ options, value, onChange, prefix }: {
   options: { key: K; label: string }[]; value: K; onChange: (choice: K) => void; prefix: string;
 }) {
   const c = usePalette();

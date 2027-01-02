@@ -1,3 +1,4 @@
+import {Count} from "../design/interaction/Count";
 import type { StorefrontOptions } from "./storefront/preferences";
 import { useSound } from "../sound/SoundProvider";
 import { JasmineIcon } from "../design/JasmineIcon";
@@ -84,7 +85,7 @@ export function Stepper({ value, min, max, onChange, label }: { value: number; m
       onAccessibilityAction={(e) => onChange(Math.min(max, Math.max(min, value + (e.nativeEvent.actionName === "increment" ? 1 : -1))))}
       style={{ flexDirection: "row-reverse", alignItems: "center", gap: space.sm }}>
       {btn("+", Math.min(max, value + 1), value >= max, "زيادة")}
-      <Txt kind="heading" numeric style={{ minWidth: 36, textAlign: "center", writingDirection: "ltr" }}>{value}</Txt>
+      <Count><Txt kind="heading" numeric style={{ minWidth: 36, textAlign: "center", writingDirection: "ltr" }}>{value}</Txt></Count>
       {btn("−", Math.max(min, Math.min(max, value - 1)), value <= min, "إنقاص")}
     </View>
   );
@@ -184,7 +185,7 @@ function ClassicCartButton({ jewel, count, onPress, icon = "bag", compact = fals
         {!compact && <Txt kind="small" tone={hero ? "onHero" : "brand"} style={{ fontFamily: "ArabicBold" }}>السلة</Txt>}
         {count > 0 && (
           <Animated.View testID="cart-count" style={[style, compact && { position: "absolute", top: hero ? 2 : -2, left: hero ? 0 : -3 }, { minWidth: 22, height: 22, borderRadius: 11, backgroundColor: hero ? color.gold : color.brand, alignItems: "center", justifyContent: "center", paddingHorizontal: 5 }]}>
-            <Txt kind="caption" tone="onBrand" numeric maxFontSizeMultiplier={1} style={[{ textAlign: "center", fontFamily: "ArabicBold", lineHeight: 20 }, hero && { color: onGold }]}>{count}</Txt>
+            <Count><Txt kind="caption" tone="onBrand" numeric maxFontSizeMultiplier={1} style={[{ textAlign: "center", fontFamily: "ArabicBold", lineHeight: 20 }, hero && { color: onGold }]}>{count}</Txt></Count>
           </Animated.View>
         )}
       </>}

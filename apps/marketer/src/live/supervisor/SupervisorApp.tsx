@@ -1,8 +1,9 @@
 // Additional team workspace above the shared storefront. Closing this surface
 // uncovers the original screen and its still-mounted cart, not a second seller.
+import {SendReward} from "../../design/interaction/Artwork";
 import React, { useCallback, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
 import { BackHandler, Platform, ScrollView, useWindowDimensions, View } from "react-native";
-import { ClipboardList, Gift, Hourglass, House, ShoppingBag, Settings2, UsersRound, ChevronRight, Eye, EyeOff, XCircle } from "lucide-react-native";
+import { ClipboardList, Hourglass, House, ShoppingBag, Settings2, UsersRound, ChevronRight, Eye, EyeOff, XCircle } from "lucide-react-native";
 import { ActionTabBar, Segmented, ScreenTransition, StatePanel } from "@naturecare/ui";
 import { KitTheme } from "../../design/KitBridge";
 import { WEB_COLUMN } from "../../design/webColumn";
@@ -280,7 +281,7 @@ function Active({ teamVisit, tabMode, navSwipe, returnHome, openChallenges, shor
       <View style={{ flex: 1, display: screen ? "none" : "flex" }}>
         <ScreenTransition kind={leaving ? "back" : "fade"} transitionKey={leaving ? "back" : "tabs"} initial={leaving}>
           <View style={{ flex: 1 }} testID="supervisor-app">
-            <View style={{ paddingHorizontal: space.lg, paddingVertical: space.xs, gap: inlinePicker ? space.md : space.xs,
+            <View testID="sup-heading" style={{ paddingHorizontal: space.lg, paddingVertical: space.xs, gap: inlinePicker ? space.md : space.xs,
               flexDirection: inlinePicker ? "row-reverse" : "column" }}>
               <View style={{ flexDirection: "row-reverse", alignItems: "center", gap: space.sm, flex: inlinePicker ? 1 : undefined }}>
                 <Pressable testID="supervisor-team-close" accessibilityRole="button" accessibilityLabel={jasmine ? "رجوع" : "العودة للمتجر"} onPress={close}
@@ -337,8 +338,8 @@ function Active({ teamVisit, tabMode, navSwipe, returnHome, openChallenges, shor
                   </View>
                   {(rewards || choosing) && <TeamScroll key={team.id} style={{ display: rewards ? "flex" : "none" }} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag"
                     contentContainerStyle={{ padding: space.lg, paddingTop: space.sm, gap: space.md, paddingBottom: space.xxl }}>
-                    <Button title="إرسال مكافأة" icon={Gift} testID="team-new-reward" onPress={chooseRecipient} />
-                    <Txt kind="heading" accessibilityRole="header">سجلّ المكافآت</Txt>
+                    <SendReward testID="team-new-reward" choose={chooseRecipient}/>
+                    <Txt testID="reward-heading" kind="heading" accessibilityRole="header">سجلّ المكافآت</Txt>
                     <VoucherLog team={team.id} hidden={hidden} read={accountReads({ team: team.id, period, refreshKey,
                       section: "rewards", active: !screen && tab === "team" && rewards }).vouchers} />
                   </TeamScroll>}

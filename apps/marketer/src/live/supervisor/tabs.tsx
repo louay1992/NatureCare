@@ -1,6 +1,7 @@
 // The supervisor's three lists: «الرئيسية» (figures, inbox, deputy), «الطلبات» (her team's orders and her own sales)
 // and «فريقي» (her marketers). Each keeps its filter and scroll while she opens a record and comes back (the tabs stay
 // mounted in SupervisorApp).
+import {Capacity} from "../../design/interaction/Artwork";
 import React, { useEffect, useRef, useState } from "react";
 import { FlatList, ScrollView, useWindowDimensions, View } from "react-native";
 import { AlarmClock, ListChecks, SlidersHorizontal, Gift, ChartNoAxesCombined, ArrowLeft, ChevronLeft, CircleCheck, Crown, Megaphone, PackageSearch, Plus, Search, Send, UserPlus, UsersRound } from "lucide-react-native";
@@ -496,11 +497,12 @@ export function TeamTab({ choosing, cancelChoice, team, filter, setFilter, perio
         <Txt style={{flex:1,fontFamily:font.bold}}>اختاري مسوّقة للمكافأة</Txt>
         <Button small title="إلغاء" variant="ghost" onPress={()=>cancelChoice?.()}/>
       </View> : <View testID="team-capacity" style={{gap:space.xs}}>
-        <View style={[rtlRow, {justifyContent:"space-between", gap:space.sm}]}>
+        <View testID="capacity-band" style={[rtlRow, {justifyContent:"space-between", gap:space.sm}]}>
           <View style={{flex:1}}>
             <Txt kind="caption" tone="soft">المفعّلات</Txt>
             <Txt tone={cap.warn ? "warning" : "brand"} numeric testID="team-capacity-count"
               style={{fontFamily:font.bold,writingDirection:"ltr"}}>{cap.label}</Txt>
+            <Capacity small active={team.active_members} total={team.capacity} />
           </View>
           {!cap.full && empty !== "invite" && <Button small variant="secondary" title={inviting ? "إغلاق الدعوة" : "دعوة مسوّقة"} icon={UserPlus}
             onPress={() => setInviting(!inviting)} testID="team-invite" />}
@@ -565,9 +567,9 @@ export function TeamTab({ choosing, cancelChoice, team, filter, setFilter, perio
       refreshControl={<RefreshControl refreshing={page.loading && !!page.data} onRefresh={reload} />}
       ListEmptyComponent={rows.length === 0 ? noMembers() : undefined}
       renderItem={({ item }) => (
-        <View style={{gap:space.xs}}><ListCard testID={`member-${item.name}`} label={choosing ? `مكافأة ${item.name}` : `ملف ${item.name}`} onPress={() => openMember(item.id,choosing ? "reward" : undefined)}>
+        <View testID="roster102" style={{gap:space.xs}}><ListCard testID={`member-${item.name}`} label={choosing ? `مكافأة ${item.name}` : `ملف ${item.name}`} onPress={() => openMember(item.id,choosing ? "reward" : undefined)}>
           <View style={[rtlRow, { gap: space.sm }]}>
-            <View style={{ width: 40, height: 40, borderRadius: radius.pill, backgroundColor: item.deputy ? palette.goldSoft : palette.brandSoft,
+            <View testID="initial102" style={{ width: 40, height: 40, borderRadius: radius.pill, backgroundColor: item.deputy ? palette.goldSoft : palette.brandSoft,
               alignItems: "center", justifyContent: "center" }}>
               {item.deputy ? <Crown size={20} color={palette.goldInk} aria-hidden />
                 : <Txt tone="brand" style={{ fontFamily: font.bold }} numberOfLines={1}>{Array.from(item.name.trim())[0]}</Txt>}
@@ -583,8 +585,8 @@ export function TeamTab({ choosing, cancelChoice, team, filter, setFilter, perio
           <MemberSummary member={item} />
         </ListCard>
         {!choosing && item.status === "approved" && <View style={[rtlRow,{gap:space.sm,flexWrap:"wrap"}]}>
-          <View style={{flexGrow:1,flexBasis:120}}><Button small variant="ghost" title="التقرير" icon={ChartNoAxesCombined} onPress={() => openMember(item.id,"report")} /></View>
-          <View style={{flexGrow:1,flexBasis:120}}><Button small variant="secondary" title="مكافأة" icon={Gift} onPress={() => openMember(item.id,"reward")} /></View>
+          <View style={{flexGrow:1,flexBasis:120}}><Button small variant="ghost" testID="member-report" title="التقرير" icon={ChartNoAxesCombined} onPress={() => openMember(item.id,"report")} /></View>
+          <View style={{flexGrow:1,flexBasis:120}}><Button small variant="secondary" testID="member-gift" title="مكافأة" icon={Gift} onPress={() => openMember(item.id,"reward")} /></View>
         </View>}</View>
       )} />
   );

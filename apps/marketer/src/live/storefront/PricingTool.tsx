@@ -1,3 +1,4 @@
+import {PricingFace} from "../../design/interaction/Artwork";
 import React from "react";
 import { StyleSheet } from "react-native";
 import type { LucideIcon } from "lucide-react-native";
@@ -16,15 +17,18 @@ type ToolProps = {
 
 export function Tool({ testID, icon: Icon, title, label, onPress, tone, disabled }: ToolProps) {
   const c = usePalette();
+  const rich=!!title&&(testID==="customer-help"||testID==="customer-templates");
   const ink = tone === "solid" ? c.onBrand : tone === "gold" ? c.goldInk : c.brand;
   const surface = tone === "solid" ? c.brand : tone === "gold" ? c.goldSoft : c.brandSoft;
   return (
     <ActionPressable testID={testID} accessibilityLabel={label} accessibilityRole="button"
       disabled={disabled} accessibilityState={{ disabled: !!disabled }} onPress={e => onPress({ x: e.nativeEvent.pageX, y: e.nativeEvent.pageY })}
-      style={({ pressed }) => [styles.tool, title ? styles.grow : styles.square,
+      style={({ pressed }) => [styles.tool, rich ? {alignSelf:"stretch",borderRadius:18} : title ? styles.grow : styles.square,
         { backgroundColor: surface, opacity: disabled ? 0.56 : pressed ? 0.76 : 1 }]}>
+      {rich && title ? <PricingFace help={testID==="customer-help"} title={title}/> : <>
       <Icon color={ink} size={18} aria-hidden />
       {title && <Txt kind="small" style={{ color: ink, fontFamily: font.bold, flexShrink: 1 }}>{title}</Txt>}
+      </>}
     </ActionPressable>
   );
 }

@@ -29,11 +29,11 @@ export function FlexSwitch({ value = false, onValueChange, disabled = false, acc
   const stretch = useSharedValue(0);
   useEffect(() => {
     position.set(timing(value ? 1 : 0, 280));
-    stretch.set(withSequence(ReduceMotion.System, timing(1, 85), timing(0, 230)));
+    stretch.set(withSequence(ReduceMotion.System, timing(1, 76), timing(-.41, 146), timing(0, 125)));
   }, [position, stretch, value]);
   const knob = useAnimatedStyle(() => {
     const travel = MIRROR_SWITCHES ? 1 - position.get() : position.get();
-    return { transform: [{ translateX: 3 + 24 * travel }, { scaleX: 1 + stretch.get() * 0.22 }, { scaleY: 1 - stretch.get() * 0.1 }] };
+    return { transform: [{ translateX: 3 + 24 * travel }, { scaleX: 1 + stretch.get() * 0.17 }, { scaleY: 1 - stretch.get() * 0.09 }] };
   });
   const offColor = typeof trackColor?.false === "string" ? trackColor.false : color.surfaceAlt;
   const onColor = typeof trackColor?.true === "string" ? trackColor.true : color.brand;

@@ -113,7 +113,7 @@ function teamAnswer(name, body) {
   const gross = { credited: net.credited + 2500, reversed: 3500, expected: 19600 };
   const now = new Date().toISOString();
   if (name === "supervisor_personal_order_context" || name === "personal_order_context" || name === "personal_order_access") return {
-    enabled: true, role: "supervisor", team_id: team.id, name: "هدى", phone: "", available: 20000, held: 0,
+    enabled: true, role: "supervisor", team_id: team.id, name: "هدى", phone: "", available: 20000, held: process.env.SALES_SURFACES === "1" ? 4250 : 0,
     teams: teams.map(({ id, name }) => ({ id, name })), areas: [], products: [], offers: [] };
   if (name === "personal_order_list") return [];
   if (name === "supervisor_statement") return { balance: 20000, held: { total: 0 }, entries: [], withdrawals: [], next_before: null };
@@ -273,6 +273,100 @@ const server = http.createServer((q, r) => {
     await page.waitForSelector("text=" + greeting, { timeout: 30000 });
   };
   try {
+    // Optional isolated suite, including keyboard entry from a scrolled home page.
+    if (process.env.SALES_SURFACES === "1") {
+      role = "supervisor";
+      Object.assign(challenges, { role, enabled: true, challenges: [] });
+      const id = key => page.getByTestId(key);
+      const hub = id("supervisor-team-entry");
+      page.setDefaultTimeout(12000);
+      await signIn("فريقي");
+      const palette = process.env.SALES_PALETTE || "ناتشر كير";
+      const large = process.env.TEXT_SIZE === "larger";
+      const original = process.env.SALES_ORIGINAL === "1";
+      if (original || large || palette !== "ناتشر كير") {
+        await tap(tab("حسابي"));
+        await tap(button("مظهر التطبيق"));
+        const choice = name => tap(page.getByRole("radio", { name, exact: true }));
+        if (original) await choice("الأصلي");
+        if (large) await choice("أكبر");
+        if (palette !== "ناتشر كير") await choice(palette);
+        await tap(button("مراجعة التغييرات"));
+        await tap(button("اعتماد المظهر"));
+        await page.getByRole("heading", {name:"مظهر التطبيق",exact:true}).waitFor({ state: "hidden" });
+        await tap(tab("الرئيسية"));
+      }
+      await hub.waitFor();
+      if (!original) await id("home-shortcuts").evaluate(el => el.scrollIntoView({block:"center"}));
+      await shot("sale-home");
+      assert.ok(await page.locator("body").evaluate((n, opts) =>
+        n.classList.contains(opts.original ? "o102" : "j102") &&
+        n.classList.contains("night107") === opts.night &&
+        n.classList.contains("large107") === opts.large,
+        { original, night: palette === "ليلي", large }));
+      await page.waitForFunction(() => !document.querySelector('[data-testid=portal-intro]'));
+      await hub.focus();
+      await page.keyboard.press("ArrowUp");
+      await page.locator(".tm103-option").first().waitFor();
+      await page.locator(".tm103-option:focus").waitFor({timeout: 2500});
+      await page.keyboard.press("Enter");
+      await id("supervisor-app").waitFor();
+      await page.locator('[data-testid=supervisor-team-close]:focus').waitFor();
+      await page.keyboard.press("Enter");
+      await id("supervisor-app").waitFor({state:"hidden"});
+      await page.locator('[data-testid=supervisor-team-entry]:focus').waitFor();
+      console.log("PASS keyboard return");
+      await page.waitForTimeout(430);
+      await page.keyboard.press("Enter");
+      await id("supervisor-app").waitFor();
+      await tap(id("tab-account"));
+      await id("team-card").waitFor();
+      await shot("sale-team");
+      const meter = page.locator('[data-testid=pane-team-card] .ratio102');
+      const ratio = await meter.evaluate(n => n.firstElementChild.offsetWidth / n.offsetWidth);
+      assert.ok(Math.abs(ratio - 18/50) < .01, "18 of 50 on the team card");
+      await tap(id("team-switch"));
+      await tap(id("team-switch-third"));
+      await id("team-switch-third").waitFor({state:"hidden"});
+      await shot("sale-long");
+      const noOverlap = await id("team-identity").evaluate(el => {
+        const r = document.createRange();
+        r.selectNodeContents(el);
+        const art = el.parentElement.querySelector(".canopy102 img").getBoundingClientRect();
+        return Array.from(r.getClientRects()).filter(x => x.height && x.width).every(x => x.left >= art.right || x.top >= art.bottom || x.bottom <= art.top);
+      });
+      assert.ok(noOverlap, "team name clears artwork");
+      await tap(id("tab-team"));
+      await tap(id("members-rewards"));
+      await id("team-new-reward").waitFor();
+      await shot("sale-rewards");
+      assert.ok(await id("team-new-reward").evaluate(el => {
+        const reference = document.createElement("i");
+        reference.style.backgroundImage = "var(--hero102)";
+        el.appendChild(reference);
+        const expected = getComputedStyle(reference).backgroundImage;
+        reference.remove();
+        return expected.includes("linear-gradient") && getComputedStyle(el).backgroundImage === expected;
+      }), "the button keeps the opaque gradient beneath its white text");
+      const heights = await page.locator(".rail102 button:visible").evaluateAll(ns => ns.map(n => [n.offsetHeight,Number.parseFloat(getComputedStyle(n).fontSize)]));
+      assert.ok(heights.length >= 8 && heights.every(([h,size]) => h >= 44 && size >= (large ? 14 : 12)), "reward target size and type");
+      console.log("PASS ratio, long team name, rewards",ratio, heights[0]);
+      await sideways("rewards");
+      await tap(id("supervisor-team-close"));
+      await tap(tab("طلباتي"));
+      await tap(button("طلباتي من رصيدي"));
+      await id("personal-funds").waitFor();
+      await shot("sale-wallet");
+      assert.ok(await id("personal-funds").evaluate(el => {
+        const art = el.querySelector(".canopy102 img").getBoundingClientRect();
+        const held = el.querySelector('[data-testid="funds-value"]').nextElementSibling;
+        return held.textContent.includes("محجوز") && held.getBoundingClientRect().top >= art.bottom;
+      }), "the held amount clears the wallet");
+      await sideways("personal funds");
+      assert.deepEqual(errors, []);
+      console.log("PASS isolated sales surfaces", tag, palette, large, original);
+      return;
+    }
     if (process.env.JASMINE_TEAM === "1") {
       role = "supervisor";
       Object.assign(challenges,{role, enabled:true, challenges:[]});
@@ -338,6 +432,9 @@ const server = http.createServer((q, r) => {
       return;
     }
     await signIn("أهلاً ليلى");
+    // This walk checks the original welcome and catalogue actions. New
+    // accounts start on Jasmine's daily summary, so use the real switch.
+    await require("./choose-original.cjs")(page);
     await shot("01-home");
 
     // The home carousel turns by itself (every 6.8 s) and offers its pause control; it used to stand still on the web.

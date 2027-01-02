@@ -89,3 +89,19 @@ def close_emulator_dialog(root, adb):
     adb("shell", "input tap %d %d" % ((l + r) // 2, (t + b) // 2), check=False)
     print("the emulator's own dialog was closed with «Wait»:", title, flush=True)
     return True
+
+
+def resumed_activity(read, clock, sleep):
+    """Wait at most four seconds for a real resumed activity after a single Back.
+    Return the first populated read, even if it is still our app. Let adb errors propagate."""
+    deadline = clock() + 4
+    while True:
+        lines = [line for line in read().splitlines()
+                 if re.search(r"\b(?:topResumedActivity|mResumedActivity)\s*[:=]\s*ActivityRecord\{", line)
+                 and re.search(r"[a-zA-Z0-9_.]+/[a-zA-Z0-9_.$]+", line)]
+        if lines:
+            return "\n".join(lines)
+        remaining = deadline - clock()
+        if remaining <= 0:
+            raise RuntimeError("No resumed activity recorded by Android after Back")
+        sleep(min(0.25, remaining))

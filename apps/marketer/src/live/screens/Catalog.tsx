@@ -178,9 +178,14 @@ export function CatalogScreen({ catalog, cart, favorites, toggleFavorite, open, 
   const categoryName = catalog.categories.find((place) => place.id === category)?.name;
   // A new answer starts from its top, once its rows are in the list.
   useEffect(() => { listRef.current?.scrollToOffset({ offset: 0, animated: false }); }, [scope]);
-  // The web hides this tab with display:none while a product is open, and the browser forgets the list's offset: it is
-  // kept here and put back when the tab shows again (web/paneOffset.ts). The phones keep their native scroll.
+  // Freeze the last scroll in the visibility commit, before WebKit can
+  // report an intermediate offset. Native lists keep their own position.
   const [paneOffset] = useState(() => (Platform.OS === "web" ? createPaneOffset() : null));
+  React.useLayoutEffect(() => {
+    paneOffset?.visibility(here,
+      offset => listRef.current?.scrollToOffset({ offset, animated: false }),
+      () => listRef.current?.getScrollableNode()?.clientHeight ?? 0);
+  }, [paneOffset, here]);
   // «متحرّك وتفاعلي»: the visit of the catalogue (entrances once per real visit), its focus and filter events, and
   // which products are on screen (list icons enter on first visibility only, never off screen).
   const animated = useIconStyle() === "animated";

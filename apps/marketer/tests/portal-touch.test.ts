@@ -41,3 +41,10 @@ test("a hidden mark is hidden from TalkBack on the mark itself, and takes no tou
   assert.match(logo, /importantForAccessibility=\{hidden \? "no-hide-descendants" : "auto"\}/);
   assert.match(logo, /accessibilityElementsHidden=\{hidden\}/);
 });
+
+test("the row's clipping view is native from its first mount, so it keeps its box-none", () => {
+  const row = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "..", "src", "live", "plus", "portal", "RowLayer.tsx"), "utf8");
+  const clip = row.slice(row.indexOf("<View"), row.indexOf("<Animated.View"));
+  assert.match(clip, /collapsable=\{false\}/);
+  assert.match(clip, /pointerEvents="box-none"/);
+});

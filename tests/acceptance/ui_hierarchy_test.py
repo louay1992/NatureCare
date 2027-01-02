@@ -4,7 +4,7 @@ from types import SimpleNamespace
 import unittest
 import xml.etree.ElementTree as ET
 
-from ui_hierarchy import close_emulator_dialog, holds_typed, parse_hierarchy, typed_arrives, type_in_focus
+from ui_hierarchy import close_emulator_dialog, holds_typed, parse_hierarchy, resumed_activity, typed_arrives, type_in_focus
 
 WHOLE = "<?xml version='1.0' encoding='UTF-8' standalone='yes' ?><hierarchy rotation=\"0\"><node text=\"كل المنتجات\" bounds=\"[0,0][10,10]\" /></hierarchy>"
 JOURNEYS = ("android_journey.py", "supervisor_journey.py")
@@ -144,6 +144,33 @@ class TypedTextTest(unittest.TestCase):
     def test_a_field_that_takes_nothing_ends_the_step(self):
         with self.assertRaises(RuntimeError):
             self.typing("Team Nova", lambda n: 0)
+
+
+class TestResumedActivity(unittest.TestCase):
+    app = "mResumedActivity: ActivityRecord{acd u0 net.naturecare.marketer/.MainActivity t1}"
+    other = "topResumedActivity=ActivityRecord{e28b3f u0 net.naturecare.acceptance.clipboard/.ClipboardActivity t2}"
+
+    def test_empty_transition_then_another_package(self):
+        reads = iter(["", "topResumedActivity=null", self.other])
+        self.assertEqual(resumed_activity(lambda: next(reads), lambda: 0, lambda _: None), self.other)
+
+    def test_does_not_wait_for_our_package_to_disappear(self):
+        reads = iter([self.app, self.other])
+        top = resumed_activity(lambda: next(reads), lambda: 0, self.fail)
+        self.assertIn("net.naturecare.marketer", top)
+        self.assertEqual(next(reads), self.other)
+
+    def test_no_evidence_never_passes(self):
+        now = [0]
+        with self.assertRaisesRegex(RuntimeError, "No resumed activity"):
+            resumed_activity(lambda: "mResumedActivity: null", lambda: sum(now), now.append)
+        self.assertEqual(sum(now), 4)
+
+    def test_transport_error_is_not_a_transition(self):
+        def failed():
+            raise RuntimeError("adb disconnected")
+        with self.assertRaisesRegex(RuntimeError, "adb disconnected"):
+            resumed_activity(failed, lambda: 0, self.fail)
 
 
 if __name__ == "__main__":
