@@ -435,8 +435,6 @@ async function runInstantReview({ page, shot, ui, button, admin, getWorkspace, w
   await button("الخطوة السابقة").click();
   await button("الخطوة السابقة").click();
   await ui("posts").waitFor();
-  // The list's frame is drawn before its posts arrive.
-  await page.locator('[data-testid^="ads-promote-"]').first().waitFor();
   const posts = await page.locator('[data-testid^="ads-promote-"]').all();
   assert.ok(posts.length >= 3, "the identity's eligible posts are listed");
   await posts[0].click();
