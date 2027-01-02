@@ -1381,6 +1381,10 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
     const inset = portalInset({ x: at.x, y: at.y - (columnArea.y - portalFramed.area.y) }, columnArea);
     return accessReady && !flip ? { ...inset, bottom: Math.max(96, inset.bottom) } : inset;
   }, [portalFramed, columnArea, portal.ready, portalSpot, accessReady, flip, dockPage]);
+  // Web tabs keep their own dock or products overlay behind a detail. Changing
+  // their inset would wake every parked list. Lists inside a layer (e.g. the
+  // monthly report) still need room for the floating mark.
+  const tabInset = (web && jasmine) || (tab === "products" && (web || !top)) ? NO_INSET : listInset;
 
   // An option's id (a notice, an order line) opens its family's card (options.ts).
   const studioScope = JSON.stringify([owner, supervisorSale, profile.role, profile.membership, profile.team, catalog.team_id,
@@ -1906,11 +1910,11 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
       {!!sales.storageError && <View style={{ paddingHorizontal: space.md }}><Banner tone="danger" message={sales.storageError} /></View>}
       </WebColumn>
       <View ref={contentView} style={{ flex: 1 }} onLayout={(e) => { contentView.current?.measureInWindow((x, y, width, height) => { const span = columnSpan(width, Platform.OS); contentBox.current = { x: x + span.left, y, width: span.right - span.left, height }; }); const { width, height, y } = e.nativeEvent.layout; setContentArea((a) => a && a.width === width && a.height === height && a.y === y ? a : { width, height, y }); }}>
-      <PortalInset.Provider value={!top && tab==="products" ? NO_INSET : listInset}>
       {/* A wide browser window: the screens read in the centred column, like the header above and the bar below. */}
       <View style={[{ flex: 1 }, web && styles.column, web && homeShown && {maxWidth:desktop?.span ?? "100%"}]} onTouchStart={() => portalHost.current?.touched()}>
         {revalidating && <RefreshStrip />}
         {/* Tabs stay mounted so scroll position, filters and the search text survive moving around. */}
+        <PortalInset.Provider value={tabInset}>
         <TabPane shown={tab === "home" && !top} enter={paneEnter} delay={paneDelay}>
           <HomeScreen trackScroll={trackHomeScroll}
             jasminePlus={jasmine ? <DockSlot anchors={anchors} name="homeplus"/> : undefined}
@@ -1997,6 +2001,8 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
             openPersonalShop={personalShop && !personalMarketer ? () => push({ k: "personalShop" }) : undefined} openWallet={() => void openWallet().catch(() => {})} openPickups={() => void run(async () => { await openWallet("pickups"); })} openProgramme={() => push({ k: "programme" })} openRewards={() => push({ k: "programme", focus: { tab: "rewards", section: "store", at: Date.now() } })} customize={openPersonal} appearance={() => setAppearanceOpen(true)}
             openStorefrontSettings={() => setStorefrontOpen(true)} storefront={prefs.storefront} revised={lanes.walletAt} />
         </TabPane>
+        </PortalInset.Provider>
+        <PortalInset.Provider value={listInset}>
         {top && top.k !== "activity" && (
           // Keyed by the top screen's own place in the stack: the notification centre opening over it (or closing) is not a
           // new screen, so it is never mounted again underneath (its state, scroll and any celebration stay as they are).
@@ -2093,6 +2099,7 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
             </LayerArrival>
           </Animated.View>
         )}
+        </PortalInset.Provider>
         {emptyCartHint && !top && tab === "products" && (
           <Animated.View pointerEvents="none" style={styles.cartHintPlace} exiting={FadeOutDown.duration(150).reduceMotion(reduceMotionOf(motionReduced))}><Landing from="above" ms={210} accessibilityRole="alert" accessibilityLiveRegion="polite" style={styles.cartHint}>
             <ShoppingBag size={18} color={color.brand} />
@@ -2100,7 +2107,6 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
           </Landing></Animated.View>
         )}
       </View>
-      </PortalInset.Provider>
       </View>
       {/* The flower's own layer over the content, in the root's coordinates: its frame can reach under the products entry's
           taller brand bar, and every touch on it still lands on Android (a touch outside its parent's bounds does not). */}

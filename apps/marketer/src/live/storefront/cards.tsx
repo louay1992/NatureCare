@@ -94,7 +94,9 @@ export function Categories({ places, selected, select, includeAll = true, lead }
 function useCardPicture(primary?: string, fallback?: string) {
   const [failed, setFailed] = useState<string[]>([]);
   const uri = [primary, fallback].find((candidate) => candidate && !failed.includes(candidate));
-  const fail = () => { if (uri) setFailed((list) => [...list.filter((value) => value === primary || value === fallback), uri]); };
+  const fail = React.useCallback(() => {
+    if (uri) setFailed((list) => [...list.filter((value) => value === primary || value === fallback), uri]);
+  }, [primary, fallback, uri]);
   return { uri, fail };
 }
 

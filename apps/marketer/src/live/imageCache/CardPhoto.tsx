@@ -50,17 +50,23 @@ export function CardPhoto({ product, uri, visible, name, reduced, onError, style
   const enhanced = eligible && upgrade;
   // A returning cell must show its thumbnail until the new native view draws.
   if (drawn && drawn !== enhanced) setDrawn(undefined);
+  // Parking the grid stops enhancements. Keep unchanged previews mounted
+  // without asking expo-image to measure every thumbnail again on the web.
+  const hidden = !!enhanced && drawn === enhanced;
+  const thumbnail = React.useMemo(() => (
+    <CatalogueImage
+      source={preview}
+      accessible={false}
+      resolution="thumb"
+      contentFit={fit}
+      transition={reduced ? 0 : 120}
+      onError={onError}
+      style={[StyleSheet.absoluteFill, hidden && styles.hidden]}
+    />
+  ), [preview, fit, reduced, onError, hidden]);
   return (
     <View ref={ref} collapsable={false} style={style} accessible accessibilityRole="image" accessibilityLabel={name}>
-      <CatalogueImage
-        source={preview}
-        accessible={false}
-        resolution="thumb"
-        contentFit={fit}
-        transition={reduced ? 0 : 120}
-        onError={onError}
-        style={[StyleSheet.absoluteFill, !!enhanced && drawn === enhanced && styles.hidden]}
-      />
+      {thumbnail}
       {!!enhanced && (
         <CatalogueImage
           key={enhanced}

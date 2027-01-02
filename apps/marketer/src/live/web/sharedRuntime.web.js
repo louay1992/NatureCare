@@ -690,7 +690,8 @@ body[data-room9] #root [data-testid="home-rail-offers"] div:only-child:has(>[dat
 
 #root [data-nc-leaving]{position:absolute!important;inset:0!important;display:flex!important;overflow:hidden!important;visibility:visible!important;pointer-events:none!important;contain:layout paint}
 
-[data-testid=sales-parked]:not([data-nc-leaving]){content-visibility:hidden;pointer-events:none!important}
+[data-testid=sales-parked]{pointer-events:none!important}
+[data-testid=sales-parked]:not([data-nc-leaving],[data-nc-source]){content-visibility:hidden}
 #root [data-nc-lazy-art] [data-testid=product-gallery] img{visibility:hidden!important}
 [data-testid=sales-active],[data-testid=sales-parked],[data-testid=shell-layer]{contain:layout style}
 #edge108{display:none;position:fixed;z-index:5;right:0;width:15px;touch-action:pan-y;user-select:none;-webkit-user-select:none;overscroll-behavior-x:contain}
@@ -732,6 +733,7 @@ body[data-room9] #root [data-testid="home-rail-offers"] div:only-child:has(>[dat
     const dy = step * a.height;
     a.effect.onfinish = null;
     a.effect.cancel();
+    a.source?.removeAttribute("data-nc-source");
     if (a.desc !== desc || !dy || !desc) return;
     const liftLine = (t) => {
       if (t) t.y += dy;
@@ -771,7 +773,11 @@ body[data-room9] #root [data-testid="home-rail-offers"] div:only-child:has(>[dat
         fill: "both",
       },
     );
-    const lead = (anticip = { effect, height, desc: tap });
+    // FlashList measures during the commit, before the flight can mark the
+    // outgoing grid as leaving. Keep its layout until the handoff or cancel.
+    const source = tap.kind === "product" ? here.el : null;
+    source?.setAttribute("data-nc-source", "");
+    const lead = (anticip = { effect, height, desc: tap, source });
     effect.onfinish = () => {
       if (anticip !== lead) return;
       if (lead.desc === tap && lead.desc.n.isConnected && now() - tapAt < 830) {
@@ -799,7 +805,7 @@ body[data-room9] #root [data-testid="home-rail-offers"] div:only-child:has(>[dat
       );
     },
   };
-  function handle() {
+  function edgeStyle() {
     let el = here?.el;
     if (
       !api.enabled ||
@@ -808,16 +814,18 @@ body[data-room9] #root [data-testid="home-rail-offers"] div:only-child:has(>[dat
       !here.own ||
       !el?.isConnected
     ) {
-      edge.style.display = "none";
-      return;
+      return { display: "none" };
     }
     const b = el.getBoundingClientRect();
-    Object.assign(edge.style, {
+    return {
       display: "block",
       top: Math.max(86, b.top + 12) + "px",
       right: Math.max(0, innerWidth - b.right) + "px",
       bottom: Math.max(100, innerHeight - b.bottom + 15) + "px",
-    });
+    };
+  }
+  function handle(style = edgeStyle()) {
+    Object.assign(edge.style, style);
   }
   function unpark(el) {
     if (el.hasAttribute("data-nc-leaving")) {
@@ -1165,9 +1173,11 @@ body[data-room9] #root [data-testid="home-rail-offers"] div:only-child:has(>[dat
         old.el !== el && old.el.dataset.testid === "sales-parked";
       // Batch visibility and geometry so a newly parked source is never laid out twice.
       if (lifting) old.el.setAttribute("data-nc-leaving", "");
+      // Measure before prepare inserts the shared artwork and hides its endpoints.
+      const swipeEdge = edgeStyle();
       let obj = desc && hero?.prepare(desc, el, returning);
       if (lifting && !obj) unpark(old.el);
-      handle();
+      handle(swipeEdge);
       const p0 = returning
         ? (carried?.openness ?? pLast ?? 1)
         : again

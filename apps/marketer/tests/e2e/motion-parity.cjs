@@ -12,7 +12,7 @@ module.exports = async function check({page, tap, tab, out, original, supervisor
  const back=()=>page.getByRole("button",{name:/^رجوع/}).filter({visible:true}).first()
  const rows=[];
  const assertRest=async()=>{
-   await page.waitForFunction(()=>!document.querySelector('[data-nc-hero],[data-nc-leaving]'),null,{timeout:4000})
+   await page.waitForFunction(()=>!document.querySelector('[data-nc-hero],[data-nc-leaving],[data-nc-source]'),null,{timeout:4000})
    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+1),false)
  }
  await id("bottom-navigation").waitFor();
@@ -62,6 +62,7 @@ module.exports = async function check({page, tap, tab, out, original, supervisor
  const active=page.getByTestId("sales-active")
  const product=active.locator('[data-testid^=shop-card-] button[aria-label="كريم مرطّب"]').first()
  const p=await run("product",null,product,r=>assert.ok(r.frames.some(f=>f.tag==='IMG')&&r.frames.some(f=>f.text?.includes('كريم'))))
+ await id("product-section-about").waitFor({timeout:4000})
  await run("back-product",p,back())
  await go("طلباتي")
  const order=active.locator('button[aria-label^="طلب 101"]').first()
@@ -69,7 +70,21 @@ module.exports = async function check({page, tap, tab, out, original, supervisor
  await run("back-order",o,back())
  await go("حسابي")
  const wallet=page.getByRole("button",{name:/^الرصيد وكشف الحركات/}).filter({visible:true}).first()
+ // The Jasmine dock belongs to the tab, not the detail. Inspect inline
+ // padding outside the timed flights so the probe never forces layout.
+ const parkedPadding=()=>page.locator('[data-testid=sales-parked] [data-testid^=shop-card-]').first().evaluate(card=>{
+   const padding=[]
+   for(let el=card;el && el.dataset.testid!=="sales-parked";el=el.parentElement){
+     if(el.style.paddingBottom)padding.push(el.style.paddingBottom)
+   }
+   return padding
+ })
+ const beforeWallet=original?null:await parkedPadding()
  const w=await run("wallet",null,wallet)
+ if(beforeWallet){
+   assert.ok(beforeWallet.length,"parked products list padding not found")
+   assert.deepEqual(await parkedPadding(),beforeWallet,"wallet resized the hidden products list")
+ }
  await run("back-wallet",w,back())
  await go("الرئيسية")
  await page.evaluate(async()=>{
