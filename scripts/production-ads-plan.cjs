@@ -400,6 +400,7 @@ laterConsoleFiles.push(
   '20270101081000_catalogue_read_cost.sql',
   '20270101082000_batch_order_marks_and_balances.sql',
   '20270101083000_admin_catalogue_stock_totals.sql',
+  '20270102143000_area_routes.sql',
 );
 
 function productionMigrationPlan(files) {

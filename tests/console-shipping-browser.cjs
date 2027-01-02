@@ -14,7 +14,7 @@ const province={id:'p-1',name:'حلب',active:true};
 const captain={id:'cap-1',name:'سامي',active:true,warehouse_id:'wh-1'};
 const warehouse={id:'wh-1',name:'مستودع حلب'};
 let areas=[{id:'a-1',name:'الشهباء',active:true,province_id:province.id,fulfillment_mode:'shipping',shipping_company_id:company.id,captain_id:captain.id,delivery_fee:10000,officer_fee:3000,revision:'r1'},
-  {id:'a-2',name:'الفرقان',active:true,province_id:province.id,fulfillment_mode:'delivery',captain_id:captain.id,delivery_fee:7000,officer_fee:0,revision:'r2'}];
+  {id:'a-2',name:'الفرقان',delivery_days:[6,3],coverage_route:'مسار الحديقة',delivery_note:'عند الباب',active:true,province_id:province.id,fulfillment_mode:'delivery',captain_id:captain.id,delivery_fee:7000,officer_fee:0,revision:'r2'}];
 const order=(id,no,stage,cod,extra={})=>({id,order_no:no,created_at:'2026-12-01T08:00:00Z',customer_name:'<b>ريم</b>',customer_phone:'0933000011',status:'in_delivery',stage,waybill_no:stage==='awaiting_handoff'?null:'ZJ-'+no,cod_state:cod,cod_amount:cod==='not_due'?null:150000,items_total:140000,delivery_fee:10000,officer_fee:3000,company_id:'co-1',company_name:'زاجل',officer_name:'سامي',province:'حلب',area:'الشهباء',tracking_url:stage==='awaiting_handoff'?null:'https://zajil.example/t/ZJ-'+no,...extra});
 // 20261202210000: a cash order keeps the collection fee inside its total; a prepaid one waits for the administration.
 const rows=[order('o-1',101,'awaiting_confirmation','not_due',{expected_fee:3500,collection_fee:3500,total:153500,payment_method:'cash',payment_status:'due'}),order('o-2',102,'in_transit','not_due',{expected_fee:3500}),order('o-3',103,'delivered_by_carrier','settled',{expected_fee:3500,owed_amount:140000}),order('o-4',104,'delivered_by_carrier','settled',{expected_fee:null,owed_amount:140000}),
@@ -40,7 +40,7 @@ window.supabase={createClient:()=>({
    if(args.p_action==='save'&&!window.exFailed){window.exFailed=true;return {data:null,error:{message:'تعذّر حفظ المنطقة التجريبية'}};}
    data={orders:[],transport:false,paused:true,policies:{'a-2':{enabled:true,closes:1440,updated:'r2',support:'0933000000',contact:'support',events:['nearby'],...(args.p_action==='save'?args.p_data:{})}}};
   }
-  if(name==='admin_area_coverage_options') data={areas,companies:[company],cash_enabled:true,
+  if(name==='admin_area_coverage_options') data={areas,route_details:true,shipping_only_provinces:[],companies:[company],cash_enabled:true,
    deadlines:[{area_id:'a-1',captain_id:'cap-1',pickup_days:8,return_days:15}],
    schedules:[{captain_id:'cap-1',company_id:'co-1',area_id:null,tiers:fees[0].tiers},
     {captain_id:'cap-1',company_id:'co-1',area_id:'a-1',tiers:fees[0].exceptions[0].tiers}]};
@@ -222,6 +222,12 @@ window.supabase={createClient:()=>({
   assert.deepEqual(await page.locator('.filter-chips .filter-chip b').allInnerTexts(),['شحن','زاجل'],'the filters are chips over the list');
   await page.getByRole('button',{name:'مسح الفلاتر'}).click();
   await page.locator('.area-row').filter({hasText:'الفرقان'}).waitFor();
+  const day=page.locator('[data-filter=coverageDay]');
+  await day.selectOption('6');
+  assert.equal(await page.locator('.area-row').count(),1);
+  assert.match(await page.locator('.area-row').innerText(),/مسار الحديقة[\s\S]*السبت، الأربعاء[\s\S]*عند الباب/);
+  if(process.env.SHIP_SHOTS)await page.screenshot({path:'/tmp/area-map.png'});
+  await page.getByRole('button',{name:'مسح الفلاتر'}).click();
   // The same full-admin coverage route opens Express settings. Simulate a disabled
   // transport and a failed save, without leaking unrelated changes into a retry.
   await page.getByRole('button',{name:/إعدادات التوصيل السريع/}).click();
@@ -293,6 +299,10 @@ window.supabase={createClient:()=>({
   await sheet.getByLabel('اسم المنطقة',{exact:true}).fill('منطقة توصيل جديدة');
   await sheet.locator('select[name=captain_id]').selectOption('cap-1');
   await sheet.locator('[name=delivery_fee]').fill('0');
+  await sheet.locator('[name=coverage_city]').fill('مدينة تجريبية');
+  await sheet.locator('[name=city_only]').check();
+  await sheet.locator('[name=delivery_days][value="2"]').check();
+  if(process.env.SHIP_SHOTS)await page.screenshot({path:'/tmp/area-editor.png'});
   assert.equal(await sheet.locator('select[name=shipping_company_id]').isVisible(),false);
   assert.equal(await sheet.evaluate(el=>el.scrollWidth<=el.clientWidth),true,'the editor fits a mobile viewport');
   assert.equal(await sheet.locator('[data-coverage-delivery]').evaluate(el=>getComputedStyle(el).animationName),'none');
@@ -301,6 +311,9 @@ window.supabase={createClient:()=>({
   const [delivery]=(await calls()).filter(c=>c.name==='admin_save_area_coverage').at(-1).args.p_areas;
   assert.equal(delivery.fulfillment_mode,'delivery');
   assert.equal(delivery.delivery_fee,0);
+  assert.deepEqual(delivery.delivery_days,[2]);
+  assert.equal(delivery.city_only,true);
+  assert.equal(delivery.coverage_city,'مدينة تجريبية');
   assert.equal('shipping_company_id' in delivery,false);
 
   await page.getByRole('button',{name:'تعديل مجموعة مناطق'}).click();

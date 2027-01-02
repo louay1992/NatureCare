@@ -3,7 +3,7 @@ import { bloom, navigation, sectionStrip, tasksLeft, queueMark } from './console
 import {practiceIntro} from './console-practice.js';
 import {tabbar} from './console-shell.js';
 import {cashAwaited,cashShown,cashLine,cashNote,shortCount,shortMark,shortState} from './console-pickup-cash.js';
-import {have,partOf,faultOf,transitionLink,transitionPage,otpWindowCard,supervisorPresetsSummary,peerTransferPage,diagnosticsPanel,warehouseWorkspace,invoiceWorkspace,transferWorkspace,coverageIssue,coverageMode,shippingPage,
+import {have,partOf,faultOf,transitionLink,transitionPage,otpWindowCard,supervisorPresetsSummary,peerTransferPage,diagnosticsPanel,warehouseWorkspace,invoiceWorkspace,transferWorkspace,coverageIssue,coverageMode,coverageWeek,shippingPage,
  investPage,followupsPage,decisionsPage,roundsPage,versionsPage,captainRequestsPage,incentivesPage,incentiveSettingsPage,waitSupplyPage,usersPage,teamsPage,teamsLine,ordersPage,cataloguePage,auditPage} from './console-parts.js';
 import {sectionGone} from './console-version.js';
 import {ROUTES,MEMBER_STATES,escapeHTML as E,number as N,money as M,numeric,date,matches,lookup,areaReady,orderState,attention,change,counted,amount,fitted,waiting} from './console-model.js';
@@ -97,24 +97,32 @@ export function catalogue(s){const d=s.data,cat=s.filters.category||'',rows=d.pr
 }
 export function coverage(s) {
   const d = s.data, config = s.coverageOptions;
-  const {province='', coverageType='', company='', gaps=false} = s.filters;
+  const {province='', coverageType='', coverageDay='', company='', gaps=false} = s.filters;
   const areas = config?.areas ?? d.areas;
   const listed = areas.map(area => ({area, type: coverageMode(area), issue: coverageIssue(area, d, config)}));
   const rows = listed.filter(({area, type, issue}) =>
     (!province || area.province_id === province) && (!coverageType || coverageType === type) &&
+    (!coverageDay || area.delivery_days?.includes(Number(coverageDay))) &&
     (!company || area.shipping_company_id === company) && (!gaps || (area.active && issue)) &&
-    matches(s.query, area.name, lookup(d.provinces, area.province_id), lookup(config?.companies ?? [], area.shipping_company_id)));
-  const provinces = d.provinces.map(p => `<div class="province-row">${button(p.name, 'province-filter', p.id, province === p.id ? 'selected' : 'plain')}
+    matches(s.query, area.name, area.coverage_city, area.coverage_route, area.delivery_note,
+      lookup(d.provinces, area.province_id), lookup(config?.companies ?? [], area.shipping_company_id || area.delivery_partner_id)));
+  const provinces = d.provinces.map(p => `<div class="province-row">${button(config?.shipping_only_provinces?.includes(p.id) ? p.name+' · شحن فقط' : p.name, 'province-filter', p.id, province === p.id ? 'selected' : 'plain')}
     ${button('تعديل ' + p.name, 'edit', 'province:' + p.id, 'icon-button', 'pencil-simple')}</div>`).join('');
   const cards = rows.map(({area, type, issue}) => {
     const ship = type === 'shipping', captain = d.captains.find(c => c.id === area.captain_id);
-    const companyName = lookup(config?.companies ?? [], area.shipping_company_id, '—');
+    const companyName = lookup(config?.companies ?? [], area.shipping_company_id || area.delivery_partner_id, '—');
+    const days = coverageWeek.filter(([v])=>area.delivery_days?.includes(Number(v))).map(([,label])=>label);
+    const location = [lookup(d.provinces, area.province_id), area.coverage_city, area.coverage_route]
+      .filter((name,i,all)=>name && all.indexOf(name)===i).join(' · ');
     const status = !area.active ? badge('موقوفة') : issue ? badge(issue, 'amber') : badge('جاهزة', 'green');
     return `<article class="area-row" data-coverage-type="${type}">
       <span class="round-icon ${ship ? 'blue' : 'green'}">${icon(ship ? 'truck' : 'map-pin')}</span>
-      <div class="grow"><h3>${E(area.name)} <small>${E(lookup(d.provinces, area.province_id))}</small></h3>
-        <p>${E(captain?.name || 'لم يُربط كابتن')}${ship && companyName !== '—' ? ' · ' + E(companyName) : ''}</p>
-        <div class="coverage-badges">${badge(ship ? 'شحن' : 'توصيل', ship ? 'blue' : 'green')}${status}</div>
+      <div class="grow"><h3>${E(area.name)} <small>${E(location)}</small></h3>
+        <p>${E(captain?.name || 'لم يُربط كابتن')}${companyName !== '—' ? ' · ' + E(companyName) : ''}</p>
+        <div class="coverage-badges">${badge(ship ? 'شحن' : 'توصيل', ship ? 'blue' : 'green')}${status}
+          ${days.length ? badge(days.join('، '),'green') : ''}
+          ${area.city_only ? badge('مدينة '+area.coverage_city+' فقط','amber') : ''}</div>
+        ${area.delivery_note ? `<p>التسليم · ${E(area.delivery_note)}</p>` : ''}
       </div>
       <div class="area-fee"><b>${M(area.delivery_fee)}</b><small>${ship ? 'أجرة الشحن' : 'أجرة التوصيل'}</small></div>
       ${button('تعديل المنطقة', 'edit', 'area:' + area.id, 'icon-button', 'pencil-simple')}
@@ -132,10 +140,11 @@ export function coverage(s) {
     </aside><section class="panel">
       <div class="toolbar coverage-toolbar">${search(s.query,'البحث عن منطقة…')}
         ${control('نوع التنفيذ', 'coverageType', [['','كل الأنواع'],['delivery','توصيل'],['shipping','شحن']],coverageType)}
+        ${config?.route_details ? control('يوم التوصيل','coverageDay',[['','كل الأيام'],...coverageWeek],coverageDay) : ''}
         ${button(gaps ? 'إظهار كل الحالات' : 'تحتاج إعدادًا', 'gaps-toggle', '', gaps ? 'selected' : 'secondary')}
         ${areas.length ? button('تعديل مجموعة مناطق', 'coverage-bulk', '', 'secondary', 'sliders-horizontal') : ''}
       </div>
-      <div class="area-list"${rows.length?resultOf(rows.length,'منطقة'):''}>${cards || noRows({filtered:!!(province||coverageType||company||gaps||s.query?.trim()),clear:clearButton('list-clear','page'),title:'لا مناطق بعد',text:'المنطقة تحدد الكابتن وأجرة التوصيل لطلباتها.',icon:'map-pin'})}</div>
+      <div class="area-list"${rows.length?resultOf(rows.length,'منطقة'):''}>${cards || noRows({filtered:!!(province||coverageType||coverageDay||company||gaps||s.query?.trim()),clear:clearButton('list-clear','page'),title:'لا مناطق بعد',text:'المنطقة تحدد الكابتن وأجرة التوصيل لطلباتها.',icon:'map-pin'})}</div>
     </section></div>`;
 }
 // Delivered orders of the last 30 days by payment method: what the company is owed, the delivery wages (door fees
