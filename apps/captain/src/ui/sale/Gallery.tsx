@@ -3,7 +3,7 @@
 import React, { useContext, useEffect, useImperativeHandle, useMemo, useRef, useState } from "react";
 import { Modal, ScrollView, View } from "react-native";
 import { ViewportList } from "@naturecare/ui/src/ImageWindow";
-import { Chip, L, LeafButton, LeafIcon, PageFrameProvider, PageList, PageScroll, PageTool, PaleFlower, PaperPage, Row, Rows, SearchField, Section, Squeeze, Strip, glow, leaf, readDailyDeals, useGutter, useLeaf, useLetters, usePageFrame, usePageList, useRoom, Picture } from "@naturecare/ui";
+import { Chip, L, LeafButton, LeafIcon, PageFrameProvider, PageList, PageScroll, PageTool, PaleFlower, PaperPage, Row, Rows, SearchField, Section, SideGroup, Squeeze, Strip, glow, leaf, readDailyDeals, useGutter, useLeaf, useLetters, usePageFrame, usePageList, useRoom, Picture } from "@naturecare/ui";
 import { api } from "../../services/api";
 import { vault } from "../../services/vault";
 import { countAr, PIECES } from "../../domain/arabic";
@@ -17,7 +17,7 @@ import { SALES, SORTS, dealLeft } from "../../domain/sales";
 import type { CatalogProduct, Order } from "../../domain/types";
 import { BarcodeScanner } from "../BarcodeScanner";
 import { familyPicture } from "../familyPicture";
-import { Motion, UiContext } from "../primitives";
+import { UiContext } from "../primitives";
 import { ProductRow, ProductTile, ProductsLoading, TilesLoading, type Rect } from "./Products";
 import { ProductWindow } from "./ProductWindow";
 import { Window } from "./parts";
@@ -41,7 +41,7 @@ export function SaleGallery(props: GalleryProps) {
   const { prefs } = useContext(UiContext), c = useLeaf(), side = useGutter(), { width } = useRoom(), letters = useLetters(), frame = usePageFrame();
   const [{ text, exactId }, find] = useState<{ text: string; exactId?: string }>({ text: "" }), [searching, setSearching] = useState(false);
   const [category, setCategory] = useState<string | null>(null), [first, setFirst] = useState<string | null>(null), [chosen, choose] = useState<Part>();
-  const [scanner, setScanner] = useState(false), [open, setOpen] = useState(""), [menu, setMenu] = useState(false), [way, setWay] = useState<"forward" | "back" | "fade">("fade");
+  const [scanner, setScanner] = useState(false), [open, setOpen] = useState(""), [menu, setMenu] = useState(false);
 
   /* ---- what he marked ---- */
   const storage = "sale-favourites-" + scope, [saved, store] = useState<string[] | null>(null), saving = useRef(false);
@@ -82,13 +82,13 @@ export function SaleGallery(props: GalleryProps) {
 
   /* ---- the way back ---- */
   const back = (): boolean => {
-    if (searching) { setWay("back"); setSearching(false); find({ text: "" }); return true; }
-    if (category) { setWay("back"); setCategory(null); return true; }
+    if (searching) { setSearching(false); find({ text: "" }); return true; }
+    if (category) { setCategory(null); return true; }
     if (pieces) notify("سلتك محفوظة: " + countAr(pieces, PIECES));
     return false;
   };
   useImperativeHandle(innerBack, () => back);
-  const openKind = (name: string) => { setWay("forward"); choose("catalog"); setFirst(name); setCategory(name); };
+  const openKind = (name: string) => { choose("catalog"); setFirst(name); setCategory(name); };
 
   /* ---- today's offer: the product is found by its number, not by a name two products may share ---- */
   const deals = useMemo(() => readDailyDeals(daily), [daily]);
@@ -103,15 +103,15 @@ export function SaleGallery(props: GalleryProps) {
 
   const scan = <PageTool key="scan" icon="scan" label="مسح باركود البيع" disabled={offline || !products} onPress={() => setScanner(true)} />;
   const tools = [
-    <PageTool key="find" testID="sale-find" icon="search" label="ابحث عن منتج" onPress={() => { setWay("forward"); setSearching(true); }} />, scan,
+    <PageTool key="find" testID="sale-find" icon="search" label="ابحث عن منتج" onPress={() => { setSearching(true); }} />, scan,
     <PageTool key="more" testID="sale-settings" icon="more" label="مبيعاتي وإعدادات البيع" onPress={() => setMenu(true)} />,
   ];
   const parts = (
-    <Strip label="أصناف البيع" inset={side} value={part} onChange={(next) => { setWay("fade"); choose(next); }} items={[
+    <Strip label="أصناف البيع" inset={side} value={part} onChange={(next) => { choose(next); }} items={[
       { key: "catalog", label: "التصنيفات", testID: "sale-part-catalog" }, { key: "fav", label: "المفضّلة", testID: "sale-part-fav" }, { key: "recent", label: "الأخيرة", testID: "sale-part-recent" },
     ]} />
   );
-  const chips = <KindChips kinds={kinds.chips.map((k) => k.name)} value={category ?? ""} onChange={(name) => { setWay("fade"); setCategory(name); }} />;
+  const chips = <KindChips kinds={kinds.chips.map((k) => k.name)} value={category ?? ""} onChange={(name) => { setCategory(name); }} />;
 
   const waits = useMemo(() => privateOpen(orders), [orders]);
   const line = (p: CatalogProduct, eyebrow?: string) => (
@@ -147,7 +147,7 @@ export function SaleGallery(props: GalleryProps) {
   const again = last[0], room = usePageListRoom(side), cells = asGrid ? Math.max(1, Math.floor((Math.min(width, 760) - side * 2 + 14) / (148 * Math.max(1, letters * 0.92) + 14))) : 1, cell = Math.floor((Math.min(width, 760) - side * 2 - 14 * (cells - 1)) / cells);
   const waiting = !offline && !error && !problem && (!products || !retained);
   const empty = part === "fav" && !searching
-    ? <Nothing icon="star" title="لا مفضّلة بعد" note="المس أي منتج ثم «أضفه إلى المفضّلة»، فتجد ما تبيعه كثيراً هنا أولاً." action={<LeafButton kind="second" label="اعرض التصنيفات" onPress={() => { setWay("fade"); choose("catalog"); }} />} />
+    ? <Nothing icon="star" title="لا مفضّلة بعد" note="المس أي منتج ثم «أضفه إلى المفضّلة»، فتجد ما تبيعه كثيراً هنا أولاً." action={<LeafButton kind="second" label="اعرض التصنيفات" onPress={() => { choose("catalog"); }} />} />
     : part === "recent" && !searching ? <Nothing icon="replyHistory" title="لا مبيعات خاصة بعد" note="ما تبيعه يظهر هنا لتعود إليه بسرعة." />
     : searching ? (query ? <Nothing icon="search" title="لا منتج مطابق" note="جرّب كلمة واحدة من الاسم." action={<LeafButton kind="second" icon="scan" label="امسح الباركود" onPress={() => setScanner(true)} />} /> : null)
     : <Nothing icon="boxes" title="لا متاح في هذا التصنيف" note="أظهر النافد من إعدادات البيع إن أردت أن تراه." />;
@@ -185,11 +185,12 @@ export function SaleGallery(props: GalleryProps) {
     : pieces ? <CartButton pieces={pieces} total={props.total} currency={currency} anchor={props.cartAnchor} onPress={onCart} /> : undefined;
   return (
     <PageFrameProvider value={placed}>
-      <PaperPage testID="sale-page" title={category ?? "بيع خاص"} back={frame.back} backLabel={searching ? "العودة من البحث" : category ? "عد إلى التصنيفات" : undefined}
+      {/* A kind lies beside the kinds, with its own names over it; the parts of the sale turn by theirs. */}
+      <SideGroup at={category ? 1 : 0}><PaperPage testID="sale-page" beside="title" title={category ?? "بيع خاص"} back={frame.back} backLabel={searching ? "العودة من البحث" : category ? "عد إلى التصنيفات" : undefined}
         middle={searching ? <SearchField testID="sale-search" label="ابحث عن منتج" placeholder="اسم المنتج أو رقمه" value={text} onChange={(value) => find({ text: value })} autoFocus /> : undefined}
         tools={searching ? scan : tools} strip={searching ? undefined : category ? chips : parts} foot={foot}>
-        <Motion identity={"sale-" + view} kind={way}>{home ? directory : list}</Motion>
-      </PaperPage>
+        {home ? directory : list}
+      </PaperPage></SideGroup>
       {scanner && (
         <Modal visible transparent onRequestClose={() => setScanner(false)}>
           <BarcodeScanner title="امسح لتبيع" hint="امسح المنتج لترى سعره والمتاح منه قبل إضافته." onClose={() => setScanner(false)}

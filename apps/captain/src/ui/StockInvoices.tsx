@@ -69,7 +69,7 @@ export function StockInvoices({ owner, warehouse, readonly, strip, tools, refres
   };
   return (
     <>
-      <PaperPage title="المخزون" titleTestID="page-title" testID="stock-invoice-screen" strip={strip} tools={tools} refresh={drawn}
+      <PaperPage title="المخزون" titleTestID="page-title" testID="stock-invoice-screen" beside="strip" strip={strip} tools={tools} refresh={drawn}
         foot={<LeafButton testID="invoice-new" icon="plus" label="أدخل فاتورة وصلتك" name="إضافة فاتورة منتجات" disabled={readonly} onPress={start} />}>
         <PageScroll>
           {readonly ? <Empty icon="receipt" title="الفواتير تحتاج اتصالاً" detail="اتصل بالإنترنت لعرض الفواتير أو إرسالها." /> : <>

@@ -2,6 +2,7 @@
 // place, and the ones that stay do not move. A reader hears the whole amount, once, as it is now.
 import React, { useEffect, useRef, useState } from "react";
 import { Animated, View, type StyleProp, type ViewStyle } from "react-native";
+import { own } from "./flow";
 import { native } from "../motion";
 import { landRun } from "../readableFade";
 import { useReduceMotion, useUITheme } from "../theme";
@@ -54,7 +55,7 @@ export function Amount({ value, hidden, currency = POUNDS, size, room, weight = 
   const phone = letters / scale, fits = room ? sizeWithin(widthOf(whole), room, size * Math.min(letters, 1.2), 1) / scale : size * Math.min(phone, 1.2);
   const look = { size: fits, weight, color }, [last, setLast] = useState({ value, up: true });
   if (last.value !== value) setLast({ value, up: value > last.value });
-  const marks = [...text], row = <View style={{ flexDirection: "row", direction: "ltr" }}>
+  const marks = [...text], row = <View key={hidden ? "hidden" : "shown"} {...own} style={{ flexDirection: "row", direction: "ltr" }}>
         {marks.map((mark, i) => <Figure key={marks.length - i} mark={mark} look={look} wait={(marks.length - 1 - i) * 17} up={last.up} quick={quick} />)}
       </View>;
   return (
