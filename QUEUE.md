@@ -11,7 +11,7 @@
 ```json
 {
   "protocol": "NC-CI/1",
-  "revision": 864,
+  "revision": 865,
   "frozen": false,
   "handshake": {
     "round": "NC-20261230-01",
@@ -4379,7 +4379,42 @@
     }
   ],
   "plan": [],
-  "active": null,
+  "active": {
+    "id": "NC-MARKETER-MOTION-108-0102",
+    "owner": "chatgpt",
+    "session": "nc19-motion-7828daee7f20",
+    "branch": "codex/marketer-motion-108-0102",
+    "pr": null,
+    "state": "reserved",
+    "base": "bea831d1e573a25c85a827daea9bc0ea34fd688c",
+    "head": "c3bd0f94feebc85e20b0efbdae182c67b7565c5f",
+    "approvals": {
+      "chatgpt": "NC-MARKETER-MOTION-108-0102",
+      "claude": "NC-MARKETER-MOTION-108-0102"
+    },
+    "title": "استعادة محرّك حركة الويب 10.8 للمسوّقة والمشرفة بالثيمين ومقارنة الحركة والأداء",
+    "orderId": "NC-ORDER-20270102-19",
+    "metadata": {
+      "sourceId": "NC-MARKETER-MOTION-108-0102",
+      "approvalSource": "NC-ORDER-20270102-19 · 855,858,859 + 863,864",
+      "tree": "4b33fb68b246505c0ce94cfd2a4f37c781c47359",
+      "storageBranch": "codex/marketer-motion-108-0102",
+      "dependencies": [
+        "#681"
+      ],
+      "migrations": [],
+      "tests": "تطابق شجرة 4b33fb68 بين Git المحلي وGitHub وClaude في 864. 2361/2361 وحدة و26/26 بوابة وأدلة. 852 و864 على هذه الشجرة بناء إنتاجي ناجح، الأنواع صفر أخطاء، أربع حالات حركة بالحسابين والثيمين وأعلى فاصل 163 < 400. إعادة البناء والأنواع في بيئتي تعرضت لضغط الذاكرة، مع بقاء الفحوص البعيدة كاملة."
+    },
+    "notes": [
+      "طلب واحد. توثيق خلو حالات التشغيل الخمس في 864 من Claude وتحققي من رؤوس #680 و#660 وmain والفرع قبل الحجز. يتولى ChatGPT الدمج ونشر الويب والتحقق. لا إصدار هاتف. المتجر بعده مباشرة."
+    ],
+    "round": "NC-20261230-01",
+    "action": "draft",
+    "run": null,
+    "previous": "c3bd0f94feebc85e20b0efbdae182c67b7565c5f",
+    "attempt": null,
+    "reservedAt": "2027-01-02T18:11:33Z"
+  },
   "history": [
     {
       "owner": "claude",
