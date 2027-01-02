@@ -209,7 +209,16 @@ const server = http.createServer((q, r) => {
     if (safariKeyboard || desktop) return;
     await page.setViewportSize({ width: size.viewport.width, height: size.viewport.height - (open ? size.keyboard : 0) });
   };
-  const focus = async (locator) => { await tap(locator); await androidKeyboard(true); await page.waitForTimeout(500); };
+  // The sheet makes its room and brings the field above the keyboard a few frames after the keyboard is up; on a loaded
+  // machine that can take longer than the half second. Wait for it, for a short time only: inView still decides.
+  const focus = async (locator) => {
+    await tap(locator); await androidKeyboard(true); await page.waitForTimeout(500);
+    for (let turn = 0; turn < 25; turn++) {
+      const [box, seen] = [await locator.boundingBox(), await visibleArea()];
+      if (!box || (box.y >= seen.from - 1 && box.y + box.height <= seen.to + 1)) return;
+      await page.waitForTimeout(100);
+    }
+  };
   const blur = async () => { await page.evaluate(() => document.activeElement && document.activeElement.blur && document.activeElement.blur()); await androidKeyboard(false); await page.waitForTimeout(350); };
   const visibleArea = () => page.evaluate(() => { const vv = window.visualViewport; return vv ? { from: vv.offsetTop, to: vv.offsetTop + vv.height } : { from: 0, to: innerHeight }; });
   // In view: inside the part of the page the keyboard leaves, and really drawn there. A bounding box still reports an
