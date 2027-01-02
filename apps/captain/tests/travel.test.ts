@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { CORNER, OUTSIDE, STEPS, along, grown, inView, openingAt, openingMoves, sameFigures } from "../../../packages/naturecare-ui/src/leaf/travel.ts";
+import { CORNER, OUTSIDE, STEPS, along, grown, inView, meets, openingAt, openingMoves, sameFigures } from "../../../packages/naturecare-ui/src/leaf/travel.ts";
 
 const room = { width: 390, height: 844 }, from = { x: 318, y: 300, width: 58, height: 50 };
 
@@ -41,4 +41,12 @@ test("a line that is cut by the head or the bar is not grown out of, and no amou
   assert.equal(sameFigures("215,000", "215,000"), true);
   assert.equal(sameFigures("215,000", "205,000"), false);
   assert.equal(sameFigures("•••••", "•••••"), false);
+});
+
+test("a piece that walks from the leaf to the paper changes its ink where it meets the edge, which moves too", () => {
+  const met = meets({ y: 200, edge: 560 }, { y: 530, edge: 420 });
+  const y = 200 + (530 - 200) * met, edge = 560 + (420 - 560) * met;
+  assert.ok(Math.abs(y - edge) < 0.01, "there both are in the same place");
+  assert.equal(meets({ y: 530, edge: 420 }, { y: 200, edge: 560 }), 1 - met, "and on the way back in the same place");
+  assert.equal(meets({ y: 500, edge: 420 }, { y: 600, edge: 420 }), 0.5, "what never meets it changes half way");
 });

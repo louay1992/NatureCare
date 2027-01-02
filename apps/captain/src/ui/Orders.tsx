@@ -2,16 +2,18 @@
 // moves it under his finger. Searching reads across every state and gives him back the place he left. The windows of the list (its states, its
 // view and order) and his own order of it stand at the end.
 import React, { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from "react";
-import { type FlatList, View, type LayoutChangeEvent, type StyleProp, type ViewStyle } from "react-native";
+import { type Animated as Core, type FlatList, View, type LayoutChangeEvent, type StyleProp, type ViewStyle } from "react-native";
 import { ViewportList } from "@naturecare/ui/src/ImageWindow";
+import { Drawn } from "./Drawn";
 import Animated, { FadeOut, ReduceMotion, useAnimatedStyle, useSharedValue, withSpring } from "react-native-reanimated";
 import Svg, { Rect } from "react-native-svg";
 import { Glide, GlideList, GlideMark,
-  AreaHead, Chip, FoldCell, Ground, L, LeafButton, LeafIcon, Lit, Note, PageList, PageScroll, PageTool, PaperPage, Pinch, Row, Rows, SearchField, Section, Segments, Squeeze, Strip, Stub, TitlePair,
+  AreaHead, Chip, FOLD_SEEN, FoldCell, Ground, L, LeafButton, LeafIcon, Lit, Note, PageList, PageScroll, PageTool, PaperPage, Pinch, Row, Rows, SearchField, Section, Segments, Squeeze, Strip, Stub, TitlePair,
   leaf, springOf, useFolding, useLeaf, useLetters, useGutter, type LeafSegment, type PageRefresh,
 } from "@naturecare/ui";
 import type { AreaGroup } from "../domain/operations34";
 import type { OrderReply } from "@naturecare/ui/src/orderConfirmation";
+import { alike } from "../domain/alike";
 import { countAr, NEW_ORDERS, ORDERS } from "../domain/arabic";
 import { orderLayout, sortChoices, withLayout, type Lens, type LensKey, type OrderLayout } from "../domain/lens";
 import { openStatuses, type OrderFilter } from "../domain/model";
@@ -67,6 +69,14 @@ function Lighted({ on, children }: { on: boolean; children: React.ReactNode }) {
   return <View><Animated.View pointerEvents="none" style={[{ position: "absolute", top: 0, bottom: 0, left: -8, right: -8, backgroundColor: c.tint }, leaf("small"), style]} />{children}</View>;
 }
 
+type LineOf = { folding: Core.Value | null; at: number; of: number; id: string; on: boolean; block?: Block; line: React.ReactElement<object> };
+const lined = ({ line: a, ...was }: LineOf, { line: b, ...now }: LineOf) => alike(was, now, 1) && a.type === b.type && alike(a.props, b.props);
+/** One order with all that it stands in. Where nothing of it changed it is left as it is: a page that opens over the list does not draw the list. */
+const OrderLine = React.memo(function OrderLine({ folding, at, of, id, on, block, line }: LineOf) {
+  const lit = <Lighted on={on}>{line}</Lighted>;
+  return <FoldCell folding={folding} at={at} of={of} id={id}>{block === undefined ? lit : <InBlock block={block}>{lit}</InBlock>}</FoldCell>;
+}, lined);
+
 /** What lies under the search keeps the last thing it showed: no letter draws the whole list again, and closing the search does. */
 class Under extends React.Component<{ still: boolean; children: React.ReactNode }> {
   shouldComponentUpdate(next: { still: boolean }) { return !(this.props.still && next.still); }
@@ -97,14 +107,18 @@ export function OrdersPage({ day, prefs, switcher, filter, counts, onFilter, que
   if (from !== collapsed) { setFrom(collapsed); setOwn({}); }
   const folded = (key: string) => own[key] ?? saved.has(key);
   const keep = (next: (key: string) => boolean) => { const all = new Set(saved); for (const g of groups) { if (next(g.key)) all.add(g.key); else all.delete(g.key); } void onCollapsed([...all].join(",")).catch(() => setOwn({})); };
+  // What is folded is written down once the lines have come to rest: writing it draws the whole app again.
+  const wrote = useRef((_key: string, _shut: boolean) => {});
+  useEffect(() => { wrote.current = (pressed, shut) => keep((key) => (key === pressed ? shut : folded(key))); });
   const press = (g: AreaGroup<Order>, open: boolean, index: number) => {
     // Closed from its name while its orders pass under it: the list first goes back to where the area begins.
     if (open && first.current.index > index) list.current?.scrollToIndex({ index, animated: false });
     setOwn((was) => ({ ...was, [g.key]: open }));
-    fold(g.key, !open, () => {});
-    keep((key) => (key === g.key ? open : folded(key)));
+    fold(g.key, !open, () => wrote.current(g.key, open));
   };
   const rows = listRows({ groups: shape === "single" ? [{ key: "", area: "", province: null, showProvince: false, orders, pieces: 0 }] : groups, shape, folded: (key) => folded(key) && folding?.key !== key, why: (of) => (live ? outsideWords(of, replies) : "") });
+  // The lines of the area that opens come into the list together, wherever it stands: the numbers set out to them at once.
+  const opens = folding ? rows.findIndex((row) => row.kind === "head" && row.group.key === folding.key) : -1, reach = Math.max(9, opens < 0 ? 0 : opens + 2 + FOLD_SEEN);
   // How the orders stand, whatever is folded: a fold is not a change of place.
   const stand = (shape === "single" ? orders : groups.flatMap((g) => g.orders)).map((o) => o.id);
   useEffect(() => { rowsNow.current = rows; });
@@ -142,14 +156,12 @@ export function OrdersPage({ day, prefs, switcher, filter, counts, onFilter, que
     );
     const o = row.order, gone = o.id === left, line = day.line(o, { now: o === lead && filter === "in_delivery", place: gone ? `صار في «${stateOf(o.status).label}»` : rowPlace(o, day.area(o), { short: !prefs.cardAddress, withArea: shape === "single" }), gone, look: shape === "joined" ? { ...day.look, items: false } : day.look });
     return (
-      <FoldCell folding={value} at={row.at} of={row.of}>
-        {shape === "joined" || shape === "dense" ? <InBlock block={row.block}><Lighted on={flash === o.id}>{line}</Lighted></InBlock> : <Lighted on={flash === o.id}>{line}</Lighted>}
-      </FoldCell>
+      <OrderLine folding={value} at={row.at} of={row.of} id={o.id} on={flash === o.id} block={shape === "joined" || shape === "dense" ? row.block : undefined} line={line} />
     );
   };
   const empty = emptyWords(filter, fresh), searching = query !== null;
   return (
-    <PaperPage testID="orders-page" title={searching || switcher ? undefined : "الطلبات"} back={searching ? () => onQuery(null) : undefined} backLabel={searching ? "أغلق البحث" : undefined}
+    <PaperPage testID="orders-page" beside="title" title={searching || switcher ? undefined : "الطلبات"} back={searching ? () => onQuery(null) : undefined} backLabel={searching ? "أغلق البحث" : undefined}
       middle={searching ? <SearchField testID="orders-search" label="ابحث في كل الحالات" placeholder="رقم أو اسم أو هاتف أو منطقة" value={asked ?? ""} onChange={ask} autoFocus /> : switcher ? <TitlePair label="نوع الطلبات" value="delivery" onChange={() => switcher.onShipping()} items={[{ key: "delivery", label: "توصيل", testID: "mode-delivery" }, { key: "shipping", label: "شحن", dot: switcher.dot, testID: "mode-shipping" }]} /> : undefined}
       tools={searching ? undefined : [
         <PageTool key="find" testID="orders-find" icon="search" label="ابحث في كل الحالات" onPress={() => onQuery("")} />,
@@ -161,7 +173,7 @@ export function OrdersPage({ day, prefs, switcher, filter, counts, onFilter, que
         <Pinch gathered={dense} dims onTurn={() => { if (!searching && orders.length) day.turnDense(); }} onTick={tick}><Under still={searching}><GlideList order={stand} scope={`${filter}|${view}`} atTop={() => first.current.index < 1}><PageList refresh={refresh}>
           <ViewportList
             ref={list} testID="orders-list" data={rows} keyExtractor={(row: ListRow) => row.key} extraData={[prefs, replies, folding, flash, own, day]} accessibilityElementsHidden={searching} importantForAccessibility={searching ? "no-hide-descendants" : "auto"}
-            showsVerticalScrollIndicator={false} removeClippedSubviews={false} windowSize={9} initialNumToRender={9} maxToRenderPerBatch={8} maintainVisibleContentPosition={folding ? undefined : { minIndexForVisible: 0 }}
+            showsVerticalScrollIndicator={false} removeClippedSubviews={false} windowSize={9} initialNumToRender={reach} maxToRenderPerBatch={8} maintainVisibleContentPosition={folding ? undefined : { minIndexForVisible: 0 }}
             stickyHeaderIndices={rows.flatMap((row, n) => (row.kind === "head" ? [n + 1] : []))} onScrollBeginDrag={() => onTouching(true)} onMomentumScrollEnd={() => onTouching(false)} onScrollEndDrag={() => setTimeout(() => onTouching(false), 400)}
             onViewableItemsChanged={onSeen} viewabilityConfig={VIEW} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag"
             onScrollToIndexFailed={(info: { averageItemLength: number; index: number }) => setTimeout(() => list.current?.scrollToOffset({ offset: info.averageItemLength * info.index, animated: true }), 60)}
@@ -172,7 +184,7 @@ export function OrdersPage({ day, prefs, switcher, filter, counts, onFilter, que
               {!!denseHint && orders.length > 9 && !dense && <DenseHint count={orders.length} onShow={denseHint.onShow} onHide={denseHint.onHide} />}
             </></Wide>}
             ListEmptyComponent={<Empty icon={empty.icon} title={empty.title} detail={empty.detail} testID="orders-empty">{empty.start && <LeafButton size="small" kind="second" label="اعرض الجديدة" onPress={() => onFilter("assigned")} />}</Empty>}
-            CellRendererComponent={Cell} renderItem={({ item, index }: { item: ListRow; index: number }) => <Glide id={item.key}>{draw(item, index)}</Glide>}
+            CellRendererComponent={Cell} renderItem={({ item, index }: { item: ListRow; index: number }) => <Glide id={item.key}><Drawn draw={draw} item={item} index={index} /></Glide>}
           />
         </PageList></GlideList></Under></Pinch>
         {!searching && waiting > 0 && <News key="news" count={waiting} onPress={onWaiting} slim={dense} />}

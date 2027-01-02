@@ -1,11 +1,11 @@
 // The window that rises from the foot of the screen (the approved design): one white sheet, edge to edge, that follows the finger when its head
 // is pulled down. The page it covers steps back a little behind it. `edge="details"` is not a window but a page of its own, in from the side.
-import React, { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { Animated, Easing, Keyboard, PanResponder, Platform, Pressable, StyleSheet, View, useWindowDimensions } from "react-native";
 import Reanimated, { LinearTransition } from "react-native-reanimated";
 import { LinearGradient } from "expo-linear-gradient";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { PageFrameProvider, PageMoveProvider, PaperSpotProvider, RAIL_ROOM, WIDE, journeyOf, newPaperSpot, paperEdge, standingPaper, RoundButton, SHEET, alpha, landRun, marksOnPaper, springOf, useFoot, usePageFrame, usePhoneBars, type Journey } from "@naturecare/ui";
+import { PageFrameProvider, PageMoveProvider, PaperSpotProvider, RAIL_ROOM, WIDE, journeyOf, newPaperSpot, paperEdge, standingPaper, RoundButton, SHEET, alpha, landRun, marksOnPaper, springOf, flows, footOf, useFlow, useFoot, usePageFrame, usePhoneBars, type Journey } from "@naturecare/ui";
 import { claimsSheetDrag, fingerTrail, grabbedOffset, pullSpeed, sheetLeave, sheetLetGo, sheetPull } from "@naturecare/ui/src/sheetDrag";
 import { settled } from "@naturecare/ui/src/leaf/spring";
 import { AboveKeyboard } from "./AboveKeyboard";
@@ -19,7 +19,8 @@ import { EASE_IN_OUT } from "./easing";
 import { Text, sheetShadow, useMotion, useTheme } from "./base";
 
 export interface Anchor { x: number; y: number; width: number; height: number }
-const sheetFrame = LinearTransition.duration(200).easing(EASE_IN_OUT);
+/** In the browser the page moves its parts itself (the kit's flow): a gliding frame there is drawn by scaling what stands in it. */
+const sheetFrame = flows ? undefined : LinearTransition.duration(200).easing(EASE_IN_OUT);
 const native = Platform.OS !== "web";
 /** Pages that answer to the list beside them, now on the screen. */ let beside = 0;
 /** In: the design's spring of 380 ms, drawn to its rest. Out: the one of 300. */
@@ -85,7 +86,8 @@ export function Sheet({ title, detail, ownFrame = false, children, onClose, clos
   const { s, colors, side } = useTheme();
   const moves = useMotion(), page = edge === "details" || edge === "leaf";
   usePhoneBars(undefined, page ? undefined : marksOnPaper(colors.dark));
-  const closing = useRef(false), panel = useRef<React.ElementRef<typeof View>>(null);
+  const closing = useRef(false), panel = useRef<React.ElementRef<typeof View>>(null), frames = useFlow(true), scroller = useFlow(false, scrollRef);
+  const box = useCallback((node: React.ElementRef<typeof View> | null) => { panel.current = node; if (!page && !steady) frames(node); }, [page, steady, frames]);
   const outer = usePageFrame(), { height } = useWindowDimensions(), insets = useSafeAreaInsets(), all = useAppWidth(), over = usePageOver(), list = page ? over.list : 0, width = all - list;
   /** 1 open, 0 away. Where another page of the list's stood a moment ago, this one takes its place at once. */
   const [motion] = useState(() => moves && !(listAnswers && list > 0 && beside > 0)), a = useAnimatedValue(motion ? 0 : 1);
@@ -274,7 +276,7 @@ export function Sheet({ title, detail, ownFrame = false, children, onClose, clos
       {/* The list and the footer carry their own moves over the same 200ms as the frame, so when the sheet changes
           height only its top edge glides: the footer never lurches and the list's foot never clips. */}
       <Reanimated.ScrollView
-        ref={scrollRef}
+        ref={scroller as never}
         layout={frame}
         style={{ flexGrow: page || held != null ? 1 : 0, flexShrink: 1 }}
         keyboardShouldPersistTaps="handled"
@@ -284,7 +286,7 @@ export function Sheet({ title, detail, ownFrame = false, children, onClose, clos
         {children}
       </Reanimated.ScrollView>
       {footer && (
-        <Reanimated.View layout={frame} onLayout={footTold} style={[s.sheetFooter, { paddingBottom: foot }]}>
+        <Reanimated.View {...footOf} layout={frame} onLayout={footTold} style={[s.sheetFooter, { paddingBottom: foot }]}>
           <LinearGradient pointerEvents="none" colors={[alpha(colors.bg, 0), colors.bg]} style={{ position: "absolute", left: 0, right: 0, top: -25, height: 26 }} />
           {footer}
         </Reanimated.View>
@@ -320,7 +322,7 @@ export function Sheet({ title, detail, ownFrame = false, children, onClose, clos
             onHold={(now) => { stoodBack.current = now && motion; if (now) openings++; else openings--; openedOver.stopAnimation(); openedOver.setValue(now && motion ? 1 : 0); say(); }} onBack={() => { close(); return closing.current; }}>
           <Opening cut={page && edge === "leaf" && order ? cut : null}>
           <Reanimated.View
-            ref={panel as never}
+            ref={box as never}
             testID={testID ?? "sheet-panel"}
             layout={frame}
             onLayout={(event) => { if (holdHeight && held == null) setHeld(event.nativeEvent.layout.height); }}

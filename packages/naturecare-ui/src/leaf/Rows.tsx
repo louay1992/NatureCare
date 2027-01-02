@@ -2,11 +2,12 @@
 // the bag, a custody. An act or a place is a line on the paper itself: its icon stands on a leaf when it can be pressed, bare when it only
 // tells. Nothing has an outline, and nothing is ruled off but a total.
 import React, { createContext, useContext, useState } from "react";
-import { View, type ImageSourcePropType, type StyleProp, type ViewStyle } from "react-native";
+import { StyleSheet, View, type ImageSourcePropType, type StyleProp, type ViewStyle } from "react-native";
 import { rtlRow } from "../internal";
 import { toneOf, useLeaf, type LeafTone } from "./colors";
 import { widthOf } from "./figures";
 import { evenShare, useRoom } from "./frame";
+import { Glide } from "./Glide";
 import { Mark, type MarkKind } from "./Marks";
 import { Picture } from "./Picture";
 import { Lit, Squeeze } from "./press";
@@ -16,9 +17,9 @@ import { L, LeafIcon, useLetters } from "./text";
 /** True inside a surface: lines keep their words off its edges, and what is raised on it takes the paper's colour. */
 const OnGround = createContext(false);
 export const useOnGround = () => useContext(OnGround);
-export function Ground({ children, style, testID }: { children: React.ReactNode; style?: StyleProp<ViewStyle>; testID?: string }) {
-  const c = useLeaf();
-  return <OnGround.Provider value><View testID={testID} style={[{ backgroundColor: c.wash, borderRadius: PANEL }, style]}>{children}</View></OnGround.Provider>;
+export function Ground({ children, style, testID, glides }: { children: React.ReactNode; style?: StyleProp<ViewStyle>; testID?: string; /** In a list whose lines glide, what this one is there: the lines on it come from where they stood, and it comes up under them. */ glides?: string }) {
+  const c = useLeaf(), plate: ViewStyle = { backgroundColor: c.wash, borderRadius: PANEL };
+  return <OnGround.Provider value><View testID={testID} style={[!glides && plate, style]}>{!!glides && <Glide id={glides} style={StyleSheet.absoluteFill}><View style={[plate, { flex: 1 }]} /></Glide>}{children}</View></OnGround.Provider>;
 }
 
 /** The name of a part of the page, and what stands at its end (a count, a link). */

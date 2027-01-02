@@ -204,7 +204,7 @@ const prefSteps = require("./pref-steps.cjs");
   ];
   // Server stock (captain_stock_page, captain_stock_movements). Off with stockServer=false: an older server answers
   // PGRST202 and the app pages the saved snapshot instead.
-  let stockServer = true, stockFillers = false;
+  let stockServer = true, stockFillers = false, stockGate = null, stockFails = false, oilSaved = 4;
   const baseStock = [
     { product_id: "p1", name: "مجموعة العناية اليومية", category_id: "c-care", category: "العناية", barcode: "6290000000017", on_hand: 12, reserved: 3, image: null },
     { product_id: "p2", name: "منتج نفد", category_id: "c-oil", category: "الزيوت", barcode: null, on_hand: 0, reserved: 0, image: null },
@@ -378,7 +378,7 @@ const prefSteps = require("./pref-steps.cjs");
           products: { name: "مجموعة العناية اليومية" },
         },
         { product_id: "p2", qty: 0, products: { name: "منتج نفد" } },
-        { product_id: "p3", qty: 4, products: { name: "زيت منخفض" } },
+        { product_id: "p3", qty: oilSaved, products: { name: "زيت منخفض" } },
       ];
     // The transfer is on its way to the first captain only.
     else if (p.endsWith("/stock_transfer_page") && owner !== "u1") result = { rows: [], total: 0 };
@@ -585,9 +585,11 @@ const prefSteps = require("./pref-steps.cjs");
     else if (p.endsWith("/captain_workbench")) result = owner === "u1" ? workbench : { incoming: [], outgoing: [], edits: [] };
     // Orders waiting for supply (product availability, 20261213100000): none in these journeys; wait-supply-shots.cjs covers them.
     else if (p.endsWith("/captain_wait_supply")) result = [];
-    else if (p.endsWith("/captain_stock")) result = owner === "u1" ? { schema: 1, rows: [{ product_id: "p1", name: "مجموعة العناية اليومية", category: "العناية", on_hand: 12, reserved: 3, image: null }, { product_id: "p2", name: "منتج نفد", category: "الزيوت", on_hand: 0, reserved: 0, image: null }, { product_id: "p3", name: "زيت منخفض", category: "الزيوت", barcode: "6291041500213", on_hand: 4, reserved: 2, image: null }] } : { schema: 1, rows: [] };
+    else if (p.endsWith("/captain_stock")) result = owner === "u1" ? { schema: 1, rows: [{ product_id: "p1", name: "مجموعة العناية اليومية", category: "العناية", on_hand: 12, reserved: 3, image: null }, { product_id: "p2", name: "منتج نفد", category: "الزيوت", on_hand: 0, reserved: 0, image: null }, { product_id: "p3", name: "زيت منخفض", category: "الزيوت", barcode: "6291041500213", on_hand: oilSaved, reserved: oilSaved / 2, image: null }] } : { schema: 1, rows: [] };
     else if (/\/rpc\/captain_stock_(page|movements)$/.test(p)) {
       if (!stockServer) return route.fulfill({status:404,contentType:"application/json",headers:{"access-control-allow-origin":"*","access-control-allow-headers":"*"},body:JSON.stringify({code:"PGRST202",message:"Could not find the function"})});
+      if (p.endsWith("/captain_stock_page") && stockGate) await stockGate;
+      if (p.endsWith("/captain_stock_page") && stockFails) return route.fulfill({status:500,contentType:"application/json",headers:{"access-control-allow-origin":"*","access-control-allow-headers":"*"},body:JSON.stringify({code:"XX000",message:"تعذّر حساب المخزون"})});
       if (p.endsWith("/captain_stock_page")) result = owner === "u1" ? stockPage(body.p_filters, body.p_offset)
         : { schema: 1, page_size: 50, offset: 0, low: 3, total: 0, counts: { all: 0, low: 0, out: 0, reserved: 0 }, categories: [], groups: null, rows: [] };
       else {
@@ -854,6 +856,28 @@ const prefSteps = require("./pref-steps.cjs");
     });
   });
   const page = await context.newPage();
+  // What lies beside the page he is on comes in from its own side, in one way, and stands where it belongs: `side` 1 is the right.
+  const comesIn = async (touch, arrives, side) => {
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    await page.waitForTimeout(450);
+    const way = page.evaluate(async (sel) => {
+      const xs = [], until = performance.now() + 6000;
+      let still = 0;
+      while (performance.now() < until && still < 20) {
+        await new Promise(requestAnimationFrame);
+        const box = [...document.querySelectorAll(sel)].find((one) => !one.closest("[aria-hidden=true]"))?.getBoundingClientRect();
+        if (!box?.width) continue;
+        const x = Math.round(box.x);
+        still = x === xs.at(-1) ? still + 1 : 0;
+        if (!still) xs.push(x);
+      }
+      return xs;
+    }, arrives);
+    await touch.click();
+    const xs = await way, off = xs.map((x) => (x - xs.at(-1)) * side);
+    assert.ok(off[0] > 60 && off.length > 3 && off.every((one, n) => one >= 0 && (!n || one <= off[n - 1] + 1)), arrives + " comes in from its side: " + xs);
+    await page.emulateMedia({ reducedMotion: "reduce" });
+  };
   // What he writes in a search stands there at once, and what is found follows when the page has a moment (the kit's SearchField). So the
   // journey reads a page it wrote in only once that moment has passed: the page is idle twice, with a picture drawn between.
   const written = Object.getPrototypeOf(page.locator("body")), fill = written.fill;
@@ -1234,9 +1258,65 @@ const prefSteps = require("./pref-steps.cjs");
     await home.getByTestId("phase-prep").click();
     await home.getByTestId("prep-1234").waitFor();
     await page.screenshot({ path: path.join(out, "today-bags.png") });
-    await home.getByTestId("phase-close").click();
+    await comesIn(home.getByTestId("phase-close"), "[data-testid=close-lead]", -1);
     await home.getByTestId("close-lead").waitFor();
     await page.screenshot({ path: path.join(out, "today-close.png") });
+    await home.getByTestId("phase-round").click();
+    await lead.waitFor();
+    // On a long screen the foot of the gliding paper is in view: it is white from the first frame, and nothing of the leaf shows through under it.
+    await page.setViewportSize({ width: 390, height: 1400 });
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    await page.waitForTimeout(700);
+    // Touch after touch, every frame: where the white ends (the paper, what stands under it, and what is cut from it), and how white that is.
+    const whiteTo = (touches) => page.evaluate(async (ids) => {
+      const papers = [];
+      for (const [at, id] of ids.entries()) {
+        const until = performance.now() + (at === ids.length - 1 ? 500 : 150);
+        document.querySelector(`[data-testid=${id}]`).click();
+        while (performance.now() < until) {
+          await new Promise(requestAnimationFrame);
+          for (const paper of document.querySelectorAll("[data-testid=page-paper][data-moving=glide]")) {
+            const foot = paper.getBoundingClientRect().bottom, more = [...paper.children].find((one) => Math.abs(one.getBoundingClientRect().top - foot) < 2);
+            let roll = paper.parentElement;
+            while (!/auto|scroll/.test(getComputedStyle(roll).overflowY)) roll = roll.parentElement;
+            // How far he could scroll past the page's own end.
+            const longer = roll.scrollHeight - Math.max(roll.clientHeight, roll.firstElementChild.offsetHeight);
+            papers.push({ at, white: more ? +getComputedStyle(more).opacity : 0, cut: getComputedStyle(paper).clipPath, short: Math.max(0, Math.round(innerHeight - (more ? more.getBoundingClientRect().bottom : foot))), longer });
+          }
+        }
+      }
+      return { frames: papers.length, white: Math.min(...papers.map((one) => one.white)), cut: papers.filter((one) => one.cut !== "none").length, short: Math.max(...papers.map((one) => one.short)), longer: Math.max(...papers.map((one) => one.longer)), touches: new Set(papers.map((one) => one.at)).size };
+    }, touches);
+    const under = await whiteTo(["phase-close"]);
+    assert.ok(under.frames > 3 && under.white === 1 && !under.cut && !under.longer, "the paper that glides is white to the foot of the screen: " + JSON.stringify(under));
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.waitForTimeout(700);
+    for (const touches of [["phase-round"], ["phase-close"], ["phase-round", "phase-close", "phase-round"]]) {
+      const wide = await whiteTo(touches);
+      assert.ok(wide.frames > 3 && wide.touches === touches.length && wide.white === 1 && !wide.cut && !wide.short && !wide.longer, `on a wide screen too, and when he touches again on the way (${touches.join(", ")}): ` + JSON.stringify(wide));
+      await page.waitForTimeout(500);
+    }
+    // From the longest part of the day to the shortest, and a hard scroll at once: he stops at the end of the page that comes, until the old one is gone.
+    await page.setViewportSize({ width: 320, height: 640 });
+    await home.getByTestId("phase-prep").click();
+    await page.waitForTimeout(900);
+    // As long as a morning with many bags.
+    await home.getByTestId("prep-1234").evaluate((bag) => { bag.style.marginBottom = "1600px"; });
+    await page.mouse.move(160, 420);
+    const hard = page.evaluate(async () => {
+      const spots = [], until = performance.now() + 1500;
+      let roll = document.querySelector("[data-testid=page-paper]");
+      while (!/auto|scroll/.test(getComputedStyle(roll).overflowY)) roll = roll.parentElement;
+      document.querySelector("[data-testid=phase-close]").click();
+      while (performance.now() < until) { await new Promise(requestAnimationFrame); spots.push(roll.scrollTop); }
+      const end = roll.scrollHeight - roll.clientHeight;
+      return { end, last: spots.at(-1), past: Math.round(Math.max(...spots) - end), back: Math.round(Math.max(...spots.map((y, at) => (spots[at - 1] ?? 0) - y))) };
+    });
+    for (let at = 0; at < 4; at++) { await page.mouse.wheel(0, 600); await page.waitForTimeout(60); }
+    const rolled = await hard;
+    assert.ok(rolled.last > 0 && rolled.past <= 1 && rolled.back <= 1, "a hard scroll on the way does not run past the page and jump back: " + JSON.stringify(rolled));
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.setViewportSize({ width: 390, height: 844 });
     await home.getByTestId("phase-round").click();
     await lead.waitFor();
     // «ينتظرك» names what he cannot give any more, and opens his stock on it.
@@ -1301,8 +1381,11 @@ const prefSteps = require("./pref-steps.cjs");
     await itemPage.waitFor({state:"hidden"});
     await page.getByTestId("stock-find").click();
     await page.getByLabel("بحث في الجرد",{exact:true}).fill("لا يوجد هذا");
+    // The phone answers at once; the server is still asked, and its answer is the one that counts.
+    const askedFor=page.waitForRequest((r)=>r.url().endsWith("/captain_stock_page")&&r.postDataJSON().p_filters?.search==="لا يوجد هذا");
     await page.getByText("لا صنف بهذا الاسم أو الرقم",{exact:true}).waitFor();
     await page.screenshot({ path: path.join(out, "stock-empty.png") });
+    await askedFor;
     await page.getByRole("button",{name:"أغلق البحث",exact:true}).click();
     await product("زيت منخفض، متاح 2").waitFor();
     await shape(/^قائمة واحدة/);
@@ -1341,6 +1424,64 @@ const prefSteps = require("./pref-steps.cjs");
     await chip("قارب 1").click();
     await product("منتج تجريبي 01، متاح 20").waitFor();
     const inventoryList=page.getByTestId("stock-list");
+    // Far down the list a filter begins at its top: what stood above him does not show itself on the way out.
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    // Every frame after the touch: which of the first four products of the old list are seen, and whether any line leaves with its trace.
+    const unread=()=>page.evaluate(async()=>{
+      const list=document.querySelector("[data-testid=stock-list]"),seen=new Set(),until=performance.now()+1500;let traces=0,moving=0;
+      const area=list.getBoundingClientRect(),drawn=()=>[...list.querySelectorAll("*")].filter((one)=>{
+        if(one.childElementCount||!/^منتج تجريبي 0[1-4]$/.test(one.textContent))return false;
+        const box=one.getBoundingClientRect();return box.height>0&&box.bottom>area.top&&box.top<area.bottom;
+      }).map((one)=>one.textContent);
+      const before=drawn().length;
+      while(performance.now()<until){await new Promise(requestAnimationFrame);for(const name of drawn())seen.add(name);if(list.querySelector("[data-testid=lines-left]"))traces++;if(list.querySelector("[data-moving]"))moving++;}
+      return {before,seen:[...seen],traces,moving};
+    });
+    const goDown=async()=>{
+      await inventoryList.evaluate(async(el)=>{for(const end=Date.now()+10000;Date.now()<end&&el.scrollTop<890;){el.scrollTop=900;await new Promise((go)=>setTimeout(go,80));}});
+      await page.waitForTimeout(500);
+    };
+    await goDown();
+    let frames=unread();
+    await chip("قارب 1").click();
+    assert.deepEqual(await frames,{before:0,seen:[],traces:0,moving:0},"the filter does not show the top of the list he came from");
+    await product("زيت منخفض، متاح 2").waitFor();
+    await chip("قارب 1").click();
+    await product("منتج تجريبي 01، متاح 20").waitFor();
+    await goDown();
+    await page.getByTestId("stock-kinds").click();
+    await page.waitForTimeout(400);
+    frames=unread();
+    await page.getByRole("radio",{name:"الزيوت 2",exact:true}).click();
+    assert.deepEqual(await frames,{before:0,seen:[],traces:0,moving:0},"nor does a kind");
+    await product("زيت منخفض، متاح 2").waitFor();
+    await page.getByTestId("stock-kinds").click();
+    await page.getByRole("button",{name:"كل التصنيفات",exact:true}).last().click();
+    await product("منتج تجريبي 01، متاح 20").waitFor();
+    await page.waitForTimeout(600);
+    frames=unread();
+    await chip("قارب 1").click();
+    const atTop=await frames;
+    assert.ok(atTop.traces>1,"at the top of the list the lines still leave with their trace");
+    // Back to everything from far down one kind: a longer list, and it too begins where it belongs.
+    await chip("قارب 1").click();
+    await product("منتج تجريبي 01، متاح 20").waitFor();
+    await page.getByTestId("stock-kinds").click();
+    await page.getByRole("radio",{name:/ 52$/}).click();
+    await product("مجموعة العناية اليومية، متاح 9").waitFor({state:"detached"});
+    await goDown();
+    await page.getByTestId("stock-kinds").click();
+    await page.waitForTimeout(400);
+    frames=unread();
+    await page.getByRole("button",{name:"كل التصنيفات",exact:true}).last().click();
+    const cleared=await frames;
+    assert.deepEqual([cleared.before,cleared.traces,cleared.moving],[0,0,0],"clearing the kind moves no line: "+JSON.stringify(cleared));
+    await product("مجموعة العناية اليومية، متاح 9").waitFor();
+    await chip("قارب 1").click();
+    await product("زيت منخفض، متاح 2").waitFor();
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await chip("قارب 1").click();
+    await product("منتج تجريبي 01، متاح 20").waitFor();
     // A windowed list measures items as it goes. Reach the true last row before tapping the footer.
     const bottomInventory=async(label)=>{
       const row=page.getByRole("button",{name:label,exact:true});
@@ -1366,6 +1507,68 @@ const prefSteps = require("./pref-steps.cjs");
     await chip("قارب 1").click();
     await chip("قارب 1").click();
     await product("منتج تجريبي 01، متاح 20").waitFor({state:"detached"});
+    // The server is slow or says no: «more» belongs to the list it was read for, and a product keeps the newest number the phone has.
+    const holdStock=()=>{let open;stockGate=new Promise((go)=>{open=go;});return ()=>{stockGate=null;open();};};
+    stockFillers=true;
+    await chip("قارب 1").click();
+    await chip("قارب 1").click();
+    await product("منتج تجريبي 01، متاح 20").waitFor();
+    const moreOfThem=page.getByRole("button",{name:/^عرض المزيد/});
+    await page.getByTestId("stock-find").click();
+    let answer=holdStock();
+    await page.getByLabel("بحث في الجرد",{exact:true}).fill("زيت منخفض");
+    await product("زيت منخفض، متاح 2").waitFor();
+    assert.equal(await moreOfThem.count(),0,"what was left of the whole list is not left of the search");
+    stockFails=true;
+    answer();
+    const tryAgain=page.getByRole("button",{name:"إعادة المحاولة",exact:true});
+    await tryAgain.waitFor();
+    assert.equal(await moreOfThem.count(),0);
+    stockFails=false;
+    const askedAgain=page.waitForRequest((r)=>r.url().endsWith("/captain_stock_page"));
+    await tryAgain.click();
+    const again=(await askedAgain).postDataJSON();
+    assert.deepEqual([again.p_filters.search,again.p_offset],["زيت منخفض",0],"another try asks for the first page of the search");
+    await tryAgain.waitFor({state:"detached"});
+    await product("زيت منخفض، متاح 2").waitFor();
+    stockFillers=false;
+    await page.getByRole("button",{name:"أغلق البحث",exact:true}).click();
+    await product("منتج تجريبي 01، متاح 20").waitFor({state:"detached"});
+    // He is on another page while the phone learns that the oil is gone: the stock opens with that, not with what the server said before.
+    await page.getByTestId("tab-account").click();
+    await page.getByTestId("custody-card").waitFor();
+    oilSaved=0;
+    const savedAgain=page.waitForResponse((r)=>r.url().endsWith("/captain_stock"));
+    await page.evaluate(()=>document.dispatchEvent(new Event("visibilitychange")));
+    await savedAgain;
+    await page.waitForTimeout(600);
+    answer=holdStock();
+    await page.getByTestId("tab-stock").click();
+    await product("زيت منخفض، متاح 0").waitFor();
+    assert.equal(await product("زيت منخفض، متاح 2").count(),0);
+    await chip("نفد 2").click();
+    await product("زيت منخفض، متاح 0").waitFor();
+    await chip("نفد 2").click();
+    oilSaved=4;
+    answer();
+    await product("زيت منخفض، متاح 2").waitFor();
+    // And while he is on it: the server's list stays until its next answer, but when that is an error the phone's newer number stands.
+    oilSaved=0;
+    stockFails=true;
+    await page.getByTestId("stock-work").click();
+    await page.getByRole("button",{name:/^حدّث الأرقام الآن/}).click();
+    await product("زيت منخفض، متاح 0").waitFor();
+    await chip("نفد 2").click();
+    await product("زيت منخفض، متاح 0").waitFor();
+    await chip("نفد 2").click();
+    await product("زيت منخفض، متاح 0").waitFor();
+    assert.equal(await product("زيت منخفض، متاح 2").count(),0,"an older number does not come back with another filter");
+    oilSaved=4;
+    stockFails=false;
+    await page.getByTestId("stock-work").click();
+    await page.getByRole("button",{name:/^حدّث الأرقام الآن/}).click();
+    await product("زيت منخفض، متاح 2").waitFor();
+    await tryAgain.waitFor({state:"detached"});
     // Barcode scanning: the web build types the code (no camera); a code finds the product or says why not.
     await page.getByTestId("stock-scan").click();
     const scanner=page.getByTestId("barcode-scanner");
@@ -2310,6 +2513,20 @@ const prefSteps = require("./pref-steps.cjs");
     await page.screenshot({ path: path.join(out, "bags-by-item.png") });
     await home.getByTestId("prep-by-bag").click();
     await home.getByTestId("phase-round").click();
+    // His round as a statement and back: the number he is going to walks between the leaf and its line, and nothing of the way stays.
+    if (await home.getByTestId("today-dense").count()) {
+      await page.emulateMedia({ reducedMotion: "no-preference" });
+      await page.waitForTimeout(400);
+      for (const stands of ["today-ledger", "today-next"]) {
+        const walks = page.getByTestId("order-walks").waitFor({ state: "attached", timeout: 2000 });
+        await home.getByTestId("today-dense").click();
+        await walks;
+        await page.getByTestId("order-walks").waitFor({ state: "detached" });
+        await home.getByTestId(stands).waitFor();
+        assert.equal(await home.getByTestId(stands).count(), 1);
+      }
+      await page.emulateMedia({ reducedMotion: "reduce" });
+    } else assert.fail("the round can be seen as a statement");
     // At the customer: what he takes, what is handed over, and the press held to the end.
     await page.getByTestId("tab-orders").click();
     await openOrder();
@@ -2536,7 +2753,7 @@ const prefSteps = require("./pref-steps.cjs");
     await page.getByTestId("sale-search").fill("");
     await page.getByRole("button", { name: "العودة من البحث", exact: true }).click();
     await page.getByTestId("sale-directory").waitFor();
-    await page.getByTestId("sale-category-0").click();
+    await comesIn(page.getByTestId("sale-category-0"), "[data-testid=sale-page] [role=radiogroup] [role=radio]", -1);
     await page.getByTestId("sale-product-p1").waitFor();
     assert.equal(selections().at(-1).body.p_filter.category, "العناية");
     assert.equal(await page.getByTestId("sale-product-p3").count(), 0);
@@ -2808,9 +3025,20 @@ const prefSteps = require("./pref-steps.cjs");
       return far;
     });
     assert.ok(walked.length > 5 && walked[0] > 40 && walked.at(-1) < 30, `the number has to walk up: ${JSON.stringify(walked)}`);
-    await page.emulateMedia({ reducedMotion: "reduce" });
     await changedLine.waitFor({ state: "detached" });
-    await area.click();
+    // Opened, it walks down again to the line it stands in.
+    const descends = await area.evaluate(async (head) => {
+      const first = head.getBoundingClientRect().y, far = [], until = performance.now() + 700;
+      head.click();
+      while (performance.now() < until) {
+        await new Promise(requestAnimationFrame);
+        const flies = [...head.querySelectorAll("*")].find((el) => !el.children.length && /^\d+$/.test(el.textContent)), y = flies?.getBoundingClientRect().y;
+        if (y) far.push(Math.round(y - first));
+      }
+      return far;
+    });
+    assert.ok(descends.length > 5 && descends[0] < 30 && descends.at(-1) > 40 && new Set(descends).size > 5, `the number has to walk down: ${JSON.stringify(descends)}`);
+    await page.emulateMedia({ reducedMotion: "reduce" });
     await changedLine.waitFor();
     // An order that comes in while he works waits behind one pill: the list does not move under his finger.
     const second = { ...t, area_id: "a1", id: "00000000-0000-0000-0000-00000000f288", order_no: 1288, customer_name: "طلب للترتيب", total: 10, items_total: 10, created_at: now(), content_revision: 1 };
@@ -2930,7 +3158,7 @@ const prefSteps = require("./pref-steps.cjs");
     await page.getByTestId("tab-orders").click(); await page.getByTestId("account-screen").waitFor({ state: "detached" });
     await page.getByTestId("tab-account").click();
     const askAgain = async () => {
-      await page.getByTestId("account-screen").getByText("تعذّر تحميل الحركات.").waitFor();
+      await page.getByTestId("account-screen").getByRole("alert").getByText("تعذّر تحميل الحركات.").waitFor();
       await page.getByTestId("account-screen").getByRole("button", { name: "أعد المحاولة", exact: true }).click();
     };
     const balanceBefore = balance.balance;

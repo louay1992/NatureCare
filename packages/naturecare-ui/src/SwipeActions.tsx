@@ -60,14 +60,16 @@ export function SwipeActions({
   children: React.ReactNode;
 }) {
   const reduce = useReduceMotion();
-  const [width, setWidth] = useState(0);
+  // What lies behind the card is drawn once it is pulled: a list of many cards is not made to draw it for each.
+  const [pulled, setPulled] = useState(false);
+  const draw = () => setPulled(true);
   const x = useSharedValue(0);
   const start = useSharedValue(0);
   const armed = useSharedValue(0);
   const guarded = useSharedValue(false);
   const w = useSharedValue(0);
   const sides = { forward: !!forward, back: !!back };
-  const live = enabled && (sides.forward || sides.back) && width > 0;
+  const live = enabled && (sides.forward || sides.back);
 
   const tick = () => { if (native && haptics) void Haptics.selectionAsync().catch(() => undefined); };
   const commit = (side: SwipeSide) => {
@@ -107,15 +109,16 @@ export function SwipeActions({
         e.absoluteY >= rect.pageY && e.absoluteY <= rect.pageY + rect.height
       ));
     })
+    .onStart(() => { if (!pulled) scheduleOnRN(draw); })
     .onUpdate((e) => {
-      if (guarded.value) return;
+      if (guarded.value || !w.value) return;
       if(Math.abs(e.translationY)>16 && Math.abs(e.translationY)>Math.abs(e.translationX)){
         guarded.value=true;home();return;
       }
       x.value = swipeOffset(start.value + e.translationX, w.value, sides);
     })
     .onEnd((e, success) => {
-      if (!success || guarded.value) return;
+      if (!success || guarded.value || !w.value) return;
       const side = swipeRelease(x.value, quick || Math.abs(x.value)>=swipeThreshold(w.value) ? e.velocityX / 1000 : 0, w.value, sides);
       home(e.velocityX);
       if (side) scheduleOnRN(commit, side);
@@ -161,11 +164,11 @@ export function SwipeActions({
     );
   };
 
-  const onLayout = (e: LayoutChangeEvent) => { setWidth(e.nativeEvent.layout.width); w.value = e.nativeEvent.layout.width; };
+  const onLayout = (e: LayoutChangeEvent) => { w.value = e.nativeEvent.layout.width; };
 
   return (
     <View testID={testID} onLayout={onLayout}>
-      {live && (
+      {live && pulled && (
         <View pointerEvents="none" style={[StyleSheet.absoluteFill, { borderRadius: radius, overflow: "hidden" }]} importantForAccessibility="no-hide-descendants" accessibilityElementsHidden>
           {forward?.drop && drop("forward", forward)}
           {back?.drop && drop("back", back)}

@@ -104,11 +104,26 @@ function matches(r: StockRow, f: StockFilters) {
  * still finds a product, filters and groups exactly as online.
  */
 export function localStockPage(stock: Stock[], low: number, f: StockFilters = {}, offset = 0, size = STOCK_PAGE): StockPage {
-  const all = stock.map((s) => rowFromStock(s, low));
+  return pageOfRows(stock.map((s) => rowFromStock(s, low)), low, f, offset, size);
+}
+/**
+ * What the server is about to answer, from what the phone already knows: his saved stock holds every product he has, and a row the server has
+ * read since (`known`) says more of it. A filter he touches shows its products in the same moment, each in its place; the answer then
+ * replaces them, and nearly always changes nothing.
+ */
+export function expectedPage(stock: Stock[], known: ReadonlyMap<string, StockRow>, categories: readonly StockCategory[], low: number, f: StockFilters = {}, size = STOCK_PAGE): StockPage {
+  const ids = new Map(categories.flatMap((c) => (c.name ? [[c.name, c.id] as const] : []))), rows = stock.map((s) => {
+    const row = rowFromStock(s, low);
+    return known.get(row.product_id) ?? { ...row, category_id: (row.category && ids.get(row.category)) ?? row.category_id };
+  });
+  const own = new Set(rows.map((r) => r.product_id));
+  return pageOfRows([...rows, ...[...known.values()].filter((r) => !own.has(r.product_id))], low, f, 0, size);
+}
+function pageOfRows(all: StockRow[], low: number, f: StockFilters, offset: number, size: number): StockPage {
   const searched = all.filter((r) => matches(r, f));
   // A category this list does not have (remembered from the server's ids) filters nothing, as on the server.
-  const category = f.category && (f.category === "none" || all.some((r) => r.category === f.category)) ? f.category : null;
-  const inCategory = searched.filter((r) => !category || (category === "none" ? !r.category : r.category === category));
+  const category = f.category && (f.category === "none" || all.some((r) => r.category_id === f.category)) ? f.category : null;
+  const inCategory = searched.filter((r) => !category || (category === "none" ? !r.category_id : r.category_id === category));
   const state = f.state || "all";
   const shown = inCategory.filter((r) => state === "all" || (state === "reserved" ? r.reserved > 0 : r.state === state));
   const byCategory = (a: StockRow, b: StockRow) =>
@@ -118,7 +133,7 @@ export function localStockPage(stock: Stock[], low: number, f: StockFilters = {}
     const map = new Map<string, StockGroup>();
     for (const r of rows) {
       const key = r.category ?? "";
-      const g = map.get(key) || { id: r.category ?? null, name: r.category ?? null, total: 0, attention: 0 };
+      const g = map.get(key) || { id: r.category_id ?? null, name: r.category ?? null, total: 0, attention: 0 };
       g.total++;
       if (r.state !== "ok") g.attention++;
       map.set(key, g);
@@ -143,20 +158,6 @@ export function localStockPage(stock: Stock[], low: number, f: StockFilters = {}
 export function shortOf(stock: Stock[], low: number) {
   const { rows } = localStockPage(stock, low, {}, 0, stock.length), of = (state: StockState) => rows.filter((r) => r.state === state).map((r) => r.name);
   return { out: of("out"), low: of("low") };
-}
-/**
- * While the server answers a new filter, the rows already shown are narrowed to it at once, so the list never shows
- * what the captain just filtered out; the server's page then replaces them (with the rows of later pages too).
- */
-export function narrowRows(rows: StockRow[], f: StockFilters) {
-  const state = f.state || "all";
-  const out = rows.filter((r) => matches(r, f)
-    && (!f.category || (f.category === "none" ? !r.category_id : r.category_id === f.category))
-    && (state === "all" || (state === "reserved" ? r.reserved > 0 : r.state === state)));
-  if (!f.grouped) return out;
-  const byCategory = (a: StockRow, b: StockRow) =>
-    !a.category && !b.category ? 0 : !a.category ? 1 : !b.category ? -1 : a.category.localeCompare(b.category, "ar");
-  return out.map((r, i) => [r, i] as const).sort((a, b) => byCategory(a[0], b[0]) || a[1] - b[1]).map(([r]) => r);
 }
 /** A server page is trusted only when it has the expected shape; anything else falls back to the snapshot. */
 export function validStockPage(p: unknown): p is StockPage {
