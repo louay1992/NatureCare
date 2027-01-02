@@ -24,7 +24,7 @@ import { useFlow } from "./useFlow";
 import { sizeWithin, widthOf } from "./figures";
 import { GroundToneProvider, LeafGround, groundOf, useDew, useGroundTone, type GroundTone } from "./Ground";
 import { OnLeafProvider, useOnLeaf } from "./onLeaf";
-import { Crossing } from "./InPlace";
+import { Crossing, InPlace } from "./InPlace";
 import { RoundButton } from "./Rows";
 import { PAPER, gutter, isBig } from "./shape";
 import { springOf, standsAfter } from "./spring";
@@ -75,8 +75,8 @@ export function PageHead({ title, sub, tools, middle, back, backLabel, titleTest
       <View style={[rtlRow, { gap: 8, minHeight: big && height <= 700 ? 58 : 60, paddingTop: big ? 8 : 6, paddingBottom: 6, paddingHorizontal: side, alignItems: big ? "flex-start" : "center" }]}>
         {!!go && (onLeaf ? <DewButton icon="back" label={backLabel ?? frame.backLabel ?? "رجوع"} onPress={go} /> : <RoundButton icon="back" label={backLabel ?? frame.backLabel ?? "رجوع"} onPress={go} style={{ marginHorizontal: -2 }} />)}
         <View style={{ flex: 1, minWidth: 0, paddingRight: go ? 4 : 0, paddingTop: big ? 2 : 0 }}>
-          {middle ?? (!!title && <L testID={titleTestID} accessibilityRole="header" size={size} weight={big ? 800 : 700} color={onLeaf ? "#FFFFFF" : c.text} numberOfLines={big ? 1 : 2} adjustsFontSizeToFit minimumFontScale={0.7} style={big ? { lineHeight: undefined } : undefined}>{title}</L>)}
-          {typeof sub === "string" ? <L size={big ? 15 : 13} color={onLeaf ? dew.soft : c.muted} style={{ marginTop: big ? 5 : 0 }}>{sub}</L> : sub}
+          {middle ?? (!!title && <InPlace id={title} rise={0} testID={titleTestID}><L accessibilityRole="header" size={size} weight={big ? 800 : 700} color={onLeaf ? "#FFFFFF" : c.text} numberOfLines={big ? 1 : 2} adjustsFontSizeToFit minimumFontScale={0.7} style={big ? { lineHeight: undefined } : undefined}>{title}</L></InPlace>)}
+          {typeof sub === "string" ? <InPlace id={sub} rise={0}><L size={big ? 15 : 13} color={onLeaf ? dew.soft : c.muted} style={{ marginTop: big ? 5 : 0 }}>{sub}</L></InPlace> : sub}
         </View>
         {count > 0 && <View style={[rtlRow, { gap: 8, marginTop: big ? 2 : 0 }]}>{tools}</View>}
       </View>
@@ -348,7 +348,7 @@ export function LeafPage({ lead, action, after, children, tone = "", ground, tes
           {after}
         </OnLeafProvider>
       </Animated.View>
-      <Animated.View {...(glide.on ? moving : null)} ref={(node) => { if (spot) spot.paper = node as never; }} testID="page-paper" style={[{ flexGrow: 1, zIndex: 1, backgroundColor: c.bg, opacity: move?.paperSeen ?? 1, transform: move?.paper ? [{ translateY: move.paper }] : glide.on ? [{ translateY: glide.at }] : undefined, borderTopLeftRadius: PAPER, borderTopRightRadius: PAPER, boxShadow: "0px -18px 38px -22px rgba(0,26,10,0.6)", paddingTop: 20, paddingHorizontal: side, paddingBottom: 28 + dock }, paperStyle]}>
+      <Animated.View {...(glide.on || move?.paper ? moving : null)} ref={(node) => { if (spot) spot.paper = node as never; }} testID="page-paper" style={[{ flexGrow: 1, zIndex: 1, backgroundColor: c.bg, opacity: move?.paperSeen ?? 1, transform: move?.paper ? [{ translateY: move.paper }] : glide.on ? [{ translateY: glide.at }] : undefined, borderTopLeftRadius: PAPER, borderTopRightRadius: PAPER, boxShadow: "0px -18px 38px -22px rgba(0,26,10,0.6)", paddingTop: 20, paddingHorizontal: side, paddingBottom: 28 + dock }, paperStyle]}>
         {glide.on && <View pointerEvents="none" style={{ position: "absolute", left: 0, right: 0, top: "100%", height: 320, backgroundColor: c.bg }} />}
         <Animated.View style={{ width: "100%", maxWidth: 760, alignSelf: "center", opacity: move?.inside ?? 1 }}><OnLeafProvider value={false}>{children}</OnLeafProvider></Animated.View>
       </Animated.View>

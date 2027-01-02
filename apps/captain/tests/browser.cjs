@@ -854,6 +854,28 @@ const prefSteps = require("./pref-steps.cjs");
     });
   });
   const page = await context.newPage();
+  // What lies beside the page he is on comes in from its own side, in one way, and stands where it belongs: `side` 1 is the right.
+  const comesIn = async (touch, arrives, side) => {
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    await page.waitForTimeout(450);
+    const way = page.evaluate(async (sel) => {
+      const xs = [], until = performance.now() + 6000;
+      let still = 0;
+      while (performance.now() < until && still < 20) {
+        await new Promise(requestAnimationFrame);
+        const box = [...document.querySelectorAll(sel)].find((one) => !one.closest("[aria-hidden=true]"))?.getBoundingClientRect();
+        if (!box?.width) continue;
+        const x = Math.round(box.x);
+        still = x === xs.at(-1) ? still + 1 : 0;
+        if (!still) xs.push(x);
+      }
+      return xs;
+    }, arrives);
+    await touch.click();
+    const xs = await way, off = xs.map((x) => (x - xs.at(-1)) * side);
+    assert.ok(off[0] > 60 && off.length > 5 && off.every((one, n) => one >= 0 && (!n || one <= off[n - 1] + 1)), arrives + " comes in from its side: " + xs);
+    await page.emulateMedia({ reducedMotion: "reduce" });
+  };
   // What he writes in a search stands there at once, and what is found follows when the page has a moment (the kit's SearchField). So the
   // journey reads a page it wrote in only once that moment has passed: the page is idle twice, with a picture drawn between.
   const written = Object.getPrototypeOf(page.locator("body")), fill = written.fill;
@@ -1234,7 +1256,7 @@ const prefSteps = require("./pref-steps.cjs");
     await home.getByTestId("phase-prep").click();
     await home.getByTestId("prep-1234").waitFor();
     await page.screenshot({ path: path.join(out, "today-bags.png") });
-    await home.getByTestId("phase-close").click();
+    await comesIn(home.getByTestId("phase-close"), "[data-testid=close-lead]", -1);
     await home.getByTestId("close-lead").waitFor();
     await page.screenshot({ path: path.join(out, "today-close.png") });
     await home.getByTestId("phase-round").click();
@@ -2553,7 +2575,7 @@ const prefSteps = require("./pref-steps.cjs");
     await page.getByTestId("sale-search").fill("");
     await page.getByRole("button", { name: "العودة من البحث", exact: true }).click();
     await page.getByTestId("sale-directory").waitFor();
-    await page.getByTestId("sale-category-0").click();
+    await comesIn(page.getByTestId("sale-category-0"), "[data-testid=sale-product-p1]", -1);
     await page.getByTestId("sale-product-p1").waitFor();
     assert.equal(selections().at(-1).body.p_filter.category, "العناية");
     assert.equal(await page.getByTestId("sale-product-p3").count(), 0);
