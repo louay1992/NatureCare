@@ -32,7 +32,9 @@ export function RowLayer({
   const top = free ? 0 : (flow?.above ?? 0),
     bottom = free ? 0 : (flow?.below ?? 0);
   return (
+    // Native from birth: a flattened view that gains its clip later is created without its box-none on Android.
     <View
+      collapsable={false}
       pointerEvents="box-none"
       style={[StyleSheet.absoluteFill, { top, bottom, overflow: flow && !free ? "hidden" : "visible" }]}
     >

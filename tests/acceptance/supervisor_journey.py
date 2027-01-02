@@ -606,7 +606,7 @@ def step(name, parts):
             stop_recording()
             shot("FAILED-" + re.sub(r"\W+", "-", name)[:40])
             if PART == "inbox":
-                save_touch_log(adb, PKG, OUT, "inbox-failure-%d" % len(results))
+                save_touch_log(adb, PKG, OUT, "inbox-failure-%d" % len(results), with_tags=True)
             facts = {"error": repr(e)[:300]}
             if getattr(e, "checks", None):
                 facts["failed"] = e.checks

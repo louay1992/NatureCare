@@ -1573,7 +1573,7 @@ def trace_pricing_task(before, root):
                 "review": any("مراجعة المنتجات المضافة" in label(n) for n in nodes(root))}
     print("Pricing task tap", evidence, flush=True)
     if not evidence["review"] and after:
-        save_touch_log(adb, PKG, OUT, "pricing-task")
+        save_touch_log(adb, PKG, OUT, "pricing-task", with_tags=True)
     with open(os.path.join(OUT, "pricing-task-tap.json"), "w", encoding="utf-8") as out:
         json.dump(evidence, out)
 
