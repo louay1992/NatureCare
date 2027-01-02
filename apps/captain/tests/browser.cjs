@@ -1267,19 +1267,31 @@ const prefSteps = require("./pref-steps.cjs");
     await page.setViewportSize({ width: 390, height: 1400 });
     await page.emulateMedia({ reducedMotion: "no-preference" });
     await page.waitForTimeout(700);
-    const under = await page.evaluate(async () => {
-      const seen = [], until = performance.now() + 500;
-      document.querySelector("[data-testid=phase-close]").click();
-      while (performance.now() < until) {
-        await new Promise(requestAnimationFrame);
-        for (const paper of document.querySelectorAll("[data-testid=page-paper][data-moving=glide]")) {
-          const foot = paper.getBoundingClientRect().bottom, more = [...paper.children].find((one) => Math.abs(one.getBoundingClientRect().top - foot) < 2);
-          seen.push(more ? +getComputedStyle(more).opacity : 0);
+    // Touch after touch, every frame: where the white ends (the paper, what stands under it, and what is cut from it), and how white that is.
+    const whiteTo = (touches) => page.evaluate(async (ids) => {
+      const papers = [];
+      for (const id of ids) {
+        const until = performance.now() + (id === ids.at(-1) ? 500 : 150);
+        document.querySelector(`[data-testid=${id}]`).click();
+        while (performance.now() < until) {
+          await new Promise(requestAnimationFrame);
+          for (const paper of document.querySelectorAll("[data-testid=page-paper][data-moving=glide]")) {
+            const foot = paper.getBoundingClientRect().bottom, more = [...paper.children].find((one) => Math.abs(one.getBoundingClientRect().top - foot) < 2);
+            papers.push({ white: more ? +getComputedStyle(more).opacity : 0, cut: getComputedStyle(paper).clipPath, short: Math.max(0, Math.round(innerHeight - (more ? more.getBoundingClientRect().bottom : foot))) });
+          }
         }
       }
-      return { frames: seen.length, least: Math.min(...seen) };
-    });
-    assert.ok(under.frames > 3 && under.least === 1, "the paper that glides is white to the foot of the screen: " + JSON.stringify(under));
+      return { frames: papers.length, white: Math.min(...papers.map((one) => one.white)), cut: papers.filter((one) => one.cut !== "none").length, short: Math.max(...papers.map((one) => one.short)) };
+    }, touches);
+    const under = await whiteTo(["phase-close"]);
+    assert.ok(under.frames > 3 && under.white === 1 && !under.cut, "the paper that glides is white to the foot of the screen: " + JSON.stringify(under));
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.waitForTimeout(700);
+    for (const touches of [["phase-round"], ["phase-close"], ["phase-round", "phase-close", "phase-round"]]) {
+      const wide = await whiteTo(touches);
+      assert.ok(wide.frames > 3 && wide.white === 1 && !wide.cut && !wide.short, `on a wide screen too, and when he touches again on the way (${touches.join(", ")}): ` + JSON.stringify(wide));
+      await page.waitForTimeout(500);
+    }
     await page.emulateMedia({ reducedMotion: "reduce" });
     await page.setViewportSize({ width: 390, height: 844 });
     await home.getByTestId("phase-round").click();

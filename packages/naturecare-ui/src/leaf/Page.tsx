@@ -288,7 +288,7 @@ export function LeafPage({ lead, action, after, children, tone = "", ground, tes
   /** It brings its own leaf: a page that lies over another one. The places share the shell's. */ ground?: boolean;
   scrollRef?: React.Ref<React.ElementRef<typeof ScrollView>>; refresh?: PageRefresh; onScroll?: (y: number) => void; paperStyle?: StyleProp<ViewStyle>; foot?: React.ReactNode;
 }) {
-  const c = useLeaf(), frame = usePageFrame(), { width } = useRoom(), side = gutter(width), letters = useLetters();
+  const c = useLeaf(), frame = usePageFrame(), { width, height } = useRoom(), side = gutter(width), letters = useLetters();
   const at = useRef(new Animated.Value(0)).current;
   const [view, setView] = useState(0), [high, setHigh] = useState(0), [full, setFull] = useState(0), [press, setPress] = useState({ y: 0, h: 0 }), button = useRef<React.ComponentRef<typeof View>>(null);
   const [footed, setFooted] = useState(!!foot), flows = useFlow();
@@ -351,8 +351,8 @@ export function LeafPage({ lead, action, after, children, tone = "", ground, tes
         </OnLeafProvider>
       </Animated.View>
       <Animated.View {...(move?.paper ? moving : glide.on ? gliding : null)} ref={(node) => { if (spot) spot.paper = node as never; }} testID="page-paper" style={[{ flexGrow: 1, zIndex: 1, backgroundColor: c.bg, opacity: move?.paperSeen ?? 1, transform: move?.paper ? [{ translateY: move.paper }] : glide.on ? [{ translateY: glide.at }] : undefined, borderTopLeftRadius: PAPER, borderTopRightRadius: PAPER, boxShadow: "0px -18px 38px -22px rgba(0,26,10,0.6)", paddingTop: 20, paddingHorizontal: side, paddingBottom: 28 + dock }, paperStyle]}>
-        {/* White from its first frame: it is not a part that comes in. */}
-        {glide.on && <View {...moving} pointerEvents="none" style={{ position: "absolute", left: 0, right: 0, top: "100%", height: 320, backgroundColor: c.bg }} />}
+        {/* White from its first frame, for it is not a part that comes in; and as far as the screen goes, for he may touch again on the way. */}
+        {glide.on && <View {...moving} pointerEvents="none" style={{ position: "absolute", left: 0, right: 0, top: "100%", height, backgroundColor: c.bg }} />}
         <Animated.View style={{ width: "100%", maxWidth: 760, alignSelf: "center", opacity: move?.inside ?? 1 }}><OnLeafProvider value={false}>{children}</OnLeafProvider></Animated.View>
       </Animated.View>
     </Animated.ScrollView>

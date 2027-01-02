@@ -125,7 +125,8 @@ class Flow {
       if (before.up !== spot.up || !spot.h || !before.h) continue;
       const dy = before.y - spot.y, dx = -aside(before, spot);
       if (Math.abs(dy) > LEAST || Math.abs(dx) > LEAST) moved.push([el, Math.abs(dx) > LEAST ? dx : 0, Math.abs(dy) > LEAST ? dy : 0]);
-      if (spot.h - before.h >= MANY && !spot.own) grown.push([el, spot.h - before.h]);
+      // The gliding paper is white to the foot of the screen already: unfolding it would cut that away.
+      if (spot.h - before.h >= MANY && !spot.own && !spot.glides) grown.push([el, spot.h - before.h]);
     }
     for (const [el, spot] of was) if (!now.has(el) && !el.isConnected && spot.h && el.dataset.moving === undefined && !(lines && el.dataset.line !== undefined) && (spot.up === root || (now.has(spot.up) && !was.get(spot.up)?.own))) gone.push(el);
     // Something changed over what he reads: the browser holds his line where it is.
