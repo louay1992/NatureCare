@@ -160,7 +160,15 @@ async function run() {
     assert.equal(requests.filter(grant => grant === 'refresh_token').length, 1);
     await again.bringToFront();
     await again.getByTestId('stop-leave').click();
-    await again.getByTestId('sign-out-hold').click({ delay: 3500 });
+    // Let the sheet settle, then measure the hold on the same clock as the app.
+    await again.getByTestId('sign-out-sheet').waitFor();
+    await again.waitForTimeout(500);
+    const hold = await again.getByTestId('sign-out-hold').boundingBox();
+    assert.ok(hold);
+    await again.mouse.move(hold.x + hold.width / 2, hold.y + hold.height / 2);
+    await again.mouse.down();
+    await again.evaluate(() => new Promise(resolve => setTimeout(resolve, 3300)));
+    await again.mouse.up();
     await again.getByLabel('رقم الموبايل', { exact: true }).waitFor();
     await other.bringToFront();
     await other.getByLabel('رقم الموبايل', { exact: true }).waitFor();
