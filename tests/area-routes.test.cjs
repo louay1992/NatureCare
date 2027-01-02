@@ -42,10 +42,15 @@ test('area details and isolated draft import are atomic, repeatable and preserve
   dup.governorates[0].addresses[1].name=dup.governorates[0].addresses[0].name;
   await assert.rejects(apply(dup),/توجد في هذه المحافظة|duplicate key/);
   assert.equal(await count(),0);
-  assert.equal(await one('select bool_or(shipping_only) from delivery_provinces'),false);
+  assert.equal(await one('select exists(select from naturecare_private.shipping_only_provinces)'),false);
   await db.exec(sql(plan,'rehearse'));
   assert.equal(await count(),0);
+  const provinces=()=>one('select jsonb_agg(p order by p.name) from delivery_provinces p');
+  const original=await provinces();
+  assert.ok(original.every(p=>!('shipping_only' in p)));
   await apply(plan);await apply(plan);
+  assert.deepEqual(await provinces(),original,'shipping restrictions do not alter catalogue province rows');
+  assert.equal(await one("select has_table_privilege('authenticated','naturecare_private.shipping_only_provinces','select')"),false);
   assert.equal(await count(),270);
   assert.equal(await one('select count(*)::int from delivery_provinces'),14);
   assert.deepEqual((await db.query(sql(plan,'verify'))).rows[0],{matching_drafts:270,matching_provinces:14,scheduled:51,shipped:18,partner_delivery:9});
@@ -53,6 +58,7 @@ test('area details and isolated draft import are atomic, repeatable and preserve
   await db.exec('set role authenticated');
   await db.query("select set_config('request.jwt.claims',$1,false)",[claims(email)]);
   const get=async()=> (await one('select admin_area_coverage_options(null::text)')).areas.find(a=>a.legacy_area_id===1);
+  assert.deepEqual((await one('select admin_area_coverage_options(null::text)')).shipping_only_provinces,[id(14)]);
   const a=await get();
   assert.deepEqual([a.active,a.delivery_fee,a.coverage_city,a.city_only,a.delivery_note,a.delivery_days,a.delivery_partner_id],
     [false,101,'Town',true,'At the gate',[6,3],id(54)]);

@@ -1,12 +1,12 @@
 -- Only before business use. Never discard an imported route or a subsequent edit.
 begin;
 set local lock_timeout = '2s';
-lock table public.delivery_provinces, public.delivery_areas in access exclusive mode;
+lock table public.delivery_provinces, public.delivery_areas, naturecare_private.shipping_only_provinces in access exclusive mode;
 do $$ begin
   if exists (select from public.delivery_areas where legacy_area_id is not null or legacy_parent_id is not null
       or coverage_city is not null or coverage_route is not null or city_only or delivery_note is not null
       or delivery_days is not null or delivery_partner_id is not null)
-    or exists (select from public.delivery_provinces where shipping_only) then
+    or exists (select from naturecare_private.shipping_only_provinces) then
     raise exception 'Route data in use. Preserve it and roll forward.';
   end if;
 end $$;
@@ -147,6 +147,6 @@ drop function naturecare_private.check_area_route();
 alter table public.delivery_areas drop column legacy_area_id, drop column legacy_parent_id,
   drop column coverage_city, drop column coverage_route, drop column city_only, drop column delivery_note,
   drop column delivery_days, drop column delivery_partner_id;
-alter table public.delivery_provinces drop column shipping_only;
+drop table naturecare_private.shipping_only_provinces;
 notify pgrst, 'reload schema';
 commit;

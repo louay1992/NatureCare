@@ -2,7 +2,13 @@
 -- The private operational data is supplied separately and never installed in a fresh tenant.
 set local lock_timeout = '2s';
 
-alter table public.delivery_provinces add column shipping_only boolean not null default false;
+-- The catalogue serializes the whole province row. Keep internal routing out of its payload.
+create table naturecare_private.shipping_only_provinces (
+  province_id uuid primary key references public.delivery_provinces(id) on delete cascade
+);
+alter table naturecare_private.shipping_only_provinces enable row level security;
+revoke all on table naturecare_private.shipping_only_provinces from public, anon, authenticated, service_role;
+
 alter table public.delivery_areas
   add column legacy_area_id integer unique check (legacy_area_id > 0),
   add column legacy_parent_id integer check (legacy_parent_id > 0),
@@ -27,7 +33,7 @@ begin
     new.delivery_partner_id := null;
   end if;
   if new.fulfillment_mode='delivery' and exists
-    (select from public.delivery_provinces where id=new.province_id and shipping_only) then
+    (select from naturecare_private.shipping_only_provinces where province_id=new.province_id) then
     raise exception 'هذه المحافظة مخصصة للشحن فقط';
   end if;
   if new.delivery_days is not null and cardinality(new.delivery_days) <>
@@ -47,7 +53,7 @@ begin
   if not public.is_admin() then raise exception 'غير مسموح'; end if;
   return jsonb_build_object(
     'route_details', true,
-    'shipping_only_provinces', coalesce((select jsonb_agg(id) from public.delivery_provinces where shipping_only), '[]'::jsonb),
+    'shipping_only_provinces', coalesce((select jsonb_agg(province_id) from naturecare_private.shipping_only_provinces), '[]'::jsonb),
     'areas', coalesce((select jsonb_agg(to_jsonb(a) || jsonb_build_object('revision', md5(to_jsonb(a)::text)) order by a.name)
       from public.delivery_areas a), '[]'::jsonb),
     'companies', coalesce((select jsonb_agg(jsonb_build_object('id', c.id, 'name', c.name, 'active', c.active,

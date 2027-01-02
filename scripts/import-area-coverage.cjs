@@ -79,7 +79,7 @@ function sql(plan, mode) {
   if(mode==='verify')return `with expected as (${areas}), places as (select * from ${placesSql})
     select (${matches}) as matching_drafts,
       (select count(*) from places p join public.delivery_provinces g on g.id=p.pid and g.name=p.province
-        and g.active and g.shipping_only=p.only_shipping) as matching_provinces,
+        and g.active and p.only_shipping=exists(select from naturecare_private.shipping_only_provinces sp where sp.province_id=g.id)) as matching_provinces,
       count(*) filter(where delivery_days is not null) as scheduled,
       count(shipping_company_id) as shipped,count(delivery_partner_id) as partner_delivery
     from public.delivery_areas where legacy_area_id is not null;\n`;
@@ -87,7 +87,7 @@ function sql(plan, mode) {
 set local lock_timeout='2s';
 set local statement_timeout='15s';
 select pg_advisory_xact_lock(61372,1);
-lock table public.delivery_provinces, public.delivery_areas in share row exclusive mode;
+lock table public.delivery_provinces, public.delivery_areas, naturecare_private.shipping_only_provinces in share row exclusive mode;
 lock table public.shipping_companies in share mode;
 create temp table places on commit drop as select * from ${placesSql};
 create temp table expected on commit drop as ${areas};
@@ -95,19 +95,19 @@ alter table expected add primary key(legacy_area_id);
 do $check$
 begin
   if (select count(*) from places p join public.delivery_provinces g on g.id=p.pid and g.name=p.province and g.active
-        and (not g.shipping_only or p.only_shipping)) <> 14 then raise exception 'Province mismatch'; end if;
+        and (p.only_shipping or not exists(select from naturecare_private.shipping_only_provinces sp where sp.province_id=g.id))) <> 14 then raise exception 'Province mismatch'; end if;
   if (select count(*) from expected) <> 270 then raise exception 'Carrier mismatch'; end if;
   if exists (select from places p join public.delivery_areas a on a.province_id=p.pid
       where p.only_shipping and a.fulfillment_mode <> 'shipping' and a.active)
     then raise exception 'Active delivery in a shipping-only province'; end if;
   if exists (select from public.delivery_areas where legacy_area_id is not null) then
     if (${matches}) <> 270 or (select count(*) from public.delivery_areas where legacy_area_id is not null) <> 270
-      or exists(select from places p join public.delivery_provinces g on g.id=p.pid where g.shipping_only<>p.only_shipping)
+      or exists(select from places p where p.only_shipping<>exists(select from naturecare_private.shipping_only_provinces sp where sp.province_id=p.pid))
       then raise exception 'Partial or modified import, no rows overwritten'; end if;
     return;
   end if;
-  update public.delivery_provinces g set shipping_only=true
-    from places p where g.id=p.pid and p.only_shipping and not g.shipping_only;
+  insert into naturecare_private.shipping_only_provinces(province_id)
+    select pid from places where only_shipping on conflict (province_id) do nothing;
   insert into public.delivery_areas (${fields},active,captain_id,officer_fee)
     select ${fields},false,null,0 from expected order by legacy_area_id;
   if (${matches}) <> 270 then raise exception 'Incomplete area import'; end if;
