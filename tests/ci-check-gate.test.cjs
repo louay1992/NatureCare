@@ -309,7 +309,7 @@ const gated={
   'marketer-apk':['marketer'],
   'marketer-tracking-native':['native'],
   // Back, the address and push links in the production marketer web, one job per device (Chromium and WebKit).
-  'marketer-web-navigation':['navigation','ai-system-answers','order-reconfirm'],
+  'marketer-web-navigation':['navigation','ai-system-answers','order-reconfirm','motion-parity'],
   // The marketer web as an installable app (splash, manifest, worker, offline, updates, the install invitation), one
   // job per device (Chromium and WebKit), and the Apple pass's journeys, one job per journey and device.
   'marketer-web':['pwa','apple'],

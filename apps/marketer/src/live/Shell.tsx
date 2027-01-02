@@ -657,8 +657,16 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
     return [...portalFramed.reserved, { x: 0, y: offerFooter - OFFER_ACTION_BAND,
       width: portalFramed.area.width, height: OFFER_ACTION_BAND }];
   }, [portalFramed, tab, top, offerFooter,jasmine]);
-  const push = useCallback((l: Layer) => setLayers((ls) =>
-    JSON.stringify(ls[ls.length - 1]) === JSON.stringify(l) ? ls : [...ls, l]), [setLayers]);
+  // The list remains interactive while React prepares an interruptible detail.
+  // Remember only committed depth, so an urgent render cannot unlock it early.
+  const committedDepth = useRef(layers.length);
+  useLayoutEffect(() => { committedDepth.current = layers.length; }, [layers]);
+  const push = useCallback((l: Layer) => setLayers((ls) => {
+    const top = ls[ls.length - 1];
+    if (transitions.current && ls.length > committedDepth.current &&
+        (l.k === "order" || l.k === "product") && top?.k === l.k) return ls;
+    return JSON.stringify(top) === JSON.stringify(l) ? ls : [...ls, l];
+  }), [setLayers]);
   // A link to one product (productLink.ts) opens its page over the home tab: the link she launched the app with, and any
   // opened while it runs. Before the catalogue has arrived the page shows its template (ProductTemplate), then the product.
   useEffect(() => {

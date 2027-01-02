@@ -110,6 +110,39 @@ module.exports = async function check({page, tap, tab, out, original, supervisor
  await wait(460)
  await client.detach()
 
+ // Keep CPU throttling away from all measured flights and swipe samples.
+ // Two distinct presses from the same painted list before the deferred
+ // detail can commit. A single Back must return to the original list.
+ async function rapidCards(kind, first, second, expected){
+   const list=()=>new URL(page.url()).searchParams.get("s")
+   const source=list()
+   const cpu=await page.context().newCDPSession(page)
+   try {
+     await cpu.send("Emulation.setCPUThrottlingRate",{rate:4})
+     await active.evaluate((root,[a,b])=>{
+       const one=root.querySelector(a), two=root.querySelector(b)
+       if(!one||!two||one===two)throw Error("Missing distinct cards: "+[a,b])
+       one.click()
+       two.click()
+     },[first,second])
+     await page.waitForFunction(k=>new URL(location.href).searchParams.get("s")?.includes("/"+k+":"),kind,{timeout:15000})
+   } finally {
+     await cpu.send("Emulation.setCPUThrottlingRate",{rate:1})
+     await cpu.detach()
+   }
+   await wait(800);await assertRest()
+   const detail=list()
+   assert.equal(detail,source+"/"+kind+":"+expected,kind+" must keep only the first press")
+   await tap(back());await wait(850);await assertRest()
+   assert.equal(list(),source,kind+" required more than one Back: "+detail)
+   assert.ok(!(await back().isVisible()),kind+" still covers the list")
+   await active.locator(first).first().waitFor({timeout:3500})
+ }
+ await rapidCards("product",'[data-testid^=shop-card-] button[aria-label="كريم مرطّب"]','[data-testid^=shop-card-] button[aria-label^="شامبو"]',"p1")
+ await go("طلباتي")
+ await rapidCards("order",'button[aria-label^="طلب 101"]','button[aria-label^="طلب 102"]',"6f1c2a3b-4d5e-4f60-8a7b-9c0d1e2f3a4b")
+ await go("المنتجات")
+
  await page.emulateMedia({reducedMotion:"reduce"});await wait(200)
  await tap(product);await wait(820)
  assert.equal(await page.evaluate(()=>window.__measured.frames.length),0,"reduced motion ran a flight")
