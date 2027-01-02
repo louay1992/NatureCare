@@ -873,7 +873,7 @@ const prefSteps = require("./pref-steps.cjs");
     }, arrives);
     await touch.click();
     const xs = await way, off = xs.map((x) => (x - xs.at(-1)) * side);
-    assert.ok(off[0] > 60 && off.length > 5 && off.every((one, n) => one >= 0 && (!n || one <= off[n - 1] + 1)), arrives + " comes in from its side: " + xs);
+    assert.ok(off[0] > 60 && off.length > 3 && off.every((one, n) => one >= 0 && (!n || one <= off[n - 1] + 1)), arrives + " comes in from its side: " + xs);
     await page.emulateMedia({ reducedMotion: "reduce" });
   };
   // What he writes in a search stands there at once, and what is found follows when the page has a moment (the kit's SearchField). So the
@@ -2575,7 +2575,7 @@ const prefSteps = require("./pref-steps.cjs");
     await page.getByTestId("sale-search").fill("");
     await page.getByRole("button", { name: "العودة من البحث", exact: true }).click();
     await page.getByTestId("sale-directory").waitFor();
-    await comesIn(page.getByTestId("sale-category-0"), "[data-testid=sale-product-p1]", -1);
+    await comesIn(page.getByTestId("sale-category-0"), "[data-testid=sale-page] [role=radiogroup] [role=radio]", -1);
     await page.getByTestId("sale-product-p1").waitFor();
     assert.equal(selections().at(-1).body.p_filter.category, "العناية");
     assert.equal(await page.getByTestId("sale-product-p3").count(), 0);

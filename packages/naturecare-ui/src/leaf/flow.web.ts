@@ -5,7 +5,7 @@ import { settled } from "./spring";
 
 type Node = object | null;
 /** Where a part stands in the part that holds it (`x`, `y`) and on the page (`ax`, `ay`), without any motion it is on. */
-type Spot = { up: HTMLElement; x: number; y: number; w: number; h: number; room: number; ax: number; ay: number; own: boolean };
+type Spot = { up: HTMLElement; x: number; y: number; w: number; h: number; room: number; ax: number; ay: number; own: boolean; glides: boolean };
 type Spots = Map<HTMLElement, Spot>;
 
 const GLIDE = 420, GOES = 130, COMES = 190, WAITS = 90, LEAST = 1.5, MANY = 12, SELF = 60, STILL = 140;
@@ -16,6 +16,8 @@ export const flows = true;
 export const own: object = { dataSet: { own: "" } };
 export const footOf: object = { dataSet: { foot: "" } };
 export const moving: object = { dataSet: { moving: "" } }, line: object = { dataSet: { line: "" } };
+/** The paper that glides to its new edge: what becomes longer over it on the way moves it once more, over that. */
+export const gliding: object = { dataSet: { moving: "glide" } };
 export const folds: object = { dataSet: { folds: "" } };
 
 const isOwn = (el: HTMLElement) => el.dataset.own !== undefined;
@@ -93,7 +95,7 @@ class Flow {
         const inside = el.offsetParent === up, x = inside ? el.offsetLeft : 0, y = inside ? el.offsetTop : 0, mine = isOwn(el), h = el.offsetHeight;
         if (!inside && el.offsetParent !== up.offsetParent) continue;
         if (el.dataset.folds !== undefined) this.folding = true;
-        spots.set(el, { up, x, y, w: el.offsetWidth, h, room, ax: ax + x, ay: ay + y, own: mine });
+        spots.set(el, { up, x, y, w: el.offsetWidth, h, room, ax: ax + x, ay: ay + y, own: mine, glides: el.dataset.moving === "glide" });
         if (!mine && !isOne(el, h)) walk(el, ax + x - el.scrollLeft, ay + y - el.scrollTop);
       }
     };
@@ -117,8 +119,8 @@ class Flow {
     if (!root.isConnected || document.hidden || turned || folded || this.folding || performance.now() - this.rolled < STILL) return;
     const fresh: HTMLElement[] = [], gone: HTMLElement[] = [], moved: [HTMLElement, number, number][] = [], grown: [HTMLElement, number][] = [];
     for (const [el, spot] of now) {
-      if (el.dataset.moving !== undefined) continue;
       const before = was.get(el);
+      if (el.dataset.moving !== undefined && !(spot.glides && before?.glides)) continue;
       if (!before) { const up = was.get(spot.up); if (spot.h && (spot.up === root || (up && !up.own))) fresh.push(el); continue; }
       if (before.up !== spot.up || !spot.h || !before.h) continue;
       const dy = before.y - spot.y, dx = -aside(before, spot);

@@ -18,7 +18,7 @@ import { usePageMove, usePaperSpot } from "./pageMove";
 import { DewButton } from "./Button";
 import { alpha, useLeaf } from "./colors";
 import { useFoot } from "./feet";
-import { moving } from "./flow";
+import { gliding, moving } from "./flow";
 import { Sides, SidesProvider, MineProvider, useSideGroup, type Turning } from "./Sides";
 import { useFlow } from "./useFlow";
 import { sizeWithin, widthOf } from "./figures";
@@ -320,6 +320,8 @@ export function LeafPage({ lead, action, after, children, tone = "", ground, tes
     if (!spot) return;
     const { lead: node } = glide, where = () => { const box = node.current?.getBoundingClientRect?.(), cut = spot.frame?.getBoundingClientRect?.(); return box?.width && cut ? Math.max(cut.y, box.y + box.height) : null; };
     spot.belongs = where;
+    // On its way between two places: a lead that came out longer moves the edge in the same frame, not once it has been measured.
+    if (move?.paper) spot.moved?.();
     return () => { if (spot.belongs === where) spot.belongs = undefined; };
   });
   // The browser tells a part's size when it changes, not its place: the button went down with the words over it.
@@ -348,7 +350,7 @@ export function LeafPage({ lead, action, after, children, tone = "", ground, tes
           {after}
         </OnLeafProvider>
       </Animated.View>
-      <Animated.View {...(glide.on || move?.paper ? moving : null)} ref={(node) => { if (spot) spot.paper = node as never; }} testID="page-paper" style={[{ flexGrow: 1, zIndex: 1, backgroundColor: c.bg, opacity: move?.paperSeen ?? 1, transform: move?.paper ? [{ translateY: move.paper }] : glide.on ? [{ translateY: glide.at }] : undefined, borderTopLeftRadius: PAPER, borderTopRightRadius: PAPER, boxShadow: "0px -18px 38px -22px rgba(0,26,10,0.6)", paddingTop: 20, paddingHorizontal: side, paddingBottom: 28 + dock }, paperStyle]}>
+      <Animated.View {...(move?.paper ? moving : glide.on ? gliding : null)} ref={(node) => { if (spot) spot.paper = node as never; }} testID="page-paper" style={[{ flexGrow: 1, zIndex: 1, backgroundColor: c.bg, opacity: move?.paperSeen ?? 1, transform: move?.paper ? [{ translateY: move.paper }] : glide.on ? [{ translateY: glide.at }] : undefined, borderTopLeftRadius: PAPER, borderTopRightRadius: PAPER, boxShadow: "0px -18px 38px -22px rgba(0,26,10,0.6)", paddingTop: 20, paddingHorizontal: side, paddingBottom: 28 + dock }, paperStyle]}>
         {glide.on && <View pointerEvents="none" style={{ position: "absolute", left: 0, right: 0, top: "100%", height: 320, backgroundColor: c.bg }} />}
         <Animated.View style={{ width: "100%", maxWidth: 760, alignSelf: "center", opacity: move?.inside ?? 1 }}><OnLeafProvider value={false}>{children}</OnLeafProvider></Animated.View>
       </Animated.View>
