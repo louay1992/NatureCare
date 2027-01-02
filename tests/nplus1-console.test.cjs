@@ -187,3 +187,45 @@ test('product history retrieves exact log ids in pages without chasing previous 
  assert.equal(await productHistory(backend,'mine','A',{log:false}),rows);
  assert.deepEqual(calls,[100,50]);
 });
+
+test('during rollout only a missing RPC can fall back to the previous console reads',async()=>{
+ const staff=source('staff-access.js'),orders=source('console-app.js'),evening=source('console-evening-page.js');
+ for(const code of ['PGRST202','42501','offline']){
+  const missing=code==='PGRST202',error=Object.assign(Error(code),{code});
+  const screen={},teams=[{id:'a'},{id:'b'}],seen=[];
+  const client={async rpc(name,args){
+   if(name==='staff_my_profile')return {data:{role:'supervisor',teams}};
+   if(name==='commerce_team_panels')return {error};
+   assert.equal(name,'commerce_team_console');
+   seen.push(args.p_team);return {data:{members:[{id:'m',status:'pending'}]}};
+  }};
+  await vm.runInNewContext(staff.slice(staff.indexOf('function teamPanel'),staff.indexOf('screen.addEventListener'))+';profile()',
+   {client,screen,E:String,SALES_ROLES:[],staffRoles:{}});
+  assert.deepEqual(seen,missing?['a','b']:[]);
+  assert.equal(screen.innerHTML.includes('data-member="m"'),missing);
+
+  const phones=[],written=[],rows=['0900000001','0900000001','0900000002'].map((memberPhone,ref)=>({ref,memberPhone,errors:[],lines:[]}));
+  const ctx={generation:1,importer:{orders:rows,signature:'f',results:{}},busy:false,paintImportProgress(){},refreshAfterWrite(){},
+   arabicError:e=>e.message,importRequestId:(file,ref)=>file+ref,backend:{
+    async rpc(){throw error;},
+    async users(role,phone){phones.push(phone);return {rows:[{id:phone,phone,status:'approved'}]};},
+    async quoteAdminOrder(){return {revision:2};},
+    async submitAdminOrder(key,revision,draft){written.push(draft.member);}
+   }};
+  await vm.runInNewContext(orders.slice(orders.indexOf('async function runImport'),orders.indexOf('// ---- Audit log'))+';runImport()',ctx);
+  assert.deepEqual(phones,missing?['0900000001','0900000002']:[]);
+  assert.deepEqual(written,missing?rows.map(o=>o.memberPhone):[]);
+
+  const lists={payments:['a','b'].map(id=>({id,row:{id,status:'pending'}}))},payments={rows:[]},ids=[];
+  const backend={async rpc(name,args){
+   if(name==='admin_captain_request_statuses')throw error;
+   assert.equal(name,'admin_captain_payment_request');ids.push(args.p_id);
+   return {status:args.p_id==='b'?'approved':'pending'};
+  }};
+  await vm.runInNewContext(evening.slice(evening.indexOf('async function endings'),evening.indexOf('// The home page says'))+';endings(payments)',
+   {lists,payments,backend,PAID:{approved:true}});
+  assert.deepEqual(ids,missing?['a','b']:[]);
+  assert.equal(payments.rows.length,missing?1:0);
+  assert.equal(lists.payments[1].row.status,missing?'approved':'pending');
+ }
+});

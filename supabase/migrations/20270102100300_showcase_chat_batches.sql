@@ -1,7 +1,6 @@
 -- Batch the records behind the supervisor's team list and the replies in a chat
 -- page. Keep the existing single-record signatures and all access checks.
 begin;
-set local lock_timeout = '5s';
 
 -- The same decision as showcase_gift_in_stock for every distinct gift SKU.
 -- A pack can cover its sachet. Do not mix the stock of the two.
@@ -90,8 +89,9 @@ end $$;
 
 create or replace function naturecare_private.showcase_offer_checks(p_offers jsonb, p_lines jsonb)
 returns jsonb language sql stable set search_path = '' as $$
-  select naturecare_private.showcase_offer_results(p_offers,p_lines,naturecare_private.showcase_gift_map(
-    array(select (o->>'gift_product_id')::uuid from jsonb_array_elements(p_offers) o where o->>'kind' = 'gift')))
+  select naturecare_private.showcase_offer_results(p_offers,p_lines,
+    case when cardinality(g.ids) = 0 then '{}'::jsonb else naturecare_private.showcase_gift_map(g.ids) end)
+  from (select array(select (o->>'gift_product_id')::uuid from jsonb_array_elements(p_offers) o where o->>'kind' = 'gift') ids) g
 $$;
 
 create function naturecare_private.showcase_changes_from_stock(s public.seller_stores,

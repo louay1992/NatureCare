@@ -64,11 +64,40 @@ test('seller availability | single, batch, filter and stock-only checks',async t
       or (proname='marketer_availability_provinces' and has_function_privilege('anon',oid,'execute'))`),[]);
   });
   await t.test('parity for both seller roles, quantities, partial coverage, packs, commitments and manual decisions',async()=>{
-    await c.place('Mira',id(710),[{product_id:oil,qty:2,profit:1}]);
+    const order=await c.place('Mira',id(710),[{product_id:oil,qty:2,profit:1}]);
     await db.exec('reset role;begin');
     try{
       await compare('sup',2);
       await compare('Mira',9);
+      // Combine partial shipment coverage, a reserved dispatch and a peer
+      // reservation with still-uncovered demand on all three routes.
+      await raw(`insert into stock_transfers(id,source_id,destination_id,source_name,destination_name,captain_name,note,
+        status,revision,shipping_reference,dispatched_at,dispatched_by) values
+        ($1,$3,$4,'Main','Local','C','','in_transit',1,'T1',now(),'test'),
+        ($2,$3,$4,'Main','Local','C','','ready',1,null,null,null)`,[id(560),id(561),main,id(3)]);
+      await raw(`insert into stock_transfer_items(transfer_id,product_id,name,requested,prepared,shipped,received)
+        values ($1,$3,'Rose',2,2,2,0),($2,$3,'Rose',1,1,0,0)`,[id(560),id(561),rose]);
+      await raw('insert into stock_reservations(transfer_id,warehouse_id,product_id,qty) values($1,$2,$3,1)',[id(561),main,rose]);
+      await raw('update naturecare_private.peer_settings set stock_enabled=true where id');
+      await raw(`insert into naturecare_private.peer_transfers(id,kind,source_id,destination_id,sender_name,receiver_name,status,revision,sender_id,receiver_id)
+        values($1,'stock',$2,$3,'Peer','Local','pending',1,$4,$5)`,[id(562),peer,id(3),id(552),id(2)]);
+      await raw("insert into naturecare_private.peer_items(transfer_id,product_id,name,qty) values($1,$2,'Rose',2)",[id(562),rose]);
+      await raw('insert into stock_reservations(peer_transfer_id,warehouse_id,product_id,qty) values($1,$2,$3,2)',[id(562),peer,rose]);
+      await raw(`insert into orders(id,customer_name,customer_phone,captain_id,status) values($1,'Test','0944999902',$2,'assigned')`,[id(563),id(2)]);
+      await raw(`insert into order_supply_claims(order_id,product_id,warehouse_id,source_warehouse_id,route,qty,status)
+        values($1,$2,$3,$4,'shipping',5,'open'),($7,$2,$3,$5,'direct_peer',4,'open'),
+        ($1,$6,$3,$4,'direct_main',3,'open')`,[order,rose,id(3),main,peer,oil,id(563)]);
+      const positions=await raw(`select warehouse_id,product_id,incoming::int,reserved::int,net::int,
+        dispatched_at is not null as dispatched from naturecare_private.availability_positions($1,$2)`,[[main,peer,id(3)],[rose,oil]]);
+      const at=(w,p)=>positions.find(x=>x.warehouse_id===w&&x.product_id===p);
+      assert.equal(at(id(3),rose).incoming,2);
+      assert.equal(at(id(3),rose).dispatched,true);
+      assert.equal(at(main,rose).reserved,1);
+      assert.equal(at(main,rose).net,2);
+      assert.equal(at(peer,rose).net,8);
+      assert.equal(at(main,oil).net,2);
+      await compare('Mira',3);
+      await compare('sup',10);
       await raw('update products set pack_of=$1,pack_size=3 where id=$2',[rose,oil]);
       await compare('Mira',6);
       await raw("insert into product_availability(product_id,mode,state) values ($1,'manual','provinces'),($2,'manual','out')",[rose,oil]);
@@ -112,6 +141,25 @@ test('seller availability | single, batch, filter and stock-only checks',async t
           t.diagnostic(n+' lines median ms before/after '+times.map(median).join('/'));
         }
         t.diagnostic(n===1?'Single product: one direct lookup before and after.':n+' cart lines: '+n+' availability_line calls before, 0 after, 1 batch of positions.');
+      }
+      if(process.env.NC_PROVINCE_BENCH==='1'){
+        await db.exec('reset role');
+        await raw(`insert into products(name,price,cost,category_id,active,app_published)
+          select 'Batch '||n,100,40,p.category_id,true,true from products p cross join generate_series(101,5200)n where p.id=$1`,[rose]);
+        await raw(`insert into stock(warehouse_id,product_id,qty)
+          select $1,id,3 from products where name like 'Batch %' order by id limit 1000`,[id(3)]);
+        const a=await count(),start=performance.now();
+        const original=await call('Mira','select previous_checks.marketer_province_availability($1)',[province]);
+        const priorMs=performance.now()-start,b=await count(),next=performance.now();
+        const current=await call('Mira','select marketer_province_availability($1)',[province]);
+        const nowMs=performance.now()-next,d=await count();
+        assert.deepEqual(current,original);
+        const oldCalls=b.availability_line-a.availability_line;
+        assert.ok(oldCalls>=5200);
+        assert.equal(d.availability_line-b.availability_line,0);
+        assert.equal(d.availability_positions-b.availability_positions,1);
+        t.diagnostic('Province filter: '+oldCalls+' line checks to one stock batch. Single run ms before/after '+
+          priorMs.toFixed(2)+'/'+nowMs.toFixed(2));
       }
     }finally{await db.exec('rollback');}
   });

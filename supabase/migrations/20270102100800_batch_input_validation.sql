@@ -2,7 +2,6 @@
 -- casts. A malformed later row must never mask the first business error.
 -- No price, sale, prize or offer is written here. Existing ACLs are retained.
 begin;
-set local lock_timeout = '5s';
 
 create or replace function naturecare_private.showcase_hidden_offers(p jsonb) returns jsonb
 language plpgsql stable security definer set search_path = '' as $$

@@ -1,7 +1,7 @@
 -- Use only after reverting dependent clients and server deployments. Not a migration.
 -- All ten migrations must be present and unchanged. Never cascade. Keep the migration ledger intact.
 begin;
-set local lock_timeout='5s';
+set local lock_timeout='3s';
 set local search_path=public,pg_catalog;
 do $guard$ declare expected record; begin
   for expected in select * from (values
@@ -26,12 +26,12 @@ do $guard$ declare expected record; begin
     ('naturecare_private.showcase_changes_from_stock(seller_stores, seller_showcases, jsonb, jsonb)','3919e7df7c4e048f43695f91fe2eccc5',false,'s'),
     ('naturecare_private.showcase_gift_map(uuid[])','d323ebb0a22583503f88f90e7fdf46d8',false,'s'),
     ('naturecare_private.showcase_numbers_from_batch(seller_stores, seller_showcases, jsonb, jsonb, jsonb)','f3a2f0eee9c995074d6d25fcf17225fb',false,'s'),
-    ('naturecare_private.showcase_offer_checks(jsonb, jsonb)','ca2e2924502ca287234b1bceb4d9c673',false,'s'),
+    ('naturecare_private.showcase_offer_checks(jsonb, jsonb)','8a883fa38fc0415e25d1416ec5cd5849',false,'s'),
     ('naturecare_private.showcase_offer_results(jsonb, jsonb, jsonb)','c2d421e164566e46b9187d30f9164e00',false,'s'),
     ('public.supervisor_price_impact(uuid, jsonb, text)','c423dfcb130f77b5a67765f770231dfc',true,'v'),
     ('public.supervisor_team_showcases(uuid)','bd1c8a45f3f6e0108d1fea4d0beaf38e',true,'v'),
     ('public.captain_pickup_receipts(uuid[])','b41a416de5f29a49bf517e26a11e1df9',true,'s'),
-    ('public.marketer_card_events_batch(jsonb, uuid)','2331f2473495cb2cf2992da5f0437776',true,'v'),
+    ('public.marketer_card_events_batch(jsonb, uuid)','ca235d886dd75751c3efb9fce3b74f68',true,'v'),
     ('naturecare_private.catalogue_band_value(numeric, jsonb, boolean)','445e4c065760ad4732fe8900625a4316',false,'i'),
     ('public.commerce_catalog_before_club()','d951132e8ebd58e58a5907263606345e',true,'s'),
     ('public.commerce_catalog_before_options()','2bb305eb6b36ee423b9ae4f541451572',true,'s'),
@@ -42,7 +42,7 @@ do $guard$ declare expected record; begin
     ('naturecare_private.personal_offer_normalize(jsonb)','483d4e487669acf7f8d167080f561e2e',false,'s'),
     ('naturecare_private.plus_validate_draw(jsonb)','7a8c0e53085018f6e006a56c98d64434',false,'s'),
     ('naturecare_private.showcase_hidden_offers(jsonb)','8dea5e16c807daf2be563e2b1b4e61eb',true,'s'),
-    ('public.customer_address_book(uuid, integer, jsonb)','3e603e045e62656e50f97803cc3b5b14',true,'v')
+    ('public.customer_address_book(uuid, integer, jsonb)','79d61cd16cf2b9f2ea1393fd11e4a06b',true,'v')
   ) src(signature,digest,definer,vol) loop
     if not exists (select from pg_proc p where p.oid=to_regprocedure(expected.signature)
        and md5(p.prosrc)=expected.digest and p.prosecdef=expected.definer and p.provolatile::text=expected.vol)

@@ -51,7 +51,8 @@ test('shared supervisor storefront uses the real staff identity, sale ledger and
       [[7380,7381,7382,7383,7384,7385].map(n=>id(n))]);
     assert.equal(await batch('sup', other, events), 0);
     assert.equal(await batch('sup', null, events), 0);
-    assert.equal(await batch('manager', c.who('manager').uid, events), 0);
+    assert.equal(await batch('manager', c.who('manager').uid, events), events.length);
+    assert.equal(await batch('manager', c.who('manager').uid, [opened, {...clicked,id:'bad'}]), 1);
     await c.raw("update auth.sessions set not_after = now() - interval '1 minute' where id=$1", [me]);
     try { assert.equal(await batch('sup', me, events), 0); }
     finally { await c.raw('update auth.sessions set not_after = null where id=$1', [me]); }

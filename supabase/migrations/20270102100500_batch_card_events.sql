@@ -13,7 +13,6 @@ begin
   member := naturecare_private.member_id();
   if member is null then
     me := naturecare_private.supervisor_storefront_user();
-    if me is null then return 0; end if;
   end if;
   -- Like the original sequential uploader, acknowledge only the valid prefix.
   -- Never drop the first malformed UUID or the entries that followed it.
@@ -22,7 +21,9 @@ begin
     where jsonb_typeof(e) <> 'object' or not (e ?& array['id','card','kind'])
       or not pg_input_is_valid(coalesce(e->>'id', ''), 'uuid')
       or not pg_input_is_valid(coalesce(e->>'card', ''), 'uuid');
-  if processed = 0 then return 0; end if;
+  -- For the correct account, the old single endpoint acknowledged an inactive
+  -- sales role as a successful no-op. Never acknowledge a different account.
+  if processed = 0 or (member is null and me is null) then return processed; end if;
 
   with accepted as materialized (
     select e, ord from jsonb_array_elements(p_events) with ordinality as event(e, ord)

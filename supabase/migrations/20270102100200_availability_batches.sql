@@ -1,7 +1,6 @@
 -- Read-only seller availability. Batch a cart, a province filter or one SKU in
 -- several provinces. The order gate and its transactional stock locks stay intact.
 begin;
-set local lock_timeout = '5s';
 
 -- Set equivalent of stock_position, queued_units, supply_cover and warehouse_net.
 -- Use only the requested SKU/warehouse pairs and their box/sachet dependencies.

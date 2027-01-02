@@ -1,6 +1,5 @@
 -- Receipt lookup only. The existing award and single receipt functions stay untouched.
 begin;
-set local lock_timeout = '5s';
 
 -- The same checks as plus_check_claim, applied to two joined records rather
 -- than selecting the claim and fulfilment again for every candidate.

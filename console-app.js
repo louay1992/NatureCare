@@ -1945,7 +1945,19 @@ async function runImport(){
    try{
     const found=await backend.rpc('admin_marketers_by_phone',{p_phones:batch});
     for(const phone of batch)if(found?.[phone])members.set(phone,found[phone]);
-   }catch(error){for(const phone of batch)failed.set(phone,error);}
+   }catch(error){
+    if(error?.code!=='PGRST202'){for(const phone of batch)failed.set(phone,error);continue;}
+    // Only the older server lacks this RPC. Keep the lookup unique per phone.
+    for(const phone of phones.slice(i)){
+     if(!current())return;
+     try{
+      const found=await backend.users('marketer',phone,0,5);
+      const matches=(found?.rows||[]).filter(r=>r.phone===phone&&r.status==='approved');
+      if(matches.length===1)members.set(phone,matches[0].id);
+     }catch(e){failed.set(phone,e);}
+    }
+    break;
+   }
   }
   for(const o of ready){
    if(!current())return;

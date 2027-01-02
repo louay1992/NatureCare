@@ -54,7 +54,9 @@ begin
       place := places -> ((x->>'area')::uuid)::text;
       area := place->>'areaName';
       province := place->>'provinceName';
-      if area is null or (place->>'province')::uuid is distinct from (x->>'province')::uuid then
+      -- As in the original join, an absent area fails before comparing the province.
+      if area is null then raise exception 'INVALID_AREA' using errcode = '22023'; end if;
+      if (place->>'province')::uuid is distinct from (x->>'province')::uuid then
         raise exception 'INVALID_AREA' using errcode = '22023';
       end if;
       if (place->>'served')::boolean is not true then

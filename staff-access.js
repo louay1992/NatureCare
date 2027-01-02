@@ -31,7 +31,13 @@ async function profile(){
   let forms='';
   if(p.role==='supervisor'&&p.teams?.length){
     const panels=await client.rpc('commerce_team_panels');
-    forms=p.teams.map(team=>teamPanel(team,panels.error?null:panels.data?.[team.id])).join('');
+    if(panels.error?.code==='PGRST202'){
+      // A newly published page can briefly reach the previous server.
+      for(const team of p.teams){
+        const one=await client.rpc('commerce_team_console',{p_team:team.id});
+        forms+=teamPanel(team,one.error?null:one.data);
+      }
+    }else forms=p.teams.map(team=>teamPanel(team,panels.error?null:panels.data?.[team.id])).join('');
   }
   screen.innerHTML=`<span class="badge green">${E(staffRoles[p.role])}</span><h1>${E(p.name)}</h1>${p.province?'<p>'+E(p.province)+'</p>':''}${team}${SALES_ROLES.includes(p.role)?getApp():''}${forms}<button id="logout" class="button secondary">خروج</button>`;
 }

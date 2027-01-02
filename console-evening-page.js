@@ -116,14 +116,21 @@ export function createEvening(ctx){
   const here=new Set(payments.rows.map(p=>p.id)),gone=(lists.payments||[]).filter(x=>!here.has(x.id)&&!PAID[x.row.status]);
   const tracked=gone.slice(0,20);
   if(!tracked.length)return;
-  try{
-   const states=await backend.rpc('admin_captain_request_statuses',{p_ids:tracked.map(x=>x.id)});
+  let states;
+  try{states=await backend.rpc('admin_captain_request_statuses',{p_ids:tracked.map(x=>x.id)});}
+  catch(error){
+   if(error?.code!=='PGRST202')return;
+   states={};
    for(const x of tracked){
-    const status=states?.[x.id];
-    if(status==='pending')payments.rows.push(x.row);
-    else if(PAID[status])x.row={...x.row,status};
+    try{states[x.id]=(await backend.rpc('admin_captain_payment_request',{p_id:x.id}))?.status;}
+    catch{/* Still unknown. Never infer approval from absence. */}
    }
-  }catch{/* Unknown until the next successful read. Never infer approval from absence. */}
+  }
+  for(const x of tracked){
+   const status=states?.[x.id];
+   if(status==='pending')payments.rows.push(x.row);
+   else if(PAID[status])x.row={...x.row,status};
+  }
  }
  // The home page says the same as this one, from the moment she returns to it.
  function tell(said){

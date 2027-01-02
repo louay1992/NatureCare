@@ -59,6 +59,8 @@ test('customer addresses | one delivery lookup for thirty edits, parity, retirem
   };
   await errors([{...rows[0],label:''},{...rows[1],area:'bad'}],/INVALID_ADDRESS/);
   await errors([{...rows[0],area:'bad'}],/invalid input syntax/);
+  await errors([{...rows[0],area:id(991),province:'bad'}],/INVALID_AREA/);
+  await errors([{...rows[0],province:'bad'}],/invalid input syntax/);
   await errors([{...rows[0],province:id(933)}],/INVALID_AREA/);
   await errors([...rows,rows[0]],/ADDRESS_LIMIT/);
   await db.exec('reset role; update captains set active=false');
