@@ -1270,26 +1270,32 @@ const prefSteps = require("./pref-steps.cjs");
     // Touch after touch, every frame: where the white ends (the paper, what stands under it, and what is cut from it), and how white that is.
     const whiteTo = (touches) => page.evaluate(async (ids) => {
       const papers = [];
-      for (const id of ids) {
-        const until = performance.now() + (id === ids.at(-1) ? 500 : 150);
+      for (const [at, id] of ids.entries()) {
+        const until = performance.now() + (at === ids.length - 1 ? 500 : 150);
         document.querySelector(`[data-testid=${id}]`).click();
         while (performance.now() < until) {
           await new Promise(requestAnimationFrame);
           for (const paper of document.querySelectorAll("[data-testid=page-paper][data-moving=glide]")) {
-            const foot = paper.getBoundingClientRect().bottom, more = [...paper.children].find((one) => Math.abs(one.getBoundingClientRect().top - foot) < 2);
-            papers.push({ white: more ? +getComputedStyle(more).opacity : 0, cut: getComputedStyle(paper).clipPath, short: Math.max(0, Math.round(innerHeight - (more ? more.getBoundingClientRect().bottom : foot))) });
+            const more = paper.querySelector("[data-testid=paper-under]"), look = more && getComputedStyle(more), down = more ? +(/0px (\d+)px 0px 0px/.exec(look.boxShadow)?.[1] ?? 0) : 0;
+            let roll = paper.parentElement;
+            while (!/auto|scroll/.test(getComputedStyle(roll).overflowY)) roll = roll.parentElement;
+            const long = roll.scrollHeight;
+            if (more) more.style.display = "none";
+            const longer = long - roll.scrollHeight;
+            if (more) more.style.display = "";
+            papers.push({ at, white: more ? +look.opacity : 0, cut: getComputedStyle(paper).clipPath, short: Math.max(0, Math.round(innerHeight - paper.getBoundingClientRect().bottom - down)), longer });
           }
         }
       }
-      return { frames: papers.length, white: Math.min(...papers.map((one) => one.white)), cut: papers.filter((one) => one.cut !== "none").length, short: Math.max(...papers.map((one) => one.short)) };
+      return { frames: papers.length, white: Math.min(...papers.map((one) => one.white)), cut: papers.filter((one) => one.cut !== "none").length, short: Math.max(...papers.map((one) => one.short)), longer: Math.max(...papers.map((one) => one.longer)), touches: new Set(papers.map((one) => one.at)).size };
     }, touches);
     const under = await whiteTo(["phase-close"]);
-    assert.ok(under.frames > 3 && under.white === 1 && !under.cut, "the paper that glides is white to the foot of the screen: " + JSON.stringify(under));
+    assert.ok(under.frames > 3 && under.white === 1 && !under.cut && !under.longer, "the paper that glides is white to the foot of the screen: " + JSON.stringify(under));
     await page.setViewportSize({ width: 1280, height: 800 });
     await page.waitForTimeout(700);
     for (const touches of [["phase-round"], ["phase-close"], ["phase-round", "phase-close", "phase-round"]]) {
       const wide = await whiteTo(touches);
-      assert.ok(wide.frames > 3 && wide.white === 1 && !wide.cut && !wide.short, `on a wide screen too, and when he touches again on the way (${touches.join(", ")}): ` + JSON.stringify(wide));
+      assert.ok(wide.frames > 3 && wide.touches === touches.length && wide.white === 1 && !wide.cut && !wide.short && !wide.longer, `on a wide screen too, and when he touches again on the way (${touches.join(", ")}): ` + JSON.stringify(wide));
       await page.waitForTimeout(500);
     }
     await page.emulateMedia({ reducedMotion: "reduce" });

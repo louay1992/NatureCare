@@ -351,8 +351,9 @@ export function LeafPage({ lead, action, after, children, tone = "", ground, tes
         </OnLeafProvider>
       </Animated.View>
       <Animated.View {...(move?.paper ? moving : glide.on ? gliding : null)} ref={(node) => { if (spot) spot.paper = node as never; }} testID="page-paper" style={[{ flexGrow: 1, zIndex: 1, backgroundColor: c.bg, opacity: move?.paperSeen ?? 1, transform: move?.paper ? [{ translateY: move.paper }] : glide.on ? [{ translateY: glide.at }] : undefined, borderTopLeftRadius: PAPER, borderTopRightRadius: PAPER, boxShadow: "0px -18px 38px -22px rgba(0,26,10,0.6)", paddingTop: 20, paddingHorizontal: side, paddingBottom: 28 + dock }, paperStyle]}>
-        {/* White from its first frame, for it is not a part that comes in; and as far as the screen goes, for he may touch again on the way. */}
-        {glide.on && <View {...moving} pointerEvents="none" style={{ position: "absolute", left: 0, right: 0, top: "100%", height, backgroundColor: c.bg }} />}
+        {/* White from its first frame, for it is not a part that comes in; and as far as the screen goes, for he may touch again on the way. In the
+            browser it is a shadow: one makes the page no longer, and a hard scroll does not run out into it. */}
+        {glide.on && <View {...moving} testID="paper-under" pointerEvents="none" style={[{ position: "absolute", left: 0, right: 0, height }, web ? { bottom: 0, boxShadow: `0px ${height}px 0px 0px ${c.bg}` } : { top: "100%", backgroundColor: c.bg }]} />}
         <Animated.View style={{ width: "100%", maxWidth: 760, alignSelf: "center", opacity: move?.inside ?? 1 }}><OnLeafProvider value={false}>{children}</OnLeafProvider></Animated.View>
       </Animated.View>
     </Animated.ScrollView>
