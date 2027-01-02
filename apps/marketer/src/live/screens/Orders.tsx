@@ -397,9 +397,14 @@ export function OrdersScreen({ orders, exchanges, open, refreshing, onRefresh, u
   // A new search, filter or sort starts its results from the top (a status chip remounts the list on its own).
   const listRef = useRef<FlashListRef<Order>>(null);
   useEffect(() => { listRef.current?.scrollToOffset({ offset: 0, animated: false }); }, [query, filters]);
-  // The web hides this tab with display:none while an order is open, and the browser forgets the list's offset: it is
-  // kept here and put back when the tab shows again (web/paneOffset.ts). The phones keep their native scroll.
+  // Freeze the last scroll in the visibility commit, before WebKit can
+  // report an intermediate offset. Native lists keep their own position.
   const [paneOffset] = useState(() => (Platform.OS === "web" ? createPaneOffset() : null));
+  React.useLayoutEffect(() => {
+    paneOffset?.visibility(active,
+      offset => listRef.current?.scrollToOffset({ offset, animated: false }),
+      () => listRef.current?.getScrollableNode()?.clientHeight ?? 0);
+  }, [paneOffset, active]);
   // «بانتظار المخزون» joins the filters only while an order waits.
   const shownGroups = counts.stock || group === "stock" ? [...groups.slice(0, 2), { key: "stock", title: "بانتظار المخزون", matches: () => false, Icon: Hourglass }, ...groups.slice(2)] : groups;
   const openFilters = useCallback(() => { setDraft({ ...filters }); setFocus(undefined); setFilterError(""); }, [filters,setDraft,setFocus,setFilterError]);

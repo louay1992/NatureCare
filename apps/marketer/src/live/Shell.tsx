@@ -32,7 +32,7 @@ import React, { useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo
 import { AdviceProvider } from "./storefront/PriceAdvice";
 import { deliveredCustomers } from "./storefront/orderHistory";
 import { LiveBrandMark } from "./BrandLogo";
-import { AccessibilityInfo, AppState, BackHandler, Linking, Platform, Pressable, StyleSheet, TextInput, useWindowDimensions, View, type StyleProp, type ViewStyle } from "react-native";
+import { AccessibilityInfo, AppState, BackHandler, Linking, PixelRatio, Platform, Pressable, StyleSheet, TextInput, useWindowDimensions, View, type GestureResponderEvent, type StyleProp, type ViewStyle } from "react-native";
 import { ArrowLeftRight, ClipboardList, RefreshCw, ArrowLeft, X, ChevronRight, UsersRound, Gift, Heart, LayoutGrid, Menu, ReceiptText, Settings, ShoppingBag, SlidersHorizontal, Store, Tag, type LucideIcon } from "lucide-react-native";
 import Animated, { FadeIn, FadeInLeft, FadeInRight, FadeInUp, FadeOut, FadeOutDown, FadeOutLeft, FadeOutRight, Keyframe, ReduceMotion } from "react-native-reanimated";
 import { installBackHandlerBridge, useWebBack, webBack } from "./web/history";
@@ -1685,7 +1685,11 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
   const ask = (context: Launch) => personalLab ? (
     <Button title={server.production ? (supervisorSale ? "اسألي وَردة · NatureCare AI" : "اسألي زَهرة · NatureCare AI") : "اسألي مساعدتك · NatureCare AI"} variant="secondary" testID="nature-ai-open" onPress={() => setAssistant({ scope: scopeKey, context })} />
   ) : null;
-  const portalLayer = (<View ref={anchors.ref("root")} onLayout={anchors.measure} collapsable={false} pointerEvents="box-none" style={[!inTeam && !top && tab==="products" && {display:"none"}, styles.portalLayer, portalArea && { top: portalArea.y, height: portalArea.height }, columnLeft > 0 && { left: columnLeft, right: columnLeft }]}>
+  const portalLayer = (<View ref={anchors.ref("root")} onLayout={anchors.measure} collapsable={false} pointerEvents="box-none"
+    {...(process.env.EXPO_PUBLIC_ACCEPTANCE_LOCAL === "1" && Platform.OS === "android" ? {
+      onTouchStart: () => console.info("[portal-layer]", "start", tab, inTeam, !!top),
+    } : {})}
+    style={[!inTeam && !top && tab==="products" && {display:"none"}, styles.portalLayer, portalArea && { top: portalArea.y, height: portalArea.height }, columnLeft > 0 && { left: columnLeft, right: columnLeft }]}>
         <PortalHost ref={portalHost} anchors={anchors} dock={accessReady && (dockPage || (!flip && !inTeam && !busy)) && teamSpace ? {
             preference: dockPage ? {mode:"orbit",side:"right"} : teamAccess, pending: teamSpace.pending,
             open: target => { if(inTeam) {setTeamVisit(v=>v+1);setTeamRequested(target ?? true);} else void enterTeam(target); },
@@ -1755,6 +1759,13 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
           separate native view so a retained storefront never covers the team or receives its taps. */}
       <View collapsable={false} style={inTeam ? parkedGallery : styles.flex} {...(inTeam && parkedProps)}>
       <Animated.View ref={rootView} {...touchHandlers} accessibilityElementsHidden={inTeam} importantForAccessibility={inTeam ? "no-hide-descendants" : "auto"} collapsable={false} style={[{ flex: 1, backgroundColor: !top && tab==="products" ? collectionColor.ivory : color.ivory }, Platform.OS === "web" && styles.webClip, flip && face, !flip && teamReturn]}
+      {...(process.env.EXPO_PUBLIC_ACCEPTANCE_LOCAL === "1" && Platform.OS === "android" && tab === "home" && !top && !inTeam ? {
+        onTouchStartCapture: ({ nativeEvent: { target, pageX, pageY } }: GestureResponderEvent) => {
+          touchHandlers?.onTouchStartCapture();
+          const tag = typeof target === "number" ? "#" + target.toString(16) : "unknown";
+          console.info("[home-window]", "capture", tag, "page", pageX, pageY, "density", PixelRatio.get());
+        },
+      } : {})}
       onTouchStart={Platform.OS === "web" ? undefined : (e) => { lastTap.current = { x: e.nativeEvent.pageX, y: e.nativeEvent.pageY, at: Date.now() }; }}>
       {/* The catalogue's entry draws its brand bar instead (options, logo and cart, with the product search inside it). */}
       {homeShown && <View onLayout={(e) => { const band = Math.round(e.nativeEvent.layout.height); if (band > 0) setTopBars((b) => (b.band === band ? b : { ...b, band })); }}>

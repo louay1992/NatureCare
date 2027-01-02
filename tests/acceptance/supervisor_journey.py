@@ -9,6 +9,7 @@ screenshots and checks the server's state after each decision.
 import json, os, re, subprocess, sys, time, traceback
 from decimal import Decimal
 import xml.etree.ElementTree as ET
+from touch_evidence import save_touch_log
 from ui_hierarchy import close_emulator_dialog, parse_hierarchy, type_in_focus, typed_arrives
 
 APK, FIXTURE, OUT = sys.argv[1], sys.argv[2], sys.argv[3]
@@ -604,6 +605,8 @@ def step(name, parts):
         except Exception as e:  # keep going so one failure does not hide the rest of the report
             stop_recording()
             shot("FAILED-" + re.sub(r"\W+", "-", name)[:40])
+            if PART == "inbox":
+                save_touch_log(adb, PKG, OUT, "inbox-failure-%d" % len(results))
             facts = {"error": repr(e)[:300]}
             if getattr(e, "checks", None):
                 facts["failed"] = e.checks
@@ -1359,6 +1362,7 @@ def _():
             find("مكافآتي", timeout=30, scroll=False, frames=frames)
             break
         except RuntimeError as missing:
+            save_touch_log(adb, PKG, OUT, "plus-miss-%d" % (attempt + 1), with_tags=True)
             save_plus_miss(trace, frames)
             if attempt == 2:
                 raise

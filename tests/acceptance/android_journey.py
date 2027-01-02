@@ -13,6 +13,7 @@ from android_phone_acceptance import AndroidPhoneAcceptance
 from android_monthly_acceptance import AndroidMonthlyAcceptance
 from android_prizes_acceptance import AndroidPrizesAcceptance
 from android_catalogue_5200 import AndroidCatalogue5200
+from touch_evidence import save_touch_log
 from ui_hierarchy import close_emulator_dialog, parse_hierarchy, resumed_activity, type_in_focus
 
 APK, FIXTURE, OUT = sys.argv[1], sys.argv[2], sys.argv[3]
@@ -1571,6 +1572,8 @@ def trace_pricing_task(before, root):
     evidence = {"before": task(before), "tap": center(before), "after": after,
                 "review": any("مراجعة المنتجات المضافة" in label(n) for n in nodes(root))}
     print("Pricing task tap", evidence, flush=True)
+    if not evidence["review"] and after:
+        save_touch_log(adb, PKG, OUT, "pricing-task")
     with open(os.path.join(OUT, "pricing-task-tap.json"), "w", encoding="utf-8") as out:
         json.dump(evidence, out)
 

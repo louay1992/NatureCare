@@ -46,3 +46,100 @@ test("Orders and the catalogue keep their offset on the web only", () => {
     assert.match(source, /Platform\.OS === "web"/, file);
   }
 });
+
+test("WebKit coalesces the zero height: the browser's first 432 never replaces 800", () => {
+  const clock = frames();
+  const pane = createPaneOffset(clock.schedule);
+  const to: number[] = [];
+  const put = (y: number) => to.push(y);
+  pane.laidOut(648, put);
+  pane.scrolled(800);
+  pane.visibility(false, put);
+  pane.scrolled(0);
+  pane.visibility(true, put);
+  pane.scrolled(432);
+  clock.flush();
+  assert.deepEqual(to, []);
+  pane.laidOut(558, put);
+  pane.laidOut(648, put);
+  pane.scrolled(432);
+  clock.flush();
+  assert.deepEqual(to, [800]);
+  pane.scrolled(884);
+  pane.laidOut(640, put);
+  clock.flush();
+  assert.equal(pane.offset, 884);
+  assert.deepEqual(to, [800]);
+});
+
+test("the first positive layout can precede the visible commit, or be read from a parked list", () => {
+  const clock = frames();
+  const pane = createPaneOffset(clock.schedule);
+  const to: number[] = [];
+  const put = (y: number) => to.push(y);
+  pane.scrolled(600);
+  pane.visibility(false, put);
+  pane.laidOut(0, put);
+  pane.laidOut(620, put);
+  pane.scrolled(350);
+  clock.flush();
+  assert.deepEqual(to, []);
+  pane.visibility(true, put);
+  pane.visibility(true, put);
+  clock.flush();
+  assert.deepEqual(to, [600]);
+  pane.scrolled(920);
+  pane.visibility(false, put);
+  pane.visibility(true, put, () => 620);
+  clock.flush();
+  assert.deepEqual(to, [600, 920]);
+});
+
+test("an old frame cannot restore into a hidden list or a second visit, and zero stays put", () => {
+  const clock = frames();
+  const pane = createPaneOffset(clock.schedule);
+  const to: number[] = [];
+  const put = (y: number) => to.push(y);
+  pane.visibility(false, put);
+  pane.visibility(true, put, () => 620);
+  clock.flush();
+  assert.deepEqual(to, []);
+  pane.scrolled(800);
+  pane.visibility(false, put);
+  pane.visibility(true, () => assert.fail("obsolete frame"), () => 620);
+  pane.visibility(false, put);
+  pane.scrolled(97);
+  pane.visibility(true, put, () => 0);
+  clock.flush();
+  assert.deepEqual(to, []);
+  pane.laidOut(648, put);
+  clock.flush();
+  assert.deepEqual(to, [800]);
+  pane.scrolled(0);
+  pane.visibility(false, put);
+  pane.visibility(true, put, () => 640);
+  clock.flush();
+  assert.deepEqual(to, [800]);
+  assert.equal(pane.offset, 0);
+});
+
+test("quick add leaves the catalogue laid out: accept a delayed scroll and never jump on dismissal", () => {
+  const clock = frames();
+  const pane = createPaneOffset(clock.schedule);
+  const to: number[] = [];
+  const put = (y: number) => to.push(y);
+  pane.laidOut(640, put);
+  pane.scrolled(282);
+  pane.visibility(false, put, () => 640);
+  pane.scrolled(423);
+  pane.visibility(true, put, () => 640);
+  clock.flush();
+  assert.deepEqual(to, []);
+  assert.equal(pane.offset, 423);
+  // A later order/detail really hides the pane. Restore the final event.
+  pane.visibility(false, put, () => 0);
+  pane.scrolled(0);
+  pane.visibility(true, put, () => 640);
+  clock.flush();
+  assert.deepEqual(to, [423]);
+});

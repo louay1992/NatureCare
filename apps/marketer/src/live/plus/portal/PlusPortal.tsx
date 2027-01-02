@@ -1300,7 +1300,17 @@ export const PlusPortal = React.forwardRef<PortalHandle, PlusPortalProps>(functi
           if (name === "moveRight") props.onMoveBy("right");
           if (name === "reset") props.onMoveBy("reset");
         }}
-        onStartShouldSetResponder={() => !hidden && !travelling}
+        {...(process.env.EXPO_PUBLIC_ACCEPTANCE_LOCAL === "1" && Platform.OS === "android" ? {
+          onTouchStart: () => console.info("[portal-logo]", "start"),
+        } : {})}
+        onStartShouldSetResponder={() => {
+          const accept = !hidden && !travelling;
+          if (process.env.EXPO_PUBLIC_ACCEPTANCE_LOCAL === "1" && Platform.OS === "android") {
+            console.info("[portal-logo]", "responder", accept, "hidden", hidden, "travelling", travelling,
+              "blocked", !!props.blocked, "visibility", visibility, "masked", masked);
+          }
+          return accept;
+        }}
         onResponderGrant={onGrant} onResponderMove={onMove} onResponderRelease={onRelease}
         onResponderTerminationRequest={() => phase.current === "pressed" || phase.current === "rest"}
         onResponderTerminate={onTerminate}
