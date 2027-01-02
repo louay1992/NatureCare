@@ -1,4 +1,5 @@
 import { useJasmine , usePalette, themedStyles, useTextScale } from "../../design/Theme";
+import {Favorite} from "../../design/interaction/Favorite";
 import { JasmineIcon } from "../../design/JasmineIcon";
 import React, { memo, useEffect, useMemo, useRef, useState } from "react";
 import Animated, { Easing, ReduceMotion, useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
@@ -452,12 +453,12 @@ export const ProductTile = memo(function ProductTile({ product, compact, favorit
     accessibilityLabel={shop ? favorite ? `إزالة ${product.name} من ${heartList}` : `إضافة ${product.name} إلى ${heartList}` : favorite ? `إزالة من ${heartList}` : `إضافة إلى ${heartList}`}
     accessibilityState={{ selected: favorite }} aria-selected={favorite} onPress={() => toggleFavorite(product.id)}
     style={({ pressed }) => [styles.shopHeart, compact && styles.rowHeart, pressed && styles.pressed]} testID={shop ? "shop-heart" : undefined}>
-    {({ pressed }) => shop && jasmine ? <View style={[styles.shopHeartDisc,{backgroundColor:favorite?"#fff5d3":"#fffefa",borderWidth:0.75,borderColor:favorite?"#d5ad59":"#e7dfcf"}]}>
+    {({ pressed }) => <Favorite key={product.id} selected={favorite}>{shop && jasmine ? <View style={[styles.shopHeartDisc,{backgroundColor:favorite?"#fff5d3":"#fffefa",borderWidth:0.75,borderColor:favorite?"#d5ad59":"#e7dfcf"}]}>
       <JasmineIcon name={favorite?"heart":"like"} size={favorite?22:19} style={{transform:[{scale:pressed?0.85:1}]}} />
     </View> : <View style={styles.shopHeartDisc}>
       <BrandIcon name="heart" size={18} color={favorite ? color.danger : color.ink} on={favorite} item={product.id} pressed={pressed}
         classic={{ draw: () => <MotionIcon icon={Heart} size={18} strokeWidth={1.9} color={favorite ? color.danger : color.ink} pressed={pressed} selected={favorite} fill={favorite ? color.danger : "none"} /> }} />
-    </View>}
+    </View>}</Favorite>}
   </Pressable>;
   const pips = collection && photos.length > 1 && <Pressable key={product.id} accessibilityRole="button" onPress={nextPhoto}
     accessibilityLabel={`الصورة التالية، ${index + 1} من ${photos.length}، ${product.name}`} hitSlop={{ top: 8, bottom: 8 }} testID={`card-photos-${product.id}`}

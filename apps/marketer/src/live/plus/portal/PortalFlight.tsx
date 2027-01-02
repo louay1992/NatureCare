@@ -238,12 +238,13 @@ export const PortalFlight = React.forwardRef<FlightHandle, {
   // frame), so it never dips. It grows (or shrinks back) to the header word's size, measured by the drawing's height.
   const word = useAnimatedStyle(() => {
     const header = open ? to.get().word : plan.wordFrom;
+    const compactScale = Math.min(1,(open ? plan.wordFrom : plan.wordTo).width / WORD_W);
     const size = Math.max(0.6, Math.min(2.4, header.height / WORD_DRAWN));
     if (back.get()) {
       const r = ret.get();
       const at = between(from.get().word, plan.wordHome ?? plan.wordFrom, r, 14);
-      const startScale = lerp(1, size, Math.max(0, Math.min(1, (t.get() - 0.08) / 0.92)));
-      return { transform: [{ translateX: at.x + at.width / 2 - WORD_W / 2 }, { translateY: at.y + at.height / 2 - WORD_H / 2 }, { scale: lerp(startScale, 1, r) }] };
+      const startScale = lerp(compactScale, size, Math.max(0, Math.min(1, (t.get() - 0.08) / 0.92)));
+      return { transform: [{ translateX: at.x + at.width / 2 - WORD_W / 2 }, { translateY: at.y + at.height / 2 - WORD_H / 2 }, { scale: lerp(startScale, Math.min(1,(plan.wordHome??plan.wordFrom).width/WORD_W), r) }] };
     }
     const flown = t.get();
     const k = Math.max(0, Math.min(1, (flown - 0.08) / 0.92));
@@ -255,7 +256,7 @@ export const PortalFlight = React.forwardRef<FlightHandle, {
     return {
       transform: [
         { translateX: at.x - WORD_W / 2 }, { translateY: at.y - WORD_H / 2 },
-        { rotate: `${open ? lerp(plan.wordTilt ?? 0, 0, Math.min(1, k * 1.6)) : 0}deg` }, { scale: lerp(1, size, end) },
+        { rotate: `${open ? lerp(plan.wordTilt ?? 0, 0, Math.min(1, k * 1.6)) : 0}deg` }, { scale: lerp(compactScale, size, end) },
       ],
     };
   });
