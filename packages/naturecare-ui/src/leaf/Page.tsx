@@ -251,6 +251,8 @@ export function PaperPage({ strip, beside, fixed, foot, children, testID, refres
 }
 
 const web = Platform.OS === "web";
+/** While the paper glides, what hangs out under the page makes it no longer: a hard scroll would run out into it and jump back. Not `hidden`, for the lead sticks. */
+const CLIPPED = { overflow: "clip" } as unknown as ViewStyle;
 /** Drawing the page down fetches what is new. */
 export type PageRefresh = Omit<PullProps, "atTop" | "onLeaf" | "children">;
 
@@ -328,7 +330,7 @@ export function LeafPage({ lead, action, after, children, tone = "", ground, tes
   const placed = () => { const top = (button.current as unknown as { offsetTop?: number } | null)?.offsetTop; if (top !== undefined) setPress((was) => (Math.abs(was.y - top) < 1 ? was : { ...was, y: top })); };
   const body = (
     <Animated.ScrollView ref={both as never} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" scrollEventThrottle={16} onScroll={events} contentOffset={kept.initial} onScrollBeginDrag={kept.onTouch}
-      onLayout={(event: LayoutChangeEvent) => { setView(event.nativeEvent.layout.height); kept.onLayout(event.nativeEvent.layout.height); }} onContentSizeChange={(_: number, height: number) => { setFull(height); kept.onSize(height); }} contentContainerStyle={{ flexGrow: 1 }}>
+      onLayout={(event: LayoutChangeEvent) => { setView(event.nativeEvent.layout.height); kept.onLayout(event.nativeEvent.layout.height); }} onContentSizeChange={(_: number, height: number) => { setFull(height); kept.onSize(height); }} contentContainerStyle={[{ flexGrow: 1 }, web && glide.on && CLIPPED]}>
       <Animated.View ref={glide.lead as never} onLayout={(event) => { glide.high(event.nativeEvent.layout.height); setHigh(event.nativeEvent.layout.height); spot?.moved?.(); placed(); }}
         style={[{ paddingTop: 4, paddingHorizontal: side, paddingBottom: isBig(letters) ? 14 : 26, width: "100%", maxWidth: 760, alignSelf: "center", zIndex: 0, opacity: (!move?.rest && move?.words) || 1 }, web ? ({ position: "sticky", top: -over, transform: move?.aside ? [{ translateX: move.aside }] : undefined } as unknown as ViewStyle) : { transform: move?.aside ? [{ translateY: hold }, { translateX: move.aside }] : [{ translateY: hold }] }]}>
         <OnLeafProvider value>
@@ -351,9 +353,8 @@ export function LeafPage({ lead, action, after, children, tone = "", ground, tes
         </OnLeafProvider>
       </Animated.View>
       <Animated.View {...(move?.paper ? moving : glide.on ? gliding : null)} ref={(node) => { if (spot) spot.paper = node as never; }} testID="page-paper" style={[{ flexGrow: 1, zIndex: 1, backgroundColor: c.bg, opacity: move?.paperSeen ?? 1, transform: move?.paper ? [{ translateY: move.paper }] : glide.on ? [{ translateY: glide.at }] : undefined, borderTopLeftRadius: PAPER, borderTopRightRadius: PAPER, boxShadow: "0px -18px 38px -22px rgba(0,26,10,0.6)", paddingTop: 20, paddingHorizontal: side, paddingBottom: 28 + dock }, paperStyle]}>
-        {/* White from its first frame, for it is not a part that comes in; and as far as the screen goes, for he may touch again on the way. In the
-            browser it is a shadow: one makes the page no longer, and a hard scroll does not run out into it. */}
-        {glide.on && <View {...moving} testID="paper-under" pointerEvents="none" style={[{ position: "absolute", left: 0, right: 0, height }, web ? { bottom: 0, boxShadow: `0px ${height}px 0px 0px ${c.bg}` } : { top: "100%", backgroundColor: c.bg }]} />}
+        {/* White from its first frame, for it is not a part that comes in; and as far as the screen goes, for he may touch again on the way. */}
+        {glide.on && <View {...moving} pointerEvents="none" style={{ position: "absolute", left: 0, right: 0, top: "100%", height, backgroundColor: c.bg }} />}
         <Animated.View style={{ width: "100%", maxWidth: 760, alignSelf: "center", opacity: move?.inside ?? 1 }}><OnLeafProvider value={false}>{children}</OnLeafProvider></Animated.View>
       </Animated.View>
     </Animated.ScrollView>

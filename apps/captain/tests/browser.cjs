@@ -1276,14 +1276,12 @@ const prefSteps = require("./pref-steps.cjs");
         while (performance.now() < until) {
           await new Promise(requestAnimationFrame);
           for (const paper of document.querySelectorAll("[data-testid=page-paper][data-moving=glide]")) {
-            const more = paper.querySelector("[data-testid=paper-under]"), look = more && getComputedStyle(more), down = more ? +(/0px (\d+)px 0px 0px/.exec(look.boxShadow)?.[1] ?? 0) : 0;
+            const foot = paper.getBoundingClientRect().bottom, more = [...paper.children].find((one) => Math.abs(one.getBoundingClientRect().top - foot) < 2);
             let roll = paper.parentElement;
             while (!/auto|scroll/.test(getComputedStyle(roll).overflowY)) roll = roll.parentElement;
-            const long = roll.scrollHeight;
-            if (more) more.style.display = "none";
-            const longer = long - roll.scrollHeight;
-            if (more) more.style.display = "";
-            papers.push({ at, white: more ? +look.opacity : 0, cut: getComputedStyle(paper).clipPath, short: Math.max(0, Math.round(innerHeight - paper.getBoundingClientRect().bottom - down)), longer });
+            // How far he could scroll past the page's own end.
+            const longer = roll.scrollHeight - Math.max(roll.clientHeight, roll.firstElementChild.offsetHeight);
+            papers.push({ at, white: more ? +getComputedStyle(more).opacity : 0, cut: getComputedStyle(paper).clipPath, short: Math.max(0, Math.round(innerHeight - (more ? more.getBoundingClientRect().bottom : foot))), longer });
           }
         }
       }
@@ -1298,6 +1296,25 @@ const prefSteps = require("./pref-steps.cjs");
       assert.ok(wide.frames > 3 && wide.touches === touches.length && wide.white === 1 && !wide.cut && !wide.short && !wide.longer, `on a wide screen too, and when he touches again on the way (${touches.join(", ")}): ` + JSON.stringify(wide));
       await page.waitForTimeout(500);
     }
+    // From the longest part of the day to the shortest, and a hard scroll at once: he stops at the end of the page that comes, until the old one is gone.
+    await page.setViewportSize({ width: 320, height: 640 });
+    await home.getByTestId("phase-prep").click();
+    await page.waitForTimeout(900);
+    // As long as a morning with many bags.
+    await home.getByTestId("prep-1234").evaluate((bag) => { bag.style.marginBottom = "1600px"; });
+    await page.mouse.move(160, 420);
+    const hard = page.evaluate(async () => {
+      const spots = [], until = performance.now() + 1500;
+      let roll = document.querySelector("[data-testid=page-paper]");
+      while (!/auto|scroll/.test(getComputedStyle(roll).overflowY)) roll = roll.parentElement;
+      document.querySelector("[data-testid=phase-close]").click();
+      while (performance.now() < until) { await new Promise(requestAnimationFrame); spots.push(roll.scrollTop); }
+      const end = roll.scrollHeight - roll.clientHeight;
+      return { end, last: spots.at(-1), past: Math.round(Math.max(...spots) - end), back: Math.round(Math.max(...spots.map((y, at) => (spots[at - 1] ?? 0) - y))) };
+    });
+    for (let at = 0; at < 4; at++) { await page.mouse.wheel(0, 600); await page.waitForTimeout(60); }
+    const rolled = await hard;
+    assert.ok(rolled.last > 0 && rolled.past <= 1 && rolled.back <= 1, "a hard scroll on the way does not run past the page and jump back: " + JSON.stringify(rolled));
     await page.emulateMedia({ reducedMotion: "reduce" });
     await page.setViewportSize({ width: 390, height: 844 });
     await home.getByTestId("phase-round").click();
