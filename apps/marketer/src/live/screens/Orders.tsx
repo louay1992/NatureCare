@@ -146,7 +146,7 @@ export function OrderCard({ order, customerReply, hideAmounts, open, more, pinne
       {outcome && shipping ? <ShippingOutcome shipping={shipping} /> : <View style={[orderStyles.summary, { backgroundColor: shade }]}>
         <View style={orderStyles.flex}>
           <Txt kind="caption" tone="soft">إجمالي الطلب</Txt>
-          <Txt kind="small" style={orderStyles.bold}>{hideAmounts ? "••••" : formatMoney(order.total)}</Txt>
+          <Txt testID="motion-amount-total" kind="small" style={orderStyles.bold}>{hideAmounts ? "••••" : formatMoney(order.total)}</Txt>
         </View>
         <View style={orderStyles.flex}>
           <Txt kind="caption" tone="soft">{ended ? "الربح المستحق" : closed ? "ربح التسليم" : "الربح المتوقع"}</Txt>
@@ -899,7 +899,7 @@ function InvoiceRows({order:o, shipping, products, hideAmounts, serviceOrder}: I
         <PaymentRows payment={o.payment} hide={hide} />
         {/* The basket tier the order took (stage C2): the company bears it; the total below is net. */}
         <OrderOfferRows source={o} money={hide} testID="order-offer-rows" />
-        <Row label={totalLabel(o.payment?.method, !!shipping || o.payment?.fulfillment === "shipping", o.payment?.status === "paid")} value={hide(serviceOrder?.total ?? o.total)} strong tone="brand" />
+        <Row valueTestID="motion-amount-total" label={totalLabel(o.payment?.method, !!shipping || o.payment?.fulfillment === "shipping", o.payment?.status === "paid")} value={hide(serviceOrder?.total ?? o.total)} strong tone="brand" />
       </Card>
       {outcome ? <Card><Txt kind="heading">نتيجة الطلب</Txt><Txt tone="soft">{shippingOutcomeText(shipping)}</Txt></Card> : <Card>
         <Txt kind="heading">ربحك من الطلب</Txt>

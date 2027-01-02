@@ -175,6 +175,19 @@ jobs:
           DEVICE: ${{ matrix.device }}
           JASMINE_TEAM: '1'
         run: node tests/e2e/web-journeys.cjs ../../dist/marketer out/shots/order-reconfirm/jasmine-team ../../netlify.toml
+      - name: Compare shared motion and reversal on the built web
+        if: matrix.device == 'android'
+        working-directory: apps/marketer
+        env:
+          MOTION_PARITY: '1'
+        run: |
+          mkdir -p out/shots/order-reconfirm/motion
+          node tests/e2e/motion-inventory.cjs > out/shots/order-reconfirm/motion/inventory.json
+          for role in marketer supervisor; do
+            for original in 0 1; do
+              ROLE="$role" SALES_ORIGINAL="$original" node tests/e2e/web-journeys.cjs ../../dist/marketer out/shots/order-reconfirm/motion ../../netlify.toml
+            done
+          done
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: always()
         with:

@@ -13,7 +13,7 @@ const folders = ["apps/marketer/src", "packages/naturecare-ui/src"];
 
 /** Reviewed: file, what stands after `entering`, how many times, and why it may stay. */
 const reviewed: [file: string, value: string, times: number, why: string][] = [
-  ["apps/marketer/src/live/Shell.tsx", "!web || arrival ? undefined", 1, "the browser only (a CSS animation); the phone's screens arrive in Landing"],
+  ["apps/marketer/src/live/Shell.tsx", "sharedWeb || !web || arrival ? undefined", 1, "the browser only (a CSS animation); the phone's screens arrive in Landing"],
   ["apps/marketer/src/live/ads/Motion.tsx", "reduced ? undefined : entering", 1, "the browser only (a CSS animation); the phone's steps arrive in Landing"],
   ["apps/marketer/src/live/ads/Motion.tsx", "reduced ? undefined : brandArrival", 1, "decoration: the mark, hidden from screen readers"],
   ["apps/marketer/src/live/plus/PlusMark.tsx", "play ? wordEntrance : undefined", 1, "decoration: the word beside the flower, once per app session"],

@@ -326,7 +326,7 @@ export function PriceCard({
               </Txt>
               <View style={styles.number}>
                 <Txt
-                  numeric
+                  testID="motion-amount-base" numeric
                   numberOfLines={1}
                   adjustsFontSizeToFit
                   style={{ fontFamily: font.bold, fontSize: digits(base, 17, 0.32, true) }}

@@ -35,9 +35,9 @@ export const TabPane = memo(function TabPane({ shown, enter, delay = 0, children
   // A hidden tab's loading templates stop their shimmer (SkeletonActive) so nothing animates off screen.
   const visited = useRef(shown);
   if (shown) visited.current = true;
-  if (gallery && !visited.current) return null;
-  return <SkeletonActive.Provider value={shown}><View testID={shown ? "sales-active" : "sales-parked"} {...(!shown && gallery && parkedProps)}
-    style={shown ? { flex: 1 } : gallery ? parkedGallery : { display: "none" }}>
+  if ((gallery || !native) && !visited.current) return null;
+  return <SkeletonActive.Provider value={shown}><View testID={shown ? "sales-active" : "sales-parked"} {...(!shown && (gallery || !native) && parkedProps)}
+    style={shown ? { flex: 1 } : (gallery || !native) ? parkedGallery : { display: "none" }}>
     {/* No entrance (the browser already animated a swipe back): a zero-length one, so the view is never remounted. */}
     {native ? <Animated.View style={{ flex: 1, opacity: veil }}>{pane}</Animated.View> : pane}
   </View></SkeletonActive.Provider>;
