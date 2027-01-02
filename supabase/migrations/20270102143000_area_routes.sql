@@ -1,6 +1,5 @@
 -- One province per geography. Schedules use ISO weekdays (Monday = 1).
 -- The private operational data is supplied separately and never installed in a fresh tenant.
-begin;
 set local lock_timeout = '2s';
 
 alter table public.delivery_provinces add column shipping_only boolean not null default false;
@@ -206,4 +205,3 @@ begin
 end $$;
 
 notify pgrst, 'reload schema';
-commit;
