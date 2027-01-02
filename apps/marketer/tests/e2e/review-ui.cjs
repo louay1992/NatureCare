@@ -35,7 +35,8 @@ async function runUIReview({ page, shot, out }) {
     const radio = group.getByRole("radio", { name, exact: true });
     await radio.click();
     assert.equal(await radio.isChecked(), true);
-    const box = await radio.boundingBox();
+    // The size at rest: a press scales the option down for a moment, and boundingBox() includes that.
+    const box = await radio.evaluate((element) => ({ width: element.offsetWidth, height: element.offsetHeight }));
     assert.ok(box.width >= 48 && box.height >= 48, "layout option has a 48dp target");
   }
   await shot("ui-review-01-category-group");
