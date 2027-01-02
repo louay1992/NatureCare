@@ -27,6 +27,8 @@ async function handle(req){
  try{
   const raw=await req.text();if(raw.length>4096)return reply({error:'طلب كبير.'},413);
   const input=JSON.parse(raw);if(!input||typeof input.action!=='string')return reply({error:'طلب غير صالح.'},400);
+  if(req.headers.get('origin')===captainOrigin&&(!captainPractice.has(input.action)||req.headers.has('authorization')))
+   return reply({error:'لا تتاح هذه العملية من تطبيق الكابتن.'},403);
   const managed=['create','users','toggle','team-directory','save-team'].includes(input.action),admin=managed&&await trainingAccess(req,input.action);
   if(managed&&!admin)return reply({error:'يلزم الوصول إلى حسابات التدريب بالمستوى المناسب.'},403);
   db=await getDatabase().pool.connect();await db.query('begin');
@@ -35,8 +37,10 @@ async function handle(req){
  }catch(e){if(db)await db.query('rollback').catch(()=>{});return reply({error:e.status?e.message:e instanceof SyntaxError?'طلب غير صالح.':'تعذر الاتصال ببيئة التجربة. حاول مجدداً.'},e.status||(e instanceof SyntaxError?400:503));}
  finally{db?.release();}
 }
-// captain.nature-care.net belongs to another project (owner, 7 December 2026); the marketer web never calls this API.
-const origins=new Set(['https://dashboard.nature-care.net','https://naturecare-marketer-studio.louay-darweesh.chatgpt.site']);
+// Only the practice actions called by the captain login screen. No console credentials.
+const captainOrigin='https://captain.nature-care.net';
+const captainPractice=new Set(['login','verify','resend','view','advance','logout','request-id','order','approve']);
+const origins=new Set([captainOrigin,'https://dashboard.nature-care.net','https://naturecare-marketer-studio.louay-darweesh.chatgpt.site']);
 export default async function training(req){
  const origin=req.headers.get('origin');
  const result=req.method==='OPTIONS'?new Response(null,{status:204}):await handle(req);

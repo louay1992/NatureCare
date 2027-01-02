@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 const prefix = '/captain-app/';
-const origin = 'https://naturecare-operations.netlify.app';
+const origin = 'https://captain.nature-care.net';
 const backend = 'https://kppfaheorfkpifihjcpw.supabase.co';
 
 export function exportEnv(env, commit) {
