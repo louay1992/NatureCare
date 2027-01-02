@@ -146,12 +146,12 @@ export function ChipLine({ children, label, radios, testID }: { children: React.
 }
 /** The lines of these lists draw no line between them. */
 const NONE = { highlight: () => {}, unhighlight: () => {}, updateProps: () => {} };
-/** A long list under a page's head. */
-export function PageRows<T>({ contentContainerStyle, listRef, renderItem, ...props }: FlatListProps<T> & { listRef?: React.RefObject<FlatList<T> | null> }) {
+/** A long list under a page's head. `onPlace` hears how far down it he is. */
+export function PageRows<T>({ contentContainerStyle, listRef, onPlace, renderItem, ...props }: FlatListProps<T> & { listRef?: React.RefObject<FlatList<T> | null>; onPlace?: (y: number) => void }) {
   const { attach, contentContainerStyle: room, ...list } = usePageList();
   const both = useCallback((node: FlatList<T> | null) => { attach(node); if (listRef) listRef.current = node; }, [attach, listRef]);
   const draw = useCallback((item: T, index: number) => renderItem?.({ item, index, separators: NONE }) ?? null, [renderItem]);
-  return <ViewportList ref={both} renderItem={({ item, index }) => <Drawn draw={draw} item={item} index={index} also={props.extraData} />} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" showsVerticalScrollIndicator={false} {...props} {...list} contentContainerStyle={[room, contentContainerStyle]} />;
+  return <ViewportList ref={both} renderItem={({ item, index }) => <Drawn draw={draw} item={item} index={index} also={props.extraData} />} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" showsVerticalScrollIndicator={false} {...props} {...list} onScroll={(event) => { onPlace?.(event.nativeEvent.contentOffset.y); list.onScroll(event); }} contentContainerStyle={[room, contentContainerStyle]} />;
 }
 
 const native = Platform.OS !== "web";

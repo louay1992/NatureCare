@@ -351,7 +351,8 @@ export function LeafPage({ lead, action, after, children, tone = "", ground, tes
         </OnLeafProvider>
       </Animated.View>
       <Animated.View {...(move?.paper ? moving : glide.on ? gliding : null)} ref={(node) => { if (spot) spot.paper = node as never; }} testID="page-paper" style={[{ flexGrow: 1, zIndex: 1, backgroundColor: c.bg, opacity: move?.paperSeen ?? 1, transform: move?.paper ? [{ translateY: move.paper }] : glide.on ? [{ translateY: glide.at }] : undefined, borderTopLeftRadius: PAPER, borderTopRightRadius: PAPER, boxShadow: "0px -18px 38px -22px rgba(0,26,10,0.6)", paddingTop: 20, paddingHorizontal: side, paddingBottom: 28 + dock }, paperStyle]}>
-        {glide.on && <View pointerEvents="none" style={{ position: "absolute", left: 0, right: 0, top: "100%", height: 320, backgroundColor: c.bg }} />}
+        {/* White from its first frame: it is not a part that comes in. */}
+        {glide.on && <View {...moving} pointerEvents="none" style={{ position: "absolute", left: 0, right: 0, top: "100%", height: 320, backgroundColor: c.bg }} />}
         <Animated.View style={{ width: "100%", maxWidth: 760, alignSelf: "center", opacity: move?.inside ?? 1 }}><OnLeafProvider value={false}>{children}</OnLeafProvider></Animated.View>
       </Animated.View>
     </Animated.ScrollView>

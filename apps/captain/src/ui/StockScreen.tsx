@@ -61,7 +61,7 @@ export function StockScreen({ data, tab, incoming, onTab, work, refresh, readonl
   const [window, show] = useState<"" | "work" | "display" | "kinds" | "scan" | "count" | "packs">(asked === "scan" || asked === "count" ? asked : "");
   // The pair's numbers as the server answered an action, until the list is read again.
   const [answered, setAnswered] = useState<{ stamp: number; map: Record<string, PackState> }>({ stamp: -1, map: {} });
-  const list = useRef<FlatList<Line>>(null), counts = useAuditEnabled();
+  const list = useRef<FlatList<Line>>(null), place = useRef(0), [begun, begin] = useState(0), counts = useAuditEnabled();
   const needle = digits(q.trim()), order: StockOrder = shape === "group" ? "priority" : sort;
   // A remembered category the current list does not have is ignored by the server and by the snapshot alike.
   const filters = useMemo<StockFilters>(() => (finding
@@ -78,8 +78,10 @@ export function StockScreen({ data, tab, incoming, onTab, work, refresh, readonl
   // A remembered category the list no longer has (another account, another source) is ignored, not shown empty.
   const chosen = finding || (category && page && !page.categories.some((x) => categoryKey(x) === category)) ? null : category;
   const kind = chosen ? categories.find((x) => categoryKey(x) === chosen) : undefined, tiles = !finding && shape === "tiles" && !chosen && !!categories.length && whole > 4;
+  const follow = useCallback((y: number) => { place.current = y; }, []);
   const top = () => list.current?.scrollToOffset({ offset: 0, animated: false });
-  const pick = (change: () => void) => { tick(); change(); setShown(STOCK_PAGE); top(); };
+  // From further down, another choice is another list that begins at its top: nothing he was not looking at leaves it or moves in it.
+  const pick = (change: () => void) => { tick(); change(); setShown(STOCK_PAGE); if (place.current > 1) begin(begun + 1); top(); };
   const choose = (key: string | null) => pick(() => { keepStock({ category: key }); setCategory(key); });
   const clear = () => pick(() => { keepStock({ category: null }); setCategory(null); setFilter("all"); });
   const closeFind = () => { find(false); setQ(""); setShown(STOCK_PAGE); };
@@ -195,7 +197,7 @@ export function StockScreen({ data, tab, incoming, onTab, work, refresh, readonl
             {before.length > 0 && <Part title="فتحتها أخيراً">{before.map((row) => <View key={row.product_id}>{drawRow(row)}</View>)}</Part>}
           </PageScroll>
         ) : (
-          <GlideList order={lines.map((x) => x.key)} scope={`${shape}|${finding}`}><PageRows<Line> listRef={list} testID="stock-list" data={stock.loading ? [] : lines} keyExtractor={(x) => x.key} renderItem={draw} initialNumToRender={10} windowSize={7} maxToRenderPerBatch={8}
+          <GlideList order={lines.map((x) => x.key)} scope={`${shape}|${finding}|${begun}`}><PageRows<Line> listRef={list} onPlace={follow} testID="stock-list" data={stock.loading ? [] : lines} keyExtractor={(x) => x.key} renderItem={draw} initialNumToRender={10} windowSize={7} maxToRenderPerBatch={8}
             removeClippedSubviews={Platform.OS === "android"}
             ListHeaderComponent={head ?? undefined}
             ListFooterComponent={!tiles && stock.rows.length ? (

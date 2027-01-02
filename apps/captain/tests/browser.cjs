@@ -1263,6 +1263,27 @@ const prefSteps = require("./pref-steps.cjs");
     await page.screenshot({ path: path.join(out, "today-close.png") });
     await home.getByTestId("phase-round").click();
     await lead.waitFor();
+    // On a long screen the foot of the gliding paper is in view: it is white from the first frame, and nothing of the leaf shows through under it.
+    await page.setViewportSize({ width: 390, height: 1400 });
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    await page.waitForTimeout(700);
+    const under = await page.evaluate(async () => {
+      const seen = [], until = performance.now() + 500;
+      document.querySelector("[data-testid=phase-close]").click();
+      while (performance.now() < until) {
+        await new Promise(requestAnimationFrame);
+        for (const paper of document.querySelectorAll("[data-testid=page-paper][data-moving=glide]")) {
+          const foot = paper.getBoundingClientRect().bottom, more = [...paper.children].find((one) => Math.abs(one.getBoundingClientRect().top - foot) < 2);
+          seen.push(more ? +getComputedStyle(more).opacity : 0);
+        }
+      }
+      return { frames: seen.length, least: Math.min(...seen) };
+    });
+    assert.ok(under.frames > 3 && under.least === 1, "the paper that glides is white to the foot of the screen: " + JSON.stringify(under));
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.setViewportSize({ width: 390, height: 844 });
+    await home.getByTestId("phase-round").click();
+    await lead.waitFor();
     // «ينتظرك» names what he cannot give any more, and opens his stock on it.
     const alert=home.getByTestId("need-stock");
     await alert.getByText("منتج نفد: لا متاح منه",{exact:true}).waitFor();
@@ -1368,6 +1389,47 @@ const prefSteps = require("./pref-steps.cjs");
     await chip("قارب 1").click();
     await product("منتج تجريبي 01، متاح 20").waitFor();
     const inventoryList=page.getByTestId("stock-list");
+    // Far down the list a filter begins at its top: what stood above him does not show itself on the way out.
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    // Every frame after the touch: which of the first four products of the old list are seen, and whether any line leaves with its trace.
+    const unread=()=>page.evaluate(async()=>{
+      const list=document.querySelector("[data-testid=stock-list]"),seen=new Set(),until=performance.now()+1500;let traces=0;
+      const area=list.getBoundingClientRect(),drawn=()=>[...list.querySelectorAll("*")].filter((one)=>{
+        if(one.childElementCount||!/^منتج تجريبي 0[1-4]$/.test(one.textContent))return false;
+        const box=one.getBoundingClientRect();return box.height>0&&box.bottom>area.top&&box.top<area.bottom;
+      }).map((one)=>one.textContent);
+      const before=drawn().length;
+      while(performance.now()<until){await new Promise(requestAnimationFrame);for(const name of drawn())seen.add(name);if(list.querySelector("[data-testid=lines-left]"))traces++;}
+      return {before,seen:[...seen],traces};
+    });
+    const goDown=async()=>{
+      await inventoryList.evaluate(async(el)=>{for(const end=Date.now()+10000;Date.now()<end&&el.scrollTop<890;){el.scrollTop=900;await new Promise((go)=>setTimeout(go,80));}});
+      await page.waitForTimeout(500);
+    };
+    await goDown();
+    let frames=unread();
+    await chip("قارب 1").click();
+    assert.deepEqual(await frames,{before:0,seen:[],traces:0},"the filter does not show the top of the list he came from");
+    await product("زيت منخفض، متاح 2").waitFor();
+    await chip("قارب 1").click();
+    await product("منتج تجريبي 01، متاح 20").waitFor();
+    await goDown();
+    await page.getByTestId("stock-kinds").click();
+    await page.waitForTimeout(400);
+    frames=unread();
+    await page.getByRole("radio",{name:"الزيوت 2",exact:true}).click();
+    assert.deepEqual(await frames,{before:0,seen:[],traces:0},"nor does a kind");
+    await product("زيت منخفض، متاح 2").waitFor();
+    await page.getByTestId("stock-kinds").click();
+    await page.getByRole("button",{name:"كل التصنيفات",exact:true}).last().click();
+    await product("منتج تجريبي 01، متاح 20").waitFor();
+    await page.waitForTimeout(600);
+    frames=unread();
+    await chip("قارب 1").click();
+    assert.ok((await frames).traces>1,"at the top of the list the lines still leave with their trace");
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await chip("قارب 1").click();
+    await product("منتج تجريبي 01، متاح 20").waitFor();
     // A windowed list measures items as it goes. Reach the true last row before tapping the footer.
     const bottomInventory=async(label)=>{
       const row=page.getByRole("button",{name:label,exact:true});
