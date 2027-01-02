@@ -38,6 +38,21 @@ test('the live page refuses any fixture, stale build or misplaced asset and publ
   fs.unlinkSync(path.join(dir, 'lazy.js'));
   preparePage(dir, commit);
   assert.match(fs.readFileSync(page, 'utf8'), /lang="ar".*viewport-fit=cover.*name="source-commit"/);
+  const installed = fs.readFileSync(page, 'utf8');
+  assert.match(installed, /rel="manifest" href="\/captain-app\/manifest.webmanifest"/);
+  assert.match(installed, /rel="apple-touch-icon" href="\/captain-app\/captain-192.png"/);
+  const manifest = JSON.parse(fs.readFileSync(path.join(dir, 'manifest.webmanifest')));
+  assert.equal(manifest.display, 'standalone');
+  assert.equal(manifest.name, 'كابتن NatureCare');
+  for (const field of ['id', 'start_url', 'scope']) assert.equal(manifest[field], '/captain-app/');
+  assert.deepEqual(manifest.icons.map(icon => icon.sizes), ['192x192', '512x512']);
+  for (const icon of manifest.icons) {
+    assert.equal(icon.type, 'image/png');
+    assert.ok(icon.src.startsWith(manifest.scope));
+    const png = fs.readFileSync(path.join(dir, icon.src.slice(manifest.scope.length)));
+    assert.equal(png.readUInt32BE(0), 0x89504e47);
+    assert.equal(png.readUInt32BE(16) + 'x' + png.readUInt32BE(20), icon.sizes);
+  }
   assert.deepEqual(JSON.parse(fs.readFileSync(path.join(dir, 'build.json'))),
     { schema: 1, sourceCommit: commit, origin: 'https://captain.nature-care.net', baseUrl: '/captain-app/' });
 });

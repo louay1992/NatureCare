@@ -13,11 +13,14 @@ async function run() {
   const browser = await chromium.launch({ executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH });
   try {
     const errors = [], requests = [], practices = [];
-    const page = await browser.newPage({ serviceWorkers: 'block', isMobile: true, hasTouch: true });
-    page.setDefaultTimeout(15000);
+    const context = await browser.newContext({ serviceWorkers: 'block', isMobile: true, hasTouch: true });
+    const page = await context.newPage();
+    context.setDefaultTimeout(15000);
+    const token = 'isolated-access-fixture';
+    let accept = false, checks = 0;
     page.on('pageerror', e => errors.push(e.message));
-    await page.routeWebSocket('**/*', ws => ws.close());
-    await page.route('**/*', route => {
+    await context.routeWebSocket('**/*', ws => ws.close());
+    await context.route('**/*', route => {
       const req = route.request(), url = new URL(req.url());
       if (url.href === origin + '/api/training' && req.method() === 'POST') {
         practices.push([req.postDataJSON().action, req.headers().origin, req.headers().authorization]);
@@ -32,6 +35,20 @@ async function run() {
       }
       if (url.origin === 'https://kppfaheorfkpifihjcpw.supabase.co') {
         if (req.method() === 'POST' && url.pathname === '/auth/v1/token') requests.push(url.searchParams.get('grant_type'));
+        if (accept) {
+          const headers = { 'Access-Control-Allow-Origin': origin,
+            'Access-Control-Allow-Headers': 'authorization, apikey, content-type, x-client-info, x-supabase-api-version, prefer, content-profile, accept-profile',
+            'Access-Control-Allow-Methods': 'POST, GET, OPTIONS' };
+          if (req.method() === 'OPTIONS') return route.fulfill({ status: 204, headers });
+          if (url.pathname === '/auth/v1/token' && url.searchParams.get('grant_type') === 'password')
+            return route.fulfill({ headers, json: { access_token: token, refresh_token: 'isolated-refresh-fixture',
+              token_type: 'bearer', expires_in: 3600, user: { id: '00000000-0000-4000-8000-000000000001', aud: 'authenticated' } } });
+          // A valid session must still pass the server's access gate on each launch.
+          if (url.pathname.endsWith('/rpc/subscription_access') && req.headers().authorization === 'Bearer ' + token) {
+            checks++;
+            return route.fulfill({ headers, json: { schema: 1, allowed: false, reason: 'expired' } });
+          }
+        }
         return route.fulfill({ status: req.method() === 'OPTIONS' ? 204 : 400,
           headers: { 'Access-Control-Allow-Origin': origin, 'Access-Control-Allow-Headers': '*',
             'Access-Control-Allow-Methods': 'POST, OPTIONS', 'Content-Type': 'application/json' },
@@ -80,6 +97,47 @@ async function run() {
       }
     }
     assert.equal(requests.length, 3);
+    await page.close();
+    accept = true;
+    const auth = 'nc-captain-v2:auth:sb-captain-native-auth';
+    const launch = async () => {
+      const tab = await context.newPage();
+      tab.on('pageerror', e => errors.push(e.message));
+      await tab.setViewportSize({ width: 390, height: 844 });
+      await tab.goto(origin + baseUrl);
+      return tab;
+    };
+    const first = await launch();
+    const cdp = await context.newCDPSession(first);
+    await cdp.send('Page.enable');
+    const manifest = await cdp.send('Page.getAppManifest');
+    assert.equal(manifest.url, origin + baseUrl + 'manifest.webmanifest');
+    assert.deepEqual(manifest.errors, []);
+    assert.deepEqual((await cdp.send('Page.getInstallabilityErrors')).installabilityErrors, []);
+    await first.getByLabel('رقم الموبايل', { exact: true }).fill('0900000000');
+    await first.getByLabel('كلمة المرور', { exact: true }).fill('isolated-smoke-test');
+    await first.getByRole('button', { name: 'ادخل إلى حسابي', exact: true }).click();
+    await first.getByTestId('stop-leave').waitFor();
+    assert.ok(await first.evaluate(k => !!localStorage.getItem(k), auth));
+    assert.ok(!(await first.evaluate(() => JSON.stringify(localStorage))).includes('isolated-'));
+    assert.equal(await first.evaluate(() => sessionStorage.getItem('nc-captain-v2:key')), null);
+    await first.reload();
+    await first.getByTestId('stop-leave').waitFor();
+    await first.close();
+    const before = checks;
+    const [again, other] = await Promise.all([launch(), launch()]);
+    for (const tab of [again, other]) await tab.getByTestId('stop-leave').waitFor();
+    assert.ok(checks >= before + 2);
+    await other.close();
+    await again.getByTestId('stop-leave').click();
+    await again.getByTestId('sign-out-hold').click({ delay: 3500 });
+    await again.getByLabel('رقم الموبايل', { exact: true }).waitFor();
+    await again.close();
+    const after = await launch();
+    await after.getByLabel('رقم الموبايل', { exact: true }).waitFor();
+    assert.equal(await after.evaluate(k => localStorage.getItem(k), auth), null);
+    assert.equal(requests.length, 4);
+    console.log('PASS installability, encrypted sign-in, reload, two fresh tabs, access gate and explicit sign-out');
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
 }

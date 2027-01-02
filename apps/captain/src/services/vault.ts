@@ -8,11 +8,15 @@ import {
   aesDecryptAsync,
 } from "expo-crypto";
 import { Buffer } from "buffer";
+import { browserVault } from "./browserVault";
 import { native } from "./native";
 import { config } from "./config";
 import { legacySession } from "../domain/legacy";
 const PREFIX = config.sessionNamespace ? config.sessionNamespace + ":captain:" : "nc-captain-v2:";
 const KEY_NAME = config.sessionNamespace ? config.sessionNamespace + "-captain-key" : "nc-captain-key";
+const persistent = Platform.OS === "web" && !config.preview &&
+  globalThis.location?.origin === "https://captain.nature-care.net"
+  ? browserVault(PREFIX + "key") : null;
 let keyFlight: Promise<AESEncryptionKey> | undefined;
 async function encryptionKey() {
   if (!keyFlight)
@@ -41,6 +45,10 @@ export const vault = {
   async set(key: string, value: unknown) {
     const text = JSON.stringify({ key, value });
     if (text.length > 6 * 1024 * 1024) throw Error("حجم النسخة المحلية كبير");
+    if (persistent) {
+      await AsyncStorage.setItem(PREFIX + key, await persistent.seal(text));
+      return;
+    }
     const sealed = await aesEncryptAsync(
       new Uint8Array(Buffer.from(text, "utf8")),
       await encryptionKey(),
@@ -53,6 +61,12 @@ export const vault = {
   async get<T>(key: string): Promise<T | null> {
     const raw = await AsyncStorage.getItem(PREFIX + key);
     if (!raw) return null;
+    if (persistent) {
+      const text = await persistent.read(raw);
+      if (!text) return null;
+      const result = JSON.parse(text);
+      return result.key === key ? (result.value as T) : null;
+    }
     const keyMaterial = await encryptionKey();
     try {
       const plain = await aesDecryptAsync(

@@ -32,11 +32,29 @@ export function preparePage(dir, commit) {
         .every(value => js.includes(value)) ||
       /TEST-ONLY-NOT-A-WALLET|demo-sender@example\.test|preview-fixture|sb_publishable_peer_acceptance_local_only|hhlxiiflagorbnodmhed/.test(js))
     throw Error('Captain web is not the expected live app');
+  // The legacy /captain.html installation keeps its own identity and scope.
+  const name = 'كابتن NatureCare';
+  const theme = '#0A4A24';
+  const icons = [192, 512].map(size => {
+    const file = 'captain-' + size + '.png';
+    fs.copyFileSync(new URL('../../apps/captain/assets/' + file, import.meta.url), path.join(dir, file));
+    return { src: prefix + file, sizes: size + 'x' + size, type: 'image/png' };
+  });
+  fs.writeFileSync(path.join(dir, 'manifest.webmanifest'), JSON.stringify({
+    id: prefix, start_url: prefix, scope: prefix, name, short_name: 'الكابتن',
+    lang: 'ar', dir: 'rtl', display: 'standalone', theme_color: theme, background_color: '#FFFFFF', icons,
+  }) + '\n');
+  const install = '<link rel="manifest" href="' + prefix + 'manifest.webmanifest">' +
+    '<link rel="apple-touch-icon" href="' + icons[0].src + '">' +
+    '<meta name="theme-color" content="' + theme + '">' +
+    '<meta name="mobile-web-app-capable" content="yes">' +
+    '<meta name="apple-mobile-web-app-capable" content="yes">' +
+    '<meta name="apple-mobile-web-app-title" content="' + name + '">';
   // React Native lays out the RTL rows itself, including portal sheets mounted directly in body.
   const stamp = '<meta name="source-commit" content="' + commit + '"><meta name="robots" content="noindex,nofollow">';
   fs.writeFileSync(page, html.replace('<html lang="en">', '<html lang="ar">')
     .replace('shrink-to-fit=no', 'shrink-to-fit=no, viewport-fit=cover')
-    .replace('</head>', stamp + '</head>')
+    .replace('</head>', stamp + install + '</head>')
     .replace(/<noscript>[^<]*<\/noscript>/, '<noscript>فعّل JavaScript لتشغيل تطبيق الكابتن.</noscript>'));
   fs.writeFileSync(path.join(dir, 'build.json'), JSON.stringify({ schema: 1, sourceCommit: commit, origin, baseUrl: prefix }) + '\n');
 }
