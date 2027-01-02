@@ -236,6 +236,11 @@ async function runNotificationsReview({ page, shot, out, fixture }) {
     await page.getByRole("button", { name: "النوع: " + label, exact: true }).waitFor();
   };
   await radio("المقروء").click();
+  // Measure the settled tab, not the scaled frame of its press. Reduced motion
+  // has no animation to wait for. The one-pixel movement check below is unchanged.
+  await radio("المقروء").evaluate(async el => {
+    await Promise.allSettled(el.getAnimations().map(animation => animation.finished));
+  });
   const tabBox = await radio("المقروء").boundingBox();
   const rounds = before ? 1 : 10;
   for (let i = 0; i < rounds; i++) {

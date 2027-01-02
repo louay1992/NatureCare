@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { PanResponder, Platform, Pressable, StyleSheet, View, useWindowDimensions, type GestureResponderEvent } from "react-native";
-import Animated, { cancelAnimation, useAnimatedProps, useAnimatedStyle, useSharedValue, withSpring, type SharedValue } from "react-native-reanimated";
+import {markerProgress} from "./interaction/trajectory";
+import Animated, { withTiming, ReduceMotion, cancelAnimation, useAnimatedProps, useAnimatedStyle, useSharedValue, withSpring, type SharedValue } from "react-native-reanimated";
 import Svg, { Path } from "react-native-svg";
 import { LinearGradient } from "expo-linear-gradient";
 import { swipeSurface } from "@naturecare/ui";
@@ -49,7 +50,7 @@ function Jewel({ index, at, compact, icon, alert, curve }: {
     return { transform: [{ translateY: -focus * (curve ? 3 : 1.6) }, { scale: 1 + 0.08 * focus }] };
   });
   const size = central ? compact ? 38 : 49 : compact ? 24 : 29;
-  return <Animated.View pointerEvents="none" style={[styles.jewel, { height: compact ? 34 : 44 }, motion]}>
+  return <Animated.View testID={`nc101-jewel-${index}`} pointerEvents="none" style={[styles.jewel, { height: compact ? 34 : 44 }, motion]}>
     {central ? <LinearGradient colors={["#ffefbd","#aa742d","#ffe3a0"]} style={[styles.coin, { width:size,height:size,borderRadius:size/2 }]}>
       <LinearGradient colors={["#327355","#003f28","#06291f"]} style={[styles.core, {borderRadius:size/2}]}>
         <JasmineIcon name={icon} size={size*(icon==="add"?0.47:0.69)} />
@@ -85,7 +86,7 @@ export function JasmineBar({ items, active, mode = "original", swipeEnabled = tr
   useEffect(() => {
     // A tap finishes exactly on the destination. A release already travelling there
     // keeps its own velocity, without a second animation on the next render.
-    if (reduced || !drag.settlingTo((4.5-selected)*74)) at.set(reduced ? selected : timing(selected, 270));
+    if (reduced || !drag.settlingTo((4.5-selected)*74)) at.set(reduced ? selected : withTiming(selected,{duration:315,easing:markerProgress,reduceMotion:ReduceMotion.System}));
   },[selected,at,reduced,drag,span]);
   const [pan]=useState(()=>{
     const time=(e:GestureResponderEvent)=>Number.isFinite(e.nativeEvent.timestamp)?e.nativeEvent.timestamp:Date.now();
@@ -116,7 +117,7 @@ export function JasmineBar({ items, active, mode = "original", swipeEnabled = tr
     <View testID="bottom-navigation" style={[styles.dock,swipeSurface,{height:compact?58:71}]} onLayout={e=>setSpan(e.nativeEvent.layout.width)} {...pan.panHandlers}>
       <View pointerEvents="none" style={[styles.plate,{borderColor:night?"#786742":"#deded3"}]}>
         <LinearGradient colors={night?["#30483a","#193529"]:["#fffefa","#faf7eb"]} style={StyleSheet.absoluteFill}/>
-        <Animated.View style={[styles.light, {width:span/5},glow]}><LinearGradient colors={["#f7d98600","#e7c56960"]} style={StyleSheet.absoluteFill}/></Animated.View>
+        <Animated.View testID="nc101-nav-light" style={[styles.light, {width:span/5},glow,Platform.OS!=="web" && {borderColor:"#e6c77846",borderWidth:1}]}><LinearGradient colors={["#f7d98600","#e7c56960"]} style={StyleSheet.absoluteFill}/></Animated.View>
         <Svg width="100%" height="100%" viewBox="0 0 500 71" preserveAspectRatio="none" style={StyleSheet.absoluteFill}>
           <Wave testID="bottom-navigation-outline" animatedProps={wave} fill={night?"#032c20":palette.heroFrom} stroke="#d9b567" strokeWidth={1.45}/>
         </Svg>

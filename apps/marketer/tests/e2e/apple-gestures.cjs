@@ -168,10 +168,18 @@ const server = http.createServer((q, r) => {
   const centre = async (locator) => { const box = await locator.boundingBox(); return { x: box.x + box.width / 2, y: box.y + box.height / 2, box }; };
 
   // Where things are drawn (the transforms the gestures write).
-  // Home's stage: the front panel's content moves with the drag (HeroStage's contentLook); the body holds the panels,
-  // the last one is in front (one leaving stays for 180 ms before it).
+  // SalesTrack moves the whole face, including perspective and scale. Track the visible edge of
+  // the current face. A neighbour is mounted after it during a drag and cannot be used as the anchor.
+  // The original HeroStage animates the content inside its last panel instead.
   const carouselOffset = () => page.evaluate(() => {
     const frame = [...document.querySelectorAll('[data-testid="home-stage-frame"]')].find((el) => el.getBoundingClientRect().width > 0);
+    const rail = frame.querySelector('[data-testid="stage-track"]');
+    if (rail) {
+      const faces = rail.querySelectorAll(':scope > [data-place="0"][aria-hidden="false"]');
+      if (faces.length !== 1 || faces[0].dataset.face !== rail.dataset.card || !faces[0].getBoundingClientRect().width)
+        throw Error("the sales track must have one visible current panel");
+      return faces[0].getBoundingClientRect().left - rail.getBoundingClientRect().left;
+    }
     const body = [...frame.querySelectorAll("div")].find((el) => el.children.length && [...el.children].every((layer) => getComputedStyle(layer).position === "absolute" && getComputedStyle(layer).overflow === "hidden"));
     const content = body.lastElementChild.lastElementChild;
     return new DOMMatrix(getComputedStyle(content).transform).e;
@@ -401,7 +409,11 @@ const server = http.createServer((q, r) => {
       // Main's viewer scales its whole media area about the card's centre (MediaViewer's body): it starts centred
       // between the card and where it rests, nearer the card.
       const startsAt = early.y + early.height / 2, cardAt = stageBox.y + stageBox.height / 2, restsAt = open.y + open.height / 2;
-      assert.ok(startsAt < restsAt - 8 && startsAt > cardAt - 8, `and grew from where the card is (centre ${startsAt.toFixed(0)}: card ${cardAt.toFixed(0)}, rest ${restsAt.toFixed(0)})`);
+      // The card centre can be below the viewer centre on short screens.
+      // Measure toward the card with the same 8 px margin in either direction.
+      const towardCard = Math.sign(cardAt - restsAt);
+      assert.ok((startsAt - restsAt) * towardCard > 8 && (startsAt - cardAt) * towardCard < 8,
+        `and grew from where the card is (centre ${startsAt.toFixed(0)}: card ${cardAt.toFixed(0)}, rest ${restsAt.toFixed(0)})`);
     }
     // Main's viewer keeps its header and its navigation row above and below the media (MediaViewer).
     assert.ok(open.height > height * 0.5 && open.y + open.height <= height + 1, `and most of its height (${open.height.toFixed(0)} of ${height})`);

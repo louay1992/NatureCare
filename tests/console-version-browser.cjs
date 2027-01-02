@@ -474,8 +474,24 @@ test('what is kept is codes and numbers only, for this account, and it goes at s
  const page=await outdated(t,'orders');
  await page.locator('#page input[type=search]:visible').first().fill('زبون 120');await page.waitForFunction(()=>calls.some(c=>c[0]==='admin_order_directory'&&c[1].p_filters.search));
  // The page is stopped just before it leaves, to read what it wrote.
- const wrote=await page.evaluate(()=>new Promise(ok=>{const set=Storage.prototype.setItem;Storage.prototype.setItem=function(k,v){if(this===sessionStorage&&/version/.test(k)){sessionStorage.clear();ok(k+'='+v);set.call(sessionStorage,k,v);}else set.call(this,k,v);};document.querySelector('.nc-version [data-version="go"]').click();}));
- assert.doesNotMatch(wrote,/زبون|120|0933|qa@/);assert.match(wrote,/"route":"orders"/);
+ const {wrote,start,end}=await page.evaluate(()=>new Promise(ok=>{
+  const set=Storage.prototype.setItem,start=Date.now();
+  Storage.prototype.setItem=function(k,v){
+   if(this===sessionStorage&&/version/.test(k)){
+    sessionStorage.clear();
+    ok({wrote:k+'='+v,start,end:Date.now()});
+   }
+   set.call(this,k,v);
+  };
+  document.querySelector('.nc-version [data-version="go"]').click();
+ }));
+ // A real timestamp may contain the search digits (e.g. 1798850120792).
+ // Bound it by the browser clock, then check the key and all other fields.
+ const split=wrote.indexOf('=');
+ const {at,...place}=JSON.parse(wrote.slice(split+1));
+ assert.ok(Number.isSafeInteger(at)&&start<=at&&at<=end);
+ assert.doesNotMatch(wrote.slice(0,split+1)+JSON.stringify(place),/زبون|120|0933|qa@/);
+ assert.equal(place.route,'orders');
  await page.waitForFunction(r=>document.querySelector('script[src*="console-app.js"]')?.src.includes(r),releases[1]);await ready(page);
  // Another account's, or an old one, is dropped unread; so is one that somebody wrote by hand.
  for(const change of [p=>({...p,user:'00000000-0000-4000-8000-000000000001'}),p=>({...p,at:p.at-864e5}),()=>null,p=>({...p,state:{'orders.offset':'<b>'}})]){

@@ -1,5 +1,6 @@
 import React, { useEffect, useState, type ReactNode } from "react";
-import { Pressable, View, StyleSheet } from "react-native";
+import { LinearGradient } from "expo-linear-gradient";
+import { Platform, Pressable, View, StyleSheet } from "react-native";
 import { ChevronDown, ChevronLeft, ChevronRight, ChevronUp } from "lucide-react-native";
 import { Landing } from "@naturecare/ui";
 import { JasmineIcon } from "../../design/JasmineIcon";
@@ -38,6 +39,17 @@ function taskSummary(node: ReactNode): Summary {
   return { name: p.title ? "bell" : "phone", title: p.title || "متابعة التوصيل", detail: p.body || "راجعي تفاصيل الطلب" };
 }
 
+// Synthetic Android journey only. Keep Pressable's responder, timing and hit
+// area untouched. Never print the task key, description, order or account.
+function TaskTrace({ picked, expanded }: { picked?: string; expanded: boolean }) {
+  useEffect(() => {
+    console.info("[task-touch]", "mount");
+    return () => { console.info("[task-touch]", "unmount"); };
+  }, []);
+  useEffect(() => { console.info("[task-touch]", picked == null ? "cleared" : "picked", expanded ? "expanded" : "collapsed"); }, [picked, expanded]);
+  return null;
+}
+
 export function TodayTasks({ node, count, index, size, change, open }: {
   node: ReactNode; count: number; index: number; size: number; change: (by: number) => void; open: () => void;
 }) {
@@ -51,9 +63,19 @@ export function TodayTasks({ node, count, index, size, change, open }: {
   return <View>
     <View style={s.summary}>
       {node != null && <Pressable accessibilityRole="button" accessibilityState={{ expanded }} aria-expanded={expanded}
+        {...(process.env.EXPO_PUBLIC_ACCEPTANCE_LOCAL === "1" && Platform.OS === "android" ? {
+          onTouchStart: () => console.info("[task-touch]", "start"),
+          onPressIn: () => console.info("[task-touch]", "pressIn"),
+          onTouchEnd: () => console.info("[task-touch]", "end"),
+          onTouchCancel: () => console.info("[task-touch]", "cancel"),
+          onPressOut: () => console.info("[task-touch]", "pressOut"),
+        } : {})}
         accessibilityLabel={info.title + (info.detail ? "، " + info.detail : "")} accessibilityHint={expanded ? "طيّ التفاصيل" : "عرض تفاصيل المهمة وإجراءاتها"}
         onLongPress={open}
-        onPress={() => setPicked(expanded ? undefined : key)} style={({ pressed }) => [s.task, pressed && s.down]}>
+        onPress={() => {
+          if (process.env.EXPO_PUBLIC_ACCEPTANCE_LOCAL === "1" && Platform.OS === "android") console.info("[task-touch]", "press");
+          setPicked(expanded ? undefined : key);
+        }} style={({ pressed }) => [s.task, pressed && s.down]}>
         <JasmineIcon name={info.name} size={32} />
         <View style={s.fill}>
           <Txt accessibilityRole="header" accessibilityLabel="بحاجة لتصرّفك" numberOfLines={2} style={s.bold}>{info.title}</Txt>
@@ -78,6 +100,8 @@ export function TodayTasks({ node, count, index, size, change, open }: {
         <Txt kind="small" tone="soft">المهمة {index + 1} من {size}</Txt>
       </View>}
     </Landing>}
+    {process.env.EXPO_PUBLIC_ACCEPTANCE_LOCAL === "1" && Platform.OS === "android" &&
+      <TaskTrace picked={picked} expanded={expanded} />}
   </View>;
 }
 
@@ -104,17 +128,19 @@ export function HomeShortcuts({ openPlus, openTeam, plus, team, actions, data, o
   // too, as the words of the shortcuts beside it do, without a second stop.
   const anchor = (item: ReactNode, label: string, open?: () => void) => item != null && <View style={s.slot}>
     <View style={s.mark}>{item}</View>
-    <Pressable onPress={open} accessible={false} focusable={false} tabIndex={-1} aria-hidden importantForAccessibility="no-hide-descendants"
+    <Pressable testID={item===team?"team-label103":undefined} onPress={open} accessible={false} focusable={false} tabIndex={-1} aria-hidden importantForAccessibility="no-hide-descendants"
       accessibilityElementsHidden style={({ pressed }) => [s.word, pressed && s.down]}>
       <Txt kind="small" numberOfLines={2} tone="brand" style={[s.bold, title]}>{label}</Txt>
     </Pressable>
   </View>;
   const close = () => setSheet(undefined);
   const show = (id: string) => { close(); actions.openOrder(id); };
-  return <View style={s.shortcuts} onLayout={() => onJasmineScroll?.()}>
-    {anchor(team, "فريقي", openTeam)}
-    {shortcut("truck", "التوصيل", () => setSheet("tracking"), data.tracking.filter(row => !trackingPresentation(row).terminal).length)}
+  return <View testID="home-shortcuts" style={s.shortcuts} onLayout={() => onJasmineScroll?.()}>
+    {Platform.OS !== "web" && <LinearGradient colors={["#ffffff22", "#ffffff88"]} pointerEvents="none"
+      style={[StyleSheet.absoluteFill, {top:-1,bottom:-3,borderRadius:20}]} />}
     {shortcut("wallet", "رصيدي", actions.openWallet)}
+    {shortcut("truck", "التوصيل", () => setSheet("tracking"), data.tracking.filter(row => !trackingPresentation(row).terminal).length)}
+    {anchor(team, "فريقي", openTeam)}
     {shortcut("repeat", "إعادة طلب", () => setSheet("repeat"))}
     {anchor(plus, "بلاس", openPlus)}
     {sheet && <Sheet title={sheet === "repeat" ? "إعادة الطلب" : "متابعة التوصيل"} onClose={close}>

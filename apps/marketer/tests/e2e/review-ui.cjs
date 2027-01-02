@@ -6,6 +6,21 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
 
+// The size on screen once it has stopped changing: a press scales a control down for about 200 ms. It is read with its
+// transforms, so a control that stays small is still found small.
+async function settledBox(page, control) {
+  const deadline = Date.now() + 3000;
+  let box = await control.boundingBox();
+  for (let same = 0; same < 5;) {
+    assert.ok(Date.now() < deadline, "the control stops changing its size");
+    await page.waitForTimeout(60);
+    const next = await control.boundingBox();
+    same = next && box && next.width === box.width && next.height === box.height ? same + 1 : 0;
+    box = next;
+  }
+  return box;
+}
+
 async function runUIReview({ page, shot, out }) {
   if (process.env.REVIEW_UI_KIT === "1") return runKitReview({ page, shot, out });
   const button = (name) => page.getByRole("button", { name, exact: true });
@@ -35,7 +50,7 @@ async function runUIReview({ page, shot, out }) {
     const radio = group.getByRole("radio", { name, exact: true });
     await radio.click();
     assert.equal(await radio.isChecked(), true);
-    const box = await radio.boundingBox();
+    const box = await settledBox(page, radio);
     assert.ok(box.width >= 48 && box.height >= 48, "layout option has a 48dp target");
   }
   await shot("ui-review-01-category-group");
