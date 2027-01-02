@@ -1393,14 +1393,14 @@ const prefSteps = require("./pref-steps.cjs");
     await page.emulateMedia({ reducedMotion: "no-preference" });
     // Every frame after the touch: which of the first four products of the old list are seen, and whether any line leaves with its trace.
     const unread=()=>page.evaluate(async()=>{
-      const list=document.querySelector("[data-testid=stock-list]"),seen=new Set(),until=performance.now()+1500;let traces=0;
+      const list=document.querySelector("[data-testid=stock-list]"),seen=new Set(),until=performance.now()+1500;let traces=0,moving=0;
       const area=list.getBoundingClientRect(),drawn=()=>[...list.querySelectorAll("*")].filter((one)=>{
         if(one.childElementCount||!/^منتج تجريبي 0[1-4]$/.test(one.textContent))return false;
         const box=one.getBoundingClientRect();return box.height>0&&box.bottom>area.top&&box.top<area.bottom;
       }).map((one)=>one.textContent);
       const before=drawn().length;
-      while(performance.now()<until){await new Promise(requestAnimationFrame);for(const name of drawn())seen.add(name);if(list.querySelector("[data-testid=lines-left]"))traces++;}
-      return {before,seen:[...seen],traces};
+      while(performance.now()<until){await new Promise(requestAnimationFrame);for(const name of drawn())seen.add(name);if(list.querySelector("[data-testid=lines-left]"))traces++;if(list.querySelector("[data-moving]"))moving++;}
+      return {before,seen:[...seen],traces,moving};
     });
     const goDown=async()=>{
       await inventoryList.evaluate(async(el)=>{for(const end=Date.now()+10000;Date.now()<end&&el.scrollTop<890;){el.scrollTop=900;await new Promise((go)=>setTimeout(go,80));}});
@@ -1409,7 +1409,7 @@ const prefSteps = require("./pref-steps.cjs");
     await goDown();
     let frames=unread();
     await chip("قارب 1").click();
-    assert.deepEqual(await frames,{before:0,seen:[],traces:0},"the filter does not show the top of the list he came from");
+    assert.deepEqual(await frames,{before:0,seen:[],traces:0,moving:0},"the filter does not show the top of the list he came from");
     await product("زيت منخفض، متاح 2").waitFor();
     await chip("قارب 1").click();
     await product("منتج تجريبي 01، متاح 20").waitFor();
@@ -1418,7 +1418,7 @@ const prefSteps = require("./pref-steps.cjs");
     await page.waitForTimeout(400);
     frames=unread();
     await page.getByRole("radio",{name:"الزيوت 2",exact:true}).click();
-    assert.deepEqual(await frames,{before:0,seen:[],traces:0},"nor does a kind");
+    assert.deepEqual(await frames,{before:0,seen:[],traces:0,moving:0},"nor does a kind");
     await product("زيت منخفض، متاح 2").waitFor();
     await page.getByTestId("stock-kinds").click();
     await page.getByRole("button",{name:"كل التصنيفات",exact:true}).last().click();
@@ -1426,7 +1426,24 @@ const prefSteps = require("./pref-steps.cjs");
     await page.waitForTimeout(600);
     frames=unread();
     await chip("قارب 1").click();
-    assert.ok((await frames).traces>1,"at the top of the list the lines still leave with their trace");
+    const atTop=await frames;
+    assert.ok(atTop.traces>1,"at the top of the list the lines still leave with their trace");
+    // Back to everything from far down one kind: a longer list, and it too begins where it belongs.
+    await chip("قارب 1").click();
+    await product("منتج تجريبي 01، متاح 20").waitFor();
+    await page.getByTestId("stock-kinds").click();
+    await page.getByRole("radio",{name:/ 52$/}).click();
+    await product("مجموعة العناية اليومية، متاح 9").waitFor({state:"detached"});
+    await goDown();
+    await page.getByTestId("stock-kinds").click();
+    await page.waitForTimeout(400);
+    frames=unread();
+    await page.getByRole("button",{name:"كل التصنيفات",exact:true}).last().click();
+    const cleared=await frames;
+    assert.deepEqual([cleared.before,cleared.traces,cleared.moving],[0,0,0],"clearing the kind moves no line: "+JSON.stringify(cleared));
+    await product("مجموعة العناية اليومية، متاح 9").waitFor();
+    await chip("قارب 1").click();
+    await product("زيت منخفض، متاح 2").waitFor();
     await page.emulateMedia({ reducedMotion: "reduce" });
     await chip("قارب 1").click();
     await product("منتج تجريبي 01، متاح 20").waitFor();
