@@ -134,11 +134,11 @@ export function StockScreen({ data, tab, incoming, onTab, work, refresh, readonl
     if (order !== "priority" || finding || filter !== "all") return rows.map((x) => line(x, filter === "low"));
     const by = new Map(rows.map((x) => [x.row.product_id, x]));
     for (const group of needGroups(rows.map((x) => x.row))) {
-      if (group.key !== "none") out.push({ key: "d:" + group.key, kind: "divide", title: group.key === "low" ? "قارب على النفاد" : "متوفر", end: stock.hasMore ? undefined : kinds(group.rows.length) });
+      if (group.key !== "none") out.push({ key: "d:" + group.key, kind: "divide", title: group.key === "low" ? "قارب على النفاد" : "متوفر", end: stock.rows.length < total ? undefined : kinds(group.rows.length) });
       for (const row of group.rows) out.push(line(by.get(row.product_id)!, group.key === "low"));
     }
     return out;
-  }, [page?.groups, tiles, finding, filter, stock.rows, stock.low, stock.hasMore, packs, filters.grouped, collapsed, order]);
+  }, [page?.groups, tiles, finding, filter, stock.rows, stock.low, total, packs, filters.grouped, collapsed, order]);
   const noted = stock.rows.some((x) => x.on_hand !== x.available);
   const loadMore = () => { if (stock.source === "local" || order !== "priority") setShown(shown + STOCK_PAGE); else stock.loadMore(); };
   const drawRow = useCallback((row: StockRow, { said, loose }: { said?: boolean; loose?: number } = {}) => <StockLine row={row} said={said} loose={loose} tight={tight} noted={noted} onLook={look} />, [tight, look, noted]);
@@ -200,7 +200,7 @@ export function StockScreen({ data, tab, incoming, onTab, work, refresh, readonl
             ListHeaderComponent={head ?? undefined}
             ListFooterComponent={!tiles && stock.rows.length ? (
               <View style={{ paddingTop: 6, alignItems: stock.more ? "stretch" : "center" }}>
-                {stock.more ? <GoodsSkeleton count={2} tight={tight} label="جارٍ تحميل المزيد" /> : stock.error ? <NotMore why={stock.error} onRetry={loadMore} />
+                {stock.more ? <GoodsSkeleton count={2} tight={tight} label="جارٍ تحميل المزيد" /> : stock.error ? <NotMore why={stock.error} onRetry={stock.again} />
                   : stock.hasMore ? <LeafButton kind="text" label={`اعرض ${countAr(Math.min(STOCK_PAGE, total - stock.rows.length), KINDS_OF)} أخرى`} name={`عرض المزيد (${total - stock.rows.length})`} onPress={loadMore} /> : null}
               </View>
             ) : undefined} /></GlideList>

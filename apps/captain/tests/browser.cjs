@@ -204,7 +204,7 @@ const prefSteps = require("./pref-steps.cjs");
   ];
   // Server stock (captain_stock_page, captain_stock_movements). Off with stockServer=false: an older server answers
   // PGRST202 and the app pages the saved snapshot instead.
-  let stockServer = true, stockFillers = false;
+  let stockServer = true, stockFillers = false, stockGate = null, stockFails = false, oilSaved = 4;
   const baseStock = [
     { product_id: "p1", name: "مجموعة العناية اليومية", category_id: "c-care", category: "العناية", barcode: "6290000000017", on_hand: 12, reserved: 3, image: null },
     { product_id: "p2", name: "منتج نفد", category_id: "c-oil", category: "الزيوت", barcode: null, on_hand: 0, reserved: 0, image: null },
@@ -378,7 +378,7 @@ const prefSteps = require("./pref-steps.cjs");
           products: { name: "مجموعة العناية اليومية" },
         },
         { product_id: "p2", qty: 0, products: { name: "منتج نفد" } },
-        { product_id: "p3", qty: 4, products: { name: "زيت منخفض" } },
+        { product_id: "p3", qty: oilSaved, products: { name: "زيت منخفض" } },
       ];
     // The transfer is on its way to the first captain only.
     else if (p.endsWith("/stock_transfer_page") && owner !== "u1") result = { rows: [], total: 0 };
@@ -585,9 +585,11 @@ const prefSteps = require("./pref-steps.cjs");
     else if (p.endsWith("/captain_workbench")) result = owner === "u1" ? workbench : { incoming: [], outgoing: [], edits: [] };
     // Orders waiting for supply (product availability, 20261213100000): none in these journeys; wait-supply-shots.cjs covers them.
     else if (p.endsWith("/captain_wait_supply")) result = [];
-    else if (p.endsWith("/captain_stock")) result = owner === "u1" ? { schema: 1, rows: [{ product_id: "p1", name: "مجموعة العناية اليومية", category: "العناية", on_hand: 12, reserved: 3, image: null }, { product_id: "p2", name: "منتج نفد", category: "الزيوت", on_hand: 0, reserved: 0, image: null }, { product_id: "p3", name: "زيت منخفض", category: "الزيوت", barcode: "6291041500213", on_hand: 4, reserved: 2, image: null }] } : { schema: 1, rows: [] };
+    else if (p.endsWith("/captain_stock")) result = owner === "u1" ? { schema: 1, rows: [{ product_id: "p1", name: "مجموعة العناية اليومية", category: "العناية", on_hand: 12, reserved: 3, image: null }, { product_id: "p2", name: "منتج نفد", category: "الزيوت", on_hand: 0, reserved: 0, image: null }, { product_id: "p3", name: "زيت منخفض", category: "الزيوت", barcode: "6291041500213", on_hand: oilSaved, reserved: oilSaved / 2, image: null }] } : { schema: 1, rows: [] };
     else if (/\/rpc\/captain_stock_(page|movements)$/.test(p)) {
       if (!stockServer) return route.fulfill({status:404,contentType:"application/json",headers:{"access-control-allow-origin":"*","access-control-allow-headers":"*"},body:JSON.stringify({code:"PGRST202",message:"Could not find the function"})});
+      if (p.endsWith("/captain_stock_page") && stockGate) await stockGate;
+      if (p.endsWith("/captain_stock_page") && stockFails) return route.fulfill({status:500,contentType:"application/json",headers:{"access-control-allow-origin":"*","access-control-allow-headers":"*"},body:JSON.stringify({code:"XX000",message:"تعذّر حساب المخزون"})});
       if (p.endsWith("/captain_stock_page")) result = owner === "u1" ? stockPage(body.p_filters, body.p_offset)
         : { schema: 1, page_size: 50, offset: 0, low: 3, total: 0, counts: { all: 0, low: 0, out: 0, reserved: 0 }, categories: [], groups: null, rows: [] };
       else {
@@ -1391,6 +1393,68 @@ const prefSteps = require("./pref-steps.cjs");
     await chip("قارب 1").click();
     await chip("قارب 1").click();
     await product("منتج تجريبي 01، متاح 20").waitFor({state:"detached"});
+    // The server is slow or says no: «more» belongs to the list it was read for, and a product keeps the newest number the phone has.
+    const holdStock=()=>{let open;stockGate=new Promise((go)=>{open=go;});return ()=>{stockGate=null;open();};};
+    stockFillers=true;
+    await chip("قارب 1").click();
+    await chip("قارب 1").click();
+    await product("منتج تجريبي 01، متاح 20").waitFor();
+    const moreOfThem=page.getByRole("button",{name:/^عرض المزيد/});
+    await page.getByTestId("stock-find").click();
+    let answer=holdStock();
+    await page.getByLabel("بحث في الجرد",{exact:true}).fill("زيت منخفض");
+    await product("زيت منخفض، متاح 2").waitFor();
+    assert.equal(await moreOfThem.count(),0,"what was left of the whole list is not left of the search");
+    stockFails=true;
+    answer();
+    const tryAgain=page.getByRole("button",{name:"إعادة المحاولة",exact:true});
+    await tryAgain.waitFor();
+    assert.equal(await moreOfThem.count(),0);
+    stockFails=false;
+    const askedAgain=page.waitForRequest((r)=>r.url().endsWith("/captain_stock_page"));
+    await tryAgain.click();
+    const again=(await askedAgain).postDataJSON();
+    assert.deepEqual([again.p_filters.search,again.p_offset],["زيت منخفض",0],"another try asks for the first page of the search");
+    await tryAgain.waitFor({state:"detached"});
+    await product("زيت منخفض، متاح 2").waitFor();
+    stockFillers=false;
+    await page.getByRole("button",{name:"أغلق البحث",exact:true}).click();
+    await product("منتج تجريبي 01، متاح 20").waitFor({state:"detached"});
+    // He is on another page while the phone learns that the oil is gone: the stock opens with that, not with what the server said before.
+    await page.getByTestId("tab-account").click();
+    await page.getByTestId("custody-card").waitFor();
+    oilSaved=0;
+    const savedAgain=page.waitForResponse((r)=>r.url().endsWith("/captain_stock"));
+    await page.evaluate(()=>document.dispatchEvent(new Event("visibilitychange")));
+    await savedAgain;
+    await page.waitForTimeout(600);
+    answer=holdStock();
+    await page.getByTestId("tab-stock").click();
+    await product("زيت منخفض، متاح 0").waitFor();
+    assert.equal(await product("زيت منخفض، متاح 2").count(),0);
+    await chip("نفد 2").click();
+    await product("زيت منخفض، متاح 0").waitFor();
+    await chip("نفد 2").click();
+    oilSaved=4;
+    answer();
+    await product("زيت منخفض، متاح 2").waitFor();
+    // And while he is on it: the server's list stays until its next answer, but when that is an error the phone's newer number stands.
+    oilSaved=0;
+    stockFails=true;
+    await page.getByTestId("stock-work").click();
+    await page.getByRole("button",{name:/^حدّث الأرقام الآن/}).click();
+    await product("زيت منخفض، متاح 0").waitFor();
+    await chip("نفد 2").click();
+    await product("زيت منخفض، متاح 0").waitFor();
+    await chip("نفد 2").click();
+    await product("زيت منخفض، متاح 0").waitFor();
+    assert.equal(await product("زيت منخفض، متاح 2").count(),0,"an older number does not come back with another filter");
+    oilSaved=4;
+    stockFails=false;
+    await page.getByTestId("stock-work").click();
+    await page.getByRole("button",{name:/^حدّث الأرقام الآن/}).click();
+    await product("زيت منخفض، متاح 2").waitFor();
+    await tryAgain.waitFor({state:"detached"});
     // Barcode scanning: the web build types the code (no camera); a code finds the product or says why not.
     await page.getByTestId("stock-scan").click();
     const scanner=page.getByTestId("barcode-scanner");
