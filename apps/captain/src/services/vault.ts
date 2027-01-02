@@ -17,6 +17,7 @@ const KEY_NAME = config.sessionNamespace ? config.sessionNamespace + "-captain-k
 const persistent = Platform.OS === "web" && !config.preview &&
   globalThis.location?.origin === "https://captain.nature-care.net"
   ? browserVault(PREFIX + "key") : null;
+export const sharedBrowserVault = persistent !== null;
 let keyFlight: Promise<AESEncryptionKey> | undefined;
 async function encryptionKey() {
   if (!keyFlight)

@@ -5,13 +5,13 @@ import { diagnostics, attachDiagnosticClient, diagnosticFetch } from "../diagnos
 import { expectedFailure } from "../domain/errors";
 import { inOurWords, readable } from "../domain/server-words";
 import "react-native-url-polyfill/auto";
-import { createClient, processLock } from "@supabase/supabase-js";
+import { createClient, navigatorLock, processLock } from "@supabase/supabase-js";
 import type { Session } from "@supabase/supabase-js";
 import { config } from "./config";
 import { returnProtocol, shippingReference } from "./shippingReference";
 import {guardPreviewApi} from "../domain/preview";
 import {previewOperations} from "./previewOperations";
-import { authStorage } from "./vault";
+import { authStorage, sharedBrowserVault } from "./vault";
 import type { IncentiveCelebration, IncentiveHome, IncentivePage, OrdersGroup, SavedMoment } from "../domain/incentives";
 import { withBasketGift } from "../../../../packages/naturecare-ui/src/basket.ts";
 import type { Digest } from "../../../../captain-live.js";
@@ -81,7 +81,8 @@ export const client = createClient(config.supabaseUrl, config.supabaseAnonKey, {
     autoRefreshToken: true,
     persistSession: !localPeerReview,
     detectSessionInUrl: false,
-    lock: processLock,
+    // A tab and an installed window can share the same rotating refresh token.
+    lock: sharedBrowserVault && globalThis.navigator?.locks ? navigatorLock : processLock,
   },
 });
 attachDiagnosticClient(client);

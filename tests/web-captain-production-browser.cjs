@@ -10,17 +10,21 @@ async function run() {
   assert.equal(origin, 'https://captain.nature-care.net');
   const policy = fs.readFileSync(path.resolve(__dirname, '../netlify.toml'), 'utf8')
     .match(/^Content-Security-Policy = "(.+)"$/m)[1];
-  const browser = await chromium.launch({ executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH });
+  // Incognito profiles cannot install. Playwright removes this temporary profile on close.
+  const context = await chromium.launchPersistentContext('', {
+    executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH,
+    serviceWorkers: 'block', isMobile: true, hasTouch: true,
+  });
   try {
     const errors = [], requests = [], practices = [];
-    const context = await browser.newContext({ serviceWorkers: 'block', isMobile: true, hasTouch: true });
     const page = await context.newPage();
     context.setDefaultTimeout(15000);
-    const token = 'isolated-access-fixture';
+    let token = 'isolated-access-fixture';
+    const user = { id: '00000000-0000-4000-8000-000000000001', aud: 'authenticated' };
     let accept = false, checks = 0;
     page.on('pageerror', e => errors.push(e.message));
     await context.routeWebSocket('**/*', ws => ws.close());
-    await context.route('**/*', route => {
+    await context.route('**/*', async route => {
       const req = route.request(), url = new URL(req.url());
       if (url.href === origin + '/api/training' && req.method() === 'POST') {
         practices.push([req.postDataJSON().action, req.headers().origin, req.headers().authorization]);
@@ -42,7 +46,15 @@ async function run() {
           if (req.method() === 'OPTIONS') return route.fulfill({ status: 204, headers });
           if (url.pathname === '/auth/v1/token' && url.searchParams.get('grant_type') === 'password')
             return route.fulfill({ headers, json: { access_token: token, refresh_token: 'isolated-refresh-fixture',
-              token_type: 'bearer', expires_in: 3600, user: { id: '00000000-0000-4000-8000-000000000001', aud: 'authenticated' } } });
+              token_type: 'bearer', expires_in: 3600, user } });
+          if (url.pathname === '/auth/v1/token' && url.searchParams.get('grant_type') === 'refresh_token') {
+            assert.equal(req.postDataJSON().refresh_token, 'isolated-refresh-fixture');
+            // Overlap two cold launches against one rotating refresh token.
+            await new Promise(resolve => setTimeout(resolve, 600));
+            token = 'isolated-after-refresh';
+            return route.fulfill({ headers, json: { access_token: token, refresh_token: 'isolated-next-fixture',
+              token_type: 'bearer', expires_in: 3600, user } });
+          }
           // A valid session must still pass the server's access gate on each launch.
           if (url.pathname.endsWith('/rpc/subscription_access') && req.headers().authorization === 'Bearer ' + token) {
             checks++;
@@ -113,7 +125,23 @@ async function run() {
     const manifest = await cdp.send('Page.getAppManifest');
     assert.equal(manifest.url, origin + baseUrl + 'manifest.webmanifest');
     assert.deepEqual(manifest.errors, []);
-    assert.deepEqual((await cdp.send('Page.getInstallabilityErrors')).installabilityErrors, []);
+    assert.equal(await first.evaluate(() => window.isSecureContext), true);
+    // Intercepted HTTPS has no live TLS connection. Check the actual manifest and icons independently of it.
+    const { installabilityErrors } = await cdp.send('Page.getInstallabilityErrors');
+    assert.deepEqual(installabilityErrors.filter(issue => issue.errorId !== 'not-from-secure-origin'), []);
+    const app = JSON.parse(manifest.data);
+    assert.equal(app.start_url, baseUrl);
+    assert.equal(app.scope, baseUrl);
+    assert.equal(app.display, 'standalone');
+    for (const icon of app.icons) {
+      const size = await first.evaluate(async src => {
+        const img = new Image();
+        img.src = src;
+        await img.decode();
+        return img.naturalWidth + 'x' + img.naturalHeight;
+      }, icon.src);
+      assert.equal(size, icon.sizes);
+    }
     await first.getByLabel('رقم الموبايل', { exact: true }).fill('0900000000');
     await first.getByLabel('كلمة المرور', { exact: true }).fill('isolated-smoke-test');
     await first.getByRole('button', { name: 'ادخل إلى حسابي', exact: true }).click();
@@ -125,20 +153,25 @@ async function run() {
     await first.getByTestId('stop-leave').waitFor();
     await first.close();
     const before = checks;
+    await context.clock.setSystemTime(new Date(Date.now() + 3700000));
     const [again, other] = await Promise.all([launch(), launch()]);
     for (const tab of [again, other]) await tab.getByTestId('stop-leave').waitFor();
     assert.ok(checks >= before + 2);
-    await other.close();
+    assert.equal(requests.filter(grant => grant === 'refresh_token').length, 1);
+    await again.bringToFront();
     await again.getByTestId('stop-leave').click();
     await again.getByTestId('sign-out-hold').click({ delay: 3500 });
     await again.getByLabel('رقم الموبايل', { exact: true }).waitFor();
+    await other.bringToFront();
+    await other.getByLabel('رقم الموبايل', { exact: true }).waitFor();
+    await other.close();
     await again.close();
     const after = await launch();
     await after.getByLabel('رقم الموبايل', { exact: true }).waitFor();
     assert.equal(await after.evaluate(k => localStorage.getItem(k), auth), null);
-    assert.equal(requests.length, 4);
-    console.log('PASS installability, encrypted sign-in, reload, two fresh tabs, access gate and explicit sign-out');
+    assert.deepEqual(requests, ['password', 'password', 'password', 'password', 'refresh_token']);
+    console.log('PASS installability, encrypted sign-in, reload, one renewal for two simultaneous launches, access gate and explicit sign-out');
     assert.deepEqual(errors, []);
-  } finally { await browser.close(); }
+  } finally { await context.close(); }
 }
 run().catch(error => { console.error(error); process.exitCode = 1; });
