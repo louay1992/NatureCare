@@ -11,8 +11,7 @@
 // and only then leaves; a sheet over a tab closes alone (the screen under it stays), a sheet with unsaved changes asks
 // first (as Android's Back does), a pickup opened by its push link closes to the pickups list; the address names the
 // screen, so a reload restores it, and a hand-made address keeps the app's entry gates; push links open their screen
-// once and leave the address; entrances follow the move (forward from the left, Back from the right, a tab fades; the
-// default «تلاشي» leans the same way) and stop at once when reduced motion is turned on while the app is open.
+// once and leave the address; shared entrances rise from the card, brake into the header and stop at once when reduced motion is turned on while the app is open.
 // PLAYWRIGHT_PATH: a Playwright install whose browsers are present (default: this app's).
 const playwright = require(process.env.PLAYWRIGHT_PATH || "playwright");
 const http = require("http");
@@ -156,22 +155,26 @@ const server = http.createServer((q, r) => {
     // that the order really animates, as a control for the reduced-motion check below.
     await page.evaluate(() => {
       const observer = new MutationObserver(() => {
-        const run = document.getAnimations().find((a) => a.effect.target.matches("[data-testid=shell-layer], [data-testid=shell-layer] > *"));
+        const run = document.getAnimations().find(a => a.effect.target.matches("[data-testid=shell-layer]") && a.effect.getKeyframes().length > 10);
         if (!run) return;
-        const first = run.effect.getKeyframes()[0] || {};
-        window.orderEntrance = { from: String(first.transform || ""), easing: String(first.easing || ""), delay: run.effect.getTiming().delay };
+        const positions = run.effect.getKeyframes().map(frame => {
+          const m = new DOMMatrix(frame.transform);
+          return [m.m41,m.m42,Number(frame.opacity)];
+        });
+        window.orderEntrance = {positions, shared:!!document.querySelector("[data-nc-hero=order]"), delay: run.effect.getTiming().delay};
         observer.disconnect();
       });
       observer.observe(document.body, { childList: true, subtree: true });
     });
     await tap(page.getByRole("button", { name: /^طلب 101،/ }));
     const entrance = await page.waitForFunction(() => window.orderEntrance, null, { timeout: 2000 });
-    const { from, easing, delay } = await entrance.jsonValue();
-    const shift = /translateX\((-?[\d.]+)px\)/.exec(from) || /matrix\([^,]+,[^,]+,[^,]+,[^,]+,\s*(-?[\d.]+)/.exec(from);
-    assert.ok(shift && Number(shift[1]) < 0, "forward enters from the left: " + from);
-    // An ease-out curve, not a linear fade (Reanimated on the web drops a keyframe step's bezier), and no wait over a tab:
-    // the tab plays no exit, so a delay would only leave the content area blank.
-    assert.match(easing, /cubic-bezier\((0\.23, 1, 0\.32|0\.16, 1, 0\.3), 1\)/, "the entrance eases out: " + easing);
+    const { positions, shared, delay } = await entrance.jsonValue();
+    const [[x,y]] = positions;
+    const [endX,endY,opacity] = positions.at(-1);
+    assert.ok(shared && x < 0 && y > 0, "order must rise with its shared number and keep RTL direction");
+    assert.ok(Math.abs(endX)+Math.abs(endY)<0.01 && opacity===1, "settled at the actual detail location");
+    // The timing curve is carried by the sample positions. A linear substitute fails this test.
+    assert.ok(positions[Math.ceil(positions.length/2)][1] < y * 0.45, "brakes into the heading");
     assert.equal(delay, 0, "opened over a tab, the entrance starts at once");
     await page.getByRole("heading", { name: "طلب 101", exact: true }).waitFor();
     await page.waitForFunction(() => location.search.includes("order:"));

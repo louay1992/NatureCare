@@ -259,7 +259,7 @@ export function HistoryCard({ order, shipping, products, density, open, more, hi
         {density === "detailed" && <View style={[s.rule,{borderColor:c.line}]}><OrderLines order={order} products={products} shipping={shipping} /></View>}
         <View style={[s.line,{ borderTopWidth:1, borderColor:c.line, marginTop:7, minHeight:45, columnGap:12, rowGap:4, paddingVertical:6, flexWrap:"wrap", paddingLeft:more ? 34 : 0 }]}>
           {outcome && shipping ? <ShippingOutcome shipping={shipping} /> : <>
-            <Label tone="soft" size={12}>الإجمالي <Label size={13} bold numeric>{total}</Label></Label>
+            <Label tone="soft" size={12}>الإجمالي <Label testID="motion-amount-total" size={13} bold numeric>{total}</Label></Label>
             <Label tone="soft" size={12}>{profitLabel} <Label size={13} bold numeric>{profit}</Label></Label>
             {points != null && <Label tone="soft" size={12}>النقاط {points}</Label>}
           </>}

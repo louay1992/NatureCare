@@ -273,6 +273,13 @@ const server = http.createServer((q, r) => {
     await page.waitForSelector("text=" + greeting, { timeout: 30000 });
   };
   try {
+    if(process.env.MOTION_PARITY==="1"){
+      const supervisor=process.env.ROLE==="supervisor"
+      if(supervisor){role="supervisor";Object.assign(challenges,{role,enabled:true,challenges:[]})}
+      await signIn(supervisor?"فريقي":"أهلاً ليلى")
+      await require("./motion-parity.cjs")({page,tap,tab,out,supervisor,original:process.env.SALES_ORIGINAL==="1",errors})
+      return
+    }
     // Optional isolated suite, including keyboard entry from a scrolled home page.
     if (process.env.SALES_SURFACES === "1") {
       role = "supervisor";

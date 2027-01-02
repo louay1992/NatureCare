@@ -400,6 +400,9 @@ export function ProductScreen({ product: card, current: cardLine, cart, save, hi
   const offset = useRef(0);
   // The list's height as last laid out, to tell when it grew (the keyboard's room given back).
   const listHeight = useRef(0);
+  // The first web layout may be shorter than the saved position plus the
+  // viewport. Retry while the lower sections settle, unless she scrolls away.
+  const restoreTarget = useRef(Platform.OS === "web" ? memory?.offset ?? 0 : 0);
   // The whole field that asked on focus (label, box, error line): what must stay in view, not only its input.
   const field = useRef<FieldRef | undefined>(undefined);
   const revealTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
@@ -477,6 +480,11 @@ export function ProductScreen({ product: card, current: cardLine, cart, save, hi
   // fallback offset and the place remembered for Back are where the list really stopped.
   const tracked = (event: NativeSyntheticEvent<NativeScrollEvent>) => {
     offset.current = event.nativeEvent.contentOffset.y;
+    if (restoreTarget.current) {
+      const { contentSize, layoutMeasurement } = event.nativeEvent;
+      if (offset.current >= restoreTarget.current - 1 || offset.current + layoutMeasurement.height < contentSize.height - 1)
+        restoreTarget.current = 0;
+    }
     passName(offset.current);
     if (!restored.current) return;
     // Shell keeps this in a ref (viewMemory.ts), so reporting each event redraws nothing; the offset kept is never above
@@ -516,9 +524,9 @@ export function ProductScreen({ product: card, current: cardLine, cart, save, hi
       <ScrollView ref={scroll} keyboardShouldPersistTaps="handled" contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}
         scrollEventThrottle={100} onScroll={tracked} onScrollEndDrag={tracked} onMomentumScrollEnd={tracked}
         onLayout={(event) => settle(event.nativeEvent.layout.height)} onContentSizeChange={(_, height) => {
-          if (!restored.current && height >= lastView.current.offset) {
+          if (restoreTarget.current || (!restored.current && height >= lastView.current.offset)) {
             restored.current = true;
-            scroll.current?.scrollTo({ y: lastView.current.offset, animated: false });
+            scroll.current?.scrollTo({ y: restoreTarget.current || lastView.current.offset, animated: false });
           }
         }}>
         {/* The profit field asks to be revealed on focus (kit Field): this page answers by scrolling it above the keyboard. */}
@@ -565,6 +573,7 @@ export function ProductScreen({ product: card, current: cardLine, cart, save, hi
         </View>
         {/* The approved warning stays in sight; the rest folds into light sections (the description shows its first lines). */}
         {!!product.warnings && <Banner tone="warning" message={product.warnings} />}
+        <ProductExtras restoring={!!memory?.offset}>
         <View>
           {[
             { key: "about", title: "عن المنتج", content: base, preview: true },
@@ -602,6 +611,7 @@ export function ProductScreen({ product: card, current: cardLine, cart, save, hi
             ))}
           </View>
         ))}
+        </ProductExtras>
         </KeyboardFocus.Provider>
       </ScrollView>
       {sharing === "assistant" && <Sheet title="ساعديني أبيع" collectionHeader={{}} onClose={closeSharing}>
@@ -630,6 +640,18 @@ export function ProductScreen({ product: card, current: cardLine, cart, save, hi
 
       </View>
   </>);
+}
+
+// Keep the gallery, purchase, and warnings in the opening commit. Let React
+// mount the lower sections independently, except when restoring a scroll offset.
+function ProductExtras({ restoring, children }: { restoring: boolean; children: React.ReactNode }) {
+  const [ready, setReady] = useState(Platform.OS !== "web" || restoring);
+  useEffect(() => {
+    if (ready) return;
+    const frame = requestAnimationFrame(() => React.startTransition(() => setReady(true)));
+    return () => cancelAnimationFrame(frame);
+  }, [ready]);
+  return ready ? <>{children}</> : null;
 }
 
 /** A related product's row for a screen reader: one name with its price (and the price before an offer), not the photo's

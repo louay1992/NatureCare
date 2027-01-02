@@ -84,7 +84,7 @@ const marks = {
 export type JasmineMark = keyof typeof marks;
 export const jasmineSource = (name: JasmineMark): number => marks[name];
 
-export function JasmineIcon({ name, size, style }: { name: JasmineMark; size: number; style?: StyleProp<ImageStyle> }) {
+export const JasmineIcon = React.memo(function JasmineIcon({ name, size, style }: { name: JasmineMark; size: number; style?: StyleProp<ImageStyle> }) {
   return <Image testID={`jasmine-icon-${name}`} accessible={false} importantForAccessibility="no" pointerEvents="none"
     source={marks[name]} fadeDuration={0} resizeMode="contain" style={[{ width: size, height: size }, style]} />;
-}
+});

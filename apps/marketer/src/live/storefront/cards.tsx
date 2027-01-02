@@ -94,7 +94,9 @@ export function Categories({ places, selected, select, includeAll = true, lead }
 function useCardPicture(primary?: string, fallback?: string) {
   const [failed, setFailed] = useState<string[]>([]);
   const uri = [primary, fallback].find((candidate) => candidate && !failed.includes(candidate));
-  const fail = () => { if (uri) setFailed((list) => [...list.filter((value) => value === primary || value === fallback), uri]); };
+  const fail = React.useCallback(() => {
+    if (uri) setFailed((list) => [...list.filter((value) => value === primary || value === fallback), uri]);
+  }, [primary, fallback, uri]);
   return { uri, fail };
 }
 
@@ -229,7 +231,7 @@ export function ProductPrice({ product, hideAmounts, remembered, compact, displa
       {piece && regular != null && <Txt kind="caption" style={[small, styles.struck]} tone="soft" testID="offer-price">{typeof regular === "number" ? formatAmount(regular) : regular}</Txt>}
     </View>
     <View style={[styles.margin, compact && styles.marginRow]}>
-      <Txt kind="caption" style={[small, { color: color.inkSoft }]}>{secondLabel} {secondary == null ? "—" : formatAmount(secondary)}</Txt>
+      <Txt testID={piece ? undefined : "motion-amount-base"} kind="caption" style={[small, { color: color.inkSoft }]}>{secondLabel} {secondary == null ? "—" : formatAmount(secondary)}</Txt>
       <Txt kind="caption" style={[small, styles.bold, { color: color.goldInk }]}>
         {profit == null ? "دون تسعير" : profit === 0 ? "بلا ربح" : "ربحكِ " + formatAmount(profit)}
       </Txt>

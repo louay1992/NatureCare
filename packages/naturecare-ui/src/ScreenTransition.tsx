@@ -26,6 +26,9 @@ import { useReduceMotion } from "./theme";
 
 export type TransitionKind = "forward" | "back" | "fade" | "expand" | "rise" | "pop" | "reveal" | "leanIn" | "leanBack" | "slideIn" | "slideBack" | "riseIn";
 
+// Scoped to the web workspace that owns the transition. All other consumers
+// keep the existing CSS and native drivers, including unkeyed overlays.
+export const SectionMotion = React.createContext<null | ((view: unknown, kind: TransitionKind, ms: number) => void)>(null);
 const web = Platform.OS === "web";
 // A fade in the browser starts from 0.3, not 0: the screen it replaces disappears at once (display: none), and from 0
 // its first frames were an empty ivory page for 40-80 ms, a flicker instead of a crossfade.
@@ -117,14 +120,23 @@ export function ScreenTransition({ kind = "fade", transitionKey, children, style
   // card vanished for a frame on Back and the screen showed at half opacity while it left).
   const [settled, setSettled] = useState<number | null>(null);
   const turnNo = turn.current.n;
+  const inner = React.useContext(SectionMotion);
+  const owner = web && transitionKey != null && !delay && ms > 0 && kind !== "pop" ? inner : null;
+  const section = useRef<React.ComponentRef<typeof Animated.View>>(null);
+  const played = useRef(-1);
+  React.useLayoutEffect(() => {
+    if (!owner || !turn.current.started || played.current === turnNo) return;
+    played.current = turnNo;
+    if (!reduced && section.current) owner(section.current, kind, ms);
+  }, [owner, turnNo, reduced, kind, ms]);
   useEffect(() => {
-    if (!web || !turn.current.started) return;
+    if (!web || owner || !turn.current.started) return;
     const timer = setTimeout(() => setSettled(turnNo), ms + delay + 50);
     return () => clearTimeout(timer);
-  }, [transitionKey, ms, delay]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [transitionKey, ms, delay, owner]); // eslint-disable-line react-hooks/exhaustive-deps
   if (web) {
-    const animated = !reduced && turn.current.started && settled !== turnNo && webAnimations;
-    return <Animated.View style={[fill && { flex: 1 }, animated && [webAnimations[kind + turn.current.copy],
+    const animated = !owner && !reduced && turn.current.started && settled !== turnNo && webAnimations;
+    return <Animated.View ref={owner ? section : undefined} style={[fill && { flex: 1 }, animated && [webAnimations[kind + turn.current.copy],
       { animationDuration: ms + "ms", animationDelay: delay + "ms", animationTimingFunction: kind === "pop" ? CSS_EASE.pop : CSS_EASE.out } as ViewStyle], style]}>{children}</Animated.View>;
   }
   const transform = kind === "forward" ? [{ translateX: t.interpolate({ inputRange: [0, 1], outputRange: [-28, 0] }) }]

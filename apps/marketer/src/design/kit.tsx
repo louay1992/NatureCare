@@ -571,7 +571,7 @@ export function Empty({ title, body, action, icon }: { title: string; body?: str
 }
 
 // A label and a value on one row, value on the left: used for prices, totals, order lines.
-export function Row({ label, value, strong = false, tone = "ink", ltr = false, stacked = false, selectable = false, numeric = false }: { label: string; value: string; strong?: boolean; ltr?: boolean; tone?: "ink" | "brand" | "success" | "danger" | "soft";
+export function Row({ valueTestID, label, value, strong = false, tone = "ink", ltr = false, stacked = false, selectable = false, numeric = false }: { valueTestID?:string; label: string; value: string; strong?: boolean; ltr?: boolean; tone?: "ink" | "brand" | "success" | "danger" | "soft";
   /** Label above value (large text): the value keeps its whole line instead of wrapping into a squeezed column. */
   stacked?: boolean;
   /** The value can be long-pressed and copied (an order number, a phone, a receipt amount). Off by default: a Row inside a
@@ -582,7 +582,7 @@ export function Row({ label, value, strong = false, tone = "ink", ltr = false, s
   if (stacked) return (
     <View style={{ gap: 2 }}>
       <Txt kind={strong ? "small" : "caption"} tone="soft">{label}</Txt>
-      <Txt kind={strong ? "heading" : "body"} tone={tone === "soft" || tone === "ink" ? "ink" : tone} selectable={selectable} numeric={numeric}
+      <Txt testID={valueTestID} kind={strong ? "heading" : "body"} tone={tone === "soft" || tone === "ink" ? "ink" : tone} selectable={selectable} numeric={numeric}
         style={{ writingDirection: ltr ? "ltr" : "rtl" }}>{value}</Txt>
     </View>
   );
@@ -595,7 +595,7 @@ export function Row({ label, value, strong = false, tone = "ink", ltr = false, s
       <Txt kind={strong ? "heading" : "body"} tone={tone === "soft" ? "soft" : "ink"} style={layout.labelFill ? { flex: 1, flexShrink: 1, minWidth: 0 } : { flexShrink: 1 }}>
         {layout.label}
       </Txt>
-      <Txt kind={strong ? "heading" : "body"} tone={tone === "soft" || tone === "ink" ? "ink" : tone} numberOfLines={layout.valueLines}
+      <Txt testID={valueTestID} kind={strong ? "heading" : "body"} tone={tone === "soft" || tone === "ink" ? "ink" : tone} numberOfLines={layout.valueLines}
         selectable={selectable} numeric={numeric}
         style={{ textAlign: "left", writingDirection: ltr ? "ltr" : "rtl", flexShrink: layout.valueShrink }}>
         {layout.value}

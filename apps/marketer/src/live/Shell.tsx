@@ -1,3 +1,4 @@
+import {mountTransitions, type TransitionHost} from "./web/sharedTransitions";
 import { JasmineIcon } from "../design/JasmineIcon";
 import { useJasmine , ThemeProvider, usePalette, themedStyles } from "../design/Theme";
 import { flight as teamFlight } from "./storefront/teamFlight";
@@ -127,6 +128,7 @@ import { PortalHost, PortalInset, usePortalMemory, type PortalHostHandle } from 
 import type { PortalWord } from "./plus/portal/PlusPortal";
 import { markEstimate } from "./plus/portal/flight";
 import { PortalFlight, type FlightHandle, type FlightPlan } from "./plus/portal/PortalFlight";
+import { SectionMotion } from "@naturecare/ui/src/ScreenTransition";
 import { Landing, DEFAULT_SPOT, PORTAL_FRAME, boundsOf, plusWordHeight, plusWordWidth, portalFrame, portalInset, provideLayerBack, readCombos, RefreshStrip, restingPoint, ScreenTransition, SkeletonRegion, useToast, type PortalSurface, type Rect, type TransitionKind } from "@naturecare/ui";
 import { EASE_OUT, useReducedMotionSetting } from "../design/motion";
 import { EXPAND_FROM, expandStart, layerEntrance, layerExit, moveCommitsFirst, OVER_TAB_FROM, paneEntrance, paneUncovered } from "./layerMotion";
@@ -297,6 +299,16 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
   // After Google came back from linking (`landing`), «حسابي › الأمان» wins over the address.
   const [restored] = useState(() => (landing === "settings" ? { tab: "account" as Tab, productsView: "home" as ProductsView, layers: [{ k: "settings", view: "security" }] as Layer[] }
     : Platform.OS === "web" && typeof location !== "undefined" ? launchRoute(location.search, { walletLocked: protection.locks.wallet }) : null));
+  const transitions = useRef<TransitionHost | null>(null);
+  const animateSection = useCallback((view: unknown, kind: TransitionKind, ms: number) => {
+    transitions.current?.inner(view, kind, ms);
+  }, []);
+  useLayoutEffect(() => {
+    if (!web || typeof document === "undefined" || !Element.prototype.animate) return;
+    const host=mountTransitions();
+    transitions.current=host;
+    return () => { transitions.current=null;host?.destroy(); };
+  }, [owner]);
   const [tab, setTab] = useState<Tab>(restored?.tab ?? "home");
   const [layers, setLayersState] = useState<Layer[]>(restored?.layers ?? []);
   useEffect(()=>diagnosticContext("screen_"+(layers.at(-1)?.k||tab),"navigation"),[layers,tab]);
@@ -309,7 +321,7 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
   const productGuard = useRef<null | ((go: () => void) => boolean)>(null);
   const quickGuard = useRef<null | ((go: () => void) => boolean)>(null);
   const layersNow = useRef(layers);
-  layersNow.current = layers;
+  // Only setLayers writes this intent. An urgent render may precede a deferred detail.
   const productsViewNow = useRef(productsView);
   productsViewNow.current = productsView;
   const lastTap = useRef<{ x: number; y: number; at: number } | null>(null);
@@ -342,7 +354,7 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
     motionNow.current = next;
     if (previous.dir === next.dir && previous.system === next.system && previous.origin?.fx === origin?.fx && previous.origin?.fy === origin?.fy) return;
     const first = moveCommitsFirst(previous, next, layersNow.current.length);
-    if (first && Platform.OS === "web") commitNow(() => setMotion(next));
+    if (first && Platform.OS === "web" && !transitions.current) commitNow(() => setMotion(next));
     else setMotion(next);
     if (first && Platform.OS !== "web") holdStack.current = true;
   }, []);
@@ -353,11 +365,22 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
     const after = typeof update === "function" ? update(before) : update;
     if (after === before || (!after.length && !before.length)) return;
     const commit = () => {
-    const dir = as ?? navDirection(before, after);
-    if (dir !== "none") moveAs(dir);
-    layersNow.current = after;
-    if (holdStack.current) setHeldLayers(after);
-    else setLayersState(after);
+      const opening = after.length > before.length;
+      const dir = as ?? navDirection(before, after);
+      const apply = () => {
+        if (dir !== "none") moveAs(dir);
+        layersNow.current = after;
+        if (holdStack.current) setHeldLayers(after);
+        else setLayersState(after);
+      };
+      // Start the tactile response on the existing card. Only rendering of the
+      // heavy detail is interruptible. Intent, edits and commands stay synchronous.
+      if (transitions.current && opening) {
+        transitions.current.anticipate();
+        const kind = after.at(-1)?.k;
+        if (kind === "order" || kind === "product") return React.startTransition(apply);
+      }
+      apply();
     };
     if (before[before.length-1]?.k === "product" && productGuard.current?.(commit)) return;
     commit();
@@ -476,12 +499,13 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
   const homeOffset = useRef(0);
   const [offerFooter, setOfferFooter] = useState<number | null>(null);
   const updateOfferFooter = useStableCallback(() => {
+    if (web && jasmine) return;
     const bottom = offerRailBottom.current == null ? null : offerRailBottom.current - homeOffset.current;
     setOfferFooter(bottom == null || bottom <= 0 || bottom - OFFER_ACTION_BAND >= (contentArea?.height ?? 0)
       ? null : Math.ceil(bottom / space.sm) * space.sm);
   });
   const reportOfferBottom = useCallback((bottom: number | null) => { offerRailBottom.current = bottom; updateOfferFooter(); }, [updateOfferFooter]);
-  useEffect(() => { updateOfferFooter(); }, [contentArea?.height, updateOfferFooter]);
+  useEffect(() => { updateOfferFooter(); }, [contentArea?.height, updateOfferFooter,jasmine]);
   const [topBars, setTopBars] = useState({ header: 0, band: 0 });
   // The product page's name has scrolled under the header: the header shows it in place of «تفاصيل المنتج».
   const [productNamed, setProductNamed] = useState(false);
@@ -629,12 +653,20 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
     return box && dockPage ? {...box,y:0,height:box.y+box.height} : box ?? null;
   },[portalFramed,dockPage]);
   const portalReserved = useMemo(() => {
-    if (!portalFramed || tab !== "home" || top || offerFooter == null) return portalFramed?.reserved;
+    if (!portalFramed || tab !== "home" || top || offerFooter == null || (web && jasmine)) return portalFramed?.reserved;
     return [...portalFramed.reserved, { x: 0, y: offerFooter - OFFER_ACTION_BAND,
       width: portalFramed.area.width, height: OFFER_ACTION_BAND }];
-  }, [portalFramed, tab, top, offerFooter]);
-  const push = useCallback((l: Layer) => setLayers((ls) =>
-    JSON.stringify(ls[ls.length - 1]) === JSON.stringify(l) ? ls : [...ls, l]), [setLayers]);
+  }, [portalFramed, tab, top, offerFooter,jasmine]);
+  // The list remains interactive while React prepares an interruptible detail.
+  // Remember only committed depth, so an urgent render cannot unlock it early.
+  const committedDepth = useRef(layers.length);
+  useLayoutEffect(() => { committedDepth.current = layers.length; }, [layers]);
+  const push = useCallback((l: Layer) => setLayers((ls) => {
+    const top = ls[ls.length - 1];
+    if (transitions.current && ls.length > committedDepth.current &&
+        (l.k === "order" || l.k === "product") && top?.k === l.k) return ls;
+    return JSON.stringify(top) === JSON.stringify(l) ? ls : [...ls, l];
+  }), [setLayers]);
   // A link to one product (productLink.ts) opens its page over the home tab: the link she launched the app with, and any
   // opened while it runs. Before the catalogue has arrived the page shows its template (ProductTemplate), then the product.
   useEffect(() => {
@@ -1349,6 +1381,10 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
     const inset = portalInset({ x: at.x, y: at.y - (columnArea.y - portalFramed.area.y) }, columnArea);
     return accessReady && !flip ? { ...inset, bottom: Math.max(96, inset.bottom) } : inset;
   }, [portalFramed, columnArea, portal.ready, portalSpot, accessReady, flip, dockPage]);
+  // Web tabs keep their own dock or products overlay behind a detail. Changing
+  // their inset would wake every parked list. Lists inside a layer (e.g. the
+  // monthly report) still need room for the floating mark.
+  const tabInset = (web && jasmine) || (tab === "products" && (web || !top)) ? NO_INSET : listInset;
 
   // An option's id (a notice, an order line) opens its family's card (options.ts).
   const studioScope = JSON.stringify([owner, supervisorSale, profile.role, profile.membership, profile.team, catalog.team_id,
@@ -1357,15 +1393,24 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
   const [studio, setStudio] = useState<{ from: string; id?: string; profit?: string } | null>(null);
   const studioOrigin = JSON.stringify([owner, top?.k, top?.k === "product" ? top.id : tab]);
   if (studio && studio.from !== studioOrigin) setStudio(null);
+  const sharedWeb = web && typeof document !== "undefined" && !!Element.prototype.animate &&
+    !inTeam && !notificationVisible && top?.k!=="ads" && !(top?.k==="programme" && top.via==="portal") && !plusClosing && !plusFlight;
+  useLayoutEffect(() => {
+    transitions.current?.commit({
+      tab, view:productsView, layers, jade:jasmine, reduced:motionReduced, back:pop,
+      dir:motion.dir, system:motion.system, mode:prefs.storefront.transition,
+      privateAmounts:prefsRead !== prefKey || prefs.hideAmounts, own:sharedWeb, blocked:busy || !!quick || !!guide,
+    });
+  }, [tab,productsView,layers,jasmine,motionReduced,pop,motion,prefs.storefront.transition,sharedWeb,busy,quick,guide,prefsRead,prefKey,prefs.hideAmounts]);
   const product = top?.k === "product" ? cardOf(catalog, top.id) : undefined;
   // A screen leaving over the tab (Back to it, a tab chosen with a screen on top): the tab waits for that exit
   // (paneUncovered), so the two never show at once. topBefore still holds the screen that was on top in this render.
   const uncovered = !top && !!topBefore.current && !(topBefore.current.k === "ads" || topBefore.current.k === "activity" || plusClosing) ? paneUncovered(prefs.storefront.transition, motion) : null;
-  const paneEnter = uncovered ? uncovered.kind : paneEntrance(prefs.storefront.transition, motion);
+  const paneEnter = sharedWeb ? null : uncovered ? uncovered.kind : paneEntrance(prefs.storefront.transition, motion);
   const paneDelay = uncovered?.delay ?? 0;
   // In the browser a screen opened over a tab arrives through a CSS animation instead of Reanimated's `entering`
   // (LayerArrival). Read only when the screen mounts.
-  const arrival = web && top && !(top.k === "programme" && top.via === "portal") ? webArrival(prefs.storefront.transition, motion, !!columnArea, !topBefore.current) : null;
+  const arrival = !sharedWeb && web && top && !(top.k === "programme" && top.via === "portal") ? webArrival(prefs.storefront.transition, motion, !!columnArea, !topBefore.current) : null;
   // On the phone a screen's entrance is the kit's Landing, never Reanimated's: a whole screen must not stay hidden.
   const layerIn = web || !top ? null : top.k === "programme" && top.via === "portal" ? (motionReduced ? PORTAL_LANDING : null)
     : layerLanding(prefs.storefront.transition, motion, columnArea, !topBefore.current);
@@ -1726,6 +1771,7 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
     </View>;
   };
   return (
+    <SectionMotion.Provider value={web && typeof document !== "undefined" && !!Element.prototype.animate && (sharedWeb || inTeam) ? animateSection : null}>
     <CollectionContext.Provider value={collection}><AdviceProvider catalog={catalog}><OfferTime.Provider value={offerTime}><FeedbackProvider enabled={prefs.storefront.haptics}><SoundProvider level={prefs.storefront.sound} style={prefs.storefront.soundStyle}><ActionPressScope value={top?.k === "monthly"}><OrderStatusSounds orders={orders} />
       {supervisorSale && teamSpace && <FollowOrder owner={owner} walletLock={protection.locks.wallet} hidden={prefsRead !== prefKey || prefs.hideAmounts}
         onOpened={notice => { void readNotice(notice).then(() => refreshActivity()).catch(() => {}); }}
@@ -1864,11 +1910,11 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
       {!!sales.storageError && <View style={{ paddingHorizontal: space.md }}><Banner tone="danger" message={sales.storageError} /></View>}
       </WebColumn>
       <View ref={contentView} style={{ flex: 1 }} onLayout={(e) => { contentView.current?.measureInWindow((x, y, width, height) => { const span = columnSpan(width, Platform.OS); contentBox.current = { x: x + span.left, y, width: span.right - span.left, height }; }); const { width, height, y } = e.nativeEvent.layout; setContentArea((a) => a && a.width === width && a.height === height && a.y === y ? a : { width, height, y }); }}>
-      <PortalInset.Provider value={!top && tab==="products" ? NO_INSET : listInset}>
       {/* A wide browser window: the screens read in the centred column, like the header above and the bar below. */}
       <View style={[{ flex: 1 }, web && styles.column, web && homeShown && {maxWidth:desktop?.span ?? "100%"}]} onTouchStart={() => portalHost.current?.touched()}>
         {revalidating && <RefreshStrip />}
         {/* Tabs stay mounted so scroll position, filters and the search text survive moving around. */}
+        <PortalInset.Provider value={tabInset}>
         <TabPane shown={tab === "home" && !top} enter={paneEnter} delay={paneDelay}>
           <HomeScreen trackScroll={trackHomeScroll}
             jasminePlus={jasmine ? <DockSlot anchors={anchors} name="homeplus"/> : undefined}
@@ -1955,14 +2001,16 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
             openPersonalShop={personalShop && !personalMarketer ? () => push({ k: "personalShop" }) : undefined} openWallet={() => void openWallet().catch(() => {})} openPickups={() => void run(async () => { await openWallet("pickups"); })} openProgramme={() => push({ k: "programme" })} openRewards={() => push({ k: "programme", focus: { tab: "rewards", section: "store", at: Date.now() } })} customize={openPersonal} appearance={() => setAppearanceOpen(true)}
             openStorefrontSettings={() => setStorefrontOpen(true)} storefront={prefs.storefront} revised={lanes.walletAt} />
         </TabPane>
+        </PortalInset.Provider>
+        <PortalInset.Provider value={listInset}>
         {top && top.k !== "activity" && (
           // Keyed by the top screen's own place in the stack: the notification centre opening over it (or closing) is not a
           // new screen, so it is never mounted again underneath (its state, scroll and any celebration stay as they are).
           // Reanimated's web exit retains the children. Remove Ads immediately so a fast reopening cannot leave an old
           // balance or campaign controls alongside the next workspace.
           <Animated.View key={(notificationVisible ? layers.length - 1 : layers.length) + (top.k === "product" || top.k === "order" ? top.id : top.k)}
-            entering={!web || arrival ? undefined : top.k === "programme" && top.via === "portal" ? (motionReduced ? PORTAL_FADE : undefined) : layerEntering(prefs.storefront.transition, motion, motionReduced, columnArea, !topBefore.current)}
-            exiting={plusClosing || top.k === "ads" ? undefined : layerExiting(prefs.storefront.transition, motion, motionReduced)} style={{ flex: 1 }} ref={webUnpin} testID="shell-layer">
+            entering={sharedWeb || !web || arrival ? undefined : top.k === "programme" && top.via === "portal" ? (motionReduced ? PORTAL_FADE : undefined) : layerEntering(prefs.storefront.transition, motion, motionReduced, columnArea, !topBefore.current)}
+            exiting={sharedWeb || plusClosing || top.k === "ads" ? undefined : layerExiting(prefs.storefront.transition, motion, motionReduced)} style={{ flex: 1 }} ref={webUnpin} testID="shell-layer">
             <LayerArrival arrival={arrival} landing={layerIn}>
             {top.k === "product" && (product ? <ProductScreen expanded={expanded} askAssistant={id => <>{initiative(id, true)}{ask({ product: id })}</>} onStudio={templates.some(t => (!t.spec.product || t.spec.product === product.id || product.options?.some(o => o.id === t.spec.product)) && (!t.spec.category || t.spec.category === product.category_id)) ? (id, profit) => setStudio({ from: studioOrigin, id, profit }) : undefined} catalog={catalog} product={product} current={sales.cart.find((i) => i.product_id === product.id)} cart={sales.cart} hideAmounts={prefs.hideAmounts}
               memory={productViews.current[productViewKey(owner, product.id)]} rememberView={(value) => { productViews.current[productViewKey(owner, product.id)] = value; }}
@@ -2051,6 +2099,7 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
             </LayerArrival>
           </Animated.View>
         )}
+        </PortalInset.Provider>
         {emptyCartHint && !top && tab === "products" && (
           <Animated.View pointerEvents="none" style={styles.cartHintPlace} exiting={FadeOutDown.duration(150).reduceMotion(reduceMotionOf(motionReduced))}><Landing from="above" ms={210} accessibilityRole="alert" accessibilityLiveRegion="polite" style={styles.cartHint}>
             <ShoppingBag size={18} color={color.brand} />
@@ -2058,7 +2107,6 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
           </Landing></Animated.View>
         )}
       </View>
-      </PortalInset.Provider>
       </View>
       {/* The flower's own layer over the content, in the root's coordinates: its frame can reach under the products entry's
           taller brand bar, and every touch on it still lands on Android (a touch outside its parent's bounds does not). */}
@@ -2237,6 +2285,7 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
       {ticket && <TicketRoom key={ticket.uid} ticket={ticket} close={closeTicket} haptics={prefs.storefront.haptics}
         hideAmounts={prefsRead !== prefKey || prefs.hideAmounts || protection.locks.wallet} />}
     </ActionPressScope></SoundProvider></FeedbackProvider></OfferTime.Provider></AdviceProvider></CollectionContext.Provider>
+    </SectionMotion.Provider>
   );
 }
 
