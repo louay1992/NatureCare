@@ -4,6 +4,7 @@ import { clientAddress } from './client-address.ts';
 import { readBoundedText } from './request-body.ts';
 export { clientAddress } from './client-address.ts';
 // Public apps may never claim the server identity; only service-side edge wrappers report app='server'.
+const CAPTAIN_WEB_ORIGIN='https://captain.nature-care.net';
 const PUBLIC_APPS=['marketer','captain','console','owner','staff','diagnostics'];
 // Keyed hash: without the server secret the stored source key cannot be reversed to an IPv4 address.
 export async function sourceKey(secret:string,day:string,address:string):Promise<string>{
@@ -13,8 +14,9 @@ export async function sourceKey(secret:string,day:string,address:string):Promise
 }
 export function diagnosticsHandler(deps:{authenticate:(jwt:string)=>Promise<string|null>;ingest:(event:unknown,actor:string|null,source:string)=>Promise<{accepted?:boolean;limited?:boolean}>;sourceSecret:string}) {
  return async (req:Request):Promise<Response>=>{
-  // The marketer web may report only marketer events; the other public apps keep their administrative origins.
-  const origin=marketerRequestOrigin(req.headers.get('origin'));
+  // The captain site can report its own web errors only. No new administrative or device origin.
+  const source=req.headers.get('origin');
+  const origin=source===CAPTAIN_WEB_ORIGIN?source:marketerRequestOrigin(source);
   const headers={'content-type':'application/json','cache-control':'no-store',...(origin?{'access-control-allow-origin':origin,'vary':'Origin'}:{}),'access-control-allow-headers':'authorization, apikey, content-type','access-control-allow-methods':'POST, OPTIONS'};
   const reply=(status:number,v:unknown)=>new Response(JSON.stringify(v),{status,headers});
   if(req.headers.has('origin')&&!origin)return reply(403,{error:'ORIGIN'});
@@ -27,6 +29,7 @@ export function diagnosticsHandler(deps:{authenticate:(jwt:string)=>Promise<stri
    if(body===null)return reply(413,{error:'SIZE'});
    event=normalizeDiagnostic(JSON.parse(body));
    if(!event.event_id||!event.installation||!PUBLIC_APPS.includes(event.app))return reply(400,{error:'EVENT'});
+   if(origin===CAPTAIN_WEB_ORIGIN&&(event.app!=='captain'||event.platform!=='web'))return reply(403,{error:'ORIGIN'});
    if(isMarketerWebOrigin(origin)&&event.app!=='marketer')return reply(403,{error:'ORIGIN'});
   }catch{return reply(400,{error:'INVALID_DIAGNOSTIC'});}
   try{

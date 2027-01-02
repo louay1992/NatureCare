@@ -6,7 +6,7 @@ import { CodeField, Field, HoldButton, L, LeafButton, Note, PageScroll, PaperPag
 import { PIECES, countAr } from "../domain/arabic";
 import { EdgeFrame } from "./Stops";
 
-const endpoint = "https://dashboard.nature-care.net/api/training";
+const endpoint = Platform.OS === "web" ? "/api/training" : "https://dashboard.nature-care.net/api/training";
 const labels: Record<string, string> = {
   marketer: "مسوّقة",
   supervisor: "مشرفة فريق",
@@ -37,6 +37,7 @@ const digits = (v: string) =>
 async function call(input: Record<string, unknown>): Promise<Result> {
   const response = await fetch(endpoint, {
     method: "POST",
+    ...(Platform.OS === "web" ? { credentials: "omit" as const } : {}),
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(input),
   });

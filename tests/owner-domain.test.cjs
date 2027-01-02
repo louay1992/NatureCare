@@ -14,7 +14,7 @@ test('owner account functions allow the new origin without granting anonymous ac
     assert.equal((await handler(new Request(origin, { method: 'POST', headers: { origin } }))).status, 401);
     assert.equal((await handler(new Request(origin, { method: 'OPTIONS', headers: { origin: 'https://other.example' } }))).status, 403);
     }
-    // captain.nature-care.net belongs to another project (owner, 7 December 2026): never a trusted origin here.
+    // The official captain site must never get owner access.
     const foreign = 'https://captain.nature-care.net';
     assert.equal((await handler(new Request(foreign, { method: 'OPTIONS', headers: { origin: foreign } }))).status, 403);
   }

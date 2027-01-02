@@ -63,6 +63,19 @@ to = "/order/index.html"
 status = 200
 force = true
 
+# The company URL opens Expo without moving the browser off this host. Leave the original
+# /captain, its installed shortcut, downloads and assets untouched. Real Expo files win over fallback.
+[[redirects]]
+from = "https://captain.nature-care.net/"
+to = "/captain-app/index.html"
+status = 200
+force = true
+
+[[redirects]]
+from = "https://captain.nature-care.net/captain-app/*"
+to = "/captain-app/index.html"
+status = 200
+
 # The marketer web lives on its own origin only: on the console's and the other hosts, /marketer goes there (the console
 # origin must never run the marketer bundle, its storage or an install that opens the console). Host rules only, so a
 # deploy preview (deploy-preview-N--….netlify.app/marketer/) still opens its own build.
@@ -169,25 +182,25 @@ status = 200
 
 [[redirects]]
 from = "https://dashboard.nature-care.net/captain-app/*"
-to = "https://naturecare-operations.netlify.app/captain-app/:splat"
+to = "https://captain.nature-care.net/captain-app/:splat"
 status = 302
 force = true
 
 [[redirects]]
 from = "https://control.nature-care.net/captain-app/*"
-to = "https://naturecare-operations.netlify.app/captain-app/:splat"
+to = "https://captain.nature-care.net/captain-app/:splat"
 status = 302
 force = true
 
 [[redirects]]
 from = "https://nature-care.net/captain-app/*"
-to = "https://naturecare-operations.netlify.app/captain-app/:splat"
+to = "https://captain.nature-care.net/captain-app/:splat"
 status = 302
 force = true
 
 [[redirects]]
 from = "https://www.nature-care.net/captain-app/*"
-to = "https://naturecare-operations.netlify.app/captain-app/:splat"
+to = "https://captain.nature-care.net/captain-app/:splat"
 status = 302
 force = true
 
