@@ -4,7 +4,20 @@ import { sample, needsRetry, confirm, readings } from './probe.mjs';
 import { alertMonitor, settings, runWatch } from './watch.mjs';
 import { iso, requireValue } from './watch-reader.mjs';
 
-const period = 300000;
+const minute = 60000;
+const period = 5 * minute;
+const offset = role => role === 'tick' ? 0 : 2 * minute;
+// A schedule specifies a minute, not a second. Even a start 70s after the minute plus
+// Netlify's 30s hard limit leaves 20s before confirmation, beyond the 15s health cache.
+const windowMs = 70000;
+
+export function scheduledSlot(role, next) {
+  requireValue(['tick', 'confirm'].includes(role) && typeof next === 'string');
+  const nextMinute = Math.floor(Date.parse(next) / minute) * minute;
+  const slot = nextMinute - period - offset(role);
+  requireValue(Number.isSafeInteger(slot) && slot % period === 0);
+  return slot;
+}
 const time = ms => new Date(ms).toISOString();
 const key = 'checkpoint-v1';
 
@@ -20,8 +33,8 @@ async function update(store, record, data) {
 export async function cycle({ role, slot, store, env, fetch, now = Date.now }) {
   settings(env);
   requireValue(['tick', 'confirm'].includes(role) && Number.isSafeInteger(slot) && slot % period === 0);
-  const early = role === 'tick' ? 0 : 60000;
-  const validWindow = () => now() >= slot + early && now() < slot + early + 25000;
+  const due = slot + offset(role);
+  const validWindow = () => now() >= due && now() < due + windowMs;
   if (!validWindow()) return 'late';
   const record = await store.getWithMetadata(key, { type: 'json' });
   const prev = record?.data;
@@ -36,7 +49,9 @@ export async function cycle({ role, slot, store, env, fetch, now = Date.now }) {
     claim = await update(store, record, { slot, last, verified, phase: 'sampling' });
     if (!claim) return 'duplicate';
     // A missed confirmation job must be visible even if all pages are healthy.
-    if (prev && prev.phase !== 'verified' && prev.phase !== 'missed') {
+    if (prev && prev.slot < slot - period) {
+      await alarm('clock', last).catch(() => {});
+    } else if (prev && prev.phase !== 'verified' && prev.phase !== 'missed') {
       await alarm('confirm', verified).catch(() => {});
     }
     const first = await sample(fetch, { now });
@@ -77,12 +92,15 @@ export async function scheduled(role, request, context, getStore, env = process.
       context.site.id !== env.NC_HEALTH_SITE_ID || env.NC_HEALTH_WATCH_ENABLED !== 'true') return;
   try {
     const { next_run: next } = await request.json();
-    const slot = Date.parse(next) - period - (role === 'tick' ? 0 : 60000);
+    const slot = scheduledSlot(role, next);
     const store = getStore({ name: 'health-clock', consistency: 'strong' });
     const deadline = AbortSignal.timeout(26500);
     const limited = (url, init) => fetch(url, { ...init, signal: AbortSignal.any([init.signal, deadline]) });
     const result = await cycle({ role, slot, store, env, fetch: limited });
     console.log('Health clock', role, time(slot), result);
+    // A default 204 can also mean disabled. Only return 200 once the checkpoint is committed.
+    const code = { complete: 200, verified: 200, confirmed: 200, pending: 202, duplicate: 208, late: 409, missed: 424 };
+    return new Response(null, { status: code[result] });
   } catch {
     // No provider response, raw error, component state, URL, credential or recipient in logs.
     throw Error('Health clock incomplete');

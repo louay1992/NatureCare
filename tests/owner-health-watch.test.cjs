@@ -47,6 +47,7 @@ function simulation(t) {
         const who = Buffer.from(headers.get('authorization').slice(6), 'base64').toString();
         assert.ok(['read:reader', 'write:writer'].includes(who));
         if (s.storageDown) throw Error(secret);
+        if (s.authRejected) return json({ message: secret }, 401);
         return json({ authorizationToken: 'auth', apiInfo: { storageApi: {
           apiUrl: 'https://api001.backblazeb2.com', downloadUrl: s.downloadUrl ?? 'https://f001.backblazeb2.com',
           allowed: { buckets: [{ name: env.NC_HEALTH_B2_BUCKET, id: 'bucket' }], namePrefix: 'naturecare-health/',
@@ -281,9 +282,10 @@ function clock(t) {
       return { modified: true, etag: String(++version) };
     },
   };
+  s.store = store;
   s.step = async (minute, role, delay = 0) => (await import('../scripts/health/cadence.mjs')).cycle({
     role, slot: Date.parse(date(minute)), env, fetch: s.fetch, store,
-    now: () => Date.parse(date(minute)) + (role === 'tick' ? 0 : 60000) + delay,
+    now: () => Date.parse(date(minute)) + (role === 'tick' ? 0 : 120000) + delay,
   });
   s.sentinel = async minute => (await modules)[0].watchdog({
     env, fetch: s.fetch, now: () => Date.parse(date(minute)),
@@ -306,7 +308,7 @@ test('scheduler covers every five-minute slot for a day with one writer, no seco
   assert.equal(s.calls.filter(url => url.endsWith('/api/health')).length, 288);
   assert.equal(s.calls.filter(url => url.endsWith('/upload')).length, 288);
   assert.equal(await s.step(0, 'tick'), 'late');
-  assert.equal(await s.step(1440, 'tick', 40000), 'late');
+  assert.equal(await s.step(1440, 'tick', 70000), 'late');
 });
 
 test('a transient failure clears in the second invocation, a sustained one carries its cause through recovery', async t => {
@@ -323,7 +325,7 @@ test('a transient failure clears in the second invocation, a sustained one carri
   const results = await Promise.all([s.step(5, 'confirm'), s.step(5, 'confirm')]);
   assert.deepEqual(results.sort(), ['confirmed', 'duplicate']);
   assert.equal(s.mails.length, 1);
-  assert.match(s.mails[0].body.text, /00:01:00/);
+  assert.match(s.mails[0].body.text, /00:02:00/);
   assert.equal(s.stored.incidents[0].reason, 'network');
   assert.equal(s.stored.incidents[0].startedAt, date(5));
   s.failures = [];
@@ -343,9 +345,9 @@ test('each timer detects its missing peer, and GitHub verifies freshness without
   assert.match(first.body.subject, /المراقبة/);
   const before = structuredClone(s.stored);
   s.calls.length = 0;
-  await s.sentinel(6);
+  await s.sentinel(8);
   assert.equal(s.mails.length, 1);
-  await s.sentinel(7);
+  await s.sentinel(9);
   assert.deepEqual(s.mails[1], first);
   assert.deepEqual(s.stored, before);
   assert.ok(s.calls.every(url => /backblazeb2\.com|resend\.com/.test(url)));
@@ -380,11 +382,80 @@ test('production site and enable switch required for both isolated scheduled fun
   const tick = await import('../ops/owner-monitor/functions/health-tick.mjs');
   const confirm = await import('../ops/owner-monitor/functions/health-confirm.mjs');
   assert.deepEqual(tick.config, { schedule: '*/5 * * * *' });
-  assert.deepEqual(confirm.config, { schedule: '1-59/5 * * * *' });
+  assert.deepEqual(confirm.config, { schedule: '2-59/5 * * * *' });
   for (const role of ['tick', 'confirm']) {
     for (const [kind, id, enabled] of [['deploy-preview', 'one', 'true'], ['production', 'two', 'true'], ['production', 'one', 'false']]) {
       const config = { ...env, NC_HEALTH_SITE_ID: 'one', NC_HEALTH_WATCH_ENABLED: enabled };
       await scheduled(role, null, { site: { id }, deploy: { context: kind } }, () => assert.fail('store access'), config);
     }
   }
+});
+
+test('scheduled handler accepts the observed start offsets and records a result distinct from an idle 204', async t => {
+  const { scheduled, scheduledSlot } = await import('../scripts/health/cadence.mjs');
+  const s = clock(t);
+  await s.run(-5);
+  s.calls.length = 0;
+  const epoch = Date.parse(date(0));
+  let now = epoch + 25724;
+  t.mock.method(Date, 'now', () => now);
+  t.mock.method(globalThis, 'fetch', s.fetch);
+  const invoke = (role, next) => scheduled(role, json({ next_run: next }),
+    { site: { id: 'one' }, deploy: { context: 'production' } }, () => s.store,
+    { ...env, NC_HEALTH_SITE_ID: 'one', NC_HEALTH_WATCH_ENABLED: 'true' });
+  assert.equal((await invoke('tick', date(5))).status, 200);
+  assert.equal(s.stored.checkedAt, new Date(now).toISOString());
+  assert.equal((await invoke('tick', date(5))).status, 208);
+  now = epoch + 120000 + 34788;
+  assert.equal((await invoke('confirm', new Date(epoch + 420000 + 34000).toISOString())).status, 200);
+  assert.equal((await invoke('tick', date(5))).status, 409);
+  assert.equal(s.calls.filter(x => x.endsWith('/api/health')).length, 1);
+  assert.equal(s.calls.filter(x => x.endsWith('/upload')).length, 1);
+  assert.equal(s.mails.length, 0);
+  assert.equal(scheduledSlot('confirm', date(62)), Date.parse(date(55)));
+  for (const next of [null, 'invalid', date(5), date(6)]) {
+    assert.throws(() => scheduledSlot('confirm', next));
+  }
+});
+
+test('the full minute and a bounded cold start fit before a separate retry with fresh data', async t => {
+  const s = clock(t);
+  await s.run(-5);
+  assert.equal(await s.step(0, 'tick', -1), 'late');
+  s.failures = ['control'];
+  assert.equal(await s.step(0, 'tick', 69999), 'pending');
+  assert.equal(await s.step(0, 'confirm', -1), 'late');
+  s.failures = [];
+  assert.equal(await s.step(0, 'confirm'), 'confirmed');
+  assert.equal(s.stored.checkedAt, date(2));
+  assert.equal(await s.step(5, 'tick', 59999), 'complete');
+  assert.equal(await s.step(5, 'confirm', 69999), 'verified');
+  assert.equal(await s.step(5, 'confirm', 70000), 'late');
+  assert.equal(s.mails.length, 0);
+  assert.equal(await s.step(15, 'tick'), 'complete');
+  assert.equal(s.mails.length, 1);
+  assert.match(s.mails[0].body.text, /لم تصل قراءة/);
+  assert.equal(s.stored.checkedAt, date(15));
+});
+
+test('storage diagnostics distinguish authorization, restrictions and history without logging provider data', async t => {
+  const { settings } = (await modules)[0];
+  assert.deepEqual(settings({ ...env, NC_HEALTH_B2_WRITE_ID: ' write ', NC_HEALTH_B2_WRITE_KEY: 'writer\r\n' }),
+    { bucket: env.NC_HEALTH_B2_BUCKET, id: 'write', key: 'writer' });
+  const s = clock(t);
+  const lines = [];
+  t.mock.method(console, 'error', (...args) => lines.push(args));
+  s.authRejected = true;
+  await assert.rejects(s.step(0, 'tick'), /storage/);
+  s.authRejected = false;
+  s.allowed = { capabilities: ['readFiles'] };
+  await assert.rejects(s.step(5, 'tick'), /storage/);
+  s.allowed = {};
+  await assert.rejects(s.step(10, 'tick'), /storage/);
+  assert.deepEqual(lines, [
+    ['Health storage', 'authorization', 401], ['Health storage', 'authorization', 200],
+    ['Health storage', 'history-missing', 404],
+  ]);
+  assert.equal(s.stored, null);
+  assert.equal(s.calls.filter(x => x.endsWith('/upload')).length, 0);
 });
