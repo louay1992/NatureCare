@@ -31,6 +31,8 @@ export function useJasmineAnchors(page: JasmineDock["page"]|undefined,scrollRef:
     }
     // Home dispatches the offset and a layout hint from the same scroll
     // event. Layout changes still remeasure. Scrolling only moves the layer.
+    let homeY = 0;
+    const scrollListeners = new Set<()=>void>();
     let scrolling = false;
     let lastScroll = -Infinity;
     const following = () => performance.now() - lastScroll < 380;
@@ -87,7 +89,11 @@ export function useJasmineAnchors(page: JasmineDock["page"]|undefined,scrollRef:
       subscribe(fn:()=>void){listeners.add(fn);return ()=>{listeners.delete(fn);};},
       current:()=>snapshot,
       ref,measure,
+      subscribeScroll(fn:()=>void){scrollListeners.add(fn);return ()=>{scrollListeners.delete(fn);};},
+      homeY:()=>homeY,
       scroll(y:number){
+        homeY = y;
+        if (active === "home") scrollListeners.forEach(fn=>fn());
         if(Platform.OS!=="web") { offset.set(y); lastScroll = performance.now(); }
         if(active !== "home" || scrolling) return;
         scrolling = true;

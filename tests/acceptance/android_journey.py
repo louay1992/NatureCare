@@ -13,7 +13,7 @@ from android_phone_acceptance import AndroidPhoneAcceptance
 from android_monthly_acceptance import AndroidMonthlyAcceptance
 from android_prizes_acceptance import AndroidPrizesAcceptance
 from android_catalogue_5200 import AndroidCatalogue5200
-from ui_hierarchy import close_emulator_dialog, parse_hierarchy, type_in_focus
+from ui_hierarchy import close_emulator_dialog, parse_hierarchy, resumed_activity, type_in_focus
 
 APK, FIXTURE, OUT = sys.argv[1], sys.argv[2], sys.argv[3]
 os.makedirs(OUT, exist_ok=True)
@@ -104,11 +104,14 @@ def on_screen(n):
     return b - t >= 24 and r - l >= 24
 
 
-def find(text, exact=False, timeout=25):
+def find(text, exact=False, timeout=25, *, observe=None):
     end = time.time() + timeout
     swipes = 0
     while time.time() < end:
         root = dump()
+        if observe is not None:
+            observe(root)
+            observe = None
         dismiss_anr(root)
         clipped = False
         for n in nodes(root):
@@ -124,9 +127,9 @@ def find(text, exact=False, timeout=25):
     raise RuntimeError("not found on screen: " + text)
 
 
-def visible(text, timeout=4):
+def visible(text, timeout=4, *, observe=None):
     try:
-        find(text, timeout=timeout)
+        find(text, timeout=timeout, observe=observe)
         return True
     except RuntimeError:
         return False
@@ -474,9 +477,9 @@ def dismiss_ime_control():
         adb("shell", "input tap %d %d" % center(target))
 
 
-def scroll_to(text, tries=8):
-    for _ in range(tries):
-        if visible(text, timeout=2):
+def scroll_to(text, tries=8, *, observe=None):
+    for attempt in range(tries):
+        if visible(text, timeout=2, observe=observe if attempt == 0 else None):
             return
         adb("shell", "input swipe 95 1450 95 600 300", check=False)
     # A slow phone answers late: `find` moves a title that is cut at the edge, its time ends, and the next swipe carries the title past the top.
@@ -976,7 +979,8 @@ def _():
     find_home()
     sh("input keyevent KEYCODE_BACK")
     time.sleep(2)
-    top = sh("dumpsys activity activities | grep -E 'topResumedActivity|mResumedActivity'")
+    # An empty transition is not evidence of leaving the app. No second Back.
+    top = resumed_activity(lambda: sh("dumpsys activity activities"), time.monotonic, time.sleep)
     assert PKG not in top, "Back from the selected home tab did not leave the app"
     launch()
     return {"left_app": PKG not in top}
@@ -1557,13 +1561,28 @@ def _():
     return {"kept_after_relaunch": True, "cards_from_preferences": True, "reduced_motion": True}
 
 
+def trace_pricing_task(before, root):
+    # Capture the first poll the existing assertion already makes. No extra
+    # hierarchy reads, gestures, timeouts or customer labels in the report.
+    def task(node):
+        return {"bounds": node.get("bounds"), "clickable": node.get("clickable"), "enabled": node.get("enabled")}
+    after = [task(n) for n in nodes(root) if n.get("clickable") == "true"
+             and (n.get("content-desc") or "").startswith("بانتظار تسعيرك")]
+    evidence = {"before": task(before), "tap": center(before), "after": after,
+                "review": any("مراجعة المنتجات المضافة" in label(n) for n in nodes(root))}
+    print("Pricing task tap", evidence, flush=True)
+    with open(os.path.join(OUT, "pricing-task-tap.json"), "w", encoding="utf-8") as out:
+        json.dump(evidence, out)
+
+
 @step("captain pricing request: approve on Android and open the revised order")
 def _():
     tap("الرئيسية", exact=True)
     # Jasmine starts with the pricing task collapsed. Original shows the review action directly.
+    before = None
     if not visible("مراجعة المنتجات المضافة", timeout=3):
-        tap_clickable("بانتظار تسعيرك")
-    scroll_to("مراجعة المنتجات المضافة")
+        before = tap_clickable("بانتظار تسعيرك")
+    scroll_to("مراجعة المنتجات المضافة", observe=(lambda root: trace_pricing_task(before, root)) if before is not None else None)
     tap("مراجعة المنتجات المضافة", exact=True)
     scroll_to("ربحك لكل قطعة")
     type_into("ربحك لكل قطعة (ل.س)", "2")

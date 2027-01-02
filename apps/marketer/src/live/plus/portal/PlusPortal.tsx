@@ -61,7 +61,7 @@ import { dragHintText } from "./hint";
 import Svg, { Defs, LinearGradient, Path, Stop } from "react-native-svg";
 
 import { JasmineIcon } from "../../../design/JasmineIcon";
-import { returnToDock, type JasmineDock } from "./jasmineDock";
+import { homeRowShift, returnToDock, type JasmineDock } from "./jasmineDock";
 
 // The mark's drawing (the flower, its side and shade, the «PLUS» word) only changes with the theme. Memoized, it is not
 // drawn again when the portal itself re-renders, as when it steps aside for the cart's flight and comes back
@@ -509,6 +509,11 @@ export const PlusPortal = React.forwardRef<PortalHandle, PlusPortalProps>(functi
 
   const dispatch = useCallback((event: PortalEvent): PortalEffect[] => {
     const step = portalStep(phase.current, event);
+    // Correlate UIAutomator misses with the actual responder on the isolated Android fixture.
+    if (process.env.EXPO_PUBLIC_ACCEPTANCE_LOCAL === "1" && Platform.OS === "android" &&
+        (event.type === "pressIn" || event.type === "release" || event.type === "cancel" || event.type === "opened")) {
+      console.info("[portal-logo]", event.type, phase.current, step.phase, step.effects.join(","));
+    }
     phase.current = step.phase;
     return step.effects;
   }, []);
@@ -825,11 +830,29 @@ export const PlusPortal = React.forwardRef<PortalHandle, PlusPortalProps>(functi
   // she holds it.
   const boundsKey = bounds ? `${bounds.minX},${bounds.maxX},${bounds.minY},${bounds.maxY}` : "";
   const lastBounds = useRef(boundsKey);
+  const lastSeat = useRef(props.seated ? props.dock : undefined);
   useLayoutEffect(() => {
     if (!bounds) return;
     // A throw is planned for this area: a new area (a rotation) stops it at home; a new kept place waits for its end.
     const areaChanged = lastBounds.current !== boundsKey;
     lastBounds.current = boundsKey;
+    const currentDock = props.seated ? props.dock : undefined;
+    const shift = homeRowShift(lastSeat.current, currentDock);
+    lastSeat.current = currentDock;
+    // The row may re-pin just before or after pressIn. Preserve the in-flight
+    // displacement until the responder folds it in, and keep the word's speed.
+    if (shift && !areaChanged && placed.current && !masked && visibility !== "hidden" &&
+        (phase.current === "scene" || phase.current === "pressed")) {
+      const rebase = () => {
+        "worklet";
+        by.set(by.get() + shift);
+        wy.set(wy.get() + shift);
+        lastY.set(lastY.get() + shift);
+      };
+      if (Platform.OS === "web") rebase();
+      else scheduleOnUI(rebase);
+      return;
+    }
     if (phase.current === "tossed") { if (areaChanged) { stopToss(); schedule(false); } return; }
     if (phase.current === "pressed" || phase.current === "armed" || phase.current === "caught" || phase.current === "dragging") return;
     if (!placed.current || visibility === "hidden" || masked || shown.get() < 0.01) {
@@ -1085,7 +1108,11 @@ export const PlusPortal = React.forwardRef<PortalHandle, PlusPortalProps>(functi
     apply(effects);
   };
 
-  const onTerminate = () => cancelGesture();
+  const onTerminate = () => {
+    if (process.env.EXPO_PUBLIC_ACCEPTANCE_LOCAL === "1" && Platform.OS === "android")
+      console.info("[portal-logo]", "terminate", phase.current);
+    cancelGesture();
+  };
 
   // ---------------------------------------------------------------------------------------------------- styles
   // The mark's place and size, squash and stretch included (in the screen's axes: it presses into the ground whatever

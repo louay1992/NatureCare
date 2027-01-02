@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { rewardProgress, quantityColumns } from "../src/design/interaction/values.ts";
 import { markerProgress } from "../src/design/interaction/trajectory.ts";
 import { stageIntent } from "../src/live/home/stageIntent.ts";
+import { homeMessageFits, homeRowShift, type JasmineDock } from "../src/live/plus/portal/jasmineDock.ts";
 import { rowDisplacement } from "../src/live/plus/portal/rowFlow.ts";
 
 test("reward geometry follows live points and disappears entirely for private or unavailable targets", () => {
@@ -53,4 +54,37 @@ test("the row reverses and re-pins with no lag or hard edge clamp", () => {
       assert.equal(450 - base + rowDisplacement(flow), 450 - scrollTop);
     }
   }
+});
+
+test("touching a scrolling home row preserves a mid-scene catch and the word's velocity", () => {
+  const sc = { scrollTop: 213 } as HTMLElement;
+  const seat = (base: number, web: boolean): JasmineDock => ({
+    page:"home", plus:{ x:48, y:504-base }, team:{ x:272, y:471-base },
+    flow:{ base, above:60, below:0, sc:web ? sc : undefined },
+  });
+  for (const web of [true, false]) {
+    for (const [a, b] of [[0, 213], [213, 0], [32.25, 84.75]]) {
+      const from = seat(a, web), to = seat(b, web);
+      const shift = homeRowShift(from, to);
+      assert.equal(shift, a-b);
+      assert.equal(from.plus.y - 49 + shift, to.plus.y - 49);
+      assert.equal((412+shift) - (418+shift), -6);
+      assert.equal(homeRowShift(from, {...to, page:"orders"}), 0);
+      assert.equal(homeRowShift(from, {...to, plus:{x:48,y:to.plus.y+22}}), 0);
+      assert.equal(homeRowShift(from, {...to, plus:{x:64,y:to.plus.y}}), 0);
+    }
+  }
+});
+
+test("an offscreen short landscape row does not offer a hidden Later button over navigation", () => {
+  const dock: JasmineDock = {
+    page: "home", plus: { x: 100, y: 395 }, team: { x: 650, y: 389 },
+    flow: { base: 0, above: 56, below: 0 },
+  };
+  assert.equal(homeMessageFits(dock, 326, 0, 44), false);
+  assert.equal(homeMessageFits(dock, 326, 90, 44), false);
+  assert.equal(homeMessageFits(dock, 326, 110, 44), true);
+  assert.equal(homeMessageFits(dock, 326, 340, 44), false);
+  assert.equal(homeMessageFits(dock, 740, 0, 44), true);
+  assert.equal(homeMessageFits({ ...dock, plus: { x: 100, y: 558 } }, 740, 0, 44), true);
 });

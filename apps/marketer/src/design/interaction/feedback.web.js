@@ -195,7 +195,8 @@ export function bindFeedback(original) {
       ]) {
         if (!text || (prev && a === b)) continue;
         const mark = document.createElement("i");
-        mark.textContent = text;
+        // Only the real counter contributes text. The overlay paints a glyph while it rolls.
+        mark.dataset.glyph = text;
         box.appendChild(mark);
         if (a !== b) frames.push([mark, prev]);
       }

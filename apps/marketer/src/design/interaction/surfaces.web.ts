@@ -168,7 +168,18 @@ body.sales107{--time102:1}
  .refined102 [data-testid=capacity-band]{padding-inline:10px!important}.refined102 [data-testid=capacity-band]>div:first-child{padding-right:0}.peopleGroup102{display:none!important}
  .refined102 .choose102{padding-inline:11px;gap:8px}.refined102 .choose102 .title102 span{font-size:calc(11.5px * var(--text102,1))}
 }
-@media(prefers-reduced-motion:reduce){.refined102 *,.refined102 *:before,.refined102 *:after{animation-duration:0s!important;animation-delay:0s!important;transition-duration:0s!important;scroll-behavior:auto!important}}
+/* Scope reduced motion to our own effects. Reanimated needs its exit event to
+   remove overlays such as the bell hint, including in the night theme. */
+@media (prefers-reduced-motion:reduce){
+ body.refined102{--dur102:0ms}
+ .refined102 [data-testid=customer-templates] img{animation-delay:0s}
+ .refined102 :is(.rail102 button,.rail102 .selected102,.cta102,.nIcon,[data-testid^="satellite-"],
+  [data-testid=customer-tools] [role=button],[data-testid=personal-head] [role=button],
+  [data-testid=supervisor-app] [role=button],.blank102 [role=button],
+  [aria-label="البطاقة السابقة"] svg,[aria-label="البطاقة التالية"] svg,
+  :is([data-testid=team-capacity],[data-testid=roster102]) :is([role=button],button) svg),
+ .refined102 [data-testid=self-refresh]::before{transition:none!important}
+}
 .personal102flag{direction:rtl;justify-content:flex-start;align-self:flex-end}.personal102flag img{width:18px;height:18px}
 .refined102 [data-testid=funds-value]>div>div:first-child{font-size:calc(13px * var(--text102,1))!important}
 
@@ -461,6 +472,7 @@ body.sales107 [data-testid=sales-active] .goal107 img{animation:gift107 calc(.68
 }
 .fx107,.fx107 *{box-sizing:border-box;pointer-events:none!important;touch-action:none;user-select:none;position:absolute;display:block;margin:0;padding:0}
 .fx107{z-index:30}
+.num107 i::before{content:attr(data-glyph)}
 .num107{overflow:hidden;white-space:nowrap;direction:ltr;unicode-bidi:isolate}
 .num107 i{font:inherit;font-style:normal;text-align:center;inset:0;white-space:nowrap}
 body.sales107 .tm103-mark{position:relative}

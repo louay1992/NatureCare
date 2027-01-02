@@ -39,6 +39,17 @@ function taskSummary(node: ReactNode): Summary {
   return { name: p.title ? "bell" : "phone", title: p.title || "متابعة التوصيل", detail: p.body || "راجعي تفاصيل الطلب" };
 }
 
+// Synthetic Android journey only. Keep Pressable's responder, timing and hit
+// area untouched. Never print the task key, description, order or account.
+function TaskTrace({ picked, expanded }: { picked?: string; expanded: boolean }) {
+  useEffect(() => {
+    console.info("[task-touch]", "mount");
+    return () => { console.info("[task-touch]", "unmount"); };
+  }, []);
+  useEffect(() => { console.info("[task-touch]", picked == null ? "cleared" : "picked", expanded ? "expanded" : "collapsed"); }, [picked, expanded]);
+  return null;
+}
+
 export function TodayTasks({ node, count, index, size, change, open }: {
   node: ReactNode; count: number; index: number; size: number; change: (by: number) => void; open: () => void;
 }) {
@@ -52,9 +63,19 @@ export function TodayTasks({ node, count, index, size, change, open }: {
   return <View>
     <View style={s.summary}>
       {node != null && <Pressable accessibilityRole="button" accessibilityState={{ expanded }} aria-expanded={expanded}
+        {...(process.env.EXPO_PUBLIC_ACCEPTANCE_LOCAL === "1" && Platform.OS === "android" ? {
+          onTouchStart: () => console.info("[task-touch]", "start"),
+          onPressIn: () => console.info("[task-touch]", "pressIn"),
+          onTouchEnd: () => console.info("[task-touch]", "end"),
+          onTouchCancel: () => console.info("[task-touch]", "cancel"),
+          onPressOut: () => console.info("[task-touch]", "pressOut"),
+        } : {})}
         accessibilityLabel={info.title + (info.detail ? "، " + info.detail : "")} accessibilityHint={expanded ? "طيّ التفاصيل" : "عرض تفاصيل المهمة وإجراءاتها"}
         onLongPress={open}
-        onPress={() => setPicked(expanded ? undefined : key)} style={({ pressed }) => [s.task, pressed && s.down]}>
+        onPress={() => {
+          if (process.env.EXPO_PUBLIC_ACCEPTANCE_LOCAL === "1" && Platform.OS === "android") console.info("[task-touch]", "press");
+          setPicked(expanded ? undefined : key);
+        }} style={({ pressed }) => [s.task, pressed && s.down]}>
         <JasmineIcon name={info.name} size={32} />
         <View style={s.fill}>
           <Txt accessibilityRole="header" accessibilityLabel="بحاجة لتصرّفك" numberOfLines={2} style={s.bold}>{info.title}</Txt>
@@ -79,6 +100,8 @@ export function TodayTasks({ node, count, index, size, change, open }: {
         <Txt kind="small" tone="soft">المهمة {index + 1} من {size}</Txt>
       </View>}
     </Landing>}
+    {process.env.EXPO_PUBLIC_ACCEPTANCE_LOCAL === "1" && Platform.OS === "android" &&
+      <TaskTrace picked={picked} expanded={expanded} />}
   </View>;
 }
 

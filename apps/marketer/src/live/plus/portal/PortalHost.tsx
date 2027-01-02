@@ -7,14 +7,14 @@
 // toast at the bottom, and while the keyboard is open; quiet (still, no scene) for 2.5 s after any touch on the content,
 // so scrolling and typing are never accompanied.
 import type { AnchorController } from "./anchors";
-import { dockLayout } from "./jasmineDock";
+import { dockLayout, homeMessageFits } from "./jasmineDock";
 import React, { useSyncExternalStore, createContext, useCallback, useContext, useEffect, useImperativeHandle, useMemo, useRef, useState } from "react";
 import { TeamDock, type DockProps } from "../../storefront/TeamDockEntry";
 import { teamLayout } from "../../storefront/teamAccess";
 import { useSound } from "../../../sound/SoundProvider";
 import { AccessibilityInfo, Keyboard, Platform, useWindowDimensions } from "react-native";
 import {
-  boundsOf, restingPoint, DEFAULT_SPOT, PORTAL_MOTION, portalVisibility, spotOnSide, type PortalSpot, type PortalSurface, type Rect, type SceneId, type Size,
+  boundsOf, restingPoint, DEFAULT_SPOT, PORTAL_FRAME, PORTAL_MOTION, portalVisibility, spotOnSide, type PortalSpot, type PortalSurface, type Rect, type SceneId, type Size,
 } from "@naturecare/ui";
 import { useReducedMotionSetting } from "../../../design/motion";
 import { useTextScale } from "../../../design/Theme";
@@ -119,7 +119,11 @@ export const PortalHost = React.forwardRef<PortalHostHandle, {
   const masked = covered || (gone && !moved);
   // A header dock sits directly over actions such as the team picker and the eye.
   // Keep the flower interactive there. Save its one-time messages for the home rail.
-  const messageRoom = !anchor || anchor.page === "home";
+  // Only crossing the edge changes the snapshot. The animation itself
+  // remains on the scroll timeline, without React rendering every frame.
+  const messageFits = () => !anchor || (anchor.page === "home" &&
+    (moved || homeMessageFits(anchor, area?.height ?? 0, anchor.flow?.sc?.scrollTop ?? anchors.homeY(), PORTAL_FRAME.logo)));
+  const messageRoom = useSyncExternalStore(anchors.subscribeScroll, messageFits, messageFits);
   const introPending = ready && !memory.intro && messageRoom;
   // What a touch on the page needs to know (kept in a ref so the handle stays stable): it answers the introduction
   // only while the introduction is really on screen beside the mark.

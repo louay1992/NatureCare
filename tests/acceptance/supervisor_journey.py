@@ -80,7 +80,7 @@ def page_swipe(y1, y2, ms=300, *, root=None):
     adb("shell", "input swipe 540 %d 540 %d %d" % (y1, y2, ms), check=False)
 
 
-def find(text, exact=False, timeout=25, scroll=True, back=False, whole=False, forward=(1500, 900)):
+def find(text, exact=False, timeout=25, scroll=True, back=False, whole=False, forward=(1500, 900), *, frames=None):
     # back: the text sits above where the screen stands, as a success banner at the top of a record after a slide lower
     # down (run 49069571760, «حُفظت النسبة 30%»), so the screen scrolls toward earlier content. back="both": the text
     # can be on either side (NC355-47: «وصل تذكيركِ» shows after the inbox list): a few swipes toward later content, then
@@ -98,6 +98,12 @@ def find(text, exact=False, timeout=25, scroll=True, back=False, whole=False, fo
     while time.time() < end:
         clipped = nudged = False
         root = dump()
+        if frames is not None and len(root):
+            # Reuse the existing poll. No additional UIAutomator round trips or waits.
+            if len(frames) < 2:
+                frames.append(root)
+            else:
+                frames[1] = root
         # The vertical scroll views only: a chip fills the height of a horizontal row of chips without being clipped.
         views = [b for b in (box(v) for v in root.iter("node") if v.get("scrollable") == "true") if b[3] - b[1] >= 600]
         for n in root.iter("node"):
@@ -172,9 +178,26 @@ def slide_to_send(label, timeout=20):
     adb("shell", "input swipe %d %d %d %d 700" % (r - half, middle, l + half, middle))
 
 
-def tap(text, exact=False, timeout=25, scroll=True):
-    adb("shell", "input tap %d %d" % center(find(text, exact, timeout, scroll)))
+def tap(text, exact=False, timeout=25, scroll=True, *, trace=None):
+    node = find(text, exact, timeout, scroll)
+    point = center(node)
+    adb("shell", "input tap %d %d" % point)
+    if trace is not None:
+        trace.update(resource=node.get("resource-id"), bounds=bounds(node), tap=point)
+        print("Plus tap", trace, flush=True)
     time.sleep(0.9)
+
+
+def save_plus_miss(trace, frames):
+    # Synthetic acceptance device only. Keep layout and test IDs, never field contents or account labels.
+    stem = os.path.join(OUT, "plus-miss-%d" % trace["attempt"])
+    with open(stem + ".json", "w", encoding="utf-8") as out:
+        json.dump(trace, out, ensure_ascii=False)
+    for label, root in zip(("first", "last"), frames):
+        for node in root.iter():
+            node.attrib = {key: value for key, value in node.attrib.items()
+                           if key in ("bounds", "class", "resource-id", "clickable", "enabled", "selected", "scrollable")}
+        ET.ElementTree(root).write(stem + "-" + label + ".xml", encoding="utf-8")
 
 
 def open_form(label, opened, timeout=40):
@@ -1330,11 +1353,13 @@ def _():
     # home page stayed, and the recording shows it hopping). Only these two are aimed again, and the report says how often; a Plus that does not
     # open in three tries still fails.
     for attempt in range(3):
-        tap("NatureCare Plus — المكافآت والنمو", exact=True, scroll=False)
+        trace, frames = {"attempt": attempt + 1}, []
+        tap("NatureCare Plus — المكافآت والنمو", exact=True, scroll=False, trace=trace)
         try:
-            find("مكافآتي", timeout=30, scroll=False)
+            find("مكافآتي", timeout=30, scroll=False, frames=frames)
             break
         except RuntimeError as missing:
+            save_plus_miss(trace, frames)
             if attempt == 2:
                 raise
             try:
