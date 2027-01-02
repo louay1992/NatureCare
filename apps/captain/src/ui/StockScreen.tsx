@@ -182,7 +182,7 @@ export function StockScreen({ data, tab, incoming, onTab, work, refresh, readonl
           <PageTool key="scan" testID="stock-scan" icon="scan" label="مسح باركود" onPress={() => { tick(); show("scan"); }} />,
           <PageTool key="work" testID="stock-work" icon="more" label="أعمال المخزون" onPress={() => show("work")} />,
         ]}
-        strip={finding ? undefined : <StockStrip value={tab} incoming={incoming} onChange={onTab} />}
+        beside="strip" strip={finding ? undefined : <StockStrip value={tab} incoming={incoming} onChange={onTab} />}
         fixed={finding || !page || !whole ? undefined : (
           <ChipLine label="تصفية المخزون" testID="stock-filters">
             {!!categories.length && <KindChip name={kind ? kind.name || NO_KIND : null} onPress={() => { if (stock.source !== "probe") show("kinds"); }} />}

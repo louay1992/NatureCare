@@ -8,6 +8,7 @@ export { Cut, L, LeafIcon, quietAmounts, useLetters, type LeafWeight } from "./t
 export { Lit, Rise, Squeeze, useRise, useSqueeze, type Holding, type Rising } from "./press";
 export { Bill, BillTotal, Chip, Count, Facts, Ground, IconTile, Keys, Note, Petal, Progress, RoundButton, Row, Rows, Section, StateWord, useOnGround, type Fact, type Key, type RowProps, type Segment as LeafSegment } from "./Rows";
 export { Segments, Strip } from "./Tabs";
+export { SideGroup } from "./Sides";
 export { GroundToneProvider, LeafGround, groundOf, useDew, useGroundTone, type Dew, type GroundTone, type LeafArt } from "./Ground";
 export { DayFlower, PaleFlower } from "./Flower";
 export { DewButton, LeafButton, Waiting, type ButtonKind, type ButtonSize, type LeafButtonProps } from "./Button";

@@ -15,13 +15,13 @@ import { useDew } from "./Ground";
 import { useOnGround, type Segment } from "./Rows";
 import { PANEL, isBig, leaf } from "./shape";
 import { besideTools, widthOf } from "./figures";
-import { AtSide } from "./Sides";
+import { AtSide, useNames } from "./Sides";
 import { springOf } from "./spring";
 import { L, useLetters } from "./text";
 
 /** Follows the box of the chosen part, from wherever it is. */
-function useFollow(box: { x: number; width: number } | undefined) {
-  const reduced = useReduceMotion(), x = useRef(new Animated.Value(0)).current, w = useRef(new Animated.Value(0)).current, placed = useRef(false);
+function useFollow(box: { x: number; width: number } | undefined, start?: { x?: number; w?: number } | null) {
+  const reduced = useReduceMotion(), [x] = useState(() => new Animated.Value(start?.x ?? 0)), [w] = useState(() => new Animated.Value(start?.w ?? 0)), placed = useRef(!!start?.w);
   const left = box?.x, width = box?.width;
   useEffect(() => {
     if (left === undefined || width === undefined) return;
@@ -89,10 +89,12 @@ function Names<K extends string>({ items, value, onChange, onLeaf, end, label, e
   /** What stands behind it, for the edges where more is hidden. */ edge?: string; /** The page's margin, which it runs through. */ inset?: number; /** Each name as wide as it is, from the right: beside a page's tools. */ fit?: boolean; style?: StyleProp<ViewStyle>; testID?: string;
 }) {
   const c = useLeaf(), dew = useDew(), scroll = useRef<React.ElementRef<typeof ScrollView>>(null), view = useRef(0), full = useRef(0), offset = useRef(0);
-  const [widths, setWidths] = useState<Record<string, number>>({}), [span, setSpan] = useState(0);
+  const group = useNames(), [widths, setWidths] = useState<Record<string, number>>(() => group?.names?.widths ?? {}), [span, setSpan] = useState(0);
   const [more, setMore] = useState({ left: false, right: false });
   const many = items.length + (end ? 1 : 0) >= 4, gap = many ? 2 : 4, at = items.findIndex((item) => item.key === value), width = widths[value], right = fromRight(items.map((item) => widths[item.key]), at, inset, gap);
-  const chosen = right !== undefined && width !== undefined, follow = useFollow(chosen ? { x: right, width } : undefined);
+  const chosen = right !== undefined && width !== undefined, [start] = useState(() => group?.names), follow = useFollow(chosen ? { x: right, width } : undefined, start);
+  // The names of the next page begin where these stand.
+  useEffect(() => { if (group && right !== undefined && width !== undefined) group.names = { widths, x: right, w: width }; }, [group, widths, right, width]);
   const wide = useRoom().width, tight = wide <= 374, letters = useLetters();
   const usual = { size: many ? 15 : 16, air: many ? (tight ? 8 : 10) : tight ? 11 : 14 }, { size, air } = fit ? besideTools(items.map((item) => item.label), wide, letters, usual.air) : usual;
   const measure = () => {

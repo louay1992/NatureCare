@@ -161,7 +161,7 @@ export function OrdersPage({ day, prefs, switcher, filter, counts, onFilter, que
   };
   const empty = emptyWords(filter, fresh), searching = query !== null;
   return (
-    <PaperPage testID="orders-page" title={searching || switcher ? undefined : "الطلبات"} back={searching ? () => onQuery(null) : undefined} backLabel={searching ? "أغلق البحث" : undefined}
+    <PaperPage testID="orders-page" beside="title" title={searching || switcher ? undefined : "الطلبات"} back={searching ? () => onQuery(null) : undefined} backLabel={searching ? "أغلق البحث" : undefined}
       middle={searching ? <SearchField testID="orders-search" label="ابحث في كل الحالات" placeholder="رقم أو اسم أو هاتف أو منطقة" value={asked ?? ""} onChange={ask} autoFocus /> : switcher ? <TitlePair label="نوع الطلبات" value="delivery" onChange={() => switcher.onShipping()} items={[{ key: "delivery", label: "توصيل", testID: "mode-delivery" }, { key: "shipping", label: "شحن", dot: switcher.dot, testID: "mode-shipping" }]} /> : undefined}
       tools={searching ? undefined : [
         <PageTool key="find" testID="orders-find" icon="search" label="ابحث في كل الحالات" onPress={() => onQuery("")} />,

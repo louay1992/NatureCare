@@ -1,6 +1,6 @@
 // What the captain's goods pages share: a product's picture, the shape of a list that is on its way, a list that did not come, the parts of
 // «المخزون», and the window of the kinds.
-import React, { useCallback, useEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useRef } from "react";
 import { Animated, Easing, type FlatList, Platform, ScrollView, View, type FlatListProps, type ImageSourcePropType, type StyleProp, type ViewStyle } from "react-native";
 import { ViewportList } from "@naturecare/ui/src/ImageWindow";
 import { Drawn } from "./Drawn";
@@ -88,17 +88,11 @@ export const askStock = (owner: string, what: typeof NO_ASK.what) => { ask = { o
 export const askedStock = (owner: string) => { const was = ask; ask = NO_ASK; return was.owner === owner ? was.what : ""; };
 
 export type StockTab = "stock" | "stock-transfers" | "stock-invoices";
-let stood: StockTab = "stock";
 /** «معي · الوارد · الفواتير» on the leaf, under the page's name. The light goes on from the part he came from, though each part is a page. */
 export function StockStrip({ value, incoming, onChange }: { value: StockTab; incoming?: number; onChange: (tab: StockTab) => void }) {
-  const [shown, setShown] = useState(stood), side = useGutter();
-  useEffect(() => {
-    if (shown === value) { stood = value; return; }
-    const next = setTimeout(() => { stood = value; setShown(value); }, 30);
-    return () => clearTimeout(next);
-  }, [value, shown]);
+  const side = useGutter();
   return (
-    <Strip onLeaf inset={side} label="أقسام المخزون" value={shown} onChange={onChange}
+    <Strip onLeaf inset={side} label="أقسام المخزون" value={value} onChange={onChange}
       items={[{ key: "stock", label: "معي" }, { key: "stock-transfers", label: "الوارد", count: incoming || undefined }, { key: "stock-invoices", label: "الفواتير" }]} />
   );
 }

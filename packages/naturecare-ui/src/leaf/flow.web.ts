@@ -125,7 +125,7 @@ class Flow {
       if (Math.abs(dy) > LEAST || Math.abs(dx) > LEAST) moved.push([el, Math.abs(dx) > LEAST ? dx : 0, Math.abs(dy) > LEAST ? dy : 0]);
       if (spot.h - before.h >= MANY && !spot.own) grown.push([el, spot.h - before.h]);
     }
-    for (const [el, spot] of was) if (!now.has(el) && !el.isConnected && spot.h && !(lines && el.dataset.line !== undefined) && (spot.up === root || (now.has(spot.up) && !was.get(spot.up)?.own))) gone.push(el);
+    for (const [el, spot] of was) if (!now.has(el) && !el.isConnected && spot.h && el.dataset.moving === undefined && !(lines && el.dataset.line !== undefined) && (spot.up === root || (now.has(spot.up) && !was.get(spot.up)?.own))) gone.push(el);
     // Something changed over what he reads: the browser holds his line where it is.
     const first = Math.min(...fresh.map((el) => now.get(el)!.ay), ...gone.map((el) => was.get(el)!.ay), ...grown.map(([el, by]) => now.get(el)!.ay + now.get(el)!.h - by));
     if (first + top < -MANY && first !== Infinity) return;
@@ -134,7 +134,10 @@ class Flow {
       const spot = now.get(el)!, at = spot.ay + top;
       if (!seen(at, spot.h) && !seen(at + dy, spot.h)) continue;
       // A heading that sticks stands where he scrolled it to; in another list it is a new one.
-      if (getComputedStyle(el).position === "sticky") { if (Math.abs(dy) > spot.h && seen(at, spot.h)) el.animate([{ opacity: 0, offset: 0 }], { duration: COMES, delay: WAITS, easing: "ease-out", fill: "backwards" }); continue; }
+      const held = getComputedStyle(el).position;
+      // What lies over the others has a motion of its own: the light under a name, a mark at a corner.
+      if (held === "absolute") continue;
+      if (held === "sticky") { if (Math.abs(dy) > spot.h && seen(at, spot.h)) el.animate([{ opacity: 0, offset: 0 }], { duration: COMES, delay: WAITS, easing: "ease-out", fill: "backwards" }); continue; }
       const [x, y] = onWay(el);
       glide(el, dx + x, dy + y);
       by.set(el, [dx, dy]);

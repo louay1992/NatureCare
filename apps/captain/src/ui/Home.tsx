@@ -143,6 +143,8 @@ export function NeedsList({ needs, onNeed }: { needs: Need[]; onNeed: (need: Nee
   return <><Section title="ينتظرك" /><Rows>{needs.map((need) => <Row key={need.key} testID={"need-" + need.key} icon={need.icon} tone={need.tone} title={need.title} note={need.note} onPress={() => onNeed(need)} />)}</Rows></>;
 }
 
+/** The parts of his day, from the right. */
+const PARTS: Phase[] = ["prep", "round", "close"];
 export function Home({ phase, onPhase, bags, fresh, left, now, dense, canDense, onDense, round, fast, needs, onNeed, onAll, onHideHint, prep, close, closeLine, refresh, scrollRef, unsure }: {
   phase: Phase; onPhase: (phase: Phase) => void; /** Bags that need him. */ bags: number; /** Given to him, not begun. */ fresh: number; left: number; now: number; dense: boolean; canDense: boolean; onDense: () => void; /** Hides for good the offer to see a long round as a statement; none once it was hidden. */ onHideHint?: () => void; round: HomeRound; fast: React.ReactNode; needs: Need[]; onNeed: (need: Need) => void; onAll: () => void;
   prep: { lead: React.ReactNode; action?: React.ReactNode; body: React.ReactNode }; close: { lead: React.ReactNode; action?: React.ReactNode; body: React.ReactNode }; /** «من 9:10 ص حتى الآن». */ closeLine: string; refresh?: PageRefresh; scrollRef?: React.Ref<never>; /** Something read from the phone's own copy. */ unsure?: boolean;
@@ -157,12 +159,12 @@ export function Home({ phase, onPhase, bags, fresh, left, now, dense, canDense, 
     <LeafPage testID="dashboard-screen" top={view} turn={view + (on ? `-${route.lead?.id ?? ""}` : "")} title={title || day} sub={sub} tools={[switchTool, tools.bell].filter(Boolean) as React.ReactElement[]} tone={on?.tone ?? (empty && route.stopped.length ? "stop" : "")} refresh={refresh} scrollRef={scrollRef}
       lead={<>
         <Strip onLeaf label="مرحلة اليوم" value={phase} onChange={onPhase} items={[{ key: "prep", label: "التجهيز", count: bags || undefined, testID: "phase-prep" }, { key: "round", label: "الجولة", count: left || undefined, testID: "phase-round" }, { key: "close", label: "الإغلاق", testID: "phase-close" }]} />
-        <InPlace id={phase}><InPlace id={view} rise={0}>
+        <InPlace id={phase} side={PARTS.indexOf(phase)}><InPlace id={view} rise={0}>
           {part ? part.lead : on ? on.lead : empty && <LeadTitle testID="today-empty" title={empty.title} text={empty.text} />}
         </InPlace></InPlace>
       </>}
       action={part ? part.action : on ? on.action : empty?.go ? <LeadAct testID="today-go" label={empty.go === "close" ? "إلى الإغلاق" : "إلى التجهيز"} onPress={() => onPhase(empty.go!)} /> : undefined}>
-      <InPlace id={phase}>
+      <InPlace id={phase} side={PARTS.indexOf(phase)}>
         {unsure && <L size={14} style={{ marginBottom: 10, opacity: 0.75 }}>تقرأ آخر نسخة محفوظة على هذا الهاتف.</L>}
         {fast}
         {phase === "round" && canDense && !dense && !!onHideHint && route.list.length > 9 && <DenseHint count={route.list.length} onShow={onDense} onHide={onHideHint} />}

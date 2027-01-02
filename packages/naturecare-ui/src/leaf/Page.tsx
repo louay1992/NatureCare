@@ -19,7 +19,7 @@ import { DewButton } from "./Button";
 import { alpha, useLeaf } from "./colors";
 import { useFoot } from "./feet";
 import { moving } from "./flow";
-import { Sides, SidesProvider, type Turning } from "./Sides";
+import { Sides, SidesProvider, MineProvider, useSideGroup, type Turning } from "./Sides";
 import { useFlow } from "./useFlow";
 import { sizeWithin, widthOf } from "./figures";
 import { GroundToneProvider, LeafGround, groundOf, useDew, useGroundTone, type GroundTone } from "./Ground";
@@ -211,35 +211,41 @@ export function PageList({ refresh, children }: { refresh?: PageRefresh; childre
 }
 
 /** A list or a form under a head. `strip`: the parts of the page, on the leaf with it. `fixed`: what stands over the list and does not move. */
-export function PaperPage({ strip, fixed, foot, children, testID, refresh, ...head }: HeadProps & { strip?: React.ReactNode; fixed?: React.ReactNode; foot?: React.ReactNode; refresh?: PageRefresh; children: React.ReactNode }) {
+export function PaperPage({ strip, beside, fixed, foot, children, testID, refresh, ...head }: HeadProps & { strip?: React.ReactNode; /** One of the pages of a SideGroup, chosen by its strip (which stays) or by its title (the strip goes with the page). */ beside?: "strip" | "title"; fixed?: React.ReactNode; foot?: React.ReactNode; refresh?: PageRefresh; children: React.ReactNode }) {
   const c = useLeaf(), frame = usePageFrame(), side = useGutter(), ends = usePageEnds(), move = usePageMove(), spot = usePaperSpot(), [footed, setFooted] = useState(!!foot), flows = useFlow(), turning = useRef<Turning | null>(null), [turns] = useState<Turning>(() => ({ before: () => turning.current?.before() ?? (() => {}) })), { under } = ends, atTop = useCallback(() => !under, [under]);
   useShellTone("");
   usePhoneBars(frame.root ? "light" : marksOnPaper(c.dark), marksOnPaper(c.dark));
-  const list = refresh ? <PullDown {...refresh} atTop={atTop}>{children}</PullDown> : children;
+  const group = useSideGroup(!!beside), names = group && beside === "strip" ? group : null, aside = (part: React.ReactNode) => (group && !names ? <Sides group={group} part="strip" fit>{part}</Sides> : part), list = refresh ? <PullDown {...refresh} atTop={atTop}>{children}</PullDown> : children;
   const top = (
     <OnLeafProvider value={frame.root}>
       <PageHead {...head} />
-      {!!strip && <Animated.View style={{ paddingHorizontal: side, paddingBottom: frame.root ? 12 : 8, marginTop: frame.root ? 0 : 8, opacity: (frame.root && move?.words) || 1, transform: frame.root && move?.aside ? [{ translateX: move.aside }] : undefined }}><SidesProvider value={turns}>{strip}</SidesProvider></Animated.View>}
+      {!!strip && <Animated.View style={{ paddingHorizontal: side, paddingBottom: frame.root ? 12 : 8, marginTop: frame.root ? 0 : 8, opacity: (frame.root && move?.words) || 1, transform: frame.root && move?.aside ? [{ translateX: move.aside }] : undefined }}>{aside(<SidesProvider value={turns}>{strip}</SidesProvider>)}</Animated.View>}
     </OnLeafProvider>
   );
+  // Beside another page what stands over the list is the page's own, and goes with it; beside another part of this one it stays.
+  const around = (part: React.ReactNode, whole: boolean) => (whole ? (group ? <Sides group={group} part="body">{part}</Sides> : part) : strip && !names ? <Sides turning={turning}>{part}</Sides> : part);
   const body = (
     <Ends.Provider value={ends.scroll}>
       <Foot.Provider value={!!foot}>
+        {around(<>
         {!!fixed && <View style={{ paddingHorizontal: side, paddingTop: frame.root ? 16 : 0, paddingBottom: 6 }}>{fixed}</View>}
         <View style={{ flex: 1, minHeight: 0, overflow: "hidden" }}>
-          {strip ? <Sides turning={turning}>{list}</Sides> : list}
+          {around(list, false)}
           <Under shown={ends.under} color={c.bg} radius={frame.root && !fixed ? 12 : undefined} />
           {frame.bar && !footed && <BarMelt color={c.bg} inset={frame.bottom} gone={ends.end} />}
         </View>
+        </>, true)}
         <Footing foot={foot} stands={setFooted} />
       </Foot.Provider>
     </Ends.Provider>
   );
-  if (!frame.root) return <View ref={flows} testID={testID} style={{ flex: 1, backgroundColor: c.bg, paddingRight: frame.rail }}>{top}{body}</View>;
+  if (!frame.root) return <View ref={flows} testID={testID} style={{ flex: 1, backgroundColor: c.bg, paddingRight: frame.rail }}><MineProvider value={names}>{top}{body}</MineProvider></View>;
   return (
     <View ref={flows} testID={testID} style={{ flex: 1, paddingRight: frame.rail }}>
+      <MineProvider value={names}>
       {top}
       <Animated.View ref={(node) => { if (spot) spot.paper = node as never; }} testID="page-paper" style={{ flex: 1, minHeight: 0, backgroundColor: c.bg, borderTopLeftRadius: PAPER, borderTopRightRadius: PAPER, overflow: "hidden", transform: move?.paper ? [{ translateY: move.paper }] : undefined }}>{body}</Animated.View>
+      </MineProvider>
     </View>
   );
 }
@@ -284,7 +290,7 @@ export function LeafPage({ lead, action, after, children, tone = "", ground, tes
 }) {
   const c = useLeaf(), frame = usePageFrame(), { width } = useRoom(), side = gutter(width), letters = useLetters();
   const at = useRef(new Animated.Value(0)).current;
-  const [view, setView] = useState(0), [high, setHigh] = useState(0), [full, setFull] = useState(0), [press, setPress] = useState({ y: 0, h: 0 });
+  const [view, setView] = useState(0), [high, setHigh] = useState(0), [full, setFull] = useState(0), [press, setPress] = useState({ y: 0, h: 0 }), button = useRef<React.ComponentRef<typeof View>>(null);
   const [footed, setFooted] = useState(!!foot), flows = useFlow();
   const dock = foot ? 0 : frame.bar ? BAR_ROOM + frame.bottom : frame.bottom, colour = groundOf(c, tone);
   // How far the lead goes before it stands still: until its foot is in view over the bar.
@@ -316,23 +322,26 @@ export function LeafPage({ lead, action, after, children, tone = "", ground, tes
     spot.belongs = where;
     return () => { if (spot.belongs === where) spot.belongs = undefined; };
   });
+  // The browser tells a part's size when it changes, not its place: the button went down with the words over it.
+  const placed = () => { const top = (button.current as unknown as { offsetTop?: number } | null)?.offsetTop; if (top !== undefined) setPress((was) => (Math.abs(was.y - top) < 1 ? was : { ...was, y: top })); };
   const body = (
     <Animated.ScrollView ref={both as never} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" scrollEventThrottle={16} onScroll={events} contentOffset={kept.initial} onScrollBeginDrag={kept.onTouch}
       onLayout={(event: LayoutChangeEvent) => { setView(event.nativeEvent.layout.height); kept.onLayout(event.nativeEvent.layout.height); }} onContentSizeChange={(_: number, height: number) => { setFull(height); kept.onSize(height); }} contentContainerStyle={{ flexGrow: 1 }}>
-      <Animated.View ref={glide.lead as never} onLayout={(event) => { glide.high(event.nativeEvent.layout.height); setHigh(event.nativeEvent.layout.height); spot?.moved?.(); }}
+      <Animated.View ref={glide.lead as never} onLayout={(event) => { glide.high(event.nativeEvent.layout.height); setHigh(event.nativeEvent.layout.height); spot?.moved?.(); placed(); }}
         style={[{ paddingTop: 4, paddingHorizontal: side, paddingBottom: isBig(letters) ? 14 : 26, width: "100%", maxWidth: 760, alignSelf: "center", zIndex: 0, opacity: (!move?.rest && move?.words) || 1 }, web ? ({ position: "sticky", top: -over, transform: move?.aside ? [{ translateX: move.aside }] : undefined } as unknown as ViewStyle) : { transform: move?.aside ? [{ translateY: hold }, { translateX: move.aside }] : [{ translateY: hold }] }]}>
         <OnLeafProvider value>
           {lead}
           <Crossing id={turn} what={{ action, y: press.y + early }}>{({ comes, old, goes }) => <>
-          {!!old?.what.action && <Animated.View pointerEvents="none" aria-hidden importantForAccessibility="no-hide-descendants" accessibilityElementsHidden style={{ position: "absolute", left: side, right: side, top: old.what.y, zIndex: 2, opacity: goes }}>{old.what.action}</Animated.View>}
+          {!!old?.what.action && <Animated.View {...moving} pointerEvents="none" aria-hidden importantForAccessibility="no-hide-descendants" accessibilityElementsHidden style={{ position: "absolute", left: side, right: side, top: old.what.y, zIndex: 2, opacity: goes }}>{old.what.action}</Animated.View>}
           {!!action && (
-            <Animated.View onLayout={(event) => setPress({ y: event.nativeEvent.layout.y, h: event.nativeEvent.layout.height })} style={{ zIndex: 2, transform: [{ translateY: lift }] }}>
+            <Animated.View ref={button} onLayout={(event) => setPress({ y: event.nativeEvent.layout.y, h: event.nativeEvent.layout.height })} style={{ zIndex: 2, transform: [{ translateY: lift }] }}>
               {early < 0 && (
                 <Animated.View pointerEvents="none" style={{ position: "absolute", left: -60, right: -60, top: -26, bottom: -90, opacity: stuck }}>
                   <LinearGradient colors={[alpha(colour, 0), colour]} style={{ height: 34 }} /><View style={{ flex: 1, backgroundColor: colour }} />
                 </Animated.View>
               )}
-              {comes ? <Animated.View style={{ opacity: comes }}>{action}</Animated.View> : <View>{action}</View>}
+              {/* One and the same part before, during and after: made anew it would come in once more when the turn is over. */}
+              <Animated.View style={comes && { opacity: comes }}>{action}</Animated.View>
             </Animated.View>
           )}
           </>}</Crossing>

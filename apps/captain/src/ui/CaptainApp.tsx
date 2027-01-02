@@ -94,7 +94,7 @@ import { GoneSheet, who } from "./WindowParts";
 import { reminderMoment, statusSaved, type Reminder } from "../domain/order-windows";
 import { StockScreen } from "./StockScreen";
 import { PreferencesScreen } from "./Preferences";
-import { basketChosen, basketGift, drawPhoneBars, usePhoneBars, RefreshStrip, readBasket, readBasketTiers, readOrderTiers, FeetProvider, LeafToast, makeFeet, NetStrip, PageTool, BagFan, flowerPlace, railFlower, litLeaves, type FanBag, type Holding, type BasketTier, type Kept, type OrderTier, TWO_PAGES, WIDE, type BarStyle } from "@naturecare/ui";
+import { basketChosen, basketGift, drawPhoneBars, usePhoneBars, RefreshStrip, readBasket, readBasketTiers, readOrderTiers, FeetProvider, LeafToast, makeFeet, NetStrip, PageTool, SideGroup, BagFan, flowerPlace, railFlower, litLeaves, type FanBag, type Holding, type BasketTier, type Kept, type OrderTier, TWO_PAGES, WIDE, type BarStyle } from "@naturecare/ui";
 import { NotificationsPage } from "./Notifications";
 import { Hub } from "./Hub";
 import { ProfilePage } from "./Profile";
@@ -2454,7 +2454,9 @@ function AppContent() {
     </PageTool>;
     const hub = <PageTool key="hub" testID="open-hub" icon="grid" label="كل الأقسام" onPress={() => navigate("hub")} />;
     const settings = <PageTool key="settings" testID="account-preferences" icon="sliders" label="تفضيلات الكابتن" onPress={() => navigate("preferences")} />;
-    return <HouseToolsProvider key={id} value={{ bell, hub, settings }}>{page}</HouseToolsProvider>;
+    // The three parts of «المخزون» are pages of their own, and lie beside each other under its names; so do «توصيل» and «شحن».
+    const part = (["stock", "stock-transfers", "stock-invoices"] as Screen[]).indexOf(duo ? base : screen), within = part >= 0 && id === placeOf("stock", myTabs), orders = (duo ? base : screen) === "orders" && id === placeOf("orders", myTabs);
+    return <HouseToolsProvider key={id} value={{ bell, hub, settings }}>{within || orders ? <SideGroup at={within ? part : ordersMode === "shipping" ? 1 : 0}>{page}</SideGroup> : page}</HouseToolsProvider>;
   };
   const listId = placeOf(base, myTabs), barHere = { ...bar, active, insets, onTab: (id: string) => { if (day.sending) show("انتظر حتى تظهر نتيجة التسليم"); else { setOverlay(null); navigate(id as Screen); } } };
   /** Beside the list on an open phone: the page he opened from it, else the one that belongs there. The page of an order draws itself over this. */
